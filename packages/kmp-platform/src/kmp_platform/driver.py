@@ -1,0 +1,63 @@
+"""驗收測試的 driver：KMP_DRIVER=kmp_platform.driver:make。只呼叫各模組的公開函式。
+
+M1 實作測試 1 用到的方法；其餘丟出標明里程碑的 NotImplementedError。
+"""
+from pathlib import Path
+
+from . import access, agent_runtime, artifact, control, gateway, pipeline, storage
+
+PLUGINS = Path(__file__).resolve().parents[4] / "plugins"  # repo 內建的 plugin
+
+
+def _later(milestone: str):
+    def method(self, *args, **kwargs):
+        raise NotImplementedError(f"屬於 {milestone}，M1 尚未實作")
+    return method
+
+
+class Platform:
+    create_user = staticmethod(control.create_user)
+    grant = staticmethod(control.grant)
+    upload = staticmethod(pipeline.upload)
+    publish = staticmethod(artifact.publish)
+    query = staticmethod(access.query)
+    trace = staticmethod(access.trace)
+    deploy_agent = staticmethod(agent_runtime.deploy)
+    ask = staticmethod(agent_runtime.ask)
+    access_audit = staticmethod(control.audit_log)
+    create_access_project = staticmethod(control.create_access_project)
+
+    def create_data_project(self, name, *, catalog_listed):
+        storage.create_project(control.create_data_project(name, catalog_listed=catalog_listed))
+        return name
+
+    def run_pipeline(self, data_project):
+        """M1 以迴圈代替排程：每輪只跑最上游階段中可以執行的，因為它們的輸出會改變其餘的待處理清單。"""
+        failed, stage_of = [], lambda name: pipeline.STAGES.index(pipeline._plugins[name][0]["stage"])
+        while todo := [k for k, state in pipeline.plan(data_project).items() if state == "pending"]:
+            first = min(stage_of(name) for name, _ in todo)
+            for name, unit in todo:
+                if stage_of(name) == first and pipeline.run_unit(data_project, name, unit)["status"] != "ok":
+                    failed.append(f"{name}:{unit}")
+        return {"failed": failed, "conformance": {}}
+
+    set_profile = staticmethod(pipeline.set_profile)
+    rollback_profile = staticmethod(pipeline.rollback_profile)
+    profile_status = staticmethod(pipeline.profile_status)
+    trial = staticmethod(pipeline.trial)
+
+    def refresh(self, data_project, plugin, unit):
+        """強制重跑：這個 plugin 在這個處理單位的這一次執行不讀快取 [D125]。"""
+        return pipeline.run_unit(data_project, plugin, unit, refresh=True)
+
+    revoke = storage_locations = location_contains = forbidden_targets = gateway_log = _later("M2")
+    install_plugin = use_plugin = list_records = correct = set_current = withdraw = platform_build_id = _later("M3")
+
+
+def make() -> Platform:
+    gateway.check_config()
+    control.init()
+    for path in sorted(PLUGINS.iterdir()):
+        if (path / "manifest.yaml").exists():
+            pipeline.install_plugin(path)
+    return Platform()

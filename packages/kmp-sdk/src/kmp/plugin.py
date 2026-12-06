@@ -1,0 +1,95 @@
+"""Pipeline plugin 介面（A1 第 5 節）。"""
+from dataclasses import dataclass, field
+from typing import Any, Literal, NotRequired, Protocol, TypedDict
+
+from kmp.contract import Record, Support
+
+Stage = Literal["acquire", "extract", "densify", "cluster", "synthesize", "compose"]
+
+
+class Manifest(TypedDict):  # 5.1
+    name: str
+    version: str
+    stage: Stage
+    input_types: list[str]
+    output_types: list[str]
+    internal_types: NotRequired[list[str]]  # output_types 的子集：階段內部 type，其他階段讀不到
+    deterministic: bool
+    models: list[str]
+    unit_of_work: Literal["document", "group", "project"]  # 5.4
+    config_schema: NotRequired[dict[str, Any]]
+    optional: NotRequired[bool]  # true 才能由 project 的設定關閉
+    prompt_variables: NotRequired[list[str]]  # 設定中名為 prompt 的樣板可用的變數
+
+
+@dataclass
+class Draft:  # 5.3：id、lineage.inputs、acl、version、state 由框架填寫
+    type: str
+    payload: dict[str, Any]
+    support: list[Support]
+
+
+@dataclass
+class Dropped:
+    input_id: str
+    reason: str
+
+
+@dataclass
+class Proposal:
+    replaces_id: str
+    draft: Draft
+
+
+@dataclass
+class Check:
+    level: Literal["error", "warning", "info"]  # info 只記錄，不影響審核狀態與執行狀態（3.5）
+    code: str
+    target: str
+    detail: str = ""
+
+
+@dataclass
+class StageResult:
+    outputs: list[Draft] = field(default_factory=list)
+    dropped: list[Dropped] = field(default_factory=list)
+    proposals: list[Proposal] = field(default_factory=list)
+    checks: list[Check] = field(default_factory=list)
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+
+class ModelHandle(Protocol):
+    def call(self, model: str, messages: list[dict[str, Any]], *, cache: bool = True, **options: Any) -> Any: ...
+
+
+class OcrLine(TypedDict):
+    text: str
+    bbox: list[float]  # x0, y0, x1, y1，正規化到 0–1（相對於送入的影像）
+    confidence: float
+
+
+class OcrHandle(Protocol):  # engine 須列在 manifest 的 models
+    def read(self, engine: str, image: bytes, media_type: str) -> list[OcrLine]: ...
+
+
+class BlobHandle(Protocol):
+    def read(self, record_id: str) -> bytes: ...
+    def put(self, data: bytes, media_type: str) -> str: ...
+
+
+class SourceHandle(Protocol):  # 僅 Acquire；skeleton 不提供
+    def fetch(self, item: Any) -> bytes: ...
+
+
+class StageContext(Protocol):  # 5.2：新增 handle 屬於 spec 變更
+    model: ModelHandle
+    ocr: OcrHandle
+    blob: BlobHandle
+    source: SourceHandle
+
+    def log(self, message: str, **fields: Any) -> None: ...
+    def metric(self, name: str, value: float) -> None: ...
+
+
+class Run(Protocol):  # plugin 套件須匯出名為 run 的函式
+    def __call__(self, ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict[str, Any]) -> StageResult: ...

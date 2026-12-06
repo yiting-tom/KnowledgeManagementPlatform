@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>KMP 結果檢視</title>
+<style>
+:root { --native:#2f6fb0; --ocr:#b7791f; --model:#7c4dbd; --program:#2e8b57; --line:#d9dde3; --ink:#1c2430; --mute:#667085; --bg:#f5f6f8; }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.55 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; color:var(--ink); background:var(--bg); }
+header { display:flex; gap:12px; align-items:center; padding:10px 16px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+h1 { font-size:15px; margin:0 8px 0 0; }
+button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:3px 10px; cursor:pointer; color:var(--ink); }
+button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+button.retained { border-style:dashed; }
+main { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:16px; padding:16px; align-items:start; }
+@media (max-width:1000px) { main { grid-template-columns:1fr; } }
+#stage { position:sticky; top:62px; }
+#canvas { position:relative; background:#fff; border:1px solid var(--line); line-height:0; }
+#canvas img { width:100%; }
+.box { position:absolute; border:1.5px solid var(--native); background:transparent; cursor:pointer; padding:0; border-radius:0; }
+.box:hover, .box.sel { background:rgba(47,111,176,.18); border-width:2.5px; }
+.box.picture { border-color:var(--model); } .box.internal { border-color:#98a2b3; border-style:dashed; }
+.legend { color:var(--mute); font-size:12px; margin-top:6px; }
+section { background:#fff; border:1px solid var(--line); border-radius:8px; margin-bottom:12px; }
+section > h2 { font-size:13px; margin:0; padding:8px 12px; border-bottom:1px solid var(--line); color:var(--mute); font-weight:600; }
+.card { padding:8px 12px; border-bottom:1px solid #eef0f3; scroll-margin-top:70px; }
+.card:last-child { border-bottom:0; } .card.sel { background:#eef5fc; } .card.sub { margin:6px 0 0 14px; padding:6px 10px; border:0; border-left:3px solid var(--line); }
+.meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--mute); margin-bottom:3px; }
+.tag { border-radius:4px; padding:0 6px; color:#fff; font-size:11px; }
+.tag.native{background:var(--native)} .tag.ocr{background:var(--ocr)} .tag.model{background:var(--model)} .tag.program{background:var(--program)}
+.tag.retained{background:#fff;color:#b42318;border:1px dashed #b42318} .tag.plain{background:#eef0f3;color:var(--ink)}
+.text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:300px; overflow:auto; }
+.card img { max-width:220px; max-height:160px; border:1px solid var(--line); display:block; margin:4px 0; }
+table.t { border-collapse:collapse; margin:4px 0; } table.t td, table.t th { border:1px solid var(--line); padding:2px 8px; text-align:left; } table.t th { background:#f0f2f5; }
+details { margin-top:4px; } summary { cursor:pointer; color:var(--mute); font-size:12px; } pre { background:#f7f8fa; padding:8px; overflow:auto; font-size:12px; margin:4px 0 0; max-height:320px; }
+.check { padding:4px 12px; font-size:13px; } .error{color:#b42318} .warning{color:#b7791f} .info{color:var(--mute)}
+s { color:#b42318; }
+</style>
+<header><h1 id="title"></h1><span id="sources"></span><span id="pages"></span><span style="flex:1"></span><span id="filters"></span><button id="runsBtn"></button></header>
+<main>
+  <div id="stage"><div id="canvas"></div><div class="legend">框線：藍＝文字、表格、圖表；紫＝圖片；灰虛線＝階段內部的圖形與連接線。點框或右側的項目可互相對照。備忘稿與沒有位置的內容不會有框。</div></div>
+  <div id="side"></div>
+</main>
+<script>
+const D = /*DATA*/;
+const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kind = (r) => r.type.split('@')[0].split('/').pop().split('.').pop();
+const at = (r) => r.locators[0] || {};
+const byId = Object.fromEntries(D.records.map((r) => [r.id, r]));
+const DERIVED = ['ocr', 'figure_type', 'figure'];
+const SRC = D.sources.filter((s) => D.pages.some((p) => p.source === s));
+let src = SRC[SRC.length - 1], page = D.pages.find((p) => p.source === src)?.page, sel = null, showRuns = false, hide = new Set();
+// 與另一個版本比較：內容（不含帶有版本 id 的欄位）在另一版同一頁找不到的，標為「此版才有」
+const sig = (r) => at(r).page + '|' + r.type + '|' + JSON.stringify(r.payload, (k, v) => ['target', 'members', 'asset', 'container', 'from', 'to'].includes(k) ? undefined : v);
+const sigs = {}; for (const r of D.records) (sigs[at(r).source] ??= new Set()).add(sig(r));
+const other = () => SRC[SRC.indexOf(src) - 1] ?? SRC[SRC.indexOf(src) + 1];
+const changed = (r) => SRC.length > 1 && !sigs[other()]?.has(sig(r));
+
+function marked(p) {  // 上下標、刪除線、強調、超連結
+  let out = '', i = 0;
+  for (const s of [...(p.spans || [])].sort((a, b) => a.start - b.start)) {
+    let seg = esc(p.text.slice(s.start, s.end));
+    for (const m of s.marks) seg = {sup:`<sup>${seg}</sup>`, sub:`<sub>${seg}</sub>`, strike:`<s>${seg}</s>`, bold:`<b>${seg}</b>`, italic:`<i>${seg}</i>`, underline:`<u>${seg}</u>`,
+      color:`<span style="color:${esc(s.color?.hex)}">${seg}</span>`, highlight:`<mark>${seg}</mark>`, link:`<a href="${esc(s.link)}">${seg}</a>`}[m] || seg;
+    out += esc(p.text.slice(i, s.start)) + seg; i = s.end;
+  }
+  return out + esc(p.text.slice(i));
+}
+function grid(p) {
+  const rows = Array.from({length: p.rows}, () => []);
+  for (const c of p.cells) rows[c.row]?.push(c);
+  return '<table class="t">' + rows.map((r) => '<tr>' + r.sort((a, b) => a.col - b.col).map((c) => {
+    const tag = c.header ? 'th' : 'td', fill = c.fill ? ` style="background:${esc(c.fill.hex)}33" title="${esc(c.fill.name)}底"` : '';
+    return `<${tag}${c.rowspan ? ` rowspan=${c.rowspan}` : ''}${c.colspan ? ` colspan=${c.colspan}` : ''}${fill}>${esc(c.text)}</${tag}>`;
+  }).join('') + '</tr>').join('') + '</table>';
+}
+function body(r) {
+  const p = r.payload, k = kind(r);
+  if (k === 'text' && r.stage === 'extract') return `<div class="text">${marked(p)}</div>`;
+  if (k === 'table') return grid(p);
+  if (k === 'picture') return (D.assets[p.asset] ? `<img src="${D.assets[p.asset]}">` : `<div class="info">（${esc(p.media_type)}，無法顯示）</div>`) + (p.alt ? `<div class="info">替代文字：${esc(p.alt)}</div>` : '');
+  if (k === 'figure_type') return `<div>${esc(p.figure_type)}</div>`;
+  if (k === 'structure') return `<div class="text">${esc(p.kind)}${p.note ? '：' + esc(p.note) : ''}\n${(p.edges || []).map((e) => `${esc(e.from_text || '?')} ${e.directed ? '→' : '—'} ${esc(e.to_text || '?')}`).join('\n')}${
+    p.members.map((m) => '・' + esc(label(byId[m]))).join('\n')}</div>`;
+  return `<div class="text">${esc(p.text ?? '')}</div>`;
+}
+const label = (r) => r ? (r.payload.text || r.payload.name || kind(r)).replace(/\s+/g, ' ').slice(0, 40) : '（不在這份資料裡）';
+function card(r, sub) {
+  const p = r.payload, a = at(r);
+  const el = $(`<div class="card${sub ? ' sub' : ''}${sel === r.id ? ' sel' : ''}" id="c-${r.id}">
+    <div class="meta"><b>${esc(r.type.replace('core/node.', '').replace('@0', ''))}</b>
+      ${changed(r) ? '<span class="tag retained">此版才有</span>' : ''}${p.origin ? `<span class="tag ${p.origin}">${p.origin}</span>` : ''}${p.visibility === 'retained' ? `<span class="tag retained">保留：${esc(p.retained_as)}</span>` : ''}
+      ${p.role ? `<span class="tag plain">${esc(p.role)}${p.level != null ? ' ' + p.level : ''}</span>` : ''}${p.kind && kind(r) !== 'structure' ? `<span class="tag plain">${esc(p.kind)}</span>` : ''}
+      <span>${esc(a.anchor || '')}</span><span>${esc(r.producer.plugin)}${r.producer.model ? ' · ' + esc(r.producer.model) : ''}</span>${r.state !== 'active' ? `<span class="tag plain">${esc(r.state)}</span>` : ''}</div>
+    ${body(r)}
+    <details><summary>原始內容與出處</summary><pre>${esc(JSON.stringify({id: r.id, rev: r.rev, payload: p, locators: r.locators, support: r.support}, null, 1))}</pre></details></div>`);
+  el.addEventListener('click', (e) => { if (!e.target.closest('details,a')) { sel = r.id; draw(false); } });
+  for (const d of D.records.filter((x) => DERIVED.includes(kind(x)) && x.payload.target === r.id)) el.append(card(d, true));
+  return el;
+}
+function section(title, cards) {
+  const s = $(`<section><h2>${title}（${cards.length}）</h2></section>`);
+  cards.forEach((c) => s.append(c));
+  return cards.length ? s : '';
+}
+function draw(scroll = true) {
+  document.getElementById('title').textContent = D.project;
+  const pg = document.getElementById('pages'); pg.replaceChildren();
+  const sb = document.getElementById('sources'); sb.replaceChildren();
+  if (SRC.length > 1) SRC.forEach((s, i) => { const b = $(`<button class="${s === src ? 'on' : ''}" title="${esc(s)}">版本 ${i + 1}</button>`); b.onclick = () => { src = s; sel = null; draw(); }; sb.append(b, ' '); });
+  for (const p of D.pages.filter((p) => p.source === src)) { const diff = D.records.some((r) => at(r).source === src && at(r).page === p.page && changed(r));
+    const b = $(`<button class="${p.page === page ? 'on' : ''}${p.retained ? ' retained' : ''}" title="${p.retained ? '隱藏的投影片' : ''}${diff ? ' 與另一版不同' : ''}">${p.page}${diff ? ' •' : ''}</button>`); b.onclick = () => { page = p.page; sel = null; draw(); }; pg.append(b, ' '); }
+  const bad = D.runs.flatMap((r) => r.checks), n = (l) => bad.filter((c) => c.level === l).length;
+  const rb = document.getElementById('runsBtn'); rb.textContent = `執行與檢查：error ${n('error')}・warning ${n('warning')}・info ${n('info')}`; rb.className = showRuns ? 'on' : ''; rb.onclick = () => { showRuns = !showRuns; draw(); };
+  const fl = document.getElementById('filters'); fl.replaceChildren();
+  for (const o of ['native', 'ocr', 'model', 'program']) { const b = $(`<button class="${hide.has(o) ? '' : 'on'}">${o}</button>`); b.onclick = () => { hide.has(o) ? hide.delete(o) : hide.add(o); draw(); }; fl.append(b, ' '); }
+
+  const here = D.records.filter((r) => r.locators.some((l) => l.page === page && l.source === src) && !hide.has(r.payload.origin)).sort((a, b) => (at(a).order ?? 1e9) - (at(b).order ?? 1e9));
+  const cur = D.pages.find((p) => p.page === page && p.source === src), canvas = document.getElementById('canvas');
+  canvas.replaceChildren(cur?.image ? $(`<img src="${cur.image}">`) : $('<div style="padding:40px;line-height:1.5">沒有頁面影像</div>'));
+  const hit = sel && byId[sel] ? (at(byId[sel]).anchor ?? sel) : null;
+  for (const r of here.filter((r) => r.stage === 'extract' && at(r).region && !DERIVED.includes(kind(r)) && kind(r) !== 'structure' && kind(r) !== 'container')) {
+    const [x0, y0, x1, y1] = at(r).region, internal = r.type.startsWith('pptx/');
+    const b = $(`<button class="box ${kind(r)}${internal ? ' internal' : ''}${hit === at(r).anchor ? ' sel' : ''}" title="${esc(label(r))}" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%"></button>`);
+    b.onclick = () => { sel = r.id; draw(false); document.getElementById('c-' + r.id)?.scrollIntoView({block: 'center', behavior: 'smooth'}); };
+    canvas.append(b);
+  }
+  const side = document.getElementById('side'); side.replaceChildren();
+  if (showRuns) {
+    const s = $('<section><h2>執行與檢查（整份文件）</h2></section>');
+    for (const r of D.runs) { s.append($(`<div class="check"><b class="${r.status === 'ok' ? '' : 'error'}">[${esc(r.status)}]</b> ${esc(r.stage)} · ${esc(r.plugin)}</div>`)); for (const c of r.checks) s.append($(`<div class="check ${esc(c.level)}">　${esc(c.level)} · ${esc(c.code)} ${esc(c.detail || c.target || '')}</div>`)); }
+    side.append(s);
+  }
+  const ex = here.filter((r) => r.stage === 'extract'), is = (r, ...ks) => ks.includes(kind(r));
+  const whole = ex.filter((r) => is(r, 'page_image') || (is(r, ...DERIVED) && byId[r.payload.target] && is(byId[r.payload.target], 'page_image')));
+  side.append(
+    section('Densify：這一頁的單元', here.filter((r) => r.stage === 'densify').map((r) => card(r))),
+    section('Extract：頁面上的內容（依閱讀順序）', ex.filter((r) => !is(r, ...DERIVED, 'structure', 'page_image', 'container') && !r.type.startsWith('pptx/')).map((r) => card(r))),
+    section('Extract：元素之間的關係', ex.filter((r) => is(r, 'structure')).map((r) => card(r))),
+    section('Extract：整頁（頁面影像、整頁 OCR、整頁解讀）', whole.filter((r) => !is(r, 'page_image')).map((r) => card(r))),
+    section('Extract：階段內部（不交給下游）', ex.filter((r) => r.type.startsWith('pptx/') || is(r, 'container')).map((r) => card(r))),
+    section('之後的階段', here.filter((r) => !['extract', 'densify'].includes(r.stage)).map((r) => card(r))));
+  if (scroll) window.scrollTo(0, 0);
+}
+draw();
+</script>
+</html>

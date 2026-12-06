@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知識管理平台 架構規劃</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf7; --fg:#1d2430; --mute:#667085; --line:#d9d6cf; --card:#fff; --acc:#0f6e6e; --acc2:#b4541a; --soft:#e6f1f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e8eaed; --mute:#98a2b3; --line:#343b45; --card:#1c2229; --acc:#5cc4c0; --acc2:#f0a36b; --soft:#1d3536; } }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--fg); font: 400 clamp(15px,1.55vw,24px)/1.55 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  section { height: 100vh; scroll-snap-align: start; padding: 6vh 7vw 7vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4vh; position: relative; overflow: hidden; }
+  section::after { content: attr(data-n) " / 18"; position: absolute; right: 3vw; bottom: 2.5vh; font-size: .6em; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .eyebrow { color: var(--acc); font-size: .68em; font-weight: 600; letter-spacing: .14em; }
+  h1 { font-size: 2.7em; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 1.65em; line-height: 1.3; font-weight: 700; text-wrap: balance; max-width: 26em; }
+  p.lead { color: var(--mute); max-width: 38em; }
+  b, strong { font-weight: 650; }
+  em { font-style: normal; color: var(--acc2); font-weight: 650; }
+  ul { padding-left: 1.2em; display: grid; gap: .5em; max-width: 42em; }
+  .grid { display: grid; gap: 1.2vw; }
+  .g2 { grid-template-columns: repeat(2,1fr); } .g3 { grid-template-columns: repeat(3,1fr); } .g4 { grid-template-columns: repeat(4,1fr); } .g5 { grid-template-columns: repeat(5,1fr); } .g6 { grid-template-columns: repeat(6,1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1em 1.1em; font-size: .78em; }
+  .card h3 { font-size: 1.15em; margin-bottom: .35em; }
+  .card .k { color: var(--acc); font-size: .82em; font-weight: 650; letter-spacing: .06em; display: block; margin-bottom: .2em; }
+  .card p + p { margin-top: .4em; }
+  .mute { color: var(--mute); }
+  .map { position: absolute; top: 3.5vh; right: 3vw; display: flex; gap: .35em; font-size: .52em; color: var(--mute); }
+  .map span { border: 1px solid var(--line); border-radius: 4px; padding: .05em .55em; }
+  .map span:first-child { margin-right: .8em; }
+  .map .on { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 650; }
+  .flow { display: flex; align-items: stretch; gap: .5vw; font-size: .78em; }
+  .flow > div { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .8em .9em; }
+  .flow > i { align-self: center; font-style: normal; color: var(--mute); }
+  .flow .hi { background: var(--soft); border-color: var(--acc); }
+  .band { background: var(--soft); border-left: 4px solid var(--acc); border-radius: 6px; padding: .7em 1em; font-size: .82em; max-width: 52em; }
+  .dia { font-size: .72em; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .55em .8em; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  .node.hi { background: var(--soft); border-color: var(--acc); }
+  .node small, .dia small { color: var(--mute); font-size: .88em; }
+  .frame { border: 1.5px dashed var(--acc); border-radius: 12px; padding: 1.3em .9em .9em; position: relative; }
+  .frame > .tag { position: absolute; top: -.8em; left: 1em; background: var(--bg); padding: 0 .5em; color: var(--acc); font-weight: 650; }
+  .arr { align-self: center; text-align: center; color: var(--mute); }
+  .chip { display: inline-block; border: 1px solid var(--line); border-radius: 99px; padding: .05em .75em; background: var(--bg); margin: .15em; }
+  .col { display: flex; flex-direction: column; gap: .5em; justify-content: center; }
+  .bar { border: 1px solid var(--line); border-radius: 5px; padding: .1em .6em; }
+  svg.shape { width: 100%; height: 5.5vh; display: block; }
+  table { border-collapse: collapse; width: 100%; font-size: .76em; }
+  th, td { text-align: left; padding: .55em .8em; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--mute); font-weight: 600; font-size: .9em; }
+  td:first-child { font-weight: 650; white-space: nowrap; }
+  ol.doors { padding-left: 1.4em; display: grid; grid-template-columns: 1fr 1fr; gap: .5em 3vw; font-size: .82em; }
+  @media (max-width: 800px) { .map { display: none; } html { scroll-snap-type: none; } section { height: auto; min-height: 100vh; } .grid, ol.doors { grid-template-columns: 1fr !important; } .grid > * { grid-column: auto !important; grid-row: auto !important; } .flow { flex-direction: column; } .flow > i { transform: rotate(90deg); } }
+  @media print { html { scroll-snap-type: none; } section { page-break-after: always; } @page { size: 16in 9in; margin: 0; } }
+</style>
+</head>
+<body>
+
+<section data-n="1">
+  <span class="eyebrow">架構規劃 · 2026-12</span>
+  <h1>公司級知識管理平台<br>與 agent 標準化</h1>
+  <p class="lead">把各團隊各自實作的知識管理，收斂成一套所有團隊都能遷入的平台：共用的流程、規格與權限機制，並保留各團隊擴充的空間。</p>
+</section>
+
+<section data-n="2">
+  <span class="eyebrow">簡報結構</span>
+  <h2>由上而下：先談意義與全貌，再展開各部分，最後談落地</h2>
+  <div class="grid g4 dia" style="align-items:stretch">
+    <div class="frame col" style="justify-content:flex-start"><span class="tag">第 0 層　為什麼</span>
+      <div class="node"><b>現況</b><small>要解決什麼問題</small></div>
+      <div class="node"><b>定位</b><small>我們交付什麼</small></div>
+    </div>
+    <div class="frame col" style="justify-content:flex-start"><span class="tag">第 1 層　全貌</span>
+      <div class="node hi"><b>系統全貌</b><small>一張圖看完整個系統</small></div>
+      <div class="node hi"><b>四條原則</b><small>貫穿所有部分的設計原則</small></div>
+    </div>
+    <div class="frame col" style="justify-content:flex-start"><span class="tag">第 2 層　各部分</span>
+      <div class="node"><b>供給</b><small>治理 · Pipeline · 審核與 artifact</small></div>
+      <div class="node"><b>取用</b><small>Access layer · Agent 標準化</small></div>
+      <div class="node"><b>橫跨</b><small>擴充 · 變動管理</small></div>
+    </div>
+    <div class="frame col" style="justify-content:flex-start"><span class="tag">第 3 層　落地</span>
+      <div class="node"><b>技術架構</b></div>
+      <div class="node"><b>導入與時程</b></div>
+      <div class="node"><b>難以回頭的決定</b></div>
+      <div class="node"><b>需要的支持</b></div>
+    </div>
+  </div>
+  <p class="lead">每一層只回答該層的問題。第 2 層的每一頁，都是第 1 層那張圖的某一塊，也都是四條原則的具體應用。</p>
+</section>
+
+<section data-n="3">
+  <span class="eyebrow">第 0 層 · 為什麼</span>
+  <h2>各團隊做的事大同小異，卻各做一套</h2>
+  <div class="grid g3">
+    <div class="card"><span class="k">重複</span><h3>同樣的流程，各寫一次</h3><p>差異只在 domain knowledge、資料來源與使用者需求；解析、整理、檢索的做法相近。</p></div>
+    <div class="card"><span class="k">管控</span><h3>機密分級沒有延伸到知識</h3><p>檔案有分級，但轉成知識、交給 agent 之後，need-to-know 沒有一致的執行點。</p></div>
+    <div class="card"><span class="k">Agent</span><h3>各組各寫，無法互通與究責</h3><p>沒有統一框架與知識存取介面；agent 取用了什麼、輸出流向哪裡，無從追溯。</p></div>
+  </div>
+  <p class="lead">知識的載體是 pptx、pdf、docx、xlsx 等辦公文件；公司已有私有雲與 self-hosted LLM / VLM。</p>
+</section>
+
+<section data-n="4">
+  <span class="eyebrow">第 0 層 · 是什麼</span>
+  <h2>我們交付的是平台，不是一個應用</h2>
+  <div class="grid g3">
+    <div class="card"><span class="k">1</span><h3>規格</h3><p>各階段的輸入輸出契約與資料模型。所有團隊遵循同一份。</p></div>
+    <div class="card"><span class="k">2</span><h3>參考實作</h3><p>平台本身就是規格的預設實作，提供可直接使用的基本功能。</p></div>
+    <div class="card"><span class="k">3</span><h3>符合性測試</h3><p>各團隊用來驗證自己的擴充是否符合規格。</p></div>
+  </div>
+  <div class="band"><b>設計立場：</b>提供最佳解，不遷就既有做法。彈性只經由擴充點提供：<em>契約固定，實作自由</em>。各團隊遷入平台，不採各自保留系統再串接的做法。</div>
+</section>
+
+<section data-n="5">
+  <span class="eyebrow">第 1 層 · 全貌</span>
+  <h2>從來源文件到 agent，一條受治理的路徑</h2>
+  <div class="frame dia"><span class="tag">治理：誰擁有、誰可用、誰核准（project、grant、簽核、稽核）</span>
+    <div class="grid" style="grid-template-columns:1fr 1.2em 1.25fr 1.2em 1fr 1.2em 1fr 1.2em 1fr; gap:.6em .3em">
+      <div class="arr" style="grid-column:3"><b>供給側擴充：plugin</b> ↓</div>
+      <div class="arr" style="grid-column:9"><b>需求側擴充：agent template</b> ↓</div>
+      <div class="node" style="grid-column:1"><b>來源文件</b><small>辦公文件；來源系統為正本</small></div><div class="arr">→</div>
+      <div class="node"><b>Pipeline</b><small>六個階段，把文件變成與消費方式無關的知識</small></div><div class="arr">→</div>
+      <div class="node hi"><b>Artifact</b><small>知識的發佈形態；授權與稽核的單位</small></div><div class="arr">→</div>
+      <div class="node"><b>Access layer</b><small>唯一的權限執行點</small></div><div class="arr">→</div>
+      <div class="node"><b>人與 agent</b><small>agent 以統一 template 開發</small></div>
+      <div class="arr" style="grid-column:3">↑ <b>審核</b>：人的判斷以疊加層保留</div>
+      <div class="arr" style="grid-column:5 / 8">↑ 撤回與收緊在此立即生效</div>
+      <div class="node" style="grid-column:1 / -1; flex-direction:row; gap:1.5em"><b>平台治理與營運</b><span>版本管理 · 符合性測試 · model gateway · 資源計量 · 監控與回饋</span></div>
+    </div>
+  </div>
+  <p class="lead">資料管理 project 之內自由處理；知識離開時只能以 artifact 的形態，並且只能經過 access layer。</p>
+</section>
+
+<section data-n="6">
+  <span class="eyebrow">第 1 層 · 原則</span>
+  <h2>四條原則，貫穿系統的每個部分</h2>
+  <div class="grid g4">
+    <div class="card"><span class="k">原則 1</span><h3>Project 是唯一的單位</h3><p>擁有、授權、隔離、計量，都以 project 為單位。權限跟著資料的 owner 走。</p><p class="mute">展開於：治理、技術架構</p></div>
+    <div class="card"><span class="k">原則 2</span><h3>每種流動只有一個出入口</h3><p>知識離開 project 只能是 artifact；取用只經 access layer；model 呼叫只經同一個 gateway。</p><p class="mute">展開於：Artifact、Access layer、Agent</p></div>
+    <div class="card"><span class="k">原則 3</span><h3>契約固定，實作自由</h3><p>平台定契約與邊界；團隊在邊界內自由實作，以符合性測試驗證。</p><p class="mute">展開於：Pipeline、Agent、擴充</p></div>
+    <div class="card"><span class="k">原則 4</span><h3>版本不可變，指標可移動</h3><p>所有會變的東西都留下不可改的版本；「現行版」經核准才移動，可以回復。</p><p class="mute">展開於：審核、變動管理</p></div>
+  </div>
+  <div class="band">後面各部分的設計，都可以從這四條推導出來。<b>若某個細節與原則衝突，改的是細節。</b></div>
+</section>
+
+<section data-n="7">
+  <div class="map" aria-hidden="true"><span class="on">治理</span><span>來源</span><span>Pipeline</span><span>Artifact</span><span>Access</span><span>Agent</span></div>
+  <span class="eyebrow">第 2 層 · 供給 › 治理 · 原則 1</span>
+  <h2>權限跟著資料的 owner 走，不跟著個人</h2>
+  <div class="grid dia" style="grid-template-columns:1fr 1.15fr 1fr; gap:1vw; align-items:stretch">
+    <div class="frame col"><span class="tag">資料管理 project（擁有）</span>
+      <div class="node"><b>知識</b><small>在 project 內處理與審核</small></div>
+      <div class="arr">↓ 發佈</div>
+      <div style="text-align:center"><span class="chip">artifact A</span><span class="chip">artifact B</span></div>
+      <small style="text-align:center">自己指定簽核人員；更敏感的資料另立 project</small>
+    </div>
+    <div class="col">
+      <div class="node">← ① 申請取用 artifact A</div>
+      <div class="node">② 資料方的簽核人員核准<small>走公司既有的簽核系統</small></div>
+      <div class="node hi"><b>③ Grant 成立</b> →<small>調取 project × artifact；經 access layer 取用</small></div>
+    </div>
+    <div class="frame col"><span class="tag">資料調取 project（使用）</span>
+      <div style="text-align:center"><span class="chip">人</span><span class="chip">已註冊的 agent</span></div>
+      <small style="text-align:center">同部門的人預設屬於同一個，由 HR 系統同步</small>
+      <small style="text-align:center">沒有 grant 時只看得到 catalog 上的說明</small>
+    </div>
+  </div>
+  <ul>
+    <li><b>預設拒絕</b>；不做個人層級的 clearance，人員異動只需調整 project 成員。</li>
+    <li><b>機密分級不決定誰能看</b>：等級照常標註並隨輸出帶出，誰能取用完全由 project 與 grant 決定。</li>
+  </ul>
+</section>
+
+<section data-n="8">
+  <div class="map" aria-hidden="true"><span>治理</span><span>來源</span><span class="on">Pipeline</span><span>Artifact</span><span>Access</span><span>Agent</span></div>
+  <span class="eyebrow">第 2 層 · 供給 › Pipeline · 原則 3</span>
+  <h2>六個階段，每個階段脫離一種依賴</h2>
+  <div class="grid g6">
+    <div class="card"><span class="k">0 Acquire</span><h3>脫離位置</h3><p class="mute">從來源系統取得不可變的副本</p></div>
+    <div class="card"><span class="k">1 Extract</span><h3>脫離格式</h3><p class="mute">把各種檔案轉成統一的文件模型</p></div>
+    <div class="card"><span class="k">2 Densify</span><h3>脫離容器</h3><p class="mute">切成可獨立理解的知識單位</p></div>
+    <div class="card"><span class="k">3 Cluster</span><h3>脫離來源</h3><p class="mute">找出相同、相關、衝突、取代</p></div>
+    <div class="card"><span class="k">4 Synthesize</span><h3>脫離實例</h3><p class="mute">合併並解決衝突，形成知識</p></div>
+    <div class="card"><span class="k">5 Compose</span><h3>加上消費端</h3><p class="mute">投影成 artifact 的各種格式</p></div>
+  </div>
+  <div class="dia">
+    <svg class="shape" viewBox="0 0 600 50" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,22 200,22 300,3 400,3 500,20 600,8 600,42 500,30 400,47 300,47 200,28 0,28" fill="var(--soft)" stroke="var(--acc)" vector-effect="non-scaling-stroke"/></svg>
+    <div class="grid g6" style="text-align:center"><small>1 : 1</small><small>1 : 1</small><small>1 : n 發散</small><small>n : m</small><small>n : 1 收斂</small><small>1 : k 依消費端展開</small></div>
+  </div>
+  <ul>
+    <li><b>每個階段都有可用程式檢查的不變量</b>，例如每個主張都能追回來源的頁或區塊。</li>
+    <li><b>各階段的做法是 plugin</b>，平台提供基本版本，團隊可替換。</li>
+    <li><b>所有階段共用一份資料契約</b>：id、出處、權限標籤、版本。</li>
+  </ul>
+</section>
+
+<section data-n="9">
+  <div class="map" aria-hidden="true"><span>治理</span><span>來源</span><span class="on">Pipeline</span><span class="on">Artifact</span><span>Access</span><span>Agent</span></div>
+  <span class="eyebrow">第 2 層 · 供給 › 審核與 artifact · 原則 2、4</span>
+  <h2>人的判斷被保留；知識以 artifact 的形態離開</h2>
+  <div class="grid g2">
+    <div class="card"><h3>審核是疊加層</h3>
+      <div class="dia col" style="font-size:.9em; margin:.5em 0">
+        <div class="node">機器產出<small>可以重跑</small></div>
+        <div class="arr">＋</div>
+        <div class="node hi">審核疊加層<small>核准 · 退回 · 修正 · 裁決</small></div>
+        <div class="arr">＝</div>
+        <div class="node"><b>審核後的視圖</b><small>下游只讀這一層</small></div>
+      </div>
+      <p class="mute">重跑不會覆蓋人工審核。審核範圍由各資料管理 project 設定：不審、只審被標記的、抽樣、全審。</p></div>
+    <div class="card"><h3>Artifact 是唯一的發佈邊界</h3>
+      <div class="dia col" style="font-size:.9em; margin:.5em 0">
+        <div class="node"><b>知識</b><small>資產；留在資料管理 project 內</small></div>
+        <div class="arr">↓ Compose：同一份知識，多種格式</div>
+        <div style="text-align:center"><span class="chip">OKF</span><span class="chip">Graph</span><span class="chip">AAS</span><span class="chip">chunk set</span></div>
+        <div class="arr">↓ 發佈（明確的動作）</div>
+        <div class="node hi"><b>Artifact</b><small>產品；catalog、grant、稽核的單位</small></div>
+      </div>
+      <p class="mute">知識是資產，artifact 是產品，取用是服務。</p></div>
+  </div>
+</section>
+
+<section data-n="10">
+  <div class="map" aria-hidden="true"><span>治理</span><span>來源</span><span>Pipeline</span><span>Artifact</span><span class="on">Access</span><span>Agent</span></div>
+  <span class="eyebrow">第 2 層 · 取用 › Access layer · 原則 2</span>
+  <h2>所有取用都經過同一個權限執行點</h2>
+  <div class="grid dia" style="grid-template-columns:.8fr 1.2em 2.4fr 1.2em 1fr; gap:.4em; align-items:stretch">
+    <div class="col"><div class="node"><b>人</b></div><div class="node"><b>已註冊的 agent</b></div><small style="text-align:center">REST · MCP · A2A<br>只是傳輸方式</small></div>
+    <div class="arr">→</div>
+    <div class="frame col"><span class="tag">Access layer</span>
+      <div class="grid g4" style="gap:.4em">
+        <div class="node">① 驗證身分<small>綁定一個調取 project</small></div>
+        <div class="node">② 檢查 grant<small>預設拒絕</small></div>
+        <div class="node">③ 套用處理規則<small>依機密等級</small></div>
+        <div class="node">④ 記錄稽核</div>
+      </div>
+      <small style="text-align:center">只交付知識，不產生答案；生成由消費端負責</small>
+    </div>
+    <div class="arr">→</div>
+    <div class="col"><div class="node">Project A 的 artifact</div><div class="node">Project B 的 artifact</div><small style="text-align:center">分開儲存<br>只在這一層合併結果</small></div>
+  </div>
+  <div class="card"><b>每個回傳項目都帶：</b>內容 · 所屬 artifact 與版本 · 項目 id · 機密等級 · 來源 project · 審核狀態 · 原始位置。<span class="mute">agent 的標籤傳遞、引用出處、撤回，全部依賴這組欄位。</span></div>
+  <div class="band"><b>收緊立即生效，放寬等發佈。</b>撤回、等級上調、授權撤銷，在這一層立即生效，連已被鎖定的舊版本也一樣。</div>
+</section>
+
+<section data-n="11">
+  <div class="map" aria-hidden="true"><span>治理</span><span>來源</span><span>Pipeline</span><span>Artifact</span><span>Access</span><span class="on">Agent</span></div>
+  <span class="eyebrow">第 2 層 · 取用 › Agent 標準化 · 原則 2、3</span>
+  <h2>把治理延伸到交付之後</h2>
+  <p class="lead">Agent 由各 project team 開發，一律使用平台提供的 template。Template 掌握知識進出的五個邊界，其餘歸 team。</p>
+  <div class="frame dia"><span class="tag">Agent template（平台提供）</span>
+    <div class="grid" style="grid-template-columns:1fr 1.2em 1.3fr 1.2em 1fr; gap:.4em; align-items:center">
+      <div class="col">
+        <div class="node"><b>① 進入</b><small>只經 access layer 取得知識</small></div>
+        <div class="node"><b>④ 橫向</b><small>agent 之間傳遞不得繞過授權</small></div>
+      </div>
+      <div class="arr">→</div>
+      <div class="col">
+        <div class="node"><b>② 送往 model</b><small>一律經同一個 model gateway</small></div>
+        <div class="node hi"><b>Team 的程式碼</b><small>prompt · 工具 · 流程（自由決定）</small></div>
+        <div class="node"><b>③ 留存</b><small>記憶與快取會接收撤回</small></div>
+      </div>
+      <div class="arr">→</div>
+      <div class="node"><b>⑤ 離開</b><small>輸出自動帶機密等級與出處</small></div>
+    </div>
+  </div>
+  <ul>
+    <li><b>輸出的機密等級</b>取該次執行讀過的最高等級，只會標高、不會標低。</li>
+    <li><b>執行環境受平台管控</b>：team 的程式碼無法直接連到儲存、model 或網路。</li>
+  </ul>
+</section>
+
+<section data-n="12">
+  <div class="map" aria-hidden="true"><span>治理</span><span>來源</span><span class="on">Pipeline</span><span>Artifact</span><span>Access</span><span class="on">Agent</span></div>
+  <span class="eyebrow">第 2 層 · 橫跨 › 擴充 · 原則 3</span>
+  <h2>契約固定，實作自由</h2>
+  <table>
+    <tr><th>擴充點</th><th>團隊提供</th><th>平台負責</th></tr>
+    <tr><td>Pipeline plugin</td><td>各階段的處理邏輯，例如某種檔案格式的解析</td><td>排程、重試、不變量檢查、id 配發、記錄實際讀了哪些輸入</td></tr>
+    <tr><td>Composer</td><td>把知識投影成某種格式</td><td>同上；發佈與版本</td></tr>
+    <tr><td>Agent</td><td>Prompt、工具、流程</td><td>知識、model、記憶、輸出通道；機密等級與出處的標註</td></tr>
+  </table>
+  <ul>
+    <li><b>同一種形態</b>：平台呼叫團隊的程式碼，團隊的程式碼只能透過平台給的介面做事，不直接碰儲存、model 或網路。</li>
+    <li><b>同一套上線流程</b>：註冊、通過符合性測試、准入。</li>
+  </ul>
+</section>
+
+<section data-n="13">
+  <span class="eyebrow">第 2 層 · 橫跨 › 變動管理 · 原則 4</span>
+  <h2>所有會變的東西，用同一條原則和同一個迴路管理</h2>
+  <div class="grid g2" style="align-items:center">
+    <div class="band"><b>版本不可變，指標可移動。</b>每個版本固定不改；「現行版」經核准才移動。回復就是把指標移回去。</div>
+    <div class="grid g3 dia" style="gap:.3em .6em; text-align:center">
+      <small></small><small></small><b style="color:var(--acc)">現行版 ▼</b>
+      <div class="node">版本 1</div><div class="node">版本 2</div><div class="node hi">版本 3</div>
+      <small></small><small>▲ 鎖定這一版的使用者</small><small>▲ 跟著現行版的使用者</small>
+    </div>
+  </div>
+  <div class="flow">
+    <div><b>提出</b></div><i>→</i><div><b>與基準比較</b></div><i>→</i><div><b>核准</b></div><i>→</i><div><b>帶版本上線</b></div><i>→</i><div><b>觀測</b></div><i>→</i><div><b>必要時回復</b></div>
+  </div>
+  <table>
+    <tr><th>變動的對象</th><th>例</th><th>比較什麼</th><th>誰核准</th></tr>
+    <tr><td>規則</td><td>共用契約、階段規格、處理規則</td><td>相容性</td><td>中央</td></tr>
+    <tr><td>實作</td><td>Plugin、composer、agent template</td><td>符合性測試與評估結果</td><td>准入由中央；採用由各 project</td></tr>
+    <tr><td>Model</td><td>LLM / VLM 汰換</td><td>評估結果</td><td>中央</td></tr>
+    <tr><td>內容</td><td>文件新增、改版、撤回</td><td>審核結果</td><td>資料管理 project</td></tr>
+  </table>
+</section>
+
+<section data-n="14">
+  <span class="eyebrow">第 3 層 · 落地 › 技術架構</span>
+  <h2>先定邏輯元件與結構，元件選型延後</h2>
+  <div class="grid dia" style="grid-template-columns:1fr 2.6fr 1fr; gap:.5em">
+    <div class="node" style="grid-column:1; grid-row:1 / 4"><b>Control plane</b><small>Project、授權、政策、註冊、catalog</small><small>整合 SSO、HR、簽核系統</small><small>稽核紀錄（正本）</small></div>
+    <div class="node" style="grid-column:2; grid-row:1"><b>Agent runtime</b><small>Template；sandbox 與受管控環境 · 記憶與快取</small></div>
+    <div class="node" style="grid-column:3; grid-row:1 / 4"><b>Observability</b><small>指標、追蹤、需求訊號</small></div>
+    <div class="node hi" style="grid-column:2; grid-row:2"><b>Access plane</b> ↑<small>Access layer 的服務 · serving store（衍生，可重建）</small></div>
+    <div class="node" style="grid-column:2; grid-row:3"><b>Data plane</b> ↑<small>執行 pipeline、model gateway · 來源檔與各層資料（正本）、artifact（衍生）</small></div>
+  </div>
+  <ul>
+    <li><b>正本與衍生資料分開</b>：衍生資料可由正本重建，備份與災難復原只需保證正本。</li>
+    <li><b>任何儲存都不混放兩個資料管理 project 的內容</b>，一個過濾條件的缺陷不會造成外洩。</li>
+    <li><b>全公司的 model 呼叫經同一個 gateway</b>：計量、處理規則的執行、稽核共用一點。</li>
+    <li><b>資源以 project 計量</b>。</li>
+  </ul>
+</section>
+
+<section data-n="15">
+  <span class="eyebrow">第 3 層 · 落地 › 導入</span>
+  <h2>先打通最薄的一條路，再加寬</h2>
+  <div class="grid g4">
+    <div class="card"><span class="k">階段 0</span><h3>Skeleton</h3><p>貫穿所有部分的最薄路徑：pptx、一個 composer、一個 agent；不放機密資料。</p><p class="mute">驗證：九個自動化測試，對應八個難以回頭的決定</p></div>
+    <div class="card"><span class="k">階段 1</span><h3>Pilot</h3><p>一個資料團隊與一個使用團隊，使用真實資料。</p><p class="mute">驗證：品質與治理流程可用；pilot 團隊停用自家做法</p></div>
+    <div class="card"><span class="k">階段 2</span><h3>Early adopters</h3><p>數個團隊；開放 plugin 與 agent 註冊。</p><p class="mute">驗證：團隊能自行擴充，不需平台團隊介入</p></div>
+    <div class="card"><span class="k">階段 3</span><h3>全公司</h3><p>依公司政策訂定遷入期限。</p><p class="mute">驗證：資源治理與營運在規模下成立</p></div>
+  </div>
+  <div class="grid g2 dia" style="max-width:52em; gap:2vw">
+    <div class="col" style="gap:.2em"><b>逐層建置：最後才能驗證接合</b><div class="bar" style="background:linear-gradient(to right,var(--soft) 100%,transparent 100%)">治理</div><div class="bar" style="background:linear-gradient(to right,var(--soft) 100%,transparent 100%)">Pipeline</div><div class="bar" style="background:linear-gradient(to right,var(--soft) 45%,transparent 45%)">Access</div><div class="bar" style="background:linear-gradient(to right,var(--soft) 0%,transparent 0%)">Agent</div></div>
+    <div class="col" style="gap:.2em"><b style="color:var(--acc)">Vertical slice：第一天就驗證接合</b><div class="bar" style="background:linear-gradient(to right,var(--soft) 26%,transparent 26%)">治理</div><div class="bar" style="background:linear-gradient(to right,var(--soft) 26%,transparent 26%)">Pipeline</div><div class="bar" style="background:linear-gradient(to right,var(--soft) 26%,transparent 26%)">Access</div><div class="bar" style="background:linear-gradient(to right,var(--soft) 26%,transparent 26%)">Agent</div></div>
+  </div>
+  <div class="band"><b>依驗收條件推進，不依日期。</b>假設沒被驗證就擴大，會把錯誤複製到更多團隊；而接合點正是最難回頭的地方。</div>
+</section>
+
+<section data-n="16">
+  <span class="eyebrow">第 3 層 · 落地 › 時程</span>
+  <h2>Skeleton 以 10 週完成，第 4 週是預警點</h2>
+  <div class="grid dia" style="grid-template-columns:repeat(10,1fr); gap:.35em">
+    <small style="text-align:center">第 1 週</small><small style="text-align:center">第 2 週</small><small style="text-align:center">第 3 週</small><small style="text-align:center">第 4 週</small><small style="text-align:center">第 5 週</small><small style="text-align:center">第 6 週</small><small style="text-align:center">第 7 週</small><small style="text-align:center">第 8 週</small><small style="text-align:center">第 9 週</small><small style="text-align:center">第 10 週</small>
+    <div class="node" style="grid-column:1 / 2; padding:.35em .6em"><b>M0</b></div>
+    <div class="node hi" style="grid-column:2 / 5; padding:.35em .6em"><b>M1 走通</b></div>
+    <div class="node" style="grid-column:5 / 8; padding:.35em .6em"><b>M2 治理的保證</b></div>
+    <div class="node" style="grid-column:8 / 10; padding:.35em .6em"><b>M3 變動的保證</b></div>
+    <div class="node" style="grid-column:10 / 11; padding:.35em .6em"><b>收尾</b></div>
+  </div>
+  <table>
+    <tr><th>里程碑</th><th>檢查點</th></tr>
+    <tr><td>M0 契約定稿</td><td>共用契約與三個介面通過審閱；環境與測試資料就緒</td></tr>
+    <tr><td>M1 走通</td><td>上傳一份 pptx，agent 的回答能引用到來源的頁</td></tr>
+    <tr><td>M2 治理的保證</td><td>沒有 grant 取不到；儲存隔離；model 呼叫全經 gateway；agent 邊界</td></tr>
+    <tr><td>M3 變動的保證</td><td>撤回立即生效；審核不被重跑覆蓋；版本可鎖定；換 plugin 不改框架</td></tr>
+  </table>
+  <div class="band"><b>可以縮的是品質，不是結構。</b>M1 若到第 5 週結束仍未通過，須當下調整範圍。簽核系統整合、介面、pilot 不在這 10 週內。</div>
+</section>
+
+<section data-n="17">
+  <span class="eyebrow">第 3 層 · 落地 › 難以回頭的決定</span>
+  <h2>這八件事從第一天就必須是真實實作</h2>
+  <ol class="doors">
+    <li><b>共用契約的欄位與 id 規則</b></li>
+    <li><b>出處記錄實際讀過的輸入</b>；補強只附加不取代</li>
+    <li><b>審核是疊加層</b></li>
+    <li><b>Project 是治理與隔離的單位</b>；儲存不混放</li>
+    <li><b>Artifact 是唯一的發佈邊界</b></li>
+    <li><b>Access layer 是唯一的權限執行點</b></li>
+    <li><b>Model 呼叫經同一個 gateway</b></li>
+    <li><b>Agent template 掌握五個邊界</b>；plugin 隔離執行</li>
+  </ol>
+  <p class="lead">其餘的設計都可以在實作中調整。這八項一旦有團隊依賴，事後補救的成本會隨遷入的團隊數增加。</p>
+</section>
+
+<section data-n="18">
+  <span class="eyebrow">第 3 層 · 落地 › 需要的支持</span>
+  <h2>需要的支持與待確認的事</h2>
+  <div class="grid g3">
+    <div class="card"><span class="k">需要政策支持</span><h3>採用靠公司政策</h3><p>Agent 一律使用統一 template，不開放例外。</p><p>全公司階段需要訂定遷入期限。</p></div>
+    <div class="card"><span class="k">需要公司事實</span><h3>才能定案的項目</h3><p>HR 資料表的內容與取得方式（部門以上的階層）。</p><p>簽核範本；既有主資料的範圍；pilot 團隊的資料量與使用情境。</p></div>
+    <div class="card"><span class="k">團隊接下來做</span><h3>進入 Skeleton</h3><p>10 週完成 skeleton；第 1 週定稿共用契約與介面。</p><p>Pilot 的驗收條件待訂。</p><p>確認 pilot 團隊的檔案格式分佈、資料量與使用情境。</p><p>其餘細節在 skeleton 實作時決定。</p></div>
+  </div>
+  <p class="lead">開發人力 12 人；完整的決策紀錄（109 筆，含考慮過的選項與理由）見 design-notes.html。</p>
+</section>
+
+<script>
+  // 方向鍵與空白鍵換頁
+  addEventListener('keydown', e => {
+    const d = ({ArrowRight:1, ArrowDown:1, ' ':1, PageDown:1, ArrowLeft:-1, ArrowUp:-1, PageUp:-1})[e.key];
+    if (!d) return; e.preventDefault();
+    scrollTo(0, (Math.round(scrollY / innerHeight) + d) * innerHeight);
+  });
+</script>
+</body>
+</html>

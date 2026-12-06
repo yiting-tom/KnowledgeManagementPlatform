@@ -1,0 +1,11 @@
+[project]
+name = "kmp-plugin-extract-blocks"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["kmp-sdk"]
+
+[tool.uv]
+package = false  # 以目錄交付（manifest.yaml 加 __init__.py），由平台依路徑載入
+
+[tool.uv.sources]
+kmp-sdk = { workspace = true }

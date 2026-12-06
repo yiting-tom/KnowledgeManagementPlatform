@@ -1,0 +1,28 @@
+[project]
+name = "kmp-workspace"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = ["kmp-sdk", "kmp-platform"]
+
+[dependency-groups]
+dev = ["pytest>=8", "python-pptx>=1.0", "pyyaml>=6", "pypdfium2>=4", "pillow>=10", "openpyxl>=3.1"]  # 後四者是內建 plugin 的相依套件
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*", "plugins/*", "agents/*"]
+
+[tool.uv.sources]
+kmp-sdk = { workspace = true }
+kmp-platform = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers"
+markers = [
+    "m1: 里程碑 M1 的驗收測試（測試 1）",
+    "m2: 里程碑 M2 的驗收測試（測試 2、3、7、8）",
+    "m3: 里程碑 M3 的驗收測試（測試 4、5、6、9）",
+]

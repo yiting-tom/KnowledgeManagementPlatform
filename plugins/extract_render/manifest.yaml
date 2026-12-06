@@ -1,0 +1,14 @@
+name: core.extract.render
+version: 0.2.0
+stage: extract
+input_types: ["core/source@1"]
+output_types: ["core/node.page_image@0"]
+deterministic: true
+models: []
+unit_of_work: document
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    scale: {type: number, exclusiveMinimum: 0, maximum: 4}
+    timeout: {type: integer, minimum: 1}

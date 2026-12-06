@@ -1,0 +1,312 @@
+{
+  "file": "sample-02.pptx",
+  "slides": 10,
+  "facts": [
+    {
+      "slide": 1,
+      "fact": "10/09 14:32 EX-07 CH-B 的 CH_PRESS 達 92 mTorr（UCL 85），觸發 ALM-2031",
+      "kind": "text"
+    },
+    {
+      "slide": 1,
+      "fact": "根因：lid O-ring 使用 5.5 個月後 compression 由 18% 降至 9%（最低需求 12%）",
+      "kind": "text"
+    },
+    {
+      "slide": 1,
+      "fact": "預防措施：O-ring 更換週期 6 → 4 個月；FDC CH_PRESS UCL 85 → 80",
+      "kind": "text"
+    },
+    {
+      "slide": 1,
+      "fact": "SPC 圖：UCL 85、CL 65、LCL 45；第 13 個 lot 為 OOC 點 92",
+      "kind": "image-only",
+      "carrier": "plot"
+    },
+    {
+      "slide": 1,
+      "fact": "標註：OOC 前 4 個 lot 已有 drift",
+      "kind": "shape"
+    },
+    {
+      "slide": 1,
+      "fact": "Tool/CH EX-07/B、Recipe PLY-ET-03、Lot LT-24107、8D No. 8D-2026-0412",
+      "kind": "table"
+    },
+    {
+      "slide": 2,
+      "fact": "半透明底色區塊把頁面分成兩區：左為 EQ report（人工通報），右為 System log（自動紀錄）",
+      "kind": "shape"
+    },
+    {
+      "slide": 2,
+      "fact": "信件：EQ On-call 於 2026/10/09 14:41 寄出，主旨為 EX-07 CH-B pressure OOC、lot LT-24107 on hold",
+      "kind": "image-only",
+      "carrier": "email"
+    },
+    {
+      "slide": 2,
+      "fact": "信件：leak rate check 為 8.2 mTorr/10 min（spec ≤ 5）；預計 22:00 release",
+      "kind": "image-only",
+      "carrier": "email"
+    },
+    {
+      "slide": 2,
+      "fact": "網頁：FDC Dashboard 顯示 14:32 LT-24107 #07 CH_PRESS 92 mTorr（USL 85）OOC，ALM-2031",
+      "kind": "image-only",
+      "carrier": "web"
+    },
+    {
+      "slide": 2,
+      "fact": "網頁：14:35 TV_POS 78%（USL 70）OOC，ALM-2032；共 3 次 OOC，MES rule R-117 hold",
+      "kind": "image-only",
+      "carrier": "web"
+    },
+    {
+      "slide": 2,
+      "fact": "時間表：19:30–21:40 PM 更換 lid O-ring 並 seasoning 5 片；22:05 release",
+      "kind": "table"
+    },
+    {
+      "slide": 2,
+      "fact": "Tool down time 14:33–22:05，共 7.5 hr",
+      "kind": "text"
+    },
+    {
+      "slide": 3,
+      "fact": "Wafer map：LT-24107 #07 共 58 顆 defect，particle 41、scratch 9、residue 8，particle 集中在 edge",
+      "kind": "image-only",
+      "carrier": "defect map"
+    },
+    {
+      "slide": 3,
+      "fact": "Pareto：particle 41 顆，佔 70.7%",
+      "kind": "image-only",
+      "carrier": "chart"
+    },
+    {
+      "slide": 3,
+      "fact": "SEM 20kX：particle 約 0.4 µm；EDX 成分為 C、F、O（fluoro-elastomer）",
+      "kind": "image-only",
+      "carrier": "SEM"
+    },
+    {
+      "slide": 3,
+      "fact": "表格：#05 共 21 顆 Pass；#06 共 27 顆 Pass (waive)；#07 共 58 顆 Rework",
+      "kind": "table"
+    },
+    {
+      "slide": 3,
+      "fact": "排除 chamber wall polymer peeling，因為那應含 Si / Cl",
+      "kind": "text"
+    },
+    {
+      "slide": 4,
+      "fact": "機台示意圖：leak point 在 lid O-ring；氣體為 Cl2 / HBr / O2；RF 13.56 MHz",
+      "kind": "image-only",
+      "carrier": "tool diagram"
+    },
+    {
+      "slide": 4,
+      "fact": "設計圖：groove W 3.60 ±0.05、D 2.40 ±0.03 mm；O-ring Ø3.53（AS568-240, FKM）；DWG No. EX-CH-B-017 Rev. C",
+      "kind": "image-only",
+      "carrier": "design drawing"
+    },
+    {
+      "slide": 4,
+      "fact": "設計圖：compression 新品 18%，使用 5.5 個月後 9%，最低需求 12%",
+      "kind": "image-only",
+      "carrier": "design drawing"
+    },
+    {
+      "slide": 4,
+      "fact": "5-why：最終原因是 PM cycle 6 個月沿用 vendor spec",
+      "kind": "shape"
+    },
+    {
+      "slide": 4,
+      "fact": "EX-05 / EX-06 的 O-ring 已用 3 / 4.5 個月，leak rate 1.4 / 2.9 mTorr/10 min",
+      "kind": "text"
+    },
+    {
+      "slide": 5,
+      "fact": "製程流程：PR Coat → Expose → Develop → ADI → Poly Etch (EX-07) → PR Strip → Wet Clean → AEI / KLA",
+      "kind": "image-only",
+      "carrier": "process flow"
+    },
+    {
+      "slide": 5,
+      "fact": "Q-time：Develop → Poly Etch ≤ 8 hr；Poly Etch → PR Strip ≤ 4 hr",
+      "kind": "image-only",
+      "carrier": "process flow"
+    },
+    {
+      "slide": 5,
+      "fact": "Data flow：Tool sensor → EAP → FDC (1 Hz raw) → SPC (mean / lot) → MES (hold rule R-117) → Mail / SMS alert",
+      "kind": "shape"
+    },
+    {
+      "slide": 5,
+      "fact": "Recipe 表：ME step 65 mTorr、TCP RF 800 W、Bias RF 120 W、Cl2/HBr/O2 = 80/120/4 sccm、以 EPD 結束",
+      "kind": "image-only",
+      "carrier": "spreadsheet"
+    },
+    {
+      "slide": 5,
+      "fact": "OOC 時 ME step time 由約 45 s 拉長到 61 s",
+      "kind": "text"
+    },
+    {
+      "slide": 6,
+      "fact": "散布圖：leak rate 與 defect count 的 R² = 0.99，n = 8 lots，spec 線在 5",
+      "kind": "image-only",
+      "carrier": "plot"
+    },
+    {
+      "slide": 6,
+      "fact": "原生圖表：CP yield EX-07 由 88.5% 升至 96.9%；EX-05 96.1 → 96.3；EX-06 95.8 → 96.0",
+      "kind": "chart"
+    },
+    {
+      "slide": 6,
+      "fact": "試算表：10/09 EX-07 O-ring age 5.5 個月、leak rate 8.2、NG；post-PM 1.2 OK；11/06 為 1.3",
+      "kind": "image-only",
+      "carrier": "spreadsheet"
+    },
+    {
+      "slide": 6,
+      "fact": "Post-PM qual：particle adder 3 ea（spec ≤ 10）、ER 418 nm/min、unif. 1.9%",
+      "kind": "text"
+    },
+    {
+      "slide": 6,
+      "fact": "建議 EX-06 提前於 W47 PM 更換",
+      "kind": "text"
+    },
+    {
+      "slide": 7,
+      "fact": "論文截圖：Fig. 3 顯示 leak rate 約 5 個月後超過 5 mTorr/10 min；建議 lid seal 4 個月更換",
+      "kind": "image-only",
+      "carrier": "paper"
+    },
+    {
+      "slide": 7,
+      "fact": "論文截圖：量測 12 個 chamber、9 個月；前 4 個月 leak rate 低於 2 mTorr/10 min",
+      "kind": "image-only",
+      "carrier": "paper"
+    },
+    {
+      "slide": 7,
+      "fact": "舊投影片截圖：EX-05 PM Review (2026 Q2)，lid O-ring lifetime 6 個月（vendor spec），MTBC 310 RF hr",
+      "kind": "image-only",
+      "carrier": "slide"
+    },
+    {
+      "slide": 8,
+      "fact": "流程圖截圖：OCAP-ET-017 Rev.B；leak rate > 5 mTorr/10min 走 Yes：He leak check → replace seal (PM) → seasoning 5 wfrs → qual",
+      "kind": "image-only",
+      "carrier": "flowchart"
+    },
+    {
+      "slide": 8,
+      "fact": "流程圖截圖：No 分支為 Check TV / CDG calibration、gas MFC → Escalate to PIE，超過 2 hr 開 8D",
+      "kind": "image-only",
+      "carrier": "flowchart"
+    },
+    {
+      "slide": 8,
+      "fact": "流程圖截圖：response time 為 hold ≤ 2 min、EQ on-site ≤ 15 min、PIE disposition ≤ 4 hr",
+      "kind": "image-only",
+      "carrier": "flowchart"
+    },
+    {
+      "slide": 8,
+      "fact": "半透明綠色區塊標出本次走的路徑（Yes path）",
+      "kind": "shape"
+    },
+    {
+      "slide": 8,
+      "fact": "示意圖（圖形群組）：左側 O-ring 磨損（compression 9%），air in-leak（N2 / O2 / H2O），FKM particle 落在 wafer edge；右側為新 seal 18%",
+      "kind": "shape"
+    },
+    {
+      "slide": 8,
+      "fact": "半透明區塊標出 ① Leak path 與 ② Impact zone",
+      "kind": "shape"
+    },
+    {
+      "slide": 8,
+      "fact": "本次 hold 1 min、EQ on-site 12 min、PIE disposition 2.5 hr，皆符合 OCAP",
+      "kind": "text"
+    },
+    {
+      "slide": 9,
+      "fact": "SEM 剖面影像：trench bottom 有 residue；CD 48 nm；100kX，比例尺 200 nm",
+      "kind": "image-only",
+      "carrier": "SEM"
+    },
+    {
+      "slide": 9,
+      "fact": "TEM 影像：層次為 Pt cap / Poly-Si / SiO2 2.1 nm / Si sub.；400kX，比例尺 5 nm",
+      "kind": "image-only",
+      "carrier": "TEM"
+    },
+    {
+      "slide": 9,
+      "fact": "空拍影像：DJI_0042.JPG，2026/10/10 09:14，高度 80 m；紅圈標出 bulk gas yard 的四個 N2 tank",
+      "kind": "image-only",
+      "carrier": "aerial photo"
+    },
+    {
+      "slide": 9,
+      "fact": "深色底的圖：TV_POS 在 14:30–14:41 超過 USL 70",
+      "kind": "image-only",
+      "carrier": "plot"
+    },
+    {
+      "slide": 9,
+      "fact": "上色表格：EX-07 W41 的 8.2 為紅色（NG）並有紅色粗框；EX-06 由 2.6 升到 3.4 為黃色（watch）；EX-05、EX-08 為綠色",
+      "kind": "table"
+    },
+    {
+      "slide": 9,
+      "fact": "表格的顏色圖例：> 5 為 NG、2.5–5 為 watch、< 2.5 為 OK",
+      "kind": "text"
+    },
+    {
+      "slide": 9,
+      "fact": "原生圖表（放在有底色與框線的面板上）：EX-05、EX-06、EX-07 W41–W45 的 leak rate 趨勢",
+      "kind": "chart"
+    },
+    {
+      "slide": 9,
+      "fact": "TEM 確認 gate oxide 完整，#07 rework 可行",
+      "kind": "text"
+    },
+    {
+      "slide": 10,
+      "fact": "Action 2：O-ring PM cycle 6 → 4 個月（PM checklist rev. D），EQ，12/05，Done",
+      "kind": "table"
+    },
+    {
+      "slide": 10,
+      "fact": "Action 3：FDC CH_PRESS UCL 85 → 80 mTorr，PIE，12/12，On-going",
+      "kind": "table"
+    },
+    {
+      "slide": 10,
+      "fact": "Action 6：LT-24107 #07 rework 後 CP 追蹤，YE，12/26，Open；yield < 93% 需開 MRB",
+      "kind": "table"
+    },
+    {
+      "slide": 10,
+      "fact": "甘特圖：#6 排在 W47–W52",
+      "kind": "shape"
+    },
+    {
+      "slide": 10,
+      "fact": "縮寫表：FDC、SPC、MES、EAP、PM、TV、TMP、ESC、EPD、CP、MTBC、MRB 等的全名",
+      "kind": "text"
+    }
+  ]
+}

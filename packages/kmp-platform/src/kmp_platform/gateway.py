@@ -1,0 +1,90 @@
+"""Gateway：所有 model、OCR 與 embedding 呼叫的唯一出口 [D110, D117, D127]。
+Model 送往 LiteLLM，OCR 送往 KMP_OCR_URL，embedding 送往 KMP_EMBED_URL。
+
+呼叫結果以資料管理 project 為界快取 [D125]：同一 project、同一 model 或引擎、相同輸入與選項，不再對外送出。
+M1 全平台共用一把 key，只記錄 {project, model, cached}。每個 project 一把 virtual key、內容紀錄依 project
+分開存放 [D107] 屬於 M2。
+"""
+import hashlib
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+from . import control, storage
+from .config import env, pg
+
+
+def check_config() -> None:
+    env("KMP_GATEWAY_URL"), env("KMP_GATEWAY_KEY")
+
+
+def _cached(project: str, name: str, key_parts: list[str], cache: bool, send):
+    """回傳（結果, 是否命中）。呼叫方不是資料管理 project（例如 agent）時不快取。"""
+    dp = control.data_project(project)
+    k = hashlib.sha256("\x1f".join([name, *key_parts]).encode()).hexdigest()
+    hit = storage.cache_get(dp["key"], k) if dp and cache else None
+    result = hit if hit is not None else send()
+    if dp and hit is None:
+        storage.cache_put(dp["key"], k, result)  # cache=False 也寫回：強制重跑的結果覆寫舊的
+    pg().execute("insert into control.gateway_log (project, model, cached) values (%s, %s, %s)", (project, name, hit is not None))
+    return result, hit is not None
+
+
+RETRY_WAITS = (2, 10)  # 秒；逾時、連不上、429、5xx 各再試一次
+
+
+def _post(url: str, data: bytes, headers: dict) -> dict:
+    """暫時性的失敗（逾時、連不上、429、5xx）重試；其餘的錯誤直接丟出。"""
+    for wait in (*RETRY_WAITS, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=600) as resp:
+                return json.load(resp)
+        except (TimeoutError, urllib.error.URLError) as exc:
+            if wait is None or (isinstance(exc, urllib.error.HTTPError) and exc.code != 429 and exc.code < 500):
+                raise
+            time.sleep(wait)
+
+
+def _dumps(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def call(project: str, model: str, messages: list[dict], *, allowed: list[str], cache: bool = True, **options) -> tuple[str, str]:
+    """回傳（回覆的文字, gateway 回報的 model 名稱）。`allowed` 是呼叫方 manifest 宣告的 models。"""
+    if model not in allowed:
+        raise PermissionError(f"manifest 未宣告的 model：{model}")
+
+    def send():
+        body = _post(env("KMP_GATEWAY_URL").rstrip("/") + "/v1/chat/completions",
+                     json.dumps({"model": model, "messages": messages, **options}).encode(),
+                     {"Authorization": f"Bearer {env('KMP_GATEWAY_KEY')}", "Content-Type": "application/json"})
+        return [body["choices"][0]["message"]["content"] or "", body.get("model", model)]
+    (text, reported), _ = _cached(project, model, [_dumps(messages), _dumps(options)], cache, send)
+    return text, reported
+
+
+def embed_model() -> str | None:
+    """平台用的 embedding model 名稱；沒有設定 KMP_EMBED_URL 時為 None，檢索只用 BM25。"""
+    return os.environ.get("KMP_EMBED_MODEL", "bge-m3") if os.environ.get("KMP_EMBED_URL") else None
+
+
+def embed(project: str, model: str, texts: list[str]) -> list[list[float]]:
+    """文字 -> 正規化的向量。由平台自己呼叫（發佈時建索引、查詢時轉換問句），不是 plugin 的 handle。"""
+    def one(text):
+        def send():
+            body = _post(env("KMP_EMBED_URL").rstrip("/") + "/embed", json.dumps({"texts": [text]}).encode(), {"Content-Type": "application/json"})
+            if body["model"] != model:
+                raise RuntimeError(f"embedding 服務的 model 是 {body['model']}，不是 {model}")
+            return body["vectors"][0]
+        return _cached(project, model, [text], True, send)[0]
+    return [one(t) for t in texts]
+
+
+def ocr(project: str, engine: str, image: bytes, media_type: str, *, allowed: list[str], cache: bool = True) -> list[dict]:
+    """回傳文字行的清單：{text, bbox（0–1）, confidence}。引擎與 model 用同一份核准清單。"""
+    if engine not in allowed:
+        raise PermissionError(f"manifest 未宣告的 OCR 引擎：{engine}")
+    send = lambda: _post(env("KMP_OCR_URL").rstrip("/") + "/ocr", image, {"Content-Type": media_type, "X-Engine": engine})["lines"]
+    return _cached(project, engine, [hashlib.sha256(image).hexdigest(), media_type], cache, send)[0]

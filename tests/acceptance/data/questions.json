@@ -1,0 +1,182 @@
+[
+ {
+  "question": "蝕刻機台的腔體壓力超出管制上限那一次，量到的壓力值是多少？跳了哪一個警報？",
+  "slide": 1,
+  "kind": "text",
+  "fact": "10/09 14:32 EX-07 CH-B 的 CH_PRESS 達 92 mTorr（UCL 85），觸發 ALM-2031"
+ },
+ {
+  "question": "造成這次異常的密封圈，壓縮率退化到百分之幾？規格的下限是百分之幾？",
+  "slide": 1,
+  "kind": "text",
+  "fact": "根因：lid O-ring 使用 5.5 個月後 compression 由 18% 降至 9%（最低需求 12%）"
+ },
+ {
+  "question": "為了避免再發，密封圈改成多久換一次？壓力的管制上限下修到多少？",
+  "slide": 1,
+  "kind": "text",
+  "fact": "預防措施：O-ring 更換週期 6 → 4 個月；FDC CH_PRESS UCL 85 → 80"
+ },
+ {
+  "question": "這份異常報告處理的是哪一台機台的哪個腔體？受影響的是哪一個批號？",
+  "slide": 1,
+  "kind": "table",
+  "fact": "Tool/CH EX-07/B、Recipe PLY-ET-03、Lot LT-24107、8D No. 8D-2026-0412"
+ },
+ {
+  "question": "事件當晚做保養、換掉密封圈並暖機，是從幾點做到幾點？",
+  "slide": 2,
+  "kind": "table",
+  "fact": "時間表：19:30–21:40 PM 更換 lid O-ring 並 seasoning 5 片；22:05 release"
+ },
+ {
+  "question": "機台這次總共停機多久？",
+  "slide": 2,
+  "kind": "text",
+  "fact": "Tool down time 14:33–22:05，共 7.5 hr"
+ },
+ {
+  "question": "檢查的三片晶圓中，哪一片缺陷最多而必須重工？它總共有幾顆缺陷？",
+  "slide": 3,
+  "kind": "table",
+  "fact": "表格：#05 共 21 顆 Pass；#06 共 27 顆 Pass (waive)；#07 共 58 顆 Rework"
+ },
+ {
+  "question": "為什麼判定微粒不是腔壁上的聚合物剝落造成的？",
+  "slide": 3,
+  "kind": "text",
+  "fact": "排除 chamber wall polymer peeling，因為那應含 Si / Cl"
+ },
+ {
+  "question": "另外兩台同型機台的密封圈各用了多久？漏率各是多少？",
+  "slide": 4,
+  "kind": "text",
+  "fact": "EX-05 / EX-06 的 O-ring 已用 3 / 4.5 個月，leak rate 1.4 / 2.9 mTorr/10 min"
+ },
+ {
+  "question": "壓力偏高的時候，主蝕刻步驟的時間被拉長到幾秒？",
+  "slide": 5,
+  "kind": "text",
+  "fact": "OOC 時 ME step time 由約 45 s 拉長到 61 s"
+ },
+ {
+  "question": "保養完成後的驗證結果，微粒增加量與蝕刻速率各是多少？",
+  "slide": 6,
+  "kind": "text",
+  "fact": "Post-PM qual：particle adder 3 ea（spec ≤ 10）、ER 418 nm/min、unif. 1.9%"
+ },
+ {
+  "question": "哪一台機台被建議提早保養？建議排在第幾週？",
+  "slide": 6,
+  "kind": "text",
+  "fact": "建議 EX-06 提前於 W47 PM 更換"
+ },
+ {
+  "question": "異常發生後，設備工程師多久到場？產品多久被扣留？有沒有符合異常處理流程規定的時限？",
+  "slide": 8,
+  "kind": "text",
+  "fact": "本次 hold 1 min、EQ on-site 12 min、PIE disposition 2.5 hr，皆符合 OCAP"
+ },
+ {
+  "question": "各機台每週漏率的表格裡，哪一台、哪一週的數值被標成紅色不合格？數值是多少？",
+  "slide": 9,
+  "kind": "table",
+  "fact": "上色表格：EX-07 W41 的 8.2 為紅色（NG）並有紅色粗框；EX-06 由 2.6 升到 3.4 為黃色（watch）；EX-05、EX-08 為綠色"
+ },
+ {
+  "question": "漏率表格用顏色區分三種狀態，各自對應的數值範圍是什麼？",
+  "slide": 9,
+  "kind": "text",
+  "fact": "表格的顏色圖例：> 5 為 NG、2.5–5 為 watch、< 2.5 為 OK"
+ },
+ {
+  "question": "穿透式電子顯微鏡的分析結果，閘極氧化層有沒有受損？那片晶圓能不能重工？",
+  "slide": 9,
+  "kind": "text",
+  "fact": "TEM 確認 gate oxide 完整，#07 rework 可行"
+ },
+ {
+  "question": "把密封圈保養週期縮短這項改善行動，由哪個單位負責？期限是哪一天？完成了嗎？",
+  "slide": 10,
+  "kind": "table",
+  "fact": "Action 2：O-ring PM cycle 6 → 4 個月（PM checklist rev. D），EQ，12/05，Done"
+ },
+ {
+  "question": "下修腔體壓力管制上限這項改善行動，由誰負責？目前的進度如何？",
+  "slide": 10,
+  "kind": "table",
+  "fact": "Action 3：FDC CH_PRESS UCL 85 → 80 mTorr，PIE，12/12，On-going"
+ },
+ {
+  "question": "重工後的那片晶圓要追蹤針測結果，良率低於多少就必須召開物料審查會議？",
+  "slide": 10,
+  "kind": "table",
+  "fact": "Action 6：LT-24107 #07 rework 後 CP 追蹤，YE，12/26，Open；yield < 93% 需開 MRB"
+ },
+ {
+  "question": "報告最後附的英文縮寫對照表裡，平均清機間隔與物料審查會議的縮寫各是什麼？",
+  "slide": 10,
+  "kind": "text",
+  "fact": "縮寫表：FDC、SPC、MES、EAP、PM、TV、TMP、ESC、EPD、CP、MTBC、MRB 等的全名"
+ },
+ {
+  "question": "SPC 圖上的 UCL、CL、LCL 各是多少？",
+  "slide": 1,
+  "kind": "image-only",
+  "fact": "SPC 圖：UCL 85、CL 65、LCL 45；第 13 個 lot 為 OOC 點 92"
+ },
+ {
+  "question": "EQ On-call 的通報信件是幾點寄出的？主旨是什麼？",
+  "slide": 2,
+  "kind": "image-only",
+  "fact": "信件：EQ On-call 於 2026/10/09 14:41 寄出，主旨為 EX-07 CH-B pressure OOC、lot LT-24107 on hold"
+ },
+ {
+  "question": "FDC Dashboard 上 TV_POS 的 OOC 是幾點發生？對應哪一個 alarm？",
+  "slide": 2,
+  "kind": "image-only",
+  "fact": "網頁：14:35 TV_POS 78%（USL 70）OOC，ALM-2032；共 3 次 OOC，MES rule R-117 hold"
+ },
+ {
+  "question": "LT-24107 #07 的 wafer map 上共有幾顆 defect？集中在哪裡？",
+  "slide": 3,
+  "kind": "image-only",
+  "fact": "Wafer map：LT-24107 #07 共 58 顆 defect，particle 41、scratch 9、residue 8，particle 集中在 edge"
+ },
+ {
+  "question": "O-ring groove 的寬度與深度規格是多少？圖號（DWG No.）是什麼？",
+  "slide": 4,
+  "kind": "image-only",
+  "fact": "設計圖：groove W 3.60 ±0.05、D 2.40 ±0.03 mm；O-ring Ø3.53（AS568-240, FKM）；DWG No. EX-CH-B-017 Rev. C"
+ },
+ {
+  "question": "Develop 到 Poly Etch 的 Q-time 上限是幾小時？",
+  "slide": 5,
+  "kind": "image-only",
+  "fact": "Q-time：Develop → Poly Etch ≤ 8 hr；Poly Etch → PR Strip ≤ 4 hr"
+ },
+ {
+  "question": "ME step 的 TCP RF 與 Bias RF 功率設定各是多少？",
+  "slide": 5,
+  "kind": "image-only",
+  "fact": "Recipe 表：ME step 65 mTorr、TCP RF 800 W、Bias RF 120 W、Cl2/HBr/O2 = 80/120/4 sccm、以 EPD 結束"
+ },
+ {
+  "question": "論文量測了幾個 chamber、為期多久？",
+  "slide": 7,
+  "kind": "image-only",
+  "fact": "論文截圖：量測 12 個 chamber、9 個月；前 4 個月 leak rate 低於 2 mTorr/10 min"
+ },
+ {
+  "question": "OCAP-ET-017 中 leak rate 未超過 5 mTorr/10min 的 No 分支要做什麼？",
+  "slide": 8,
+  "kind": "image-only",
+  "fact": "流程圖截圖：No 分支為 Check TV / CDG calibration、gas MFC → Escalate to PIE，超過 2 hr 開 8D"
+ },
+ {
+  "question": "空拍影像的檔名、拍攝時間與高度是多少？",
+  "slide": 9,
+  "kind": "image-only",
+  "fact": "空拍影像：DJI_0042.JPG，2026/10/10 09:14，高度 80 m；紅圈標出 bulk gas yard 的四個 N2 tank"
+ }
+]

@@ -1,0 +1,9 @@
+name: harness.extract.alt
+version: 0.1.0
+stage: extract
+input_types: ["core/source@1"]
+output_types: ["core/node.text@0"]
+deterministic: true
+models: []
+unit_of_work: document
+config_schema: {}

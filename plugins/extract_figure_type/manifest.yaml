@@ -1,0 +1,29 @@
+name: core.extract.figure_type
+version: 0.2.0
+stage: extract
+input_types: ["core/node.picture@0"]
+output_types: ["core/node.figure_type@0"]
+deterministic: false
+models: ["aird-35b-200k", "aird-35b"]
+unit_of_work: document
+optional: true
+prompt_variables: [types]
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    model: {type: string}
+    min_area: {type: number, minimum: 0, maximum: 1}
+    classifier:
+      type: object
+      additionalProperties: false
+      required: [prompt]
+      properties: {prompt: {type: string}}
+    types:               # 類型名稱 -> 給分類器看的說明。一定要有 other
+      type: object
+      required: [other]
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [description]
+        properties: {description: {type: string}}

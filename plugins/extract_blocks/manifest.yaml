@@ -1,0 +1,13 @@
+name: core.extract.blocks
+version: 0.2.0
+stage: extract
+input_types: ["core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.picture@0", "pptx/connector@0", "pptx/shape@0"]
+output_types: ["core/node.structure@0"]
+deterministic: true
+models: []
+unit_of_work: document
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    max_container_area: {type: number, exclusiveMinimum: 0, maximum: 1}

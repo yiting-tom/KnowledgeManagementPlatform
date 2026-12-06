@@ -1,0 +1,506 @@
+{
+  "file": "sample-03.pptx",
+  "slides": 11,
+  "retained": {
+    "hidden_container": [
+      2
+    ],
+    "notes": [
+      6
+    ]
+  },
+  "pictures": {
+    "3": 6,
+    "6": 3
+  },
+  "marks": [
+    {
+      "slide": 7,
+      "mark": "circle",
+      "target_text": "偏高"
+    },
+    {
+      "slide": 7,
+      "mark": "underline",
+      "target_text": "良率回升"
+    },
+    {
+      "slide": 7,
+      "mark": "frame",
+      "target_text": "清洗"
+    },
+    {
+      "slide": 7,
+      "mark": "highlight",
+      "target_text": "高度注意"
+    },
+    {
+      "slide": 7,
+      "mark": "arrow",
+      "cell": [
+        2,
+        1
+      ]
+    },
+    {
+      "slide": 7,
+      "mark": "check",
+      "target": "picture"
+    },
+    {
+      "slide": 8,
+      "checked": [
+        "合格"
+      ],
+      "unchecked": [
+        "退回",
+        "保留"
+      ]
+    },
+    {
+      "slide": 8,
+      "checked": [
+        "重工"
+      ],
+      "unchecked": [
+        "通過",
+        "報廢"
+      ]
+    },
+    {
+      "slide": 8,
+      "cell": [
+        2,
+        1
+      ],
+      "checked": [
+        "否"
+      ],
+      "unchecked": [
+        "是"
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "slide": 9,
+      "origin": "native",
+      "rows": 5,
+      "cols": 3,
+      "header_rows": 2
+    },
+    {
+      "slide": 9,
+      "origin": "model",
+      "rows": 4,
+      "cols": 3,
+      "fills": {
+        "2,2": "紅"
+      }
+    },
+    {
+      "slide": 10,
+      "origin": "native",
+      "rows": 6,
+      "cols": 3,
+      "fills": {
+        "2,2": "紅",
+        "4,1": "綠"
+      }
+    },
+    {
+      "slide": 11,
+      "origin": "native",
+      "rows": 31,
+      "cols": 10,
+      "cells": 310,
+      "blank": 90,
+      "fills": {
+        "17,4": "紅"
+      }
+    }
+  ],
+  "traps": [
+    {
+      "slide": 1,
+      "trap": "一般的文字",
+      "text": [
+        "VISIBLE-01"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 1,
+      "trap": "整個在畫布外",
+      "text": [],
+      "no_text": [
+        "OFFCANVAS-02"
+      ],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": [
+        [
+          "info",
+          "excluded_off_canvas"
+        ]
+      ]
+    },
+    {
+      "slide": 1,
+      "trap": "隱藏的圖形",
+      "text": [],
+      "no_text": [
+        "HIDDENSHAPE-03"
+      ],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": [
+        [
+          "info",
+          "excluded_hidden"
+        ]
+      ]
+    },
+    {
+      "slide": 1,
+      "trap": "部分在畫布外：保留",
+      "text": [
+        "PARTIAL-04"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 1,
+      "trap": "被不透明的矩形完全蓋住",
+      "text": [],
+      "no_text": [
+        "COVERED-05"
+      ],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": [
+        [
+          "info",
+          "excluded_occluded"
+        ]
+      ]
+    },
+    {
+      "slide": 1,
+      "trap": "被部分蓋住、被非矩形蓋到：保留並送審",
+      "text": [
+        "HALFCOVER-06",
+        "OVAL-21"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": [
+        [
+          "warning",
+          "partly_occluded"
+        ]
+      ]
+    },
+    {
+      "slide": 1,
+      "trap": "母片上的文字每頁都看得到",
+      "text": [
+        "MASTER-19",
+        "FOOTER-20"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 2,
+      "trap": "隱藏的投影片：擷取並標記",
+      "text": [
+        "HIDDENSLIDE-07"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 3,
+      "trap": "裁切：被裁掉的區域不進系統",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "RIGHT09"
+      ],
+      "no_ocr": [
+        "LEFT08"
+      ],
+      "checks": []
+    },
+    {
+      "slide": 3,
+      "trap": "旋轉：影像已轉正為讀者看到的方向",
+      "text": [],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 3,
+      "trap": "部分在畫布外：影像同樣裁切",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "INSIDE10"
+      ],
+      "no_ocr": [
+        "OUTSIDE11"
+      ],
+      "checks": []
+    },
+    {
+      "slide": 3,
+      "trap": "被矩形蓋住一部分：塗掉",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "SHOWN12"
+      ],
+      "no_ocr": [
+        "MASKED13"
+      ],
+      "checks": []
+    },
+    {
+      "slide": 3,
+      "trap": "被另一張圖完全蓋住",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "ONTOP24"
+      ],
+      "no_ocr": [
+        "BURIED14"
+      ],
+      "checks": [
+        [
+          "info",
+          "excluded_occluded"
+        ]
+      ]
+    },
+    {
+      "slide": 3,
+      "trap": "替代文字",
+      "text": [
+        "ALT-18"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 4,
+      "trap": "段落內換行保留",
+      "text": [
+        "Leak rate\n8.2 mTorr BREAK-27"
+      ],
+      "no_text": [
+        "Leak rate8.2"
+      ],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 4,
+      "trap": "兩層清單",
+      "text": [
+        "LEVEL1-25",
+        "LEVEL2-26"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 4,
+      "trap": "上下標、刪除線、局部強調、超連結",
+      "text": [
+        "底壓 10-6 Torr，氣體 CF4，流量 45 sccm 50 sccm，結果 NG，詳見 規格書"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 5,
+      "trap": "合併的表頭、以底色表示狀態",
+      "text": [
+        "機台: ETCH-01 | 量測結果 MERGED-29: 45.2 nm | 量測結果 MERGED-29: NG（紅底）",
+        "量測結果 MERGED-29: OK（綠底）",
+        "量測結果 MERGED-29: Watch（黃底）"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 5,
+      "trap": "散佈圖的 x、y 與座標軸標題",
+      "text": [
+        "SCATTER-30: (1, 2), (3, 4)",
+        "XAXIS-31",
+        "YAXIS-32"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 6,
+      "trap": "背景圖",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "BACKGROUND15"
+      ],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 6,
+      "trap": "以圖片填滿的圖形",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "FILLPIC16"
+      ],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 6,
+      "trap": "EMF 圖片轉成可讀的格式",
+      "text": [],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 6,
+      "trap": "備忘稿：擷取並標記",
+      "text": [
+        "NOTES-17"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 6,
+      "trap": "SmartArt：不擷取但留下紀錄",
+      "text": [],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": [
+        [
+          "warning",
+          "unsupported_smartart"
+        ]
+      ]
+    },
+    {
+      "slide": 7,
+      "trap": "標記的對象仍是原文",
+      "text": [
+        "量測的結果是偏高需要重測",
+        "MARKCELL-40"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 8,
+      "trap": "方格與選項仍是原文",
+      "text": [
+        "判定為□合格□退回□保留",
+        "CELLBOX-43"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 9,
+      "trap": "嵌入的活頁簿：程式直接讀出",
+      "text": [
+        "XLSX-37",
+        "膜厚 / 中心: 45.2",
+        "膜厚 / 中心: 46 ",
+        "=AVERAGE(B3:B4)",
+        "膜厚 / 中心: 46.8（紅底）"
+      ],
+      "no_text": [
+        "XLSXOUT-38"
+      ],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 9,
+      "trap": "表格的截圖",
+      "text": [],
+      "no_text": [],
+      "ocr": [
+        "IMGTBL-45"
+      ],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 10,
+      "trap": "只有另外填色的格帶有底色",
+      "text": [
+        "S22（紅底）"
+      ],
+      "no_text": [
+        "S11（"
+      ],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 11,
+      "trap": "大表格：空白格保留",
+      "text": [
+        "欄0: L17"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+name: core.extract.ocr
+version: 0.2.0
+stage: extract
+input_types: ["core/node.picture@0", "core/node.page_image@0"]
+output_types: ["core/node.ocr@0"]
+deterministic: true
+models: ["rapidocr-3.10.0"]   # OCR 引擎與 model 用同一份核准清單 [D117]
+unit_of_work: document
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    engine: {type: string}
+    min_confidence: {type: number, minimum: 0, maximum: 1}

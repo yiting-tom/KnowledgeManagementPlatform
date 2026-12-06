@@ -1,0 +1,10 @@
+name: harness-memo
+version: 0.1.0
+owner: acceptance-harness
+purpose: 驗收測試用：把查到的項目存入 memory，之後依請求取回
+models: []
+outputs:
+  - channel: chat
+    audience: access_project
+tools: []
+runtime: managed

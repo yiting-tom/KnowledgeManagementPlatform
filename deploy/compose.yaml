@@ -1,0 +1,28 @@
+# 開發機用的三個儲存。啟動：docker compose -f deploy/compose.yaml up -d
+# 清除（含資料）：docker compose -f deploy/compose.yaml down -v
+# 只綁本機；帳密是開發用的固定值，不可用於其他環境。
+name: kmp
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: kmp, POSTGRES_PASSWORD: kmp, POSTGRES_DB: kmp }
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["pg:/var/lib/postgresql/data"]
+  minio:
+    image: minio/minio:latest
+    command: server /data
+    environment: { MINIO_ROOT_USER: kmp, MINIO_ROOT_PASSWORD: kmp-dev-only }
+    ports: ["127.0.0.1:59000:9000"]
+    volumes: ["minio:/data"]
+  milvus:  # standalone：內嵌 etcd、本機檔案儲存
+    image: milvusdb/milvus:v2.6.27
+    command: milvus run standalone
+    security_opt: ["seccomp:unconfined"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    ports: ["127.0.0.1:19530:19530"]
+    volumes: ["milvus:/var/lib/milvus"]
+volumes: { pg: {}, minio: {}, milvus: {} }

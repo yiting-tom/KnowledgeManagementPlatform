@@ -1,0 +1,106 @@
+{
+  "file": "sample-01.pptx",
+  "slides": 9,
+  "facts": [
+    {
+      "slide": 1,
+      "fact": "報告標題：蝕刻機台 EX-07 腔體壓力異常分析；日期 2026-11-20",
+      "kind": "text"
+    },
+    {
+      "slide": 2,
+      "fact": "根因是腔體 B 的 O-ring 磨損造成微漏",
+      "kind": "text"
+    },
+    {
+      "slide": 2,
+      "fact": "紅框與箭頭標出「根因」這一條",
+      "kind": "shape"
+    },
+    {
+      "slide": 2,
+      "fact": "W42 更換 O-ring 後缺陷數降至 23，良率 95.8%",
+      "kind": "text"
+    },
+    {
+      "slide": 3,
+      "fact": "每週缺陷數 W38–W45：42、45、51、58、23、19、17、16",
+      "kind": "chart"
+    },
+    {
+      "slide": 3,
+      "fact": "標註：W42 更換 O-ring，缺陷數由 58 降至 23",
+      "kind": "shape"
+    },
+    {
+      "slide": 3,
+      "fact": "備忘稿：W41 的 58 是近一年最高值；W42 只含更換後三天的資料",
+      "kind": "notes"
+    },
+    {
+      "slide": 4,
+      "fact": "批號 LT-24107（10/09）缺陷數 58、良率 88.5%、處置為重工",
+      "kind": "table"
+    },
+    {
+      "slide": 4,
+      "fact": "紅框標出 LT-24107 這一列；它是唯一重工的批號",
+      "kind": "shape"
+    },
+    {
+      "slide": 5,
+      "fact": "流程：壓力警報 → 停機檢漏 → 漏率超標？是則更換 O-ring，否則檢查節流閥 → 試跑驗證",
+      "kind": "shape"
+    },
+    {
+      "slide": 5,
+      "fact": "漏率標準：10 分鐘內壓升不超過 5 mTorr",
+      "kind": "text"
+    },
+    {
+      "slide": 6,
+      "fact": "截圖內：14:32 警報 ALM-2031「腔體壓力偏高」，量測值 92 mTorr，上限 85 mTorr",
+      "kind": "image-only"
+    },
+    {
+      "slide": 6,
+      "fact": "截圖內：14:35 另有警報 ALM-2032「節流閥開度異常」78 %",
+      "kind": "image-only"
+    },
+    {
+      "slide": 6,
+      "fact": "截圖內：畫面為 EX-07 腔體 B 的即時趨勢",
+      "kind": "image-only"
+    },
+    {
+      "slide": 7,
+      "fact": "示意圖：更換前 O-ring 磨損，間隙約 0.3 mm；更換後密合",
+      "kind": "shape"
+    },
+    {
+      "slide": 7,
+      "fact": "更換前的 O-ring 已使用 5.5 個月（以紅色底線強調）",
+      "kind": "text"
+    },
+    {
+      "slide": 8,
+      "fact": "圖片內：EX-07 良率由 88.5% 升至 96.9%",
+      "kind": "image-only"
+    },
+    {
+      "slide": 8,
+      "fact": "圖片內：EX-05 96.1% → 96.3%；EX-06 95.8% → 96.0%",
+      "kind": "image-only"
+    },
+    {
+      "slide": 9,
+      "fact": "O-ring 更換週期由 6 個月縮短為 4 個月，設備課負責，期限 12/05",
+      "kind": "table"
+    },
+    {
+      "slide": 9,
+      "fact": "壓力上限警報由 85 調整為 80 mTorr，製程課負責，期限 12/12",
+      "kind": "table"
+    }
+  ]
+}

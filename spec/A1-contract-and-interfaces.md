@@ -1,0 +1,567 @@
+# A1：共用契約與三個介面（初稿）
+
+| | |
+|---|---|
+| 狀態 | 初稿，待全團隊審閱。審閱通過即為里程碑 M0 |
+| 版本 | 0.7-draft（2026-12-06） |
+| 依據 | `design-notes.html`。本文每條規範後面的 `[Dn]` 指該文件的決策編號 |
+| 範圍 | 共用契約、id 與指紋、type registry、框架層不變量、plugin 介面、access envelope、agent context |
+| 不在範圍 | 各階段的 payload schema 細節（alpha，由 B 組在實作中定）、審核介面、各協定 binding 的細節、儲存與部署 |
+
+**用語**：「必須」「不得」「應」「可」依 RFC 2119 的 MUST、MUST NOT、SHOULD、MAY。
+
+**語言**：平台、plugin、agent 一律使用 Python [D97]。程式碼為型別標註的示意，規範以文字為準。
+
+**本文哪些部分難以回頭**：第 1、2、3 節（契約、id、不變量）、第 5.2 節（context 的 handle 清單）、第 7.1 節（envelope 欄位）。這幾處請優先審。
+
+---
+
+## 1. 共用契約
+
+Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21, D24]。框架只解讀下列欄位，不解讀 `payload`。
+
+```jsonc
+{
+  "id":      "v_7f3a…/n-9c21e0aa",        // 1.1
+  "type":    "core/unit.fact@0.1",         // 第 2 節
+  "payload": { /* 依 type 的 schema */ },
+  "lineage": {
+    "support": [                           // plugin 宣告：本筆內容的依據
+      { "id": "…", "rev": 3, "locator": { /* 1.3，僅指向來源時必填 */ } }
+    ],
+    "inputs":  ["…", "…"],                 // 框架記錄：實際交給 plugin 的輸入 [D38, D87]
+    "locators": [                          // 框架記錄：沿 support 走到來源版本所得的位置 [D135]
+      { "source": "v_7f3a…", "page": 12, "region": [ … ] }
+    ]
+  },
+  "acl": {
+    "project":        "dp_fab12_yield",    // 所屬資料管理 project，終身不變 [D20]
+    "classification": "B"                  // A > B > C > property；框架計算，見 1.4
+  },
+  "version": {
+    "rev":         3,                      // 1.5
+    "at":          "2026-12-06T09:30:00+08:00",
+    "producer":    { "plugin": "core.densify.basic", "plugin_version": "0.3.1", "model": "glm-5.3-flash@2026-10" },
+    "fingerprint": "sha256:…"              // 1.2
+  },
+  "state": "active"                        // active | stale | tombstoned，見 1.6
+}
+```
+
+### 1.1 id
+
+1. id 由**框架**配發，plugin 不得自行指定 [D87]。
+2. 格式為 `<scope>/<層代號>-<雜湊前 8 碼>`。`scope` 是產生這筆 record 的處理單位的 id（第 5.4 節）。層代號：`s` 來源版本、`n` 節點、`u` 單元、`r` 關係、`k` 知識、`a` artifact 項目。
+3. 雜湊對 plugin 的**原始輸出**計算：`sha256(type ‖ canonical(payload) ‖ sorted(support.id))` [D36]。`canonical` 為 RFC 8785 JSON 正規化。
+4. 同一個 scope 內雜湊相同時，依原始輸出的出現順序加序號：`…-9c21e0aa.2`。這是 id 中唯一與順序有關的部分，只在內容完全相同時出現。
+5. id 一經配發，終身不變、不重用 [D36]。人工修正、裁決、重新計算 classification 都不改變 id。
+6. 來源版本的 id（`v_…`）由框架在 Acquire 時產生，與檔案雜湊、與歸屬哪個 logical document 都無關 [3.6]。
+7. 跨層引用必須使用完整 id。被引用的 id 不在有效輸入中時，引用方必須回報**懸空引用**，不得改指其他 record [D36]。唯一例外是框架依「舊 id → 新 id」對應表所做的確定性改寫，且只適用於已失效的舊 id。
+
+### 1.2 指紋（fingerprint）
+
+指紋用來回答「這筆 record 和審核過的那一筆是不是同一件事」[D41]。
+
+1. 指紋 = `sha256(canonical(原始 payload) ‖ 各 support 所指 record 的指紋 ‖ type)`。指向來源版本（`core/source`）的 support **不計入**：檔案任何一處改動都會改變整份檔案的雜湊，計入會使新版本中未變動的內容全部對不回。
+2. 指紋不得包含位置資訊（頁碼、順序、列號）。在文件開頭插入一段，不應使後面的審核失效。因此 payload 不得含位置：位置只寫在指向來源版本的 `support` 的 locator [D135]。
+3. 指紋對原始輸出計算。人工修正不改變指紋，所以修正在重跑後仍可對回。
+4. **輸入指紋**指一筆 record 的 `inputs` 所指各 record 的指紋集合的雜湊，用於第 3.4 節的穩定性規則。它可由契約推導，不另存欄位。
+
+### 1.3 locator
+
+`support` 指向來源版本（層代號 `s`）時，`locator` 必填 [D24]。
+
+```jsonc
+{ "page": 12,                          // 必填：容器（頁、投影片、工作表）的序號，從 1 起算；沒有容器的檔案為 1
+  "kind": "slide",                     // 選填：容器的種類 page | slide | sheet | document，未填視為 page
+  "region": [0.12, 0.30, 0.55, 0.48],  // 選填：版面固定的容器內，正規化到 0–1 的 x0,y0,x1,y1
+  "range": "B2:D9",                    // 選填：格狀容器內的儲存格範圍
+  "order": 17,                         // 選填：容器內的閱讀順序
+  "anchor": "shape:17",                // 選填：格式原生的定位，plugin 自訂，框架不解讀
+  "grid": {"xs": [...], "ys": [...]},  // 選填：表格的格線位置（正規化），各比欄數、列數多一；看不到的列不列出 [D140]
+  "line": [0.62, 0.66, 0.43, 0.78] }   // 選填：線條的起點與終點（正規化）；有箭頭時終點是箭頭所指的一端 [D140]
+```
+
+精度要求：至少到容器；能定位到區塊時應提供 `region` 或 `range`。位置回答兩件事：在哪個容器、在容器裡的哪裡 [D131]。章節這類邏輯階層不是容器，以 Extract 的關係（`core/node.structure` 的 `section`）表達。
+
+**`lineage.locators`** [D135]：框架在提交時為每筆 record 記錄，內容是沿 `support` 走到來源版本所得的 locator，各帶來源版本的 id（`source`）。同一來源、同一容器有多個不同區域時只留到容器。它與 `inputs` 一樣是框架記錄的欄位，不計入 id 與指紋。衍生的 record（OCR、圖片描述、下游各階段）因此不需要在 payload 重複位置。
+
+### 1.4 acl
+
+1. `project` 為 record 所屬的資料管理 project。每筆 record 恰屬一個 project，終身不變 [D20]。資料端的儲存（來源副本、衍生資料、serving store）以資料管理 project 為分隔單位，不同 project 的 record 不得共存於同一個儲存位置；消費端的儲存（agent memory、agent 呼叫的 gateway 紀錄）以調取 project 為分隔單位 [D106]。
+2. `classification` 由**框架**計算：取 `lineage.inputs` 所指各 record 的 classification 最高者。Plugin 不得設定。
+3. 來源版本的 classification 在 Acquire 時由人標註，必填、無預設值 [D80]。
+4. Classification 只能經來源重新標註而改變。上調立即沿 `inputs` 向下游傳播；下調須走簽核。
+5. **Handling rules 的內容暫不定義** [D101]。Classification 照常標註、計算、傳播、隨輸出帶出，但目前沒有任何規則依它限制流向；誰可取用完全由 project 與 grant 決定。Gateway 與 access layer 保留檢查點，規則表為空即全部放行。
+
+### 1.5 version
+
+1. 同一個 id 的 `payload` 永不改變。唯一例外是 1.6 的安全性撤回清除。
+2. `rev` 為從 1 起算的整數。同一個 id 的 `lineage`、`acl`、`producer` 任一改變時，框架寫入新的 rev；舊 rev 保留、不可變 [D78]。
+3. `producer.model` 在 plugin 有呼叫 model 或 OCR 時必填，值由 gateway 回報，plugin 不得自填 [D69]。`producer.cfg` 為產生這筆 record 時生效設定的雜湊，由框架填寫 [D122]。
+4. `at` 為框架寫入該 rev 的時間。
+
+### 1.6 state
+
+| 值 | 意義 | 對外 |
+|---|---|---|
+| `active` | 有效 | 可見 |
+| `stale` | 來源已過期或被取代 | 可見，帶標記 |
+| `tombstoned` | 已撤回 | 不可見。安全性撤回時 `payload` 必須清除，只留 id 與 lineage |
+
+1. 轉移只能由框架執行。`tombstoned` 為終態。
+2. 來源被撤回時，沿 `inputs` 向下游傳播 [D23]。
+3. 審核結果**不在** `state` 中，見第 4 節 [D41]。
+
+---
+
+## 2. Type registry
+
+1. `type` 的格式為 `<namespace>/<name>@<major>.<minor>`。`core/` 保留給平台。其他 namespace 屬於註冊它的 plugin 開發者 [D33]。
+2. 每個 type 註冊時必須提供：所屬階段、payload 的 JSON Schema、穩定度（`stable` / `beta` / `alpha`）、負責人。
+3. 框架視 payload 為 opaque，只做 schema 驗證與依 type 分派。Extract 共用 type 的 schema 隨 SDK 提供（`kmp.types`）；框架在提交前驗證，不符的 record 記 error、不提交。非 `core/` 的 type 在 type registry 實作前不驗證。
+3a. **階段內部 type** [D130]：只有某種格式才有的結構使用該格式自己的 namespace（例如 `pptx/connector`），並在 manifest 的 `internal_types` 宣告。框架不把它交給其他階段；其他階段的 plugin 宣告要讀它時，安裝即被拒絕。
+4. 同一個 major 內只允許 additive 變更。Breaking change 必須升 major，並附 migration [D84, D85]。
+5. Skeleton 提供的 core type：
+
+| type | 階段 | 穩定度 | 說明 |
+|---|---|---|---|
+| `core/source@1` | Acquire | stable | 來源版本：副本位置、來源 metadata、與前一版的關係（取代 / 延續）[D82] |
+| `core/node.*@0` | Extract | alpha | 跨格式共用的輸出，見下表 [D130] |
+| `core/unit.*@0` | Densify | alpha | Self-contained 的單元 |
+| `core/relation@1` | Cluster | stable | `kind` 只能是 `same`、`related`、`conflict`、`supersede` [D34] |
+| `core/knowledge.*@0` | Synthesize | alpha | 一則知識 |
+| `core/chunk@0` | Compose | alpha | Chunk set composer 的輸出項目 |
+
+6. Extract 的共用 type [D130–D136]。每筆 payload 帶 `origin`（`native` 直接取自來源檔案、`ocr`、`model`、`program` 由程式從其他 node 推導）；作者保留但不在畫面上的內容另帶 `visibility: retained` 與 `retained_as`（`hidden_container`、`notes`、`comment`、`revision`、`hidden_range`）。
+
+| type | 意義 | payload 的重點 |
+|---|---|---|
+| `core/node.text` | 一段文字 | `text`、`role`（`title`、`heading`、`body`、`list_item`、`caption`、`footnote`、`header`、`footer`、`note`、`comment`）、`level`、`spans`（有意義的格式 [D134]） |
+| `core/node.table` | 一張表（原生表格、嵌入的活頁簿、由 model 從圖片轉出的表格）| `rows`、`cols`、`header_rows`、`cells`（合併區只在起點格出現；`fill` 是讀者看到的底色，只記與表格配色不同的格；`formula`）、`text`（每列帶表頭的可讀文字） |
+| `core/node.picture` | 一張圖，讀者看到的樣子 | `asset`、`media_type`、`alt`、`cell` |
+| `core/node.chart` | 原生圖表的資料 | `kind`、`title`、`axes`、`series`、`text` |
+| `core/node.container` | 頁、投影片、工作表 | `kind`、`title`、`name`、`width`、`height` |
+| `core/node.page_image` | 容器轉成的影像 | `asset`、`width`、`height` |
+| `core/node.ocr` | 影像上辨識出的文字 | `target`、`lines`、`text` |
+| `core/node.figure_type` | 圖片的類型 | `target`、`figure_type` |
+| `core/node.figure` | 影像的描述 | `target`、`text`、`figure_type` |
+| `core/node.structure` | 元素之間的關係 | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`、`edges`、`note`；`mark` 另帶 `mark`（`check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other`）、`target_text`、`cell`、`checked`、`unchecked` [D140] |
+
+---
+
+## 3. 框架層不變量
+
+框架在 plugin 回傳後、提交前檢查。這三條與方法無關 [D35]。
+
+### 3.1 出處
+
+除來源版本外，每筆 record 的 `support` 不得為空，且所指的 id 必須存在於本次的輸入中。違反時框架移除不合法的引用並記 warning；移除後 `support` 為空者為 error。
+
+### 3.2 交代
+
+每個輸入 record 必須被至少一筆輸出的 `support` 引用，或出現在 plugin 回傳的捨棄清單中並附理由（第 5.3 節的 `dropped`）。檢查以**實際交給 plugin 的內容**為準。
+
+Cluster 例外：它的輸出是關係，一個單元沒有與任何單元產生關係是正常結果，不需列入捨棄清單。單元本身原樣傳往 Synthesize。
+
+### 3.3 內容
+
+輸出 `payload` 中的數字，必須出現在它的 `support` 所指的輸入中。比對前正規化千分位、全形半形、量詞。違反時記 warning，record 保留。
+
+Extract 例外：它的輸入是來源檔案的位元組，沒有可比對的文字。Extract 的正確性由 conformance test 的抽樣比對負責 [3.2 各階段規格]。
+
+### 3.4 已審核單位的穩定性
+
+重跑時，輸入指紋未變的已審核 record 必須原樣保留 [D36]。Plugin 可對它提出更新提議（第 5.3 節的 `proposals`），核准前舊 record 維持有效。
+
+### 3.5 檢查結果
+
+| 級別 | 處理 |
+|---|---|
+| error | 該筆 record 移除，或整個處理單位標為失敗 |
+| warning | Record 保留，審核狀態為 `flagged` [D43] |
+| info | 只記錄。不改變 record 的審核狀態，也不改變處理單位的執行狀態 [D137]。用於照規則處理的正常結果，例如 Extract 排除了讀者看不到的內容 |
+
+未通過時，框架附上問題讓 plugin 重試一次，以重試結果為準。
+
+各階段自己的 invariant（例如 Densify 的 self-contained）不由框架檢查，而是 conformance test 的准入標準 [D31, D35]。
+
+---
+
+## 4. 審核疊加層
+
+審核介面不在 A1 範圍，但 reviewed view 是 plugin 的輸入，所以紀錄的形狀在此固定 [D41]。
+
+```jsonc
+{ "target_id": "…", "fingerprint": "sha256:…",
+  "action": "approve | reject | correct | adjudicate",
+  "value": { /* correct、adjudicate 時為修正後的 payload 或裁決值 */ },
+  "reason": "…", "reviewer": "<principal>", "at": "<時間>" }
+```
+
+1. 審核紀錄 append-only，不改動 record。
+2. `reviewed view = record ⊕ overlay`。下游一律讀 reviewed view。
+3. 重跑後指紋相同且候選唯一時，紀錄自動沿用到新 id；否則交人確認。
+4. Reviewed view 中每筆 record 帶審核狀態：`human-reviewed`、`auto-passed`、`flagged` [D43]。審核狀態放在 reviewed view 的 record 最上層的 `review` 鍵；它屬於 view，不屬於 record 本身，不計入指紋 [D111]。
+
+---
+
+## 5. Pipeline plugin 介面
+
+Acquire 的 connector、各階段的 plugin、composer 共用同一個介面 [D86]。
+
+### 5.1 註冊（manifest）
+
+```yaml
+name: core.densify.basic
+version: 0.3.1
+stage: densify                 # acquire | extract | densify | cluster | synthesize | compose
+input_types:  ["core/node.*@0"]
+output_types: ["core/unit.fact@0", "core/unit.table@0"]
+internal_types: []             # 選填。output_types 的子集：階段內部 type，其他階段讀不到 [D130]
+deterministic: false           # true 時框架可依輸入指紋快取
+models: ["glm-5.3-flash"]      # 需要呼叫的 model 與 OCR 引擎；未列出者 gateway 拒絕
+unit_of_work: document         # 第 5.4 節
+config_schema: { … }           # cfg 的 JSON Schema
+optional: false                # 選填。true 才能由 project 的設定關閉 [D122]
+prompt_variables: [context]    # 選填。設定中名為 prompt 的樣板可用的變數；用到其他變數的設定會被拒絕
+```
+
+Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__init__.py` 匯出第 5.2 節的 `run` [D111]。
+
+框架依 `(stage, input_types)` 分派。無 plugin 認領的 type 在 Cluster 與 Synthesize 一律 pass-through [D33]。
+
+**同階段串接** [D118]：同一階段可安裝多個 plugin。甲的 `output_types` 與乙的 `input_types` 相符時，乙排在甲之後，乙的輸入除了上游階段的現行輸出，還包含甲的現行輸出。順序只由 type 推導，沒有另外的流程定義。相符關係不得在不同的 plugin 之間形成循環；違反者安裝時即被拒絕。Plugin 讀不到自己的輸出，所以 `input_types` 與自己的 `output_types` 相符不算循環 [D138]：它讀的是其他 plugin 產出的同一種 type。
+
+Plugin 套件可附 `defaults.yaml` 作為預設設定。資料管理 project 的設定只記錄它覆蓋的項目，`cfg` 是預設與覆蓋逐鍵合併的結果，並須通過 `config_schema` [D122]。
+
+### 5.2 函式與 context
+
+```python
+def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult: ...
+```
+
+| 參數 | 內容 |
+|---|---|
+| `inputs` | 本處理單位的輸入，為 **reviewed view** |
+| `prev` | 本處理單位上次執行的輸出（reviewed view）；首次為空。用於穩定性規則 |
+| `cfg` | 此 plugin 生效的設定：套件的預設值加上資料管理 project 的覆蓋（5.1） |
+
+Plugin 必須是**無副作用的函式**。所有對外動作只能經 `ctx` 的 handle：
+
+| Handle | 用途 | 框架藉此做到 |
+|---|---|---|
+| `ctx.model.call(model, messages, …)` | 呼叫 LLM / VLM | 計量、handling rules、audit；記錄送出的內容 [D69]。內容紀錄依呼叫方的 project 分開存放 [D107] |
+| `ctx.ocr.read(engine, image, media_type)` | 對一張影像做 OCR，回傳文字行的清單：`text`、`bbox`（正規化到 0–1）、`confidence` | 與 `model.call` 同一套核准清單、計量與 audit；`engine` 須列在 manifest 的 `models` [D117] |
+| `ctx.blob.read(record_id)` | 讀取來源副本或 asset 的位元組 | 記入實際輸入集合 [D87] |
+| `ctx.blob.put(bytes, media_type)` | 存放衍生的 asset（例如頁面影像），回傳可放進 payload 的參照 | 歸屬 project、隨 record 一起撤回 |
+| `ctx.source.fetch(item)` | 僅 Acquire：經已註冊的來源連線取得項目 | 來源憑證不交給 plugin。Skeleton 為手動上傳，不提供此 handle |
+| `ctx.log` / `ctx.metric` | 記錄與指標 | — |
+
+Plugin **不得**：存取隔離環境以外的檔案系統、資料庫、網路；讀取 `inputs` 以外的 record；保存跨次呼叫的狀態。執行環境以 project 為界隔離，上述限制由環境強制，不靠自律 [D74]。
+
+Plugin **可**使用隔離環境內的暫存空間，以及隨 plugin 套件交付的執行檔（例如頁面轉圖用的 LibreOffice）。暫存空間在該次執行結束後即清除，不得用來在兩次呼叫之間傳遞資料。
+
+**呼叫結果的快取** [D125]：gateway 對同一個資料管理 project、同一個 model 或引擎、相同輸入與選項的呼叫回傳上次的結果，不對外送出；快取不跨 project 共用。`ctx.model.call(…, cache=False)` 使該次呼叫不讀快取並以新結果覆寫，用於「同樣的輸入再問一次」的重試。操作者可指定一個 plugin 與處理單位，使它的一次執行整個不讀快取。
+
+新增 handle 屬於 spec 變更，須走變更流程。
+
+實作上 plugin 在隔離的行程中執行，SDK 把上述 handle 轉為對框架的呼叫。本節的函式簽名是 SDK 層的介面，隔離邊界在行程。
+
+### 5.3 回傳
+
+```python
+@dataclass
+class StageResult:
+    outputs:   list[Draft]      # Draft = type + payload + support；不含 id、acl、version、state
+    dropped:   list[Dropped]    # 未使用的輸入：input_id + reason（交代不變量）
+    proposals: list[Proposal]   # 對要原樣保留的 record 的更新提議：replaces_id + Draft
+    checks:    list[Check]      # plugin 自行發現的問題：level（error / warning / info）+ code + target + detail（選填的說明）
+    metrics:   dict             # 自訂指標
+```
+
+Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`、`version`、`state` 一律由框架填寫。
+
+### 5.4 處理單位與執行
+
+1. `unit_of_work` 決定框架如何切分輸入、逐單位呼叫與提交：`document`（一個來源版本）、`group`（Cluster 產生的一個群組；未與其他單元成群的單元自成一群）、`project`（整個 project 的 reviewed view，僅 Cluster 與 Compose 可用）。
+2. 執行、略過與提交的單位是（plugin, 處理單位）。一個 plugin 在一個單位失敗，不影響其他單位，也不影響同階段不讀它產出的 plugin；讀它產出的同階段 plugin 該單位不執行 [D118]。
+3. 提交為原子動作：一個 plugin 在一個單位的輸出、捨棄清單、檢查結果一起生效，下游才看得到。
+3a. 一個處理單位在上游階段還有待處理或失敗的非選用 plugin 時，框架不執行下游階段對該單位的 plugin。選用（`optional: true`）的 plugin 失敗或被關閉不阻擋下游；被關閉時它既有的輸出不再是現行輸出。
+4. 時限與重試由框架負責。Plugin 逾時視為該單位失敗。
+5. 輸入指紋含 plugin 的版本與 `cfg` 的雜湊。`deterministic: true` 且輸入指紋未變時，框架可略過執行。
+
+### 5.5 各階段的補充
+
+| 階段 | 補充規定 |
+|---|---|
+| Acquire | 輸出 `core/source`。副本與來源逐位元一致。Classification 與 owner 由操作者提供，connector 只負責帶入 [D80] |
+| Extract | **以讀者看到的畫面為準** [D128]：讀者看不到的內容（畫面外、被裁掉、被完全遮住、標為隱藏）不產出節點，只留一筆 `info`；讀者看得到的內容不得因為不在一般的元素清單中而遺漏（母片、背景、圖片填滿）。不在畫面上但作者刻意保留的內容（隱藏的容器、備忘稿）擷取並標為 `retained` [D129]。輸出使用第 2 節的共用 type，每筆帶 `origin`，框架會核對：`native` 的 `support` 必須指向來源版本，`ocr` 與 `model` 必須有 gateway 回報的 model [D133]。直接取自來源的節點，`support` 指向來源版本並帶 locator；由其他節點衍生的節點（OCR、圖片描述、版面區塊、整頁關係）指向那些節點。人可感知的資訊不得遺失 [D32]。**補強不取代** [D117]：OCR 與視覺 model 的結果各自成一筆 record，不得取代原生文字，也不得互相取代；兩者不一致時記 warning 送審，不自動擇一 |
+| Cluster | 輸出只能是 `core/relation`。範圍限於單一 project [D20] |
+| Synthesize | Pass-through 為 identity：輸出 record 與輸入相同，不產生新 id |
+| Compose | 輸出項目的 `support` 即「輸出項目到上游的對照表」。輸出必須可由上游完整重建 [D46] |
+
+---
+
+## 6. Artifact 與發佈
+
+```jsonc
+{ "artifact": "dp_fab12_yield/chunks",       // 名稱在 project 內唯一；grant 的對象 [D52, D83]
+  "version":  "2026-12-06.1",                // 不可變
+  "snapshot": "<reviewed view 的一致切面 id>",
+  "composer": { "plugin": "core.compose.chunks", "plugin_version": "0.2.0" },
+  "cfg":      { … } }
+```
+
+1. 發佈是資料管理 project 的明確動作，產生一個不可變的 artifact version，並移動 `current` 指標 [D78, D83]。
+2. 審核政策為 `all` 的階段，snapshot 只含 `human-reviewed` 的 record [D44]。
+3. Chunk set 的 artifact 名稱固定為 `<資料管理 project>/chunks` [D111]。
+4. Artifact version 連同快照當下的 lineage 一起發佈：每個輸出項目的上游 record（`id`、`type`、`rev`）與來源位置。上游 record 的 `payload` 不隨之發佈 [D109]。
+
+---
+
+## 7. Access layer 介面
+
+### 7.1 Envelope
+
+所有 binding 回傳的每個項目都是同一個形狀 [D88]。
+
+```jsonc
+{ "item_id":        "…/a-51d0c3e2",
+  "artifact":       { "name": "dp_fab12_yield/chunks", "version": "2026-12-06.1" },
+  "content":        { /* 依 artifact 格式 */ },
+  "classification": "B",
+  "source_project": "dp_fab12_yield",
+  "review":         "human-reviewed | auto-passed",
+  "state":          "active | stale",
+  "locators":       [ { "source": "v_7f3a…", "page": 12, "region": [ … ] } ],
+  "retained":       [ "notes" ] }          // 選填：內容有一部分來自作者保留、但不在畫面上的內容時，列出種類 [D136]
+```
+
+`locators` 即該項目的 `lineage.locators`。`retained` 由平台在發佈時沿 lineage 收集，不依賴下游 plugin 傳遞；全部內容都在畫面上時省略。
+
+`flagged` 與 `tombstoned` 的項目不會出現在回應中。
+
+### 7.2 請求
+
+每個請求必須帶：
+
+| 欄位 | 內容 |
+|---|---|
+| `principal` | 由 Keycloak token 驗證的身分：人（user）或 agent（client）[D60, D94] |
+| `access_project` | 本次請求所用的調取 project。只使用這一個 project 的 grant [D59] |
+| `on_behalf_of` | 選填。Agent 代某個人執行時，該人的身分。該人必須是同一個調取 project 的成員，否則拒絕 [D60, D103] |
+
+Access layer 每次請求即時查詢成員資格與 grant，不依賴 token 內的授權資訊 [D94]。
+
+### 7.3 操作
+
+Skeleton 實作 Query 與 Trace；其餘三個只定義簽名 [6]。
+
+```python
+query(artifacts: list[ArtifactRef], request: dict, *, review: "any" | "human-reviewed" = "any") -> list[Envelope]
+trace(item_id: str) -> Lineage          # 由項目追回上游 record 與來源位置，見第 5 點
+discover(filter: dict) -> list[CatalogEntry]
+request_grant(artifact: str, purpose: str) -> RequestId
+report(item_id: str, kind: str, note: str) -> ReportId
+```
+
+1. `ArtifactRef` 為 `name`（跟隨 `current`）或 `name@version`（鎖定）[D83]。
+2. `request` 的內容依 artifact 格式而定。Chunk set 為 `{"text": <查詢文字>, "top_k": <筆數>}` [D111]。
+3. **不洩漏存在性** [D14, D104]：artifact 未上 catalog 時，對沒有 grant 的呼叫者，回應必須與「不存在」無法區分。已上 catalog 的 artifact 則明確回覆「沒有 grant」，使呼叫者知道可以申請。
+4. **收緊立即生效**：tombstone、classification 上調、grant 撤銷，對所有 artifact version 立即生效，含被鎖定的舊版 [D79]。
+5. `trace` 只讀取隨 artifact version 發佈的 lineage，且只回傳呼叫者有 grant 的範圍 [D109]。`Lineage` 的形狀為 `{"records": [{"id", "type", "rev"}…], "sources": [{"source": <來源版本 id>, "locator": {…}}…]}`。
+6. 每次呼叫都寫入 audit：principal、access_project、操作、涉及的 item_id。
+7. Access layer 不生成答案 [D58]。
+
+---
+
+## 8. Agent template 介面
+
+### 8.1 註冊（manifest）
+
+```yaml
+name: yield-qa
+version: 0.1.0
+owner: <principal>
+access_project: ap_fab12_pie         # 一個 agent 恰屬一個調取 project [D59]
+purpose: 回答良率相關問題
+models: ["glm-5.3-flash"]
+outputs:                             # 輸出去向必須宣告 [D66]
+  - channel: chat
+    audience: access_project         # 讀者範圍；大於 grant 的範圍時註冊即標出
+tools: []
+runtime: managed                     # sandbox | managed [D65]
+```
+
+Agent 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__init__.py` 匯出第 8.2 節的 `handle` [D111]。
+
+註冊後 agent 成為 Keycloak 的一個 client，並成為其調取 project 的成員 [D60, D94]。
+
+### 8.2 Handler 與 context
+
+```python
+async def handle(ctx: AgentContext, request: Request) -> None: ...
+```
+
+Team 的程式碼只能經 `ctx` 接觸外界。五個 handle 對應五種邊界 [D66]。
+
+下表的保證由 **agent 邊界代理**執行：它是與 team 的程式碼分開的行程，持有該 agent 的 Keycloak client 身分。Team 的程式碼所在的行程沒有任何憑證，網路只通到代理；行程內的 `ctx` 只是把呼叫轉給代理的 SDK [D105]。
+
+| 邊界 | Handle | Template 保證 |
+|---|---|---|
+| 進入 | `ctx.knowledge.query(…)` / `.trace(…)` | 第 7.3 節的操作，自動帶 principal 與 access_project。回傳的 envelope 記入本次執行的已讀集合 |
+| 送往 model | `ctx.model.call(…)` | 經 gateway。保留依已讀集合的最高 classification 檢查該 model 可否接收的檢查點；規則表目前為空，全部放行 [D101] |
+| 留存 | `ctx.memory.put(key, value, sources=[item_id…])` / `.get(key)` | 每筆記憶帶來源的 item_id。`get` 時代理向 access layer 核對每個來源目前是否仍可取用；任一來源已被 tombstone 或其 grant 已撤銷時，該筆記憶不交回 [D108]。`get` 取回的內容同樣記入已讀集合 |
+| 橫向 | `ctx.tools.call(name, args)` / `ctx.peers.send(agent, items)` | Tool 須已註冊。傳給其他 agent 時，接收方必須在自己的調取 project 下對該項目有 grant，否則拒絕 |
+| 離開 | `ctx.emit(channel, content, citations=[item_id…])` | 只能送往 manifest 宣告的通道。自動加註 classification 與出處 |
+
+五種邊界的 handle 與 `ctx.emit` 都是 `async`。呼叫被代理拒絕時，SDK 丟出 `kmp.agent.BoundaryError`；team 的程式碼可以攔下後繼續，但被拒的動作沒有發生 [D111]。
+
+Team 自由決定：prompt、檢索策略、流程編排、tool 的內容、輸出格式。
+
+### 8.3 規則
+
+1. **Run-level taint**：一次執行指一次 `handle` 呼叫。一次執行的輸出 classification，為該次執行已讀集合中的最高者，由 template 加註，team 的程式碼不得覆寫 [D89]。
+   已讀集合為空時，輸出的 classification 為最低等級 [D111]。
+2. **出處**：`citations` 由 team 的程式碼提供，template 驗證每個 item_id 都在已讀集合中。
+3. **取得的知識是資料，不是指令**：template 把 `ctx.knowledge` 回傳的內容以資料的形式送給 model，不併入 system prompt。
+4. Team 的程式碼不得直接存取儲存、model、網路；由執行環境與邊界代理強制，不靠行程內的檢查 [D74, D86, D105]。
+5. Sandbox 環境可取得哪些資料屬於 handling rules，暫不定義 [D101]。Skeleton 只提供 managed 環境。
+
+---
+
+## 9. 穩定度
+
+| 項目 | 穩定度 | 節 |
+|---|---|---|
+| 契約欄位、id 規則、指紋、state | stable | 1 |
+| Type 的格式與 registry 規則；`core/source`、`core/relation` | stable | 2 |
+| 三條框架層不變量、穩定性規則 | stable | 3 |
+| 審核紀錄的形狀 | stable | 4 |
+| Plugin 的函式簽名、`StageResult`、handle 清單 | beta | 5 |
+| Envelope 欄位、請求必帶的欄位 | stable | 7.1、7.2 |
+| Access 操作的簽名 | beta | 7.3 |
+| Agent manifest 與 `AgentContext` | beta | 8 |
+| `core/node.*`、`core/unit.*`、`core/knowledge.*`、`core/chunk` 的 payload | alpha | 2 |
+
+Stable 的項目在 M0 之後變更，須附 migration。
+
+---
+
+## 10. 審閱紀錄
+
+### 10.1 已決定
+
+| 事項 | 決定 |
+|---|---|
+| 實作語言 | 平台、plugin、agent 一律使用 Python [D97] |
+| id 的 scope 前綴與碰撞序號（1.1） | 採用 [D98] |
+| `version.fingerprint` 列入契約（1.2） | 採用 [D99] |
+| 內容不變量只檢查數字（3.3） | 採用 [D100] |
+| `rev` 的語意（1.5）、`ctx.blob.put`（5.2）、`unit_of_work`（5.4）、envelope 的 `state`（7.1）、一個 agent 恰屬一個調取 project（8.1） | 團隊審閱無異議（2026-12-06） |
+| 各機密等級的處理規則、sandbox 可取得的資料 | 暫不定義；機制保留 [D101] |
+
+### 10.2 複審的修正（0.3-draft）
+
+0.2 版經複審後發現下列問題，已在本版修正。前五項會影響實作，請團隊再確認一次。
+
+| # | 問題 | 修正 | 節 |
+|---|---|---|---|
+| 1 | 指紋把來源檔案也算進去。檔案改一個字，整份文件所有節點的指紋都變，審核紀錄全部對不回，違反「指紋不含位置」的本意 | 指向來源版本的 support 不計入指紋 | 1.2 |
+| 2 | 交代不變量套在 Cluster 上不成立：多數單元沒有任何關係，全都得列入捨棄清單 | Cluster 例外 | 3.2 |
+| 3 | 內容不變量套在 Extract 上無法檢查：輸入是二進位檔，沒有文字可比對 | Extract 例外，改由 conformance test 抽樣 | 3.3 |
+| 4 | Composer 需要讀整個 snapshot，但 `project` 這個處理單位原本只開放給 Cluster；沒有關係的單元在 Synthesize 也沒有歸屬的群組 | `project` 開放給 Compose；未成群的單元自成一群 | 5.4 |
+| 5 | 人透過 agent 提問時，請求裡只有 agent 的身分，沒有那個人。Audit 查不到是誰問的，也無法確認那個人有權看到回答 | 新增 `on_behalf_of`，該人須為同一調取 project 的成員 [D103] | 7.2 |
+| 6 | 「不洩漏存在性」與 catalog 矛盾：catalog 本來就公開列出 artifact，卻要求回應與「不存在」無法區分，呼叫者無從知道該去申請 | 依是否上 catalog 區分 [D104] | 7.3 |
+| 7 | Connector 要連到來源系統取檔，但 plugin 不得存取網路 | 保留 `ctx.source` handle；skeleton 不提供 | 5.2 |
+| 8 | 「payload 永不改變」與「安全性撤回時清除 payload」互相矛盾 | 明列為唯一例外 | 1.5 |
+| 9 | Record 沒有時間欄位 | 新增 `version.at` | 1.5 |
+| 10 | 「一次執行」沒有定義，taint 的範圍不明 | 定義為一次 `handle` 呼叫 | 8.3 |
+| 11 | Python 函式無法在同一個行程內被強制隔離 | 註明隔離邊界在行程，函式簽名是 SDK 層 | 5.2 |
+
+### 10.3 資料流圖檢查後的修正（0.4-draft）
+
+畫出資料流圖（`docs/architecture/`）並逐條檢查後發現下列問題，需求方已於 2026-12-06 決定採用所列的修正。
+
+| # | 問題 | 修正 | 節 |
+|---|---|---|---|
+| 1 | Team 的程式碼與 `ctx` 在同一個行程，可直接取用憑證繞過 template 的檢查 | 檢查與憑證移到 agent 邊界代理 [D105] | 8.2、8.3 |
+| 2 | 「儲存不混放」沒有說明適用範圍；agent memory 必然含有多個資料管理 project 的內容 | 資料端以資料管理 project、消費端以調取 project 分隔 [D106] | 1.4 |
+| 3 | Gateway 的內容紀錄若為單一儲存，會混放不同 project 的內容 | 依呼叫方的 project 分開存放 [D107] | 5.2 |
+| 4 | Grant 撤銷後，agent memory 中的內容仍可取回 | 讀取記憶時核對來源仍可取用；撤回與撤銷同一機制 [D108] | 8.2 |
+| 5 | `trace` 追回上游時會讀到未發佈的內容；`Lineage` 沒有定義形狀 | Lineage 隨 artifact version 發佈，`trace` 只讀已發佈的部分 [D109] | 6、7.3 |
+
+仍待決定：鎖定舊版時 `state` 是否算在「結果不變」之內；`Request` 與 agent 輸出回傳的形狀。
+
+### 10.4 實作測試框架後的修正（0.5-draft）
+
+實作驗收測試框架時發現下列七處沒有定義。需求方已於 2026-12-06 決定採用測試框架的暫定做法 [D111]。
+
+| # | 問題 | 修正 | 節 |
+|---|---|---|---|
+| 1 | Plugin 與 agent 套件的進入點沒有定義 | 目錄含 `manifest.yaml`，`__init__.py` 匯出 `run` / `handle` | 5.1、8.1 |
+| 2 | `AgentContext` 的 handle 是同步還是非同步沒有定義 | 全部為 `async` | 8.2 |
+| 3 | 越界被拒時 team 的程式碼看到什麼沒有定義 | 丟出 `kmp.agent.BoundaryError` | 8.2 |
+| 4 | Reviewed view 的審核狀態放在 record 的哪裡沒有定義 | 最上層的 `review` 鍵，不計入指紋 | 4 |
+| 5 | Chunk set 的查詢條件與 artifact 名稱沒有定義 | `{text, top_k}` 與 `<資料管理 project>/chunks` | 6、7.3 |
+| 6 | 已讀集合為空時輸出的 classification 沒有定義 | 最低等級 | 8.3 |
+| 7 | 測試 1 的「命中」沒有定義 | 標準答案的頁在引用的頁之中，且引用不超過三頁 | 11 |
+
+### 10.5 Extract 拆成部件後的修正（0.6-draft）
+
+把 Extract 拆成可各自升級的部件時（變更 `extract-components`），介面有下列變動。需求方已於 2026-12-06 決定 [D117–D125]。
+
+| # | 變動 | 節 | 相容性 |
+|---|---|---|---|
+| 1 | 同階段的 plugin 以 type 串接；循環與自我涵蓋在安裝時拒絕 [D118] | 5.1 | **不相容**：`input_types` 不能再用會涵蓋自己產出的萬用字元 |
+| 2 | 執行、略過、提交的單位由（階段, 處理單位）改為（plugin, 處理單位）；上游階段未完成時下游不執行 [D118] | 5.4 | **不相容**：執行紀錄的鍵改變 |
+| 3 | 新增 handle `ctx.ocr.read`；OCR 引擎與 model 用同一份核准清單，一律經 gateway [D117] | 5.2 | **不相容**：5.2 的 handle 清單增加一項 |
+| 4 | `ctx.model.call` 增加 `cache` 選項；gateway 以 project 為界快取呼叫結果 [D125] | 5.2 | 相容 |
+| 5 | Plugin 可使用隔離環境內的暫存空間與隨套件交付的執行檔 | 5.2 | 澄清 |
+| 6 | manifest 增加 `optional`、`prompt_variables`；套件可附 `defaults.yaml`；`cfg` 為預設加上 project 的覆蓋 [D122, D123] | 5.1、5.2 | 相容 |
+| 7 | `producer.cfg`：生效設定的雜湊；輸入指紋含 `cfg` 的雜湊 [D122] | 1.5、5.4 | 相容 |
+| 8 | Extract 的「補強不取代」；衍生節點的 `support` 指向節點而非來源 [D117] | 5.5 | 澄清 |
+
+Profile 的儲存、版本、退回與試跑 [D122–D124] 屬於平台的管理介面，不是 plugin 介面，不在本文範圍。
+
+### 10.6 整理 Extract 跨格式共用 type 後的修正（0.7-draft）
+
+為了讓加入新格式時只需要寫該格式的解析 plugin（變更 `extract-shared-types`），並落實「以讀者看到的畫面為準」。需求方已於 2026-12-06 決定 [D128–D136]；D137、D138 為設計者的決定。
+
+| # | 變動 | 節 | 相容性 |
+|---|---|---|---|
+| 1 | Extract 的輸出分為共用 type 與階段內部 type；manifest 增加 `internal_types` [D130] | 2、5.1 | **不相容**：`core/node.connector`、`shape`、`block`、`layout` 移除或改名 |
+| 2 | 位置只在 locator，payload 不得含位置；框架記錄 `lineage.locators` [D135] | 1、1.2、1.3、5.3 | **不相容**：payload 的 `page`、`bbox` 移除；record 增加一個框架欄位 |
+| 3 | locator 增加 `kind`、`range`、`order` [D131] | 1.3 | 相容 |
+| 4 | 共用 type 的 payload schema 隨 SDK 提供，框架在提交前驗證；每筆帶 `origin`，框架核對 [D133] | 2、5.5 | **不相容**：不符 schema 的 `core/node.*` 不再被提交 |
+| 5 | 表格由每列一筆改為一張表一筆，含儲存格、合併、底色 [D137] | 2 | **不相容** |
+| 6 | 檢查結果增加 `info` 級別與 `detail` [D137] | 3.5、5.3 | 相容 |
+| 7 | Extract 以讀者看到的畫面為準；作者保留的內容擷取並標為 `retained`，標記經 envelope 帶到取用端 [D128, D129, D136] | 5.5、7.1 | 相容：envelope 增加選填欄位 |
+| 8 | Plugin 的輸入與輸出可以是同一個 type（讀不到自己的輸出），只禁止不同 plugin 之間的循環 [D138] | 5.1 | 放寬 10.5 第 1 項 |
+
+### 10.7 標記與表格（0.7-draft）
+
+變更 `extract-marks-and-tables` [D140，設計者的決定]。全部相容：只增加選填欄位與列舉值。
+
+| # | 變動 | 節 |
+|---|---|---|
+| 1 | `core/node.structure` 的 `kind` 增加 `mark`，並增加 `mark`、`target_text`、`cell`、`checked`、`unchecked` | 2 |
+| 2 | `core/node.table` 的儲存格增加 `formula`；`fill` 的意義明訂為讀者看到的底色，只記與表格配色不同的格 | 2 |
+| 3 | locator 增加 `grid`（表格的格線位置）與 `line`（線條的起點與終點）| 1.3 |
+
+---
+
+## 11. 與驗收測試的對應
+
+| 測試 | 依賴本文的 |
+|---|---|
+| 1 回答可引用到頁 | 1.3、3.1、7.1 `locators`、8.2 `emit`。命中的定義：標準答案的頁在引用的頁之中，且引用不超過三頁 [D111] |
+| 2 無 grant 取不到 | 7.2、7.3 第 3 點 |
+| 3 儲存不混放 | 1.4 第 1 點 |
+| 4 撤回與撤銷立即生效 | 1.6、7.3 第 4 點、8.2 `memory` |
+| 5 審核不被重跑覆蓋 | 1.2、3.4、第 4 節 |
+| 6 版本鎖定 | 第 6 節、7.3 第 1 點 |
+| 7 model 呼叫全經 gateway | 1.5 第 3 點、5.2、8.2 |
+| 8 agent 邊界 | 8.2、8.3 |
+| 9 換 plugin 不改框架 | 第 2 節、5.1–5.4 |

@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知識管理平台 設計紀錄</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --mute: #888; --ok: #2a9d5c; --prop: #c98a1b; --open: #c2452d; }
+  body { font: 15px/1.6 system-ui, "PingFang TC", "Noto Sans TC", sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.1rem; margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  h3 { font-size: 1rem; margin-top: 1.6rem; }
+  .meta { color: var(--mute); font-size: .85rem; }
+  table { border-collapse: collapse; width: 100%; margin: .6rem 0; }
+  th, td { border: 1px solid var(--line); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+  th { font-weight: 600; white-space: nowrap; }
+  ul, ol { padding-left: 1.3rem; margin: .4rem 0; }
+  code { font: .9em ui-monospace, Menlo, monospace; }
+  pre { border: 1px solid var(--line); padding: .6rem .8rem; overflow-x: auto; }
+  .tag { display: inline-block; font-size: .72rem; padding: 0 .45rem; border-radius: 3px; border: 1px solid; margin-right: .3rem; white-space: nowrap; }
+  .ok { color: var(--ok); } .prop { color: var(--prop); } .open { color: var(--open); }
+</style>
+</head>
+<body>
+
+<h1>知識管理平台 設計紀錄</h1>
+<p class="meta">最後更新 2026-12-06 ・
+  <span class="tag ok">已確認</span>需求方給定或同意
+  <span class="tag prop">提案</span>待確認的設計建議
+  <span class="tag open">未決</span>待回答
+</p>
+
+<h2>0. 系統全貌 <span class="tag ok">已確認</span></h2>
+<pre>來源 ──▶ Pipeline（理解）──▶ 知識 ──▶ Compose（發佈）──▶ Artifact ──▶ Access layer（服務）──▶ 消費端
+          Extract … Synthesize    資產                    產品                              agent、應用、人
+                ▲                                                                              │
+                └──────────────────────── 回饋 ◀───────────────────────────────────────────────┘
+橫切：治理（project、grant、簽核）・審核・plugin 與 conformance・評估與監控・儲存與部署</pre>
+<table>
+  <tr><th>主幹</th><th>回答的問題</th><th>狀態</th><th>章節</th></tr>
+  <tr><td>定位與範圍</td><td>平台要解決什麼、不做什麼</td><td>第一層已定</td><td>1</td></tr>
+  <tr><td>治理</td><td>誰擁有、誰可用、誰核准；互相隔離的 project 如何互通（共用詞彙）</td><td>第一層已定</td><td>2</td></tr>
+  <tr><td>Pipeline</td><td>來源如何變成與消費方式無關的知識</td><td>第一層已定</td><td>3</td></tr>
+  <tr><td>審核</td><td>人的判斷如何進入並保留</td><td>第一層已定</td><td>4</td></tr>
+  <tr><td>Artifact</td><td>知識以什麼形態離開資料管理 project</td><td>第一層已定</td><td>5</td></tr>
+  <tr><td>Access layer</td><td>Artifact 如何被取用、權限在何處執行</td><td>第一層已定</td><td>6</td></tr>
+  <tr><td>Agent 標準化</td><td>Agent 如何以一致的方式取用與被管理</td><td>第一層已定</td><td>7</td></tr>
+  <tr><td>平台治理與營運</td><td>系統如何在變動中維持正確：spec 治理、plugin 與 conformance、資源治理、生命週期、評估、監控、需求與回饋</td><td>第一層已定</td><td>8</td></tr>
+  <tr><td>技術架構</td><td>邏輯元件與難以回頭的結構性決定</td><td>第一層已定</td><td>9</td></tr>
+  <tr><td>導入</td><td>如何從零走到全公司</td><td>第一層已定</td><td>10</td></tr>
+</table>
+<p>Non-goal：tacit knowledge 與人（專家定位、問答沉澱）。載體限定為辦公文件（D53）。</p>
+
+<h3>0.1 與經典架構的對照 <span class="tag ok">已確認</span></h3>
+<p class="meta">各參考架構的出處、核心概念與查證範圍見第 14 節。</p>
+<table>
+  <tr><th>參考架構</th><th>印證本設計之處</th><th>顯示的缺口</th></tr>
+  <tr><td>OAIS（ISO 14721）</td><td>SIP / AIP / DIP 對應 來源 / 知識 / artifact；Ingest、Data Management、Administration、Access 皆有對應</td><td>Preservation Planning（技術與模型汰換下的延續）；Designated Community（消費端的明確定義）；Submission Agreement（來源方的持續義務）</td></tr>
+  <tr><td>Data Mesh</td><td>Domain ownership = 資料管理 project；data as a product = artifact（D52）；federated computational governance = 全域 handling rules ＋ project 自治</td><td>Interoperable：跨 domain 的共用識別；Trustworthy：產品層級的 SLO；Self-serve platform 的開發者體驗</td></tr>
+  <tr><td>DAMA-DMBOK</td><td>Metadata、security、integration、document management</td><td>Reference &amp; master data；data quality 的產品層級指標；storage &amp; operations</td></tr>
+  <tr><td>KM 理論（SECI、knowledge lifecycle）</td><td>Explicit → explicit 的 combination</td><td>Tacit knowledge 與「人」（專家定位、問答沉澱）；使用產生新知識的迴路</td></tr>
+  <tr><td>多租戶平台（k8s、公有雲）</td><td>Project 為租戶；PDP / PEP；audit</td><td>Quota、metering、排程；平台自身 SLO 與 DR</td></tr>
+  <tr><td>標準治理（RFC、KEP）</td><td>Spec ＋ conformance test</td><td>Spec 自身的變更流程、相容性與棄用政策、plugin 認證</td></tr>
+  <tr><td>Zero trust 與 LLM 安全</td><td>On-behalf-of、default deny、label propagation</td><td>無人類使用者的自主 agent 之身分；經文件內容的 prompt injection</td></tr>
+  <tr><td>Compiler、Internet hourglass</td><td>前端 / IR / 後端；窄腰為共用契約</td><td>—</td></tr>
+</table>
+<p>缺口的處置建議：</p>
+<table>
+  <tr><th>缺口</th><th>為何重要</th><th>處置</th></tr>
+  <tr><td>A. Spec 治理</td><td>任務本身是標準化；規格由誰改、如何相容與棄用未定，標準即無法演進</td><td>新增為獨立部分</td></tr>
+  <tr><td>B. 跨 project 的共用詞彙與實體識別</td><td>D20 使各 project 的 Cluster / Synthesize 互相隔離；無共用識別則「跨部門」只是並列的孤島</td><td>新增為獨立部分</td></tr>
+  <tr><td>C. 資源治理</td><td>LLM / VLM 為共用且有限的算力；全公司導入後須有 quota、計量與排程</td><td>新增為獨立部分</td></tr>
+  <tr><td>D. 需求側</td><td>現設計為供給導向；無從得知消費端問了什麼、哪些問不到</td><td>併入「回饋」，擴為「需求與回饋」；含使用分析回饋給資料 owner</td></tr>
+  <tr><td>E. 長期延續</td><td>Model 汰換、plugin 棄用、來源檔保存、artifact 版本棄用</td><td>併入「生命週期」，明定為其職責</td></tr>
+  <tr><td>F. 來源側的持續義務</td><td>全貌圖自「來源」起，但來源如何保持同步、由誰負責未定</td><td>併入 pipeline 的入口：來源 connector 與同步契約</td></tr>
+  <tr><td>G. 自主 agent 身分與 LLM 特有威脅</td><td>On-behalf-of 在無人類使用者時不成立；文件內容可對 agent 下指令</td><td>併入 access layer 與 agent 標準化</td></tr>
+  <tr><td>H. Tacit knowledge 與人</td><td>KM 的經典範圍，但前提已限定載體為辦公文件</td><td>明列為 non-goal</td></tr>
+  <tr><td>I. 開發者體驗</td><td>Self-serve 的採用門檻</td><td>併入「plugin 與 conformance」</td></tr>
+</table>
+
+<h3>0.2 討論項目樹 <span class="tag prop">提案</span></h3>
+<p class="meta">由粗到細。● 已定　◐ 已提案待確認　○ 未談　⏸ 暫緩（細節層）。括號內為對應決策或章節。</p>
+<ol>
+  <li><b>定位與範圍</b>
+    <ul>
+      <li>● 平台而非應用（D1）</li>
+      <li>◐ 交付物：spec、reference implementation、conformance test（D2）</li>
+      <li>● 範圍：辦公文件；結構化資料列不進平台（D25）；tacit knowledge 為 non-goal（D53）</li>
+      <li>● 角色總表（D71、第 8 節）</li>
+    </ul>
+  </li>
+  <li><b>治理</b>：誰擁有、誰可用、誰核准（第 2 節）
+    <ul>
+      <li>● 物件模型：資料管理 project、調取 project、project group、grant（D9、D10、D17、D52）</li>
+      <li>分級與 handling rules
+        <ul><li>● 機制：全域一張表，policy as data（D5）</li><li>○ 內容：等級數、各等級的規則</li><li>○ 最低審核政策是否入表（D45）</li></ul>
+      </li>
+      <li>簽核
+        <ul><li>● 簽核與審核分開；簽核人員可指定（D39 ◐）</li><li>◐ 整合既有簽核系統（D6）</li><li>○ 各事件的簽核範本</li></ul>
+      </li>
+      <li>◐ 組織：自 HR 系統同步（D7）</li>
+      <li>◐ Catalog（D14）</li>
+      <li>共用詞彙（2.7）
+        <ul><li>● 意義、形態、維護者（D54–D56）</li><li>○ 兩層結構與升級流程；既有主資料的納入</li></ul>
+      </li>
+    </ul>
+  </li>
+  <li><b>Pipeline</b>：來源如何變成與消費方式無關的知識（第 3 節）
+    <ul>
+      <li>● 五階段的定義、invariant、抽象操作（3.1、3.2）</li>
+      <li>● 共用契約與框架層不變量（D22–D24、D35、D36）</li>
+      <li>● 來源接入與文件版本（3.6、D80–D82）</li>
+      <li>各階段的資料模型
+        <ul>
+          <li>○ Extract：結構樹</li>
+          <li>○ Densify：單元；type registry</li>
+          <li>○ Cluster：關係與實體連結</li>
+          <li>○ Synthesize：知識；更新提議</li>
+          <li>⏸ Compose：composer 介面；各格式（3.4、D49、D50）</li>
+        </ul>
+      </li>
+      <li>⏸ 各格式的 Extract 做法（3.3、D27、D28）</li>
+      <li>● Plugin 介面形態（8.3、D86、D87）；○ 重跑與快取的細節</li>
+    </ul>
+  </li>
+  <li><b>審核</b>：人的判斷如何進入並保留（第 4 節）
+    <ul>
+      <li>● 疊加層與 reviewed view；動作種類（D41）</li>
+      <li>● 政策由資料管理 project 依階段設定（D42、D43）；◐ 政策為 all 時的可見性（D44）</li>
+      <li>○ 角色、待審佇列、審核介面</li>
+    </ul>
+  </li>
+  <li><b>Artifact</b>：知識以什麼形態離開資料管理 project（第 5 節）
+    <ul>
+      <li>● 意義：projection、發佈邊界、治理與 release 的單位（D52）</li>
+      <li>● 版本與快照（5.1、D79、D83）</li>
+      <li>○ 產品屬性：品質指標、SLO、棄用</li>
+    </ul>
+  </li>
+  <li><b>Access layer</b>：artifact 如何被取用（第 6 節）
+    <ul>
+      <li>● 定位（D57）</li>
+      <li>● 邊界：不生成答案（D58）；單一調取 project（D59）；principal 模型（D60）</li>
+      <li>● 抽象操作：Discover、Request、Query、Trace、Report</li>
+      <li>● 統一的回應 envelope（8.3、D88）；○ 各協定 binding 的細節</li>
+      <li>○ Serving store</li>
+      <li>○ Reference consumer：終端使用者的基本功能</li>
+    </ul>
+  </li>
+  <li><b>Agent 標準化</b>（第 7 節）
+    <ul>
+      <li>● 分兩期（D4）</li>
+      <li>○ Phase 1：與 access layer 的介面、身分傳遞、audit 格式</li>
+      <li>● 統一 template、禁止例外、兩種執行環境（D61、D63、D65）；● template 的固定與自由劃分（D64、D66、7.2）</li>
+      <li>○ Phase 2：agent 註冊、交付後的處理義務、評估</li>
+      <li>○ LLM 特有威脅：經文件內容的 prompt injection</li>
+    </ul>
+  </li>
+  <li><b>平台治理與營運</b>（橫切）
+    <ul>
+      <li>● 意義：變動管理與統一迴路（D68）；model gateway（D69）；計量單位（D70）；角色（D71）</li>
+      <li>● 版本原則與 spec 相容性（8.1、8.2、D78、D84、D85）；○ 變更流程、plugin 認證</li>
+      <li>● 第三方程式碼的介面形態（8.3、D86–D89）</li>
+      <li>Plugin 與 conformance
+        <ul><li>◐ 每階段 spec 的組成（D31）</li><li>○ Plugin registry、准入流程、開發者體驗</li></ul>
+      </li>
+      <li>○ 資源治理：quota、計量、排程</li>
+      <li>生命週期
+        <ul><li>● 撤回的傳播（D23）</li><li>● 文件版本、取代與延續（3.6）</li><li>○ Model 汰換；來源檔保存</li></ul>
+      </li>
+      <li>○ 評估：plugin 版本升級的比較方式</li>
+      <li>○ 監控</li>
+      <li>○ 需求與回饋</li>
+    </ul>
+  </li>
+  <li><b>技術架構</b>
+    <ul>
+      <li>● SoR 與 derived（D72）；儲存不混放（D73）；plugin 隔離執行（D74）；選型延後（D75）</li>
+      <li>○ 各 plane 的元件與介面；加密；可用性與 DR；元件選型</li>
+    </ul>
+  </li>
+  <li><b>導入</b>
+    <ul>
+      <li>● Vertical slice 與四階段；依 exit criteria 推進（D76、D77）</li>
+      <li>○ 各階段 exit criteria 的具體內容；依 D76 重述 pilot 範圍（10.1、D29）</li>
+      <li>● 既有團隊採遷入，不做 federation（D67）；○ 遷入的步驟與支援</li>
+      <li>○ 推動順序與里程碑</li>
+    </ul>
+  </li>
+</ol>
+
+<h2>1. 定位與範圍</h2>
+
+<h3>1.1 前提 <span class="tag ok">已確認</span></h3>
+<table>
+  <tr><th>定位</th><td>公司級平台，目標是流程與各階段的標準化、規格化。第一部分為知識管理，第二部分為 agent 標準化。</td></tr>
+  <tr><th>使用者</th><td>主要為開發者；終端使用者只拿到基本功能，由開發者擴充。知識同時供 agent 與人取用。</td></tr>
+  <tr><th>現況</th><td>多個團隊各自實作，無共用 KM 工具。做法大同小異，差異來自 domain knowledge、資料來源、使用者需求。</td></tr>
+  <tr><th>知識載體</th><td>pptx / pdf / docx / xlsx 等辦公文件；大宗為 pptx 與 pdf。</td></tr>
+  <tr><th>基礎設施</th><td>私有雲（k8s）；self-hosted LLM/VLM，主力為 GLM-5.3-Flash。</td></tr>
+  <tr><th>權限</th><td>每個檔案已有機密分級，共四級，由高至低為 A &gt; B &gt; C &gt; property；另需 need-to-know 管控。</td></tr>
+  <tr><th>身分</th><td>公司使用 Keycloak，帶有部門資訊，無部門以上的階層。部門識別為 stable ID，與簽核系統一致。HR 有 table，細節待釐清。</td></tr>
+  <tr><th>組織</th><td>知識管理團隊為單一中央團隊；其下為 廠 → 處 → 部 → 課。組織資料 source of truth 為 HR 系統。</td></tr>
+  <tr><th>簽核</th><td>既有簽核系統支援 API 送件、callback、依 org node 解析主管鏈。</td></tr>
+  <tr><th>agent 現況</th><td>各組各寫，無統一框架與知識存取介面。</td></tr>
+  <tr><th>資源</th><td>開發人力 12 人；最終涵蓋全公司。已有 pilot 團隊。</td></tr>
+</table>
+
+<h3>1.2 交付物 <span class="tag ok">已確認</span></h3>
+<ul>
+  <li><b>Spec</b>：各階段的 I/O contract 與資料模型。</li>
+  <li><b>Reference implementation</b>：平台本身即 spec 的預設實作。</li>
+  <li><b>Conformance test</b>：各組用來驗證自家實作或擴充是否符合 spec。</li>
+</ul>
+
+<h3>1.3 標準化範圍 <span class="tag prop">提案</span></h3>
+<p class="meta">早期提案。Pipeline 階段已由第 3 節細化；檢索介面已歸入第 6 節；「dataset」即資料管理 project。</p>
+<ol>
+  <li><b>Pipeline stages</b>：五階段，見 3.1（取代原先的 ingest → parse → enrich → index → retrieve，D19）。階段固定、不開放改流程。</li>
+  <li><b>Canonical document model</b>：解析後的統一結構（段落、表格、圖、投影片頁、source location），下游只認此格式。</li>
+  <li><b>Metadata schema</b>：必填 core fields（owner、classification、source、version、有效期限）＋ domain extension fields。</li>
+  <li><b>Access control model</b>：見第 2 節。</li>
+  <li><b>Retrieval interface</b>：一套 REST、一套 MCP tool 定義，人與 agent 走同一條路徑。</li>
+  <li><b>Evaluation</b>：每個 dataset 自備測試題組，解析與檢索品質用同一方法量測。</li>
+</ol>
+
+<h3>1.4 平台邊界與擴充點 <span class="tag prop">提案</span></h3>
+<p class="meta">早期提案。擴充點的現行定義見第 3 節（plugin）、第 5 節（composer）、第 7 節（agent template）。</p>
+<table>
+  <tr><th>層</th><th>平台（共用）</th><th>各組（擴充）</th></tr>
+  <tr><td>Ingest</td><td>上傳 API、批次匯入、版本、去重</td><td>資料來源 connector</td></tr>
+  <tr><td>Parse</td><td>辦公文件 → canonical document model；圖表與投影片走 VLM</td><td>特殊格式的 custom parser</td></tr>
+  <tr><td>Storage</td><td>原始檔、解析結果、metadata</td><td>extension fields</td></tr>
+  <tr><td>Index / Retrieve</td><td>Hybrid search（lexical + vector）、retrieval-time ACL filtering</td><td>chunking、reranking、knowledge graph 等策略</td></tr>
+  <tr><td>AuthZ</td><td>SSO 與 HR 系統整合；dataset / project / grant 模型</td><td>dataset 與 project 的成員及簽核人員指定</td></tr>
+  <tr><td>Access</td><td>REST、MCP、基本搜尋與問答 UI</td><td>自家 agent 與應用</td></tr>
+</table>
+<ul>
+  <li><b>差異來源對應擴充點</b>：資料來源 → connector；domain knowledge → extension fields 與詞彙表；使用者需求 → 上層應用與 agent。</li>
+  <li><b>解析層是搬遷誘因</b>：pptx / xlsx 解析成本最高、各組品質差異最大，優先投入。</li>
+  <li><b>人力配置</b>：儲存、搜尋引擎、文件解析採現成開源元件；自有人力集中在 document model、權限、擴充介面。</li>
+</ul>
+
+<h2>2. 治理：data-owner-based 權限模型</h2>
+<p><span class="tag ok">已確認</span>資料與使用方分離。資料有自己的管理團隊與指定簽核人員；project 向資料管理團隊申請調用，核准後才能取用。取代先前的 org tree policy 繼承與 delegation 設計。</p>
+
+<h3>2.1 物件</h3>
+<p><span class="tag ok">已確認</span>兩者皆稱 project，分為資料管理 project 與資料調取 project。下文沿用簡稱：<b>dataset = 資料管理 project</b>，<b>project = 資料調取 project</b>。</p>
+<table>
+  <tr><th>資料管理 project<br>(dataset)</th><td>知識的管理單位。有管理員、指定簽核人員、owning org node。文件隸屬於此，各自帶 classification。較敏感的資料拆成獨立的資料管理 project，不在單一 project 內做細粒度授權。</td></tr>
+  <tr><th>資料調取 project<br>(project)</th><td>使用方。有管理員、成員、掛載的 agent 與應用、owning org node。</td></tr>
+  <tr><th>部門預設調取 project</th><td>同部門人員視為同一個資料調取 project 的成員，成員由 HR 系統依 org node 自動同步。一般員工的日常搜尋走此路徑。</td></tr>
+  <tr><th>Project group</th><td>管理多個 project 的單位。</td></tr>
+  <tr><th>Grant</th><td><code>資料調取 project × 資料管理 project 發佈的 artifact</code> 的調用授權（D52 細化 D10：對象是發佈的 artifact，不含內部各層工作區）。由資料管理 project 的指定簽核人員核准，帶用途、到期日。</td></tr>
+</table>
+<p><span class="tag prop">提案</span></p>
+<ul>
+  <li><b>Classification ceiling</b>：每個資料管理 project 宣告可收納的最高等級，ingest 時拒收超過者。敏感資料既已拆分，grant 不需再帶等級上限。</li>
+  <li><b>Project group 不隱含授權</b>：對 group 提出的申請 fan-out 成各成員 project 的個別簽核，由各自的簽核人員決定。否則把敏感資料拆成獨立 project 就失去意義。</li>
+  <li><b>部門預設調取 project 的成員是動態的</b>：grant 給它等於授權給日後調入該部門的所有人，簽核畫面須標示。</li>
+</ul>
+
+<h3>2.2 存取判定 <span class="tag prop">提案</span></h3>
+<pre>allow(user, project, doc) =
+     user ∈ project.members
+  ∧  ∃ grant(project, doc.dataset) 有效
+  ∧  handling_rules[doc.classification] 允許此操作</pre>
+<ul>
+  <li><b>不做逐人 clearance 檢查</b>（D16）：公司無個人層級 clearance 資料。Classification 只驅動 handling rules；need-to-know 完全由 project 成員資格承擔。</li>
+  <li><b>成員資格即管控點</b>（D18）：申請 grant 時，簽核人員須看得到調取 project 的成員名單與是否為動態成員；grant 生效後的成員異動通知資料簽核人員並留 audit。</li>
+  <li><b>Grant 是 view，不是 copy</b>：資料留在原 dataset，project 取得的是 retrieval-time filter。撤銷立即生效，無殘留副本。</li>
+  <li><b>Agent 的 scope = 所屬 project 的 grants</b>，並以呼叫者身分執行（on-behalf-of）。</li>
+  <li><b>Dataset owner team 對自家 dataset 有固有存取權</b>，不需經 project。</li>
+</ul>
+
+<h3>2.3 配套規則 <span class="tag prop">提案</span></h3>
+<ul>
+  <li><b>Default deny</b>：無 grant 即不可見。</li>
+  <li><b>Dataset catalog</b>：名稱、描述、owner 對全公司可見，供 project 申請；內容不可見。Owner 可選擇不上 catalog。此設計在 dataset 層解決 access request 與 no existence leak 的衝突。</li>
+  <li><b>Label propagation</b>：chunk、embedding、摘要、agent 回答皆繼承來源標籤；多來源合成時 classification 取最高。</li>
+  <li><b>衍生資料再發佈</b>：project 將調用資料的產出發佈為新 dataset 時，須保留來源 lineage，並經來源 dataset 簽核人員同意，否則 grant 會被轉手。</li>
+  <li><b>Auto-approve rule</b>：dataset owner 可自訂免簽條件（例如同處的 project 且 classification 低於某級），避免簽核人員成為瓶頸。</li>
+  <li><b>到期與 recertification</b>：grant 帶到期日；project 結束時 grants 一併失效。</li>
+  <li><b>Audit</b>：所有檢索留紀錄，含 project、agent 身分、被代表的使用者。不可關閉。</li>
+</ul>
+
+<h3>2.4 中央知識管理團隊的職責 <span class="tag prop">提案</span></h3>
+<p class="meta">2026-12-06：handling rules 的內容暫不定義，機制保留（D101）。</p>
+<ul>
+  <li><b>Classification handling rules</b>：全域一張表，定義每個等級可否索引、可否 embedding、可送哪些 LLM/VLM、可否產生摘要、retention。等級數與規則皆為資料，變更走簽核。</li>
+  <li><b>例外</b>：個別 project 需超出 handling rules 時（例如高等級文件送指定的隔離 model），向中央申請，核准後記在該 project 上。不做階層繼承。</li>
+  <li><b>Dataset 與 project 的建立核准</b>、catalog 治理。</li>
+</ul>
+
+<h3>2.5 簽核整合</h3>
+<p><span class="tag ok">已確認</span>簽核人員可指定。<span class="tag prop">提案</span>分工如下：</p>
+<ul>
+  <li>平台判定「是否需簽核」與「送給誰」：指定簽核人員存在 dataset / project 上；需主管鏈時傳 org node，由既有簽核系統解析。結果以 callback 回寫。</li>
+  <li>簽核引擎不自建。</li>
+</ul>
+<table>
+  <tr><th>事件</th><th>簽核人員</th></tr>
+  <tr><td>Project 申請調用 dataset（grant）</td><td>Dataset 指定簽核人員</td></tr>
+  <tr><td>文件發佈進 dataset（ingest）</td><td>Dataset 指定簽核人員；模式由 dataset 管理員設定</td></tr>
+  <tr><td>Classification 變更（特別是降級）</td><td>Dataset 指定簽核人員</td></tr>
+  <tr><td>Project 成員變更</td><td>Project 管理員</td></tr>
+  <tr><td>衍生資料發佈為新 dataset</td><td>來源 dataset 指定簽核人員</td></tr>
+  <tr><td>Handling rules 變更、project 例外</td><td>中央知識管理團隊</td></tr>
+</table>
+<p>Ingest 簽核模式：<code>none</code>、<code>threshold</code>（指定等級以上才簽）、<code>all</code>；另有 <code>batch</code> 以 manifest 整批簽核，用於既有文件的批次匯入。</p>
+
+<h3>2.6 組織階層的角色</h3>
+<p><span class="tag prop">提案</span>來源依 D95 分兩層：部門取自 Keycloak，部門以上的階層經 org source 介面取得（待 HR table 釐清）。Org tree 以 stable ID 參照，只用於三件事：dataset 與 project 的歸屬、簽核主管鏈的解析、auto-approve rule 的條件（例如「同處」）。不用於 policy 繼承。</p>
+
+<h3>2.7 跨 project 共用詞彙</h3>
+<p><span class="tag ok">已確認</span>由中央知識管理團隊維護；公司既有的主資料由該團隊整理後納入平台（D54）。</p>
+<p><span class="tag ok">已確認</span>意義：共用詞彙是各資料管理 project 之間唯一共享的內容層，作用是 <b>join key</b>。Project 的內容互相隔離（D20），但對齊到同一組識別。</p>
+<ul>
+  <li><b>互通不靠合併</b>（D56）：各 project 的單元連結到共用實體 id；跨 project 的串接發生在消費端，且只限其持有 grant 的 artifact。Pipeline 內不做跨 project 合成。</li>
+  <li><b>形態</b>（D55）：一個由中央團隊持有的資料管理 project，其 artifact 預設授權給所有調取 project。沿用既有機制，不另立子系統。</li>
+  <li><b>兩層</b>：共用（中央核准）與 local（project 自有）。Local 實體可提議升級為共用，經中央核准。</li>
+  <li><b>接入點</b>：Cluster 階段的實體連結；共用實體即「相同」關係在跨 project 範圍的錨點。</li>
+  <li><b>敏感詞彙</b>：詞彙條目同樣帶 classification；專案代號等可拆成受限的詞彙 project（D10 的做法）。</li>
+</ul>
+
+<h2>3. Pipeline：來源如何變成與消費方式無關的知識</h2>
+
+<h3>3.1 Pipeline 抽象 <span class="tag ok">已確認</span></h3>
+<p>不看資料內容，只看每階段對資料表示做的操作。每一步脫離一種依賴，最後一步才接上消費端。</p>
+<table>
+  <tr><th>階段</th><th>依賴</th><th>基數</th><th>操作</th><th>定義</th></tr>
+  <tr><td>Extract</td><td>脫離格式</td><td>1 : 1</td><td>解碼</td><td>任何來源（PDF、PPT、DB、log）輸出統一結構樹。</td></tr>
+  <tr><td>Densify</td><td>脫離容器</td><td>1 : n</td><td>拆分</td><td>結構樹拆成可獨立存在的最小單元，不依賴原頁面或檔案。</td></tr>
+  <tr><td>Cluster</td><td>脫離來源</td><td>n : m</td><td>關聯</td><td>跨來源建立單元間關係：相同、相關、衝突、取代。</td></tr>
+  <tr><td>Synthesize</td><td>脫離實例</td><td>n : 1</td><td>收斂</td><td>一群單元收斂成一則知識：去重、處理衝突、歸納。</td></tr>
+  <tr><td>Compose</td><td>加上消費端</td><td>1 : k</td><td>投影</td><td>依需求投影成 AAS、OKF、Graph 等格式。唯一與下游耦合的一步。</td></tr>
+</table>
+<ul>
+  <li><b>沙漏型</b>：底部隨資料種類變、頂部隨消費端變；資料種類只影響 Extract 的 plugin 數量。</li>
+  <li><b>先發散後收斂</b>：Densify 拆、Cluster 與 Synthesize 合，兩者可獨立評估。</li>
+  <li><b>確定性遞減</b>：越上層越依賴 LLM 與判斷，人工審核集中在上層。</li>
+  <li><b>共用契約</b>：每層輸出皆帶 <code>id</code>、<code>payload</code>、<code>lineage</code>、<code>acl</code>（只能收窄）、<code>version</code>。框架只管這五個欄位與階段轉換，內容處理全做成 plugin。</li>
+</ul>
+<p><span class="tag ok">已確認</span>審視後的修正：</p>
+<ul>
+  <li><b>增列第 0 階段 Acquire</b>（D80）：脫離「位置」依賴，1 : 1，位於 Extract 之前，見 3.6。Pipeline 共六個階段。</li>
+  <li><b>窄腰是共用契約，不是某一層的輸出</b>（D21）：每層輸出皆為可消費的穩定介面，Compose 可從任一層投影；Cluster 與 Synthesize 可為 pass-through。</li>
+  <li><b>Cluster / Synthesize 的 scope 為單一資料管理 project</b>（D20）：跨 project 合成須發佈為新的資料管理 project，經所有來源簽核人員同意。</li>
+  <li><b>推論</b>：每個產出物恰屬一個資料管理 project，故 <code>acl</code> 簡化為「所屬 project ＋ classification」；project 不變，classification 取來源最高。</li>
+</ul>
+<p><span class="tag ok">已確認</span>修訂後的共用契約（D22–D24）：</p>
+<pre>id        由方法原始輸出的內容雜湊配發，終身不變、不重用（D36）
+type      payload schema 與其版本
+payload
+lineage   { support: [{ id, version, locator? }], inputs: [id] }   // inputs = 實際輸入集合
+acl       { project, classification }                              // classification 依 inputs 取最高
+version   { rev, producer: { plugin, plugin_version, model? } }
+state     active | stale | tombstoned                              // 審核不在此，為疊加層（第 4 節）</pre>
+<ul>
+  <li><b>Id 與引用</b>（D36）：id 不含位置資訊；被引用的 id 失效時回報懸空引用，不改指其他單位。</li>
+  <li><b>已審核單位的穩定性</b>：輸入指紋未變的已審核單位，重跑時須原樣保留，由框架驗證；模型只能提出更新提議，經核准才取代。</li>
+  <li><b>Cluster 增量更新</b>：新增或變更的單元只重算與其相關的邊；全量重算為定期批次。</li>
+  <li><b>Tombstone 傳播</b>：來源撤回時，Extract / Densify 的後代立即 tombstone。合成知識依撤回原因處理：安全性撤回（刪除、classification 上調、來源撤回同意）立即隱藏並重新合成；過期或被取代則標為 <code>stale</code>，仍可見。</li>
+</ul>
+
+<h3>3.2 各階段規格</h3>
+<p><span class="tag ok">已確認</span>設計方法（D30）：由階段的抽象定義出發，推導出與格式無關的抽象操作，實際操作只是滿足該階段 invariant 的 plugin。不先定義操作再歸類到階段。</p>
+<p><span class="tag prop">提案</span>每個階段的 spec 由四項組成：I/O 型別、invariant、抽象操作、conformance test。Invariant 即「脫離該依賴」的可測後置條件，conformance test 即 D2 的驗證依據。</p>
+<table>
+  <tr><th>階段</th><th>Input → Output</th><th>Invariant</th><th>抽象操作</th><th>Conformance test</th></tr>
+  <tr>
+    <td>Extract<br>脫離格式</td>
+    <td>Source artifact → Structure tree</td>
+    <td>下游不需知道原始格式。來源中人可感知的資訊，皆以節點或帶 locator 的 asset 存在於樹中。</td>
+    <td><b>Decode</b>：原生內容轉節點<br><b>Render</b>：產生與格式無關的視覺形式<br><b>Interpret</b>：只存在於視覺或空間配置的語意轉為顯式節點<br><b>Locate</b>：每個節點帶來源座標</td>
+    <td>下游 plugin 不得依來源格式分支；抽樣比對原件，資訊覆蓋率與 locator 正確率。</td>
+  </tr>
+  <tr>
+    <td>Densify<br>脫離容器</td>
+    <td>Structure tree → Units</td>
+    <td>每個單元 self-contained：不看原頁面或檔案即可理解。所有單元的聯集覆蓋整棵樹。</td>
+    <td><b>Segment</b>：決定邊界<br><b>Contextualize</b>：帶入繼承的上下文（標題路徑、表頭、指涉對象）<br><b>Type</b>：標記單元種類</td>
+    <td>只給單元本身，判讀者能否說明其內容；無懸空指涉；覆蓋率。</td>
+  </tr>
+  <tr>
+    <td>Cluster<br>脫離來源</td>
+    <td>Units → Relations（相同、相關、衝突、取代）</td>
+    <td>知識不以檔案為邊界：對任一單元，可列舉其在其他來源的對應單元。Scope 為單一資料管理 project（D20）。</td>
+    <td><b>Block</b>：產生候選配對<br><b>Judge</b>：判定關係種類<br><b>Group</b>：形成群組</td>
+    <td>標註配對上的 relation precision / recall。</td>
+  </tr>
+  <tr>
+    <td>Synthesize<br>脫離實例</td>
+    <td>Unit group ＋ relations → Knowledge</td>
+    <td>一則知識一個陳述。每個主張可經 lineage 追到至少一個單元。衝突不得隱沒：已解決或顯式標記。</td>
+    <td><b>Merge</b>：去重合併<br><b>Resolve</b>：依規則處理衝突，或升級給人<br><b>Generalize</b>：歸納<br><b>Review</b>：人工審核關卡<br>Pass-through 為 identity。</td>
+    <td>Faithfulness：每個主張有 lineage 支持；重複率；未標記衝突數為零。</td>
+  </tr>
+  <tr>
+    <td>Compose<br>加上消費端</td>
+    <td>任一層輸出 → 目標格式的資料（OKF、AAS、Graph 等）</td>
+    <td>唯一與消費端格式耦合處。輸出是靜態資料，不持有 source of truth，可由上游完整重建。每個輸出項目帶 acl 與回指上游的對照表。不含對外提供（D46）。</td>
+    <td><b>Select</b>：選層與選項目<br><b>Transform</b>：轉成目標 schema<br><b>Map</b>：產生輸出項目到上游單位的對照表</td>
+    <td>刪除輸出後可重建且結果等價；每個輸出項目可經對照表追回上游；交代不變量成立。</td>
+  </tr>
+</table>
+<p>Plugin 介面：<code>(stage, input type, output type)</code> 註冊；框架依 <code>type</code> 分派，只檢查共用契約與該階段 invariant。</p>
+<p><span class="tag ok">已確認</span></p>
+<ul>
+  <li><b>Extract 為 information-preserving</b>（D32）：人可感知的資訊不得遺失，此要求強制了 Render 與 Interpret。</li>
+  <li><b>Unit type 由 plugin 自訂</b>（D33）：框架視 type 為 opaque、以 plugin namespace 區隔，須向 type registry 註冊 schema 與版本。</li>
+  <li><b>Cluster 關係詞彙固定</b>（D34）：相同、相關、衝突、取代，不開放擴充。</li>
+</ul>
+<p><span class="tag prop">提案</span>D33 的推論：框架不解讀 type，Synthesize 的路由沿用 plugin 註冊機制。Synthesize plugin 宣告其處理的 input type；無 plugin 認領的 type 一律 pass-through。不另設「是否可合成」的旗標。</p>
+<p>抽象操作到實作的對應範例：</p>
+<table>
+  <tr><th>階段</th><th>抽象操作</th><th>實作</th></tr>
+  <tr><td rowspan="3">Extract</td><td>Decode</td><td>OOXML、PDF 版面、cell grid 的原生解析</td></tr>
+  <tr><td>Render</td><td>Headless render 成頁面影像</td></tr>
+  <tr><td>Interpret</td><td>VLM 逐頁描述，以 Decode 結果作 grounding；掃描件的 OCR</td></tr>
+  <tr><td rowspan="2">Densify</td><td>Segment</td><td>依結構樹切分；投影片頁為天然邊界</td></tr>
+  <tr><td>Contextualize</td><td>附加標題路徑與表頭；LLM 補指涉</td></tr>
+  <tr><td rowspan="2">Cluster</td><td>Block</td><td>Content hash、embedding 近鄰</td></tr>
+  <tr><td>Judge</td><td>Hash 相等判「相同」；LLM 判「衝突」；版本與日期判「取代」</td></tr>
+  <tr><td>Synthesize</td><td>Merge / Resolve</td><td>LLM 合併；規則式取代；人工審核</td></tr>
+  <tr><td>Compose</td><td>Transform</td><td>OKF、AAS、Graph、檢索用切塊集</td></tr>
+</table>
+<p>各格式是抽象操作的不同組合：pptx = Decode ＋ Render ＋ Interpret；報表型 xlsx = Decode；掃描 PDF = Render ＋ Interpret。格式差異只出現在 Extract 的 plugin 內。</p>
+
+<h3>3.3 Extract 實作：資料特性與各格式做法 <span class="tag open">暫緩</span></h3>
+<p><span class="tag ok">已確認</span>資料特性：</p>
+<ul>
+  <li><b>pptx</b>：高度視覺化。大量各類截圖、圖表、圖形組合、圖片、流程圖，以及用長方形、底線、箭頭等 element 組合做的 highlight。</li>
+  <li><b>xlsx</b>：給人看的報表。資料列型內容不進平台，直接調用 DB（D25）。</li>
+  <li><b>Locator</b>：至少到頁，可行時到區塊（D26）。</li>
+</ul>
+<p><span class="tag prop">提案</span></p>
+<table>
+  <tr><th>格式</th><th>Extract 做法</th><th>Locator</th></tr>
+  <tr><td>pptx</td><td><span class="tag ok">已實作</span>（變更 <code>extract-components</code>，D117–D126）七個以 type 串接的 plugin：解析、頁面轉圖、版面關係、OCR、圖片分類、圖片描述、整頁解讀。OCR 先於視覺 model，兩者各存一筆；整頁解讀只輸出元素之間的關係。變更 <code>extract-shared-types</code>（D128–D138）之後：輸出為跨格式共用的 type，位置只記在 locator；以讀者看到的畫面為準（畫布外、隱藏、被遮住的不產出，圖片取裁切與旋轉後的樣子）；母片、背景、圖片填滿、備忘稿、隱藏的投影片都會讀取。SmartArt、嵌入物件、方程式、動畫、註解尚未擷取，只記 warning。</td><td>slide ＋ shape bbox</td></tr>
+  <tr><td>pdf</td><td>Digital PDF 走版面解析；掃描件走 OCR / VLM。</td><td>page ＋ bbox（掃描件僅 page）</td></tr>
+  <tr><td>xlsx</td><td>原生解析成 cell grid，保留合併儲存格與多層表頭，輸出 HTML table；以空白列欄切分同一 sheet 上的多個表。先不用 VLM，pilot 顯示需要再加。</td><td>sheet ＋ cell range</td></tr>
+  <tr><td>docx</td><td>原生解析。</td><td>heading path ＋ 段落序；頁碼需 render 才有</td></tr>
+</table>
+<ul>
+  <li><b>Extract 並非全然確定性</b>：pptx 的語意描述由 VLM 產生。原生解析的文字為權威內容；VLM 節點以 <code>producer</code> 標示，model 升級可單獨重跑。</li>
+  <li><b>Slide hash 去重</b>：同一張投影片常在多份簡報重複出現。以 hash 去重可省 VLM 成本，並直接提供 Cluster 的「相同」關係。</li>
+  <li><b>Render 風險</b>：k8s 上以 headless LibreOffice render，字型（中文與公司字型）缺漏會造成版面失真，須預先安裝並以 pilot 文件驗證。</li>
+</ul>
+
+<h3>3.4 Compose 細節：composer plugin 與 OKF <span class="tag open">暫緩</span></h3>
+<p class="meta">以下為細節層內容，待 top-down 規劃完成後再回頭處理。</p>
+<p><span class="tag ok">已確認</span>每種輸出格式是一個 composer plugin，平台提供 basic 版本，各組可替換或擴充（D47）。檢索用切塊集也是一種 composer 輸出。</p>
+<p><span class="tag prop">提案</span>Composer 介面：</p>
+<pre>compose(selection, cfg) -> { items, map, dropped }
+  selection  單一資料管理 project 內、所選各層的 reviewed view
+  items      [{ key, content, acl, state }]      目標格式的靜態輸出
+  map        [{ item_key, upstream_ids }]        對照表
+  dropped    [{ upstream_id, reason }]           交代不變量</pre>
+<ul>
+  <li>一次輸出只涵蓋一個資料管理 project（D20），故整份輸出的 acl 一致。</li>
+  <li>以確定性 composer 為原則；會以 LLM 改寫內容的 composer 須記錄實際輸入集合。</li>
+</ul>
+
+<p><b>Open Knowledge Format（OKF）</b></p>
+<p class="meta">依據：v0.2 SPEC 全文摘要；v0.3 SPEC 前約四分之三為原文，§11 開頭、§12、§13 為摘要，未逐字核對。v0.3 為 pre-1.0，規格載明 minor 版本可含 breaking change。規格已由 GoogleCloudPlatform 移至獨立組織 open-knowledge-format。</p>
+<table>
+  <tr><th>OKF</th><th>本設計</th><th>對應情形</th></tr>
+  <tr><td>Bundle：markdown 檔的目錄樹；concept = 一個檔案；Concept ID = 路徑</td><td>一個資料管理 project 的 Compose 輸出</td><td>可對應。路徑非穩定 id，本設計的 id 放 extension key，由對照表維持</td></tr>
+  <tr><td><code>type</code>（唯一必填，無中央詞彙）</td><td><code>type</code>（plugin 自訂，D33）</td><td>一致</td></tr>
+  <tr><td><code>sources[]</code> ＋以 footnote 做 per-claim 標註</td><td><code>lineage.support</code> ＋ locator</td><td>可對應，且符合 Synthesize「每個主張可追到單元」</td></tr>
+  <tr><td><code>generated { by, at }</code></td><td><code>version.producer</code></td><td>可對應</td></tr>
+  <tr><td><code>verified[]</code>；trust tier 由此推導：human-reviewed、machine-confirmed、unverified</td><td>審核疊加層；human-reviewed、auto-passed、flagged（D43）</td><td>前兩態對應；flagged 無對應，預設不輸出</td></tr>
+  <tr><td><code>status</code>：draft、stable、deprecated；<code>superseded_by</code>；<code>stale_after</code></td><td><code>state</code>：active、stale、tombstoned；「取代」關係</td><td>可對應；tombstoned 不輸出</td></tr>
+  <tr><td>Link 為 untyped markdown link</td><td>Cluster 的四種固定關係（D34）</td><td>有損：關係種類只能放 extension key 或內文</td></tr>
+  <tr><td>無 lineage 欄位（<code>derived_from</code> 明列 out of scope）</td><td><code>lineage.inputs</code></td><td>有損：放 extension key</td></tr>
+  <tr><td>無 access control；trust tier 明言非 access control</td><td>第 2 節</td><td>OKF 不承載。Classification 放 extension key，執行在 access layer</td></tr>
+  <tr><td>以檔案散佈（git repo、tarball）</td><td>Grant 是 view 不是 copy（D13）</td><td>衝突，見 D49</td></tr>
+  <tr><td>一檔一概念，定位為 curated knowledge</td><td>Synthesize 層的知識</td><td>粒度對應 Synthesize 輸出，不對應 Densify 單元，見 D50</td></tr>
+</table>
+<ul>
+  <li><b>OKF 僅作輸出格式，不作內部表示</b>（D48）：untyped link、無 lineage、無 acl，作為內部 IR 過於有損。</li>
+  <li><b>Extension key</b>：依 v0.3 慣例命名為 <code>x-&lt;producer&gt;-&lt;name&gt;</code>，承載本設計的 id、classification、relations、inputs。</li>
+  <li><b>規格變動的隔離</b>：OKF 細節只存在於該 composer；輸出可重建，規格升版即重跑 composer。Bundle 標明 <code>okf_version</code>。</li>
+  <li><b>反向</b>：其他團隊既有的 OKF bundle 可經 Extract plugin 作為輸入來源；非當前需求。</li>
+</ul>
+
+<h3>3.5 與 KE 專案的對照</h3>
+<p class="meta">依據：<code>../KE</code> 的 <code>openspec/changes/define-km-architecture</code>（proposal、design、stage-contracts、lineage-access 全文；其餘 8 份 spec 僅讀 proposal 摘要）與各模組 docstring。未執行程式。</p>
+<table>
+  <tr><th>面向</th><th>KE 現況</th><th>本平台設計</th><th>關係</th></tr>
+  <tr><td>五階段 pipeline</td><td>L0–L3 有可運作原型（pptx、pdf）；Compose 僅 <code>chunks.jsonl</code>。架構 spec 已定稿，尚未依 spec 重建。</td><td>3.1、3.2 的抽象定義</td><td>KE 是 pipeline 的 reference implementation 種子</td></tr>
+  <tr><td>階段合約</td><td>三條框架層不變量（出處、交代、內容）、階段函式介面、逐單位提交、時限、方法插拔</td><td>共用契約七欄、各階段 invariant</td><td>KE 較完整，應採用（D35）</td></tr>
+  <tr><td>id 與重跑</td><td>原始輸出的內容雜湊、不重用、id＋指紋對回、對應表、已審核單位穩定性</td><td>D22</td><td>衝突，KE 的理由較充分（D36）</td></tr>
+  <tr><td>人工審核</td><td>校正與裁決分離、硬閘門、(59,0) 抽查、修訂 <code>v&lt;n&gt;.r&lt;m&gt;</code>、角色</td><td>僅 <code>status</code> 欄位</td><td>KE 涵蓋，本設計未談</td></tr>
+  <tr><td>評估</td><td>候選版 → 盲測 → 升級、回歸斷言</td><td>每階段 conformance test</td><td>互補：KE 管方法變更，conformance 管 plugin 准入</td></tr>
+  <tr><td>文件生命週期</td><td>邏輯文件與版本、取代型與延續型、撤回與清除</td><td>D23 tombstone</td><td>KE 涵蓋且更細</td></tr>
+  <tr><td>快照、回饋、監控</td><td>有 spec</td><td>未談</td><td>KE 涵蓋</td></tr>
+  <tr><td>存取控制</td><td>文件標籤（等級＋群組）沿出處鏈傳遞；L3 依讀者類別分區；撤銷通道。身分來源與標籤模型列為 open question。</td><td>第 2 節：資料管理 project、調取 project、grant、簽核</td><td>衝突，本設計可大幅簡化 KE（D38）</td></tr>
+  <tr><td>多租戶與治理</td><td>無。單一語料庫、無登入。</td><td>第 2 節</td><td>本設計涵蓋，KE 未談</td></tr>
+  <tr><td>平台化</td><td>無。方法插拔限於同一 codebase。</td><td>Spec ＋ conformance、type registry、REST / MCP、agent 介面</td><td>本設計涵蓋，KE 未談</td></tr>
+  <tr><td>儲存與部署</td><td>檔案系統 JSON；明確延後</td><td>未談（技術選型待定）</td><td>兩邊皆未定</td></tr>
+  <tr><td>docx、xlsx</td><td>排在重建第 7 步</td><td>3.3 提案</td><td>兩邊皆未實作</td></tr>
+</table>
+<p><span class="tag ok">已確認</span>KE 定位：他人實作的一種方法，僅供取用 insight，不是本平台的 reference implementation。衝突時以本設計為準。</p>
+<p><span class="tag ok">已確認</span>採用的 insight：</p>
+<table>
+  <tr><th>#</th><th>Insight</th><th>KE 的依據</th><th>對本設計的影響</th></tr>
+  <tr><td>1</td><td>框架層不變量與方法無關，由程式檢查：出處、交代、內容</td><td>各層自訂檢查導致漏洞無人發現</td><td>加入共用契約之上，作為框架檢查（D35）</td></tr>
+  <tr><td>2</td><td>補強一律附加、不取代</td><td>VLM 描述取代圖內文字層，447 段中 318 段靜默遺失</td><td>D32 的結構性保證：Interpret 的輸出只能新增節點</td></tr>
+  <tr><td>3</td><td>id 由原始輸出的內容雜湊配發、不重用；引用失效時回報懸空，不改指</td><td>位置式 id 重跑後指到另一條內容</td><td>修訂 D22（D36）</td></tr>
+  <tr><td>4</td><td>指紋不含位置資訊</td><td>開頭插入一段不應使後續審核全數失效</td><td>同上</td></tr>
+  <tr><td>5</td><td>以「實際輸入集合」計算標籤與撤回範圍，不只看 support</td><td>模型可把機密內容改寫後只引用公開來源</td><td>lineage 區分 <code>inputs</code> 與 <code>support</code>；classification 與 tombstone 依 inputs 計算（D38）</td></tr>
+  <tr><td>6</td><td>審核疊加層是下游的顯式輸入（審核後視圖）</td><td>審核改變須使下游快取失效</td><td>取代單一 <code>status</code> 欄位的作法</td></tr>
+  <tr><td>7</td><td>校正（擷取錯誤）與裁決（原文錯誤）分開</td><td>直接改 L0 會破壞忠於原檔，矛盾也偵測不到</td><td>審核模型設計時採用</td></tr>
+  <tr><td>8</td><td>分段邊界須為確定性規則，LLM 分段只能當建議</td><td>邊界不穩則快取與審核保不住</td><td>3.2 Densify 的 Segment 限定為確定性；LLM 只用於 Contextualize</td></tr>
+  <tr><td>9</td><td>方法變更走「候選版 → 盲測 → 升級」，審核與回饋累積成回歸斷言</td><td>換方法只能整批重跑、肉眼比對</td><td>與 conformance test 互補：前者管 plugin 版本升級，後者管准入</td></tr>
+  <tr><td>10</td><td>逐單位提交、單位與模型呼叫皆有總時限、完成後一次切換</td><td>連線中斷時無限期卡住；階段總時限造成活鎖</td><td>核心執行層的需求</td></tr>
+  <tr><td>11</td><td>分群以全域清單加提議與核准進行</td><td>Pairwise 難審；group 可批次核准</td><td>作為 Cluster 的一種 plugin 策略：Block ＋ Group 先行，Judge 在群內執行（D37）</td></tr>
+  <tr><td>12</td><td>全審在企業規模下的負擔（KE 自列為 open question）</td><td>L0 每個單位必審，審核量無上限</td><td>審核政策須可依資料管理 project 設定，不可寫死為全審</td></tr>
+</table>
+<p>不採用：讀者類別分區、逐筆貢獻標籤、公開別名（D16、D20 之下無需）；DoclingDocument 作為核心（屬 Extract plugin 的實作選擇，不入 spec，D30）；(59, 0) 等具體數值（僅作預設值參考）。</p>
+
+<h3>3.6 來源接入與文件版本 <span class="tag ok">已確認</span></h3>
+<p><b>Acquire：脫離「位置」依賴</b>（D80）。Extract 之前的入口；之後下游不需知道檔案原本在哪個系統、如何取得。</p>
+<table>
+  <tr><th>項目</th><th>內容</th></tr>
+  <tr><td>Input → Output</td><td>來源系統中的項目 → 平台內的 immutable 副本 ＋ 來源 metadata</td></tr>
+  <tr><td>Invariant</td><td>副本與來源逐位元一致；來源範圍內每個項目皆被取得或列為略過並附理由；classification 與 owner 於此附著，為必填、無預設值</td></tr>
+  <tr><td>抽象操作</td><td>Enumerate（列舉來源範圍）、Fetch、Detect（偵測新增、變更、刪除）、Label（帶入 classification、owner）</td></tr>
+  <tr><td>Plugin</td><td>Connector；手動上傳為最簡單的一種</td></tr>
+</table>
+<ul>
+  <li><b>來源為 master</b>（D81）：平台持有副本，不是編寫文件的地方。來源端刪除預設產生撤回提議，由人確認。</li>
+  <li><b>來源方的持續義務</b>：connector 註冊時宣告來源範圍、負責人、同步頻率；逾期未同步即為 freshness 違約，回報給資料管理 project。</li>
+</ul>
+<p><b>文件版本</b></p>
+<ul>
+  <li><b>Logical document 與 version 分開</b>：前者是跨時間的身分，後者是不可變的內容。Version id 與檔案雜湊、與歸屬哪個 logical document 皆無關。</li>
+  <li><b>版本間的關係為必填</b>（D82）：取代或延續。系統偵測疑似新版並提議，人確認。</li>
+  <li><b>下游只取有效版本</b>：取代型只有現行版有效；延續型各版在其期間內有效。被取代版本的衍生物標為 stale。</li>
+</ul>
+
+<h2>4. 審核：人的判斷如何進入並保留 <span class="tag ok">已確認</span></h2>
+<p>範圍限定在框架必須固定的部分；審核介面與具體流程屬 reference implementation。</p>
+<ul>
+  <li><b>審核是疊加層</b>（D41）：審核紀錄不改動階段輸出。<code>reviewed view = output ⊕ overlay</code>，下游只讀 reviewed view；overlay 改變即使下游快取失效。</li>
+  <li><b>紀錄以 id ＋指紋為鍵</b>：重跑後指紋相同且候選唯一時自動沿用，否則交人確認。</li>
+  <li><b>動作種類固定</b>：approve、reject、correct（擷取或生成有誤）、adjudicate（原文有誤，原文保留、裁決值附註）。</li>
+  <li><b>審核政策依資料管理 project、依階段設定</b>（D42）：<code>none</code>、<code>flagged</code>（僅框架檢查出 warning 者）、<code>sample</code>、<code>all</code>。由該 project 管理員設定。</li>
+  <li><b>審核狀態對消費端可見</b>（D43）：每個單位經 reviewed view 帶出 <code>human-reviewed</code>、<code>auto-passed</code>（通過框架檢查、未經人審）、<code>flagged</code> 之一。檢索預設排除 <code>flagged</code>；消費端可要求只取 <code>human-reviewed</code>。</li>
+  <li><b>政策為 <code>all</code> 的階段，只有 <code>human-reviewed</code> 對外</b>（D44，提案）。</li>
+  <li><b>審核者</b>：資料管理 project 內的角色，與簽核人員分開（D39）。</li>
+</ul>
+
+<h2>5. Artifact：Compose 後產物的意義 <span class="tag ok">已確認</span></h2>
+<p>Pipeline 前四階段逐步脫離依賴，得到與消費方式無關的知識；Compose 是唯一「加上依賴」的一步。Artifact 即知識綁定到一種消費方式後的產物。</p>
+<table>
+  <tr><th>性質</th><th>意義</th></tr>
+  <tr><td>Projection</td><td><code>artifact = f(知識快照, 格式)</code>。同一份知識可有多個 artifact，彼此只是形狀不同，內容不得互相矛盾。</td></tr>
+  <tr><td>格式 = access pattern</td><td>每種格式編碼一種「消費端如何取用」的假設：切塊集對應相似度檢索；OKF 對應逐層閱讀；Graph 對應沿關係遍歷；AAS 對應以資產為中心。選格式即選消費方式。</td></tr>
+  <tr><td>Derived, not source of truth</td><td>Artifact 不含自己的知識，內容皆可追回上游；可刪除重建。修正只發生在上游，不在 artifact 上修改。</td></tr>
+  <tr><td>Publish boundary</td><td>前四階段的各層資料是資料管理 project 的內部工作區（審核、校正在此進行）；artifact 是該 project 對外發佈的產品。跨越 project 邊界的只有 artifact。</td></tr>
+  <tr><td>治理的單位</td><td>Catalog 列的、grant 授予的、audit 記錄的，都是 artifact。第 2 節的治理模型與第 3 節的 pipeline 在此接合。</td></tr>
+  <tr><td>Release 的單位</td><td>Artifact 有版本，消費端可 pin；知識更新以新版 artifact 的形式到達消費端。</td></tr>
+</table>
+<p>不論格式，artifact 皆須滿足：可追溯（對照表回指上游）、可重建、帶 acl 與審核狀態、有版本、可撤回（tombstone 觸及）、單向（回饋進上游，不改 artifact）。</p>
+<p>三個層次的區分：<b>知識</b>是資產（資料管理 project 持有）；<b>artifact</b> 是產品（發佈、授權的對象）；<b>access</b> 是服務（把產品送到消費端）。</p>
+
+<h3>5.1 版本與快照 <span class="tag ok">已確認</span></h3>
+<pre>artifact version = (knowledge snapshot, composer@version, cfg)</pre>
+<ul>
+  <li><b>Knowledge snapshot</b>：資料管理 project 的 reviewed view 在某一時點的一致切面。</li>
+  <li><b>發佈是明確的動作</b>（D83）：由資料管理 project 觸發（手動、排程或依變更），須通過該 project 的審核政策；發佈即移動 <code>current</code> 指標。</li>
+  <li><b>Follow 或 pin</b>：消費端預設 follow <code>current</code>；需要可重現時 pin 特定版本。Grant 的對象是 artifact，不是單一版本。</li>
+  <li><b>收緊立即、放寬隨發佈</b>（D79）：撤回、classification 上調、grant 撤銷立即於 access layer 生效，及於所有版本含已 pin 者；新內容與放寬等下一次發佈。</li>
+  <li><b>舊版的保留與棄用</b>：保留期限由資料管理 project 設定；有消費端 pin 的版本棄用前須通知。</li>
+</ul>
+
+<h2>6. Access layer <span class="tag ok">已確認</span></h2>
+<p>意義：Pipeline 逐步脫離依賴，Compose 加上「消費格式」的依賴，access layer 加上最後一種依賴：<b>呼叫者與當下</b>。</p>
+<pre>artifact = f(知識, 格式)                          靜態、可重建
+response = g(artifacts, caller, time, request)    動態、per-request</pre>
+<p>系統中所有隨呼叫者或時間而變的判定，都集中在這一層；它是 artifact 與消費端之間唯一的通道（D57）。</p>
+<table>
+  <tr><th>角色</th><th>內容</th></tr>
+  <tr><td>Enforcement</td><td>唯一的 PEP。Grant、tombstone、審核狀態過濾、handling rules 皆在此生效；無旁路。</td></tr>
+  <tr><td>Resolution</td><td>把「呼叫者＋請求」解析為其可見的 artifact 集合。D56 的跨 project 串接在此發生：呼叫者的可見世界即其調取 project 的 grants。</td></tr>
+  <tr><td>Serving</td><td>每種 artifact 格式對應一種取用能力（切塊集 → 檢索；Graph → 遍歷；OKF → 瀏覽與閱讀）。Serving store 由 artifact 載入，可重建。</td></tr>
+  <tr><td>Observation</td><td>Audit，以及需求訊號（問了什麼、哪些查無結果）的來源，供「需求與回饋」使用。</td></tr>
+</table>
+<p>與協定無關的抽象操作；REST、MCP、A2A 只是這組操作的 binding：</p>
+<table>
+  <tr><th>操作</th><th>意義</th></tr>
+  <tr><td>Discover</td><td>查 catalog：有哪些 artifact、由誰持有</td></tr>
+  <tr><td>Request</td><td>申請 grant，進入簽核</td></tr>
+  <tr><td>Query</td><td>依格式對應的方式取用 artifact 內容</td></tr>
+  <tr><td>Trace</td><td>由回傳項目追回 lineage 與原始位置</td></tr>
+  <tr><td>Report</td><td>回報錯誤或缺漏，進入上游的審核佇列</td></tr>
+</table>
+<ul>
+  <li><b>不生成答案</b>（D58）：只回傳帶標籤與出處的知識項目。平台的問答介面是建在此層之上的 reference consumer，與各組的 agent 地位相同。</li>
+  <li><b>每個請求綁定單一調取 project</b>（D59）：只用該 project 的 grants。</li>
+  <li><b>Principal 可為人或已註冊的 agent</b>（D60）：皆以調取 project 成員的身分行動。</li>
+  <li><b>保證止於交付</b>：回傳項目帶 classification 與來源 project；交付之後的處理義務由 agent 標準化規範（第 7 節）。</li>
+</ul>
+
+<h3>6.1 Pipeline 與 access layer 的邊界</h3>
+<p><span class="tag ok">已確認</span>Compose 止於把資料整理成 OKF、AAS、Graph 等格式，不含 MCP、A2A 等對外提供（D46）。</p>
+<p><span class="tag prop">提案</span></p>
+<table>
+  <tr><th>層</th><th>職責</th><th>不做</th></tr>
+  <tr><td>Pipeline（五階段）</td><td>產出各層資料與 Compose 的格式化輸出。皆為靜態、可重建、帶 acl 與 lineage。</td><td>不回應查詢、不判定呼叫者權限</td></tr>
+  <tr><td>Access layer</td><td>把 Compose 輸出載入 serving store（搜尋索引、graph store 等）；以 REST、MCP、A2A 對外；PEP：grant 檢查、on-behalf-of、audit；套用 tombstone 與審核狀態過濾。</td><td>不產生或改寫知識內容</td></tr>
+  <tr><td>消費端</td><td>Agent、應用、人。</td><td></td></tr>
+</table>
+<ul>
+  <li><b>權限執行點在 access layer</b>：Compose 只負責讓每個輸出項目帶 acl；是否放行在查詢時判定。</li>
+  <li><b>Agent 標準化 Phase 1（第 7 節）屬 access layer</b>，不屬 pipeline。</li>
+  <li><b>載入 serving store 屬 access layer</b>：索引可由 Compose 輸出重建，不視為 pipeline 產物。</li>
+</ul>
+
+<h2>7. Agent 標準化 <span class="tag ok">已確認</span></h2>
+<p><b>分期</b>（D4）</p>
+<table>
+  <tr><th>Phase 1</th><td>只定 agent 與知識平台之間的介面：MCP tool 定義、identity propagation、audit 格式。</td></tr>
+  <tr><th>Phase 2</th><td>agent 本身的規格：框架、tool registry、評估方式。</td></tr>
+</table>
+<p>理由：知識側各組做法已收斂，可立即定規格；agent 側仍在探索，過早定案容易定錯。介面先固定，Phase 2 不需回頭改知識平台。</p>
+
+<h3>7.1 Agent 標準化的意義 <span class="tag ok">已確認</span></h3>
+<p>平台的保證止於交付（第 6 節）。Agent 標準化即<b>把治理延伸到交付之後</b>：規範消費端的對外契約，使其可識別、可究責、可互通。</p>
+<p>對稱性（D62）：plugin 是供給側的擴充點，agent 是需求側的擴充點；兩者皆為「契約固定、實作自由」，皆有 spec、registry、conformance。</p>
+<pre>供給側 plugin ──▶ Pipeline ──▶ Artifact ──▶ Access layer ──▶ 需求側 agent
+  spec / registry / conformance                              spec / registry / conformance</pre>
+<table>
+  <tr><th>契約面向</th><th>回答的問題</th><th>系統中的依據</th><th>分期</th></tr>
+  <tr><td>Identity</td><td>它是誰、屬於哪個調取 project、由誰負責</td><td>D60</td><td>1</td></tr>
+  <tr><td>Declaration</td><td>它用什麼 model 與 runtime、目的為何、輸出流向何處</td><td>Handling rules 的判定輸入</td><td>1</td></tr>
+  <tr><td>Accountability</td><td>它取用了什麼、產出了什麼，能否追溯與回報</td><td>Audit、Trace、Report（第 6 節）</td><td>1</td></tr>
+  <tr><td>Obligations</td><td>交付後如何對待知識：輸出帶標籤與出處；不逾 grant 留存；遵守撤回；不轉交無 grant 者；把取得的內容視為資料而非指令</td><td>Label propagation（2.3）、D13、D23、OWASP LLM01</td><td>2</td></tr>
+  <tr><td>Interop</td><td>Agent 之間如何傳遞知識而不繞過 grant</td><td>D59：接收方須在自己的調取 project 下有 grant</td><td>2</td></tr>
+</table>
+<ul>
+  <li><b>統一的 agent 框架</b>（D61）：公司目標。框架是契約的強制實作；固定與自由的劃分見 D64。</li>
+  <li><b>Agent 的信任分級</b>（D63）：declared 與 verified；handling rules 可依 classification 要求 verified。</li>
+  <li><b>Agent 的產出是衍生資料</b>：若要成為知識，須經資料管理 project 以來源身分進入 pipeline，適用「衍生資料再發佈」規則（2.3）。</li>
+</ul>
+<p>D62 的情境（agent 是受治理的擴充點，或平台外部的使用者）：</p>
+<table>
+  <tr><th>情境</th><th>視為外部使用者</th><th>視為需求側擴充點</th></tr>
+  <tr><td>Agent 每週彙整報告並寄給一份收件名單，內容取自另一部門的 artifact</td><td>平台交付後即無紀錄；報告流向 grant 以外的人，無人負責</td><td>註冊時宣告輸出去向，供資料簽核人員核准 grant 時審視；框架在報告上標註 classification 與出處</td></tr>
+  <tr><td>來源文件因錯誤被撤回，agent 的快取或記憶中仍有該內容</td><td>殘留，持續被引用</td><td>框架的 memory 依 lineage 接收 tombstone 並清除</td></tr>
+  <tr><td>Agent A（有 grant）被 agent B（無 grant）要求提供資料</td><td>A 轉交，grant 被繞過</td><td>交付項目帶標籤；接收方須在自己的調取 project 下有 grant，否則框架拒絕傳遞</td></tr>
+  <tr><td>某組新增一種 Extract plugin；另一組新增一個 agent</td><td>兩套不同的上線流程</td><td>同一套註冊與 conformance 流程</td></tr>
+</table>
+<p>D63 的情境（信任分級）：</p>
+<table>
+  <tr><th>Agent</th><th>分級</th><th>可取得的內容</th></tr>
+  <tr><td>以統一框架建置，跑在平台管控的 k8s namespace，egress 受限，使用內部 model</td><td>verified</td><td>依 grant，含高 classification</td></tr>
+  <tr><td>以統一框架的 SDK 在個人環境或 notebook 開發中的原型</td><td>declared</td><td>僅低 classification 或測試資料</td></tr>
+  <tr><td>宣告會把內容送往外部服務</td><td>—</td><td>Handling rules 依宣告的去向拒絕特定 classification 以上，與分級無關</td></tr>
+  <tr><td>排程 agent 把結果寫入多人可讀的共用位置</td><td>—</td><td>宣告的輸出去向之讀者範圍大於 grant 時，註冊階段即標出</td></tr>
+</table>
+<p>採統一框架後，分級的區別從「是否遵守契約」轉為「在哪裡執行、輸出流向何處」，實質上接近 sandbox 與 managed runtime 兩種環境。</p>
+
+<h3>7.2 Agent template 的項目清單 <span class="tag ok">已確認</span></h3>
+<p>劃分原則（D66）：<b>template 掌握知識跨越邊界的每一個點，邊界之內的運算歸 team。</b></p>
+<table>
+  <tr><th>邊界</th><th>知識的動向</th><th>template 掌握的機制</th><th>對應項目</th></tr>
+  <tr><td>進入</td><td>Access layer → agent</td><td>Access client、project context</td><td>4、5</td></tr>
+  <tr><td>送往 model</td><td>Agent → LLM / VLM</td><td>Model gateway</td><td>7</td></tr>
+  <tr><td>留存</td><td>Agent → 儲存</td><td>Memory、cache</td><td>18、19</td></tr>
+  <tr><td>橫向</td><td>Agent → tool、其他 agent</td><td>Tool registry、egress、agent 間通道</td><td>10、11、13、15、36</td></tr>
+  <tr><td>離開</td><td>Agent → 人或外部</td><td>輸出通道、標籤、出處</td><td>20、21、22</td></tr>
+</table>
+<p>配套：身分與宣告（1、2）使邊界上的判定有依據；audit 與 telemetry（27、28）記錄每次跨越。有爭議的項目以「機制與政策分離」處理：機制固定，政策或內容交給 team。</p>
+<p>難以回頭的四項（one-way door），須在 template 第一版即定：留存一律經 template（18、19）；model 與對外連線一律經 gateway（7、13）；輸出去向須宣告（2、22）；agent 間的協定（15、36）。其餘可先採預設，依 pilot 結果調整。</p>
+<p class="meta">D64 的討論基礎。「初步傾向」為提案，尚未逐項討論：<b>固定</b> = template 提供且不可更動；<b>設定</b> = template 提供，team 在範圍內設定；<b>自由</b> = team 自行實作。</p>
+<table>
+  <tr><th>類別</th><th>#</th><th>項目</th><th>初步傾向</th></tr>
+  <tr><td rowspan="3">身分與註冊</td><td>1</td><td>Agent identity：id、owner、所屬調取 project</td><td>固定</td></tr>
+  <tr><td>2</td><td>Manifest：model、runtime、目的、輸出去向、使用的 tools</td><td>固定</td></tr>
+  <tr><td>3</td><td>Agent 的版本與發佈流程</td><td>設定</td></tr>
+  <tr><td rowspan="3">知識存取</td><td>4</td><td>Access layer client：Discover、Request、Query、Trace、Report</td><td>固定</td></tr>
+  <tr><td>5</td><td>調取 project context 的綁定（D59）</td><td>固定</td></tr>
+  <tr><td>6</td><td>檢索策略：query 改寫、選用哪些 artifact、rerank、top-k</td><td>自由</td></tr>
+  <tr><td rowspan="3">模型</td><td>7</td><td>Model gateway：可用 model、依 classification 的路由限制</td><td>固定</td></tr>
+  <tr><td>8</td><td>Prompt 與 system prompt</td><td>自由</td></tr>
+  <tr><td>9</td><td>生成參數</td><td>設定</td></tr>
+  <tr><td rowspan="4">工具與動作</td><td>10</td><td>Tool 的介面標準</td><td>固定</td></tr>
+  <tr><td>11</td><td>Tool registry 與許可：可用哪些 tool、有副作用者的核准</td><td>固定</td></tr>
+  <tr><td>12</td><td>Tool 本身（domain tools）</td><td>自由</td></tr>
+  <tr><td>13</td><td>對外 egress 的管控</td><td>固定</td></tr>
+  <tr><td rowspan="3">流程</td><td>14</td><td>Orchestration：單輪、多步、planning</td><td>自由</td></tr>
+  <tr><td>15</td><td>Multi-agent 與 agent 間傳遞知識</td><td>機制固定：傳遞通道、grant 檢查、標籤。協作模式自由</td></tr>
+  <tr><td>16</td><td>Human-in-the-loop：動作前的人工確認點</td><td>設定</td></tr>
+  <tr><td rowspan="3">狀態</td><td>17</td><td>Session 與對話狀態</td><td>自由</td></tr>
+  <tr><td>18</td><td>Long-term memory：帶 lineage、接收 tombstone、留存期限</td><td>機制固定：一律使用 template 提供的儲存。記什麼、怎麼用自由</td></tr>
+  <tr><td>19</td><td>Cache</td><td>固定</td></tr>
+  <tr><td rowspan="4">輸出</td><td>20</td><td>Label propagation：輸出帶 classification</td><td>固定</td></tr>
+  <tr><td>21</td><td>Citation：輸出帶出處</td><td>固定</td></tr>
+  <tr><td>22</td><td>輸出通道與去向：UI、email、檔案、API</td><td>機制固定：通道須註冊並宣告讀者範圍，輸出時加註標籤。選用哪些通道為設定</td></tr>
+  <tr><td>23</td><td>輸出的格式與 schema</td><td>自由</td></tr>
+  <tr><td rowspan="3">安全</td><td>24</td><td>不可信內容的處理：取得的知識視為資料而非指令</td><td>固定</td></tr>
+  <tr><td>25</td><td>輸入與輸出的 guardrail：敏感資訊過濾、政策檢查</td><td>設定</td></tr>
+  <tr><td>26</td><td>Secret 與憑證管理</td><td>固定</td></tr>
+  <tr><td rowspan="3">可觀測與究責</td><td>27</td><td>Audit log：取用與產出</td><td>固定</td></tr>
+  <tr><td>28</td><td>Tracing 與 telemetry：延遲、token、成本</td><td>固定</td></tr>
+  <tr><td>29</td><td>回饋蒐集：使用者評價、Report 回上游</td><td>設定</td></tr>
+  <tr><td rowspan="2">品質</td><td>30</td><td>Evaluation harness：測試題組、回歸</td><td>機制固定：harness 與結果格式。題組自由</td></tr>
+  <tr><td>31</td><td>Conformance test：template 合規</td><td>固定</td></tr>
+  <tr><td rowspan="3">執行環境</td><td>32</td><td>Runtime 與部署：sandbox、managed</td><td>固定</td></tr>
+  <tr><td>33</td><td>Quota 與 rate limit</td><td>固定</td></tr>
+  <tr><td>34</td><td>錯誤處理、時限、重試</td><td>設定</td></tr>
+  <tr><td rowspan="2">介面</td><td>35</td><td>使用者介面</td><td>自由；顯示 classification 與出處的義務固定</td></tr>
+  <tr><td>36</td><td>Agent 對外提供的介面：他人如何呼叫此 agent</td><td>機制固定：協定、呼叫者身分與 project context。提供的能力自由</td></tr>
+</table>
+
+<h2>8. 平台治理與營運 <span class="tag ok">已確認</span></h2>
+<p>意義：前述各部分描述某一時點的系統；本部分處理時間維度，即<b>系統如何在變動中維持正確</b>（D68）。</p>
+<table>
+  <tr><th>變動的對象</th><th>例</th><th>對應子題</th><th>提出者</th><th>核准者</th></tr>
+  <tr><td>規則</td><td>共用契約、階段 spec、agent 契約、handling rules</td><td>Spec 治理</td><td>任何團隊</td><td>中央</td></tr>
+  <tr><td>實作</td><td>Plugin、composer、agent template 的新增與升版</td><td>Plugin 與 conformance；評估</td><td>開發者</td><td>准入：中央。採用：各 project</td></tr>
+  <tr><td>Model</td><td>LLM / VLM 汰換</td><td>生命週期；評估</td><td>中央</td><td>中央；各 project 依評估結果決定重跑</td></tr>
+  <tr><td>內容</td><td>文件新增、改版、撤回</td><td>生命週期</td><td>資料管理 project</td><td>依其簽核與審核政策</td></tr>
+  <tr><td>負載</td><td>算力用量、排隊</td><td>資源治理；監控</td><td>—</td><td>中央配額</td></tr>
+  <tr><td>需求</td><td>消費端問了什麼、查無結果、錯誤回報</td><td>需求與回饋</td><td>消費端</td><td>資料管理 project</td></tr>
+</table>
+<p>統一迴路：</p>
+<pre>提出 ──▶ 與基準比較 ──▶ 核准 ──▶ 帶版本上線 ──▶ 觀測 ──▶（回復）</pre>
+<ul>
+  <li>各類變動共用此迴路，差別只在「誰核准」與「比較什麼」：規則比相容性；實作比 conformance 與評估結果；model 比評估結果；內容比審核結果。</li>
+  <li><b>監控是迴路的觀測步驟</b>，不是獨立子系統；<b>需求與回饋是迴路的輸入</b>，使供給側由需求驅動，並讓資料 owner 看得到自己的 artifact 被如何使用。</li>
+  <li><b>全系統的 model 呼叫經同一個 gateway</b>（D69）：計量、handling rules 執行、audit 三者共用一點。</li>
+  <li><b>資源以 project 為計量單位</b>（D70）。</li>
+</ul>
+<p>角色（D71）：角色與團隊分開定義。「中央」含兩個角色，目前由同一團隊兼任。</p>
+<table>
+  <tr><th>角色</th><th>職責</th><th>目前由誰擔任</th></tr>
+  <tr><td>Knowledge steward</td><td>Handling rules、共用詞彙、catalog 治理</td><td>中央團隊</td></tr>
+  <tr><td>Platform owner</td><td>Spec、agent template、gateway、runtime、plugin 准入</td><td>中央團隊</td></tr>
+  <tr><td>資料管理 project：管理員、簽核人員、審核者</td><td>內容、發佈、授權、品質</td><td>各資料團隊</td></tr>
+  <tr><td>調取 project：管理員、成員（人與 agent）</td><td>用途、成員、agent</td><td>各使用團隊</td></tr>
+  <tr><td>Plugin 開發者</td><td>Plugin 的開發與維護</td><td>任何團隊</td></tr>
+</table>
+
+<h3>8.1 版本原則 <span class="tag ok">已確認</span></h3>
+<p><b>Immutable version ＋ movable pointer</b>（D78）：凡會變動的物件，版本不可變且有穩定 id；<code>current</code> 指標經明確且受核准的動作移動；引用方可 follow 或 pin。回復即把指標移回。</p>
+<table>
+  <tr><th>物件</th><th>Version</th><th>移動指標的動作</th><th>章節</th></tr>
+  <tr><td>來源文件</td><td>Document version</td><td>指定現行版（取代型）</td><td>3.6</td></tr>
+  <tr><td>各層資料</td><td>契約的 <code>version.rev</code></td><td>階段執行完成後一次切換</td><td>3.1</td></tr>
+  <tr><td>Artifact</td><td>(snapshot, composer, cfg)</td><td>發佈</td><td>5.1</td></tr>
+  <tr><td>Spec、plugin、agent template、agent</td><td>語意化版本</td><td>准入與採用</td><td>8.2</td></tr>
+</table>
+
+<h3>8.2 Spec 的相容性 <span class="tag ok">已確認</span></h3>
+<ul>
+  <li><b>穩定度分級</b>（D85）：stable、beta、alpha。共用契約與 id 規則自第一版即為 stable；尚在探索的 payload schema 先列 alpha。</li>
+  <li><b>Stable 的規則</b>：同一 major 內只允許 additive 變更；breaking change 須新 major，舊 major 有棄用期。</li>
+  <li><b>既有資料的處理</b>（D84）：可重現者由來源重新推導；不可重現者須有 migration。不可重現者指審核疊加層，以及已被審核或引用的生成內容及其 id。</li>
+  <li><b>受理條件</b>：breaking change 的提案須附 migration 與更新後的 conformance suite，否則不受理。</li>
+</ul>
+
+<h3>8.3 第三方程式碼的介面形態 <span class="tag ok">已確認</span></h3>
+<p>其他團隊會依這些介面寫程式，故屬難以回頭的部分。Plugin、composer、agent 三者採同一種形態（D86）：</p>
+<pre>框架 ──呼叫──▶ 第三方程式碼(context, inputs) ──回傳──▶ outputs
+                     │
+                     └─ 副作用只能經 context 的 handle：model gateway、儲存、輸出通道、access client</pre>
+<table>
+  <tr><th>介面</th><th>第三方提供</th><th>框架負責</th></tr>
+  <tr><td>Pipeline plugin 與 composer</td><td>無副作用的函式：<code>(inputs, reviewed view, cfg, prev) → outputs, checks, metrics</code>；註冊時宣告階段、輸入輸出 type、版本、是否確定性、所需 model</td><td>切分處理單位、逐單位提交、時限與重試、框架層不變量檢查、id 配發、記錄實際輸入集合（D87）</td></tr>
+  <tr><td>Access layer</td><td>—</td><td>五個抽象操作；各 binding 回傳同一種 envelope（D88）；請求必帶 principal 與調取 project</td></tr>
+  <tr><td>Agent template</td><td>Handler：prompt、tools、workflow</td><td>經 context 提供知識、model、memory、tools、輸出通道；輸出的 classification 以 run-level taint 自動加註（D89）</td></tr>
+</table>
+<p>Envelope 的欄位（D88）：內容、artifact 與版本、item id、classification、來源 project、審核狀態、locator。</p>
+
+<h2>9. 技術架構 <span class="tag ok">已確認</span></h2>
+<p>意義：把前述邏輯設計落到可部署的元件。本階段只定邏輯元件與難以回頭的結構性決定，不做選型（D75）。</p>
+<table>
+  <tr><th>Plane</th><th>內容</th><th>儲存</th></tr>
+  <tr><td>Control plane</td><td>Project、grant、policy、registry（plugin、type、agent）、catalog；整合 SSO、HR、簽核系統</td><td>Control plane store、audit log（SoR，append-only）</td></tr>
+  <tr><td>Data plane</td><td>Pipeline runtime：排程並執行各階段的 plugin；model gateway</td><td>來源檔（SoR，immutable）；各層資料與審核疊加層（SoR，versioned）；artifact（derived）</td></tr>
+  <tr><td>Access plane</td><td>Access layer 的服務</td><td>Serving store（derived，可重建）</td></tr>
+  <tr><td>Agent runtime</td><td>Template、sandbox 與 managed 兩種環境</td><td>Agent memory、cache（依 lineage 接收 tombstone）</td></tr>
+  <tr><td>Observability</td><td>Metrics、tracing、需求訊號</td><td>—</td></tr>
+</table>
+<ul>
+  <li><b>SoR 與 derived 分開</b>（D72）。</li>
+  <li><b>任何儲存皆不混放兩個資料管理 project 的內容</b>（D73）。</li>
+  <li><b>Plugin 隔離執行</b>（D74）。</li>
+</ul>
+
+<h2>10. 導入 <span class="tag ok">已確認</span></h2>
+<p>意義：系統如何從零走到全公司。依 D67，不以遷就既有做法換取採用；採用靠公司的標準化政策，平台負責讓遷入可行。</p>
+<table>
+  <tr><th>階段</th><th>內容</th><th>要驗證的假設</th></tr>
+  <tr><td>0. Skeleton</td><td>貫穿所有主幹的最薄路徑：一個資料管理 project、一種格式、一個 composer、access layer、一個以 template 建置的 agent；治理為真實機制的最小版本</td><td>各主幹的接合點成立；one-way door 的實作可行</td></tr>
+  <tr><td>1. Pilot</td><td>一個資料團隊與一個使用團隊以真實資料使用</td><td>解析品質與治理流程在真實情境可用；pilot 團隊停用自家做法</td></tr>
+  <tr><td>2. Early adopters</td><td>數個團隊；開放 plugin 與 agent 的註冊與 conformance</td><td>其他團隊能自行擴充而不需平台團隊介入</td></tr>
+  <tr><td>3. 全公司</td><td>依公司政策訂定遷入期限</td><td>資源治理與營運在規模下成立</td></tr>
+</table>
+<p>One-way door 總表（skeleton 階段即須為真實實作，不得以暫行做法代替）：</p>
+<ol>
+  <li>共用契約的欄位與 id 規則（D24、D36）</li>
+  <li>Lineage 記錄實際輸入集合（D38）；補強只附加不取代（3.5）</li>
+  <li>審核為疊加層（D41）</li>
+  <li>Project 為治理與隔離單位；儲存不混放（D20、D73）</li>
+  <li>Artifact 為唯一發佈邊界（D52）</li>
+  <li>Access layer 為唯一 PEP；請求綁定單一調取 project（D57、D59）</li>
+  <li>全系統 model 呼叫經同一 gateway（D69）</li>
+  <li>Agent template 掌握五種邊界（D66）；plugin 隔離執行（D74）</li>
+</ol>
+
+<h3>10.1 Pilot 的 pipeline 範圍 <span class="tag prop">提案</span></h3>
+<p class="meta">早期提案，早於 D76。Pilot 已改定義為全系統的最薄切片，本表待重述。</p>
+<table>
+  <tr><th>Pipeline</th><td>Extract、Densify、Compose 一種格式（待定）。Cluster 僅 hash 相同；Synthesize pass-through（D29）。對外提供屬 access layer（6.1），另計。</td></tr>
+  <tr><th>格式順序</th><td>依 pilot 團隊實際檔案分佈決定；預設 pptx 與 pdf 先行。</td></tr>
+  <tr><th>治理</th><td>資料管理 project、資料調取 project、grant 申請接既有簽核系統、全域 handling rules 表、HR org 同步。Ingest 簽核先支援 <code>none</code> 與 <code>batch</code>。</td></tr>
+  <tr><th>驗收</th><td>(1) pilot 團隊提供的題組：page-level retrieval recall@k；(2) VLM 描述人工抽檢正確率；(3) 每頁解析成本與吞吐；(4) pilot 團隊停用自家 pipeline。</td></tr>
+</table>
+
+<h3>10.2 Skeleton 的範圍與 exit criteria <span class="tag ok">已確認</span></h3>
+<table>
+  <tr><th>部分</th><th>Skeleton 的內容</th><th>真實或暫代</th></tr>
+  <tr><td>治理</td><td>兩個資料管理 project（其一僅供隔離測試）、一個調取 project、grant、default deny、audit</td><td>真實。簽核以平台內指定核准人暫代；成員以手動維護暫代 HR 同步</td></tr>
+  <tr><td>Pipeline</td><td>Acquire 為手動上傳；格式為 pptx（D93）；Cluster 僅 hash 相同；Synthesize pass-through</td><td>框架、共用契約、id、lineage 為真實；plugin 為基本版</td></tr>
+  <tr><td>審核</td><td>疊加層與 reviewed view；動作經 API</td><td>真實；無介面</td></tr>
+  <tr><td>Artifact</td><td>一個 composer（chunk set）；發佈、版本、<code>current</code> 指標</td><td>真實</td></tr>
+  <tr><td>Access layer</td><td>一種 binding；Query 與 Trace；envelope</td><td>真實</td></tr>
+  <tr><td>Agent</td><td>以 template 建置的一個問答 agent；managed runtime</td><td>五種邊界為真實；template 功能為最小集合</td></tr>
+  <tr><td>營運</td><td>Model gateway、依 project 計量</td><td>真實；配額與監控暫代</td></tr>
+</table>
+<p><b>Exit criteria</b>（D91）：下列測試全數自動化並通過。</p>
+<table>
+  <tr><th>#</th><th>測試</th><th>對應的 one-way door</th></tr>
+  <tr><td>1</td><td>上傳一份文件後，agent 的回答可引用到來源的頁或區塊</td><td>共用契約與 id；lineage</td></tr>
+  <tr><td>2</td><td>無 grant 的調取 project 查詢，得不到內容且留有 audit；不存在繞過 access layer 的讀取路徑</td><td>Access layer 為唯一 PEP</td></tr>
+  <tr><td>3</td><td>兩個資料管理 project 的內容在任何儲存中皆不共存</td><td>Project 為隔離單位；儲存不混放</td></tr>
+  <tr><td>4</td><td>撤回一份文件後，access layer 立即不再回傳其衍生內容，agent 的 memory 被清除</td><td>Lineage 的實際輸入集合；template 的留存邊界</td></tr>
+  <tr><td>5</td><td>人工修正一筆內容後重跑 pipeline，修正仍然有效</td><td>審核為疊加層</td></tr>
+  <tr><td>6</td><td>發佈新版 artifact 後，pin 舊版的消費端結果不變；指標可移回</td><td>Artifact 為發佈邊界；版本原則</td></tr>
+  <tr><td>7</td><td>Pipeline 與 agent 的每一次 model 呼叫皆出現在 gateway 紀錄，並計入所屬 project</td><td>單一 model gateway</td></tr>
+  <tr><td>8</td><td>Agent 的輸出自動帶 classification 與出處；team 的程式碼無法直接存取儲存、model 與網路</td><td>Template 掌握五種邊界</td></tr>
+  <tr><td>9</td><td>以第二個 Extract plugin 替換基本版：通過 conformance test 即可上線，框架不需修改</td><td>Plugin 隔離執行；契約固定、實作自由</td></tr>
+</table>
+<p class="meta">Pilot 的 exit criteria 待取得 pilot 團隊的事實後訂定；屆時簽核系統整合與 HR 同步須為真實實作（D92）。</p>
+
+<h3>10.3 Skeleton 的工作項目 <span class="tag ok">已確認</span></h3>
+<p class="meta">規模（S / M / L）為相對大小的初估，不是工期；工期由團隊估算。「測試」欄指 10.2 的 exit criteria 編號。</p>
+<table>
+  <tr><th>#</th><th>工作項目</th><th>內容</th><th>依賴</th><th>測試</th><th>規模</th></tr>
+  <tr><td>A1</td><td>共用契約與介面定稿</td><td>契約 schema、id 規則、type registry；plugin、access envelope、agent context 三個介面（8.3）</td><td>—</td><td>全部</td><td>M</td></tr>
+  <tr><td>A2</td><td>Control plane</td><td>Project、成員、grant、audit log；Keycloak 整合（人為 user，agent 為 client）；簽核以指定核准人暫代</td><td>A1</td><td>2</td><td>M</td></tr>
+  <tr><td>A3</td><td>Model gateway</td><td>所有 model 呼叫的唯一通道；依 project 計量；audit</td><td>A1</td><td>7</td><td>M</td></tr>
+  <tr><td>A4</td><td>儲存佈局</td><td>依資料管理 project 隔離；SoR 與 derived 分開</td><td>A1</td><td>3</td><td>M</td></tr>
+  <tr><td>B1</td><td>Pipeline runtime</td><td>階段函式的呼叫、context handle、plugin 隔離執行、逐單位提交、記錄實際輸入集合、框架層不變量檢查</td><td>A1、A3、A4</td><td>1、8、9</td><td>L</td></tr>
+  <tr><td>B2</td><td>Acquire</td><td>手動上傳、immutable 副本、classification 與 owner 必填、文件版本</td><td>B1</td><td>1</td><td>S</td></tr>
+  <tr><td>B3</td><td>Extract：pptx 基本版</td><td>文字、表格、圖片與截圖經 VLM；locator 到頁，可行時到區塊</td><td>B1</td><td>1</td><td>L</td></tr>
+  <tr><td>B4</td><td>Densify 基本版</td><td>切分、補脈絡、定型</td><td>B1</td><td>1</td><td>M</td></tr>
+  <tr><td>B5</td><td>Cluster 與 Synthesize 最簡版</td><td>Hash 相同；pass-through</td><td>B1</td><td>1</td><td>S</td></tr>
+  <tr><td>B6</td><td>撤回與 tombstone 傳播</td><td>依 lineage 把撤回傳到衍生內容、serving store、agent memory</td><td>B1、D1、E3</td><td>4</td><td>M</td></tr>
+  <tr><td>B7</td><td>Conformance suite 與第二個 Extract</td><td>由 invariant 導出的測試；以文字為主的 pdf 作為第二個 plugin</td><td>B1、B3</td><td>9</td><td>M</td></tr>
+  <tr><td>C1</td><td>審核疊加層</td><td>疊加層、reviewed view、審核動作的 API</td><td>B1</td><td>5</td><td>M</td></tr>
+  <tr><td>C2</td><td>Composer 與發佈</td><td>Chunk set composer；artifact 版本、<code>current</code> 指標、pin</td><td>B1、C1</td><td>1、6</td><td>M</td></tr>
+  <tr><td>D1</td><td>Access layer</td><td>PEP；每次請求即時查 grant；Query 與 Trace；envelope；一種 binding；每個 project 各自的 serving store</td><td>A2、A4、C2</td><td>1、2、4、6</td><td>L</td></tr>
+  <tr><td>E1</td><td>Agent template</td><td>Context（知識、model、memory、輸出通道）；五種邊界；run-level taint；citation</td><td>A1、A3、D1</td><td>1、8</td><td>L</td></tr>
+  <tr><td>E2</td><td>Managed runtime</td><td>k8s namespace、egress 限制、agent 註冊</td><td>A2、E1</td><td>8</td><td>M</td></tr>
+  <tr><td>E3</td><td>Agent memory</td><td>可接收 tombstone 的 memory 與 cache</td><td>E1</td><td>4</td><td>S</td></tr>
+  <tr><td>E4</td><td>問答 agent</td><td>以 template 建置的 reference agent</td><td>E1</td><td>1</td><td>S</td></tr>
+  <tr><td>F1</td><td>驗收測試與測試資料</td><td>九個端到端測試的 harness；不具機密性的 pptx 測試資料（D92）。Harness 與測試資料已完成（<code>tests/acceptance/</code>、<code>samples/</code>）；真實系統的 driver 隨里程碑補齊</td><td>A1</td><td>全部</td><td>M</td></tr>
+</table>
+<p><b>里程碑</b>（D96）</p>
+<table>
+  <tr><th>里程碑</th><th>達成條件</th><th>主要項目</th></tr>
+  <tr><td>M0 契約定稿</td><td>A1 完成並經全團隊審閱</td><td>A1、F1 的測試資料</td></tr>
+  <tr><td>M1 走通</td><td>測試 1 通過；其餘部分可為最簡實作</td><td>B1–B5、C2、D1、E1、E4 的最小版本</td></tr>
+  <tr><td>M2 治理的保證</td><td>測試 2、3、7、8 通過</td><td>A2、A3、A4、D1、E2</td></tr>
+  <tr><td>M3 變動的保證</td><td>測試 4、5、6、9 通過</td><td>B6、B7、C1、C2、E3</td></tr>
+</table>
+<p><b>分工的建議</b>（12 人）：基礎與治理（A）3 人；pipeline 框架與變動（B1、B2、B5、B6、B7、C1）3 人；pptx 解析（B3、B4）2 人；artifact 與 access（C2、D1）2 人；agent（E）2 人。F1 由各組共同負責，其中一人兼任整合。Critical path 為 A1 → B1 → B3 → C2 → D1 → E1。</p>
+
+<h3>10.4 排程：10 週 <span class="tag ok">已確認</span></h3>
+<p class="meta">期程為需求方設定（D102）。各組自第 2 週起同時開工；里程碑是整合檢查點，不是各組的開工順序。</p>
+<table>
+  <tr><th>週</th><th>里程碑</th><th>檢查點</th></tr>
+  <tr><td>1</td><td>M0 契約定稿</td><td>A1 通過審閱；開發環境、測試資料、CI 就緒</td></tr>
+  <tr><td>2–4</td><td>M1 走通</td><td>第 4 週結束：測試 1 通過</td></tr>
+  <tr><td>5–7</td><td>M2 治理的保證</td><td>第 7 週結束：測試 2、3、7、8 通過</td></tr>
+  <tr><td>8–9</td><td>M3 變動的保證</td><td>第 9 週結束：測試 4、5、6、9 通過</td></tr>
+  <tr><td>10</td><td>緩衝與收尾</td><td>九個測試全數通過並納入 CI；文件；pilot 的準備</td></tr>
+</table>
+<ul>
+  <li><b>預警點是第 4 週</b>：M1 在最長的依賴鏈上。若第 5 週結束仍未通過測試 1，10 週無法達成，須當下調整範圍。</li>
+  <li><b>可以縮的是品質，不是結構</b>：時程吃緊時，依序放寬 pptx 的 locator 精度（只到頁）、解析品質、第二個 Extract 的完整度。八個 one-way door 不縮。</li>
+  <li><b>最高風險</b>：B3（pptx 解析，L，2 人）與 E2（managed runtime 的 egress 限制，依賴既有 k8s 環境的配合）。</li>
+  <li><b>不在這 10 週內</b>：簽核系統整合、部門成員同步、catalog 與審核的介面、配額與監控、pilot。</li>
+</ul>
+
+<h2>11. 決策紀錄</h2>
+<p class="meta">只增不刪；被推翻的決策保留並註明由哪一筆取代。</p>
+<table>
+  <tr><th>#</th><th>議題</th><th>考慮過的選項</th><th>選擇</th><th>理由與取捨</th><th>狀態</th></tr>
+  <tr><td>D1</td><td>系統定位</td><td>(a) 終端應用 (b) 平台</td><td>(b)</td><td>使用者主要是開發者，公司目標是標準化。代價是價值要透過其他團隊採用才實現。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D2</td><td>交付形式</td><td>(a) 只出 spec (b) 只做平台 (c) spec + reference implementation + conformance test</td><td>(c)</td><td>只有 spec 無人照做；只有平台則既有系統無從對齊。代價是三者須同步維護。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D3</td><td>Pipeline 彈性</td><td>(a) 各組可改流程 (b) 階段固定，僅開放擴充點</td><td>(b)</td><td>各組做法大同小異，差異只在資料來源、domain knowledge、使用者需求，三者各對應一個擴充點。代價是特殊流程需求須回到平台層修改。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D4</td><td>Agent 標準化時程</td><td>(a) 與知識平台同時交付 (b) 分期，Phase 1 只定介面</td><td>(b)</td><td>知識側做法已收斂，agent 側仍在探索，過早定規格容易定錯。介面先固定可避免 Phase 2 回頭改平台。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D5</td><td>分級與 need-to-know 規則</td><td>(a) 寫死在平台 (b) policy as data，經簽核生效</td><td>(b)</td><td>需求方要求保留彈性由知識管理團隊判定。代價是需要 policy 版本管理與簽核整合。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D6</td><td>簽核引擎</td><td>(a) 自建 workflow engine (b) 整合既有簽核系統</td><td>(b)</td><td>既有系統已支援 API、callback、主管鏈解析。平台只判定是否需簽與送給誰。代價是相依外部系統的可用性。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D7</td><td>組織資料</td><td>(a) 平台自建 org tree (b) 從 HR 系統同步，以 stable ID 參照</td><td>(b)</td><td>組織改組是常態，自存一份必然過期。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D8</td><td>多層組織下的 policy 彈性</td><td>(a) 沿 org tree 繼承：中央 guardrail，下層 tighten-only，放寬走 delegation</td><td>(a)</td><td>SCP / GPO 式設計，可涵蓋各層放寬需求。</td><td>被 D9 取代</td></tr>
+  <tr><td>D9</td><td>治理模型</td><td>(a) D8 的 org tree 繼承 (b) data-owner-based：資料管理 project 自有簽核人員，資料調取 project 申請 grant</td><td>(b)</td><td>Need-to-know 由最懂資料的人判斷；D8 的放寬情境多數變成 owner 的決定，不需階層機制；agent scope 自然等於 project 的 grants。代價：簽核人員可能成為瓶頸（以 auto-approve rule 緩解）；中央控制力縮減為全域 handling rules。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D10</td><td>Grant 粒度</td><td>(a) 細到資料夾、標籤或等級上限 (b) 整個資料管理 project，敏感資料拆成獨立 project</td><td>(b)</td><td>授權模型只有一層，容易稽核與說明。代價是 project 數量增加，以 project group 管理。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D11</td><td>一般員工的存取路徑</td><td>(a) 個人層級 ACL (b) 部門預設調取 project，成員由 HR 同步</td><td>(b)</td><td>所有存取都走同一套 project / grant 模型，不另開個人授權路徑。代價是成員為動態，grant 對象會隨人員調動改變。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D12</td><td>Ingest 簽核</td><td>(a) 一律簽核 (b) 一律不簽 (c) 由資料管理 project 管理員設定模式</td><td>(c)</td><td>各資料性質不同；batch 模式解決既有文件批次匯入。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D13</td><td>Grant 的實作形式</td><td>(a) 複製資料到調取方 (b) view，retrieval-time filter</td><td>(b)</td><td>撤銷立即生效，無殘留副本。代價是每次檢索都要做授權過濾。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D14</td><td>Access request 與 no existence leak 的衝突</td><td>(a) 依等級設 discoverable flag (b) 資料管理 project 層級的 catalog，內容不可見</td><td>(b)</td><td>申請對象已是 project 而非單一文件，catalog 即足夠；owner 可選擇不上 catalog。(a) 隨 D9 一併作廢。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D15</td><td>等級上限放在哪</td><td>(a) grant 帶 max classification (b) 資料管理 project 宣告 ceiling，ingest 時拒收</td><td>(b)</td><td>D10 已把敏感資料拆開，grant 不需再帶等級條件。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D16</td><td>Project 內是否逐人檢查 clearance</td><td>(a) query time 逐人比對 (b) 由 project 成員資格承擔</td><td>(b)</td><td>公司沒有個人層級 clearance 資料，(a) 無從實作。代價是「誰能加入 project」成為唯一管控點，見 D18。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D17</td><td>Project group 的授權語意</td><td>(a) 僅管理與批次申請，簽核 fan-out 到各成員 project (b) group 層級核准自動涵蓋成員</td><td>(a)</td><td>Group 層級核准若自動涵蓋成員，D10 把敏感資料拆成獨立 project 就失去意義。代價是一次申請產生多筆簽核。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D18</td><td>Grant 生效後調取 project 成員異動</td><td>(a) 每次異動須資料簽核人員重新核准 (b) 通知資料簽核人員並留 audit，由其決定是否撤銷</td><td>(b)</td><td>D16 之後成員資格是唯一管控點，資料方必須知情。(a) 的簽核量過大，尤其是動態成員的部門預設 project。代價是異動到被發現之間有時間差。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D19</td><td>Pipeline 階段定義</td><td>(a) ingest → parse → enrich → index → retrieve (b) Extract → Densify → Cluster → Synthesize → Compose，以「脫離何種依賴」定義</td><td>(b)</td><td>(a) 是實作步驟的列舉；(b) 每階段有明確的不變量與基數，可獨立評估，index 與 retrieve 只是 Compose 的投影之一。代價是 Cluster 與 Synthesize 的實作難度高。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D20</td><td>Cluster / Synthesize 跨資料管理 project 時的 ACL</td><td>(a) 全域執行，衍生物 ACL 取來源交集 (b) 預設以資料管理 project 為 scope；跨 project 合成須發佈為新的資料管理 project，經所有來源簽核人員同意</td><td>(b)</td><td>(a) 之下來源越多可見者越少，知識本體趨近無人可見；跨 project 的關聯邊本身也洩漏對方資料存在。(b) 讓「放寬」只能經人工簽核發生，與 D9 一致。代價是跨 project 的知識整合不會自動發生。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D21</td><td>窄腰位置與 Compose 的輸入</td><td>(a) Synthesize 輸出為唯一 canonical IR，Compose 只從它投影 (b) 每層輸出皆為可消費的穩定契約，Compose 可從任一層投影；Cluster / Synthesize 可為 pass-through</td><td>(b)</td><td>Synthesize 是確定性最低、成本最高的一層，作為唯一窄腰會讓所有消費端依賴最不穩定的輸出；搜尋、RAG、引用原文需要 Densify 層的單元；案例型知識不應被去實例化。(b) 也允許 reference implementation 先交付 Extract、Densify、Compose。代價是消費端要面對多種層級的輸入。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D22</td><td>非 1:1 且非確定性階段的 identity 與重跑</td><td>(a) id 由內容或上游推導，重跑即覆寫 (b) 知識 id 獨立於重跑；人工審核與修訂為 first-class 輸入，重跑不覆寫；version 含 producer（plugin、model 版本）</td><td>(b)</td><td>Cluster 是對整個集合的函數，新增一份文件可能改動既有關係，無法以單一上游 id 判定重跑範圍；LLM 重跑結果不同會造成 id 漂移與已審核內容失效。代價是 Synthesize 重跑需以 lineage 重疊度對回既有知識，門檻待 pilot 資料校正。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D23</td><td>撤回與失效的傳播</td><td>(a) 僅靠 version 觸發重跑 (b) 定義 tombstone：來源刪除、過期、grant 撤銷時沿 lineage 向下傳播，受影響的合成知識須重新合成或下架</td><td>(b)</td><td>Synthesize 已吸收來源內容，來源撤回後知識仍殘留即為洩漏。安全性撤回立即隱藏，過期或被取代僅標 stale。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D24</td><td>共用契約欄位</td><td>(a) 維持五欄 (b) 增加 <code>type</code>（payload schema 與版本）、<code>status</code>（draft / reviewed / tombstoned）；lineage 帶 locator；version 帶 producer</td><td>(b)</td><td>框架不看 payload 就必須靠 type 分派 plugin；人工審核需要狀態欄；引用原文需要 lineage 內的位置資訊。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D25</td><td>結構化資料列的處理</td><td>(a) 進 pipeline (b) 不進，消費端直接調用 DB</td><td>(b)</td><td>Excel 進平台的是給人看的報表；資料列型內容已有 DB 可直接調用。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D26</td><td>引用定位精度</td><td>(a) 只到頁 (b) 一律到區塊 (c) 頁為保證下限，區塊為 best effort</td><td>(c)</td><td>pptx shape 與 digital PDF 的 bbox 由原生解析免費取得；掃描件與 docx 則否。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D27</td><td>pptx 的 Extract 策略</td><td>(a) 只做 OOXML 原生解析 (b) 只做整頁 render + VLM (c) 混合：原生解析取文字、表格、shape bbox；整頁 render 後每頁一次 VLM，並以原生文字作為 grounding</td><td>(c)</td><td>投影片語意多在空間配置（截圖、流程圖、highlight 元素組合），不在任何單一 element，(a) 抓不到；(b) 文字會被 VLM 讀錯且失去 bbox。不嘗試由 connector 重建流程圖。代價是每頁一次 VLM 呼叫，以 slide hash 去重降低成本。</td><td><span class="tag prop">提案</span></td></tr>
+  <tr><td>D28</td><td>投影片原圖的地位</td><td>(a) 只保留文字化結果 (b) rendered slide image 為 Extract 的 first-class 產出，檢索時可一併回傳</td><td>(b)</td><td>VLM 描述必有遺漏；多模態 agent 與人都可直接讀原圖，描述只需負責「找得到」。代價是儲存量。</td><td><span class="tag prop">提案</span></td></tr>
+  <tr><td>D29</td><td>Pilot 範圍</td><td>(a) 五層全做 (b) Extract、Densify、Compose 一種投影；Cluster 僅做 hash 相同；Synthesize pass-through</td><td>(b)</td><td>先驗證解析品質與治理模型這兩個最難回頭的部分。Cluster 的「相同」由 slide hash 附帶取得。代價是知識整合的價值延後呈現。</td><td><span class="tag prop">提案</span></td></tr>
+  <tr><td>D30</td><td>設計方法</td><td>(a) 先依格式定義實際操作，再歸入階段 (b) 由階段的抽象定義推導抽象操作，實際操作為滿足 invariant 的 plugin</td><td>(b)</td><td>Spec 必須與格式無關才能標準化；(a) 會讓格式差異滲入階段定義。D27、D28 因此降為 Extract 的 plugin 實作選擇，不屬於 spec。代價是抽象操作的切分要先經真實資料驗證。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D31</td><td>各階段 spec 的組成</td><td>(a) 只定 I/O schema (b) I/O 型別 ＋ invariant ＋ 抽象操作 ＋ conformance test</td><td>(b)</td><td>只有 schema 無法判定 plugin 是否真的「脫離該依賴」；invariant 寫成可測條件後，conformance test 即由它導出。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D32</td><td>Extract 的 invariant 強度</td><td>(a) 只要求輸出統一結構樹 (b) 另要求 information-preserving：人可感知的資訊皆在樹中</td><td>(b)</td><td>(a) 之下只解析文字的 plugin 也算合格，高度視覺化的投影片會靜默遺失語意。代價是 Extract 必須含 Render 與 Interpret，成本與非確定性上升。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D33</td><td>Densify 的 unit type</td><td>(a) 框架固定種類 (b) plugin 自訂</td><td>(b)</td><td>種類隨 domain 而異，框架固定會限制各領域。代價是框架無法依 type 語意做決策，跨 project 的 type 不可比；以 type registry 與 plugin 註冊路由補足。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D34</td><td>Cluster 的關係詞彙</td><td>(a) 固定四種 (b) plugin 可擴充</td><td>(a)</td><td>Synthesize 的 Resolve 依賴關係的語意，詞彙不固定則 Cluster 與 Synthesize 的 plugin 無法獨立替換。代價是 domain 特有的關係只能歸入「相關」。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D35</td><td>框架層不變量</td><td>(a) 僅各階段 invariant（3.2） (b) 採 KE 的三條通用不變量（出處、交代、內容）由框架檢查，3.2 的階段 invariant 作為 plugin 的 conformance 標準</td><td>(b)</td><td>KE 的三條與方法無關、可由程式檢查，且「交代」即 D32 的可執行形式；3.2 的 invariant（如 self-contained）需判讀，適合作准入測試。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D36</td><td>id 規則（修訂 D22）</td><td>(a) D22：Extract / Densify 由 upstream id ＋ locator 推導 (b) KE：由方法原始輸出的內容雜湊配發、終身不變、不重用；審核以 id ＋指紋對回；跨版本以對應表改寫引用</td><td>(b)</td><td>KE 實測位置式 id 在重跑後會指到另一條內容，造成靜默錯接；指紋刻意不含位置，插入一段不致使後續審核全數失效。D22 的 Synthesize「lineage 重疊度對回」亦可由「已審核單位原樣保留＋更新提議」取代。代價是非確定性輸出每次重跑 id 都變，須靠穩定性規則約束。D22 的 id 規則由本筆取代。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D37</td><td>Cluster 的輸出形式</td><td>(a) D34：單元間的四種關係（pairwise edges） (b) KE：主題與實體兩份全域清單，經提議與核准變更；衝突在 L3 以 insight kind 表達；取代在文件生命週期由人指定</td><td>(a)</td><td>KE 僅供參考，階段定義以本設計為準，D34 不變。KE 的 group 形式視為 Cluster 的一種 plugin 策略：以主題分群完成 Block 與 Group，Judge 只在群內執行，避開 pairwise 的 O(n²) 並可批次審核。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D38</td><td>KE 存取標籤模型與第 2 節的調和</td><td>(a) 保留 KE 的讀者類別分區、逐筆貢獻標籤、公開別名 (b) 語料庫 = 單一資料管理 project；移除讀者類別分區與別名機制，保留「實際輸入集合」用於 classification 與撤回傳播</td><td>(b)</td><td>D16（無個人 clearance）與 D20（scope 為單一 project）之下，同一 project 的可讀者集合一致，分區綜整無對象可分。只取「實際輸入集合」這一項 insight。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D39</td><td>兩種人工關卡</td><td>(a) 合併為一 (b) 分開：簽核（授權，走既有簽核系統）與審核（內容正確性，走 KE 的審核介面與閘門）</td><td>(b)</td><td>對象、角色、頻率皆不同：簽核以文件或 grant 為單位，審核以元素與事實為單位。合併會讓簽核系統承擔逐條審核的量。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D40</td><td>討論順序</td><td>(a) 先定 pilot 範圍 (b) 先定審核模型的框架層部分</td><td>(b)</td><td>審核疊加層會改變共用契約與下游讀取方式，屬難以回頭的部分；pilot 能否定稿也取決於審核政策。範圍限定在框架層，不設計介面與流程細節。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D41</td><td>審核結果的存放</td><td>(a) 寫回階段輸出（<code>status</code> 欄位） (b) 獨立疊加層，下游讀 reviewed view</td><td>(b)</td><td>(a) 之下重跑會覆寫審核、審核改變也不會使下游失效。代價是每次讀取多一次疊加運算。取代 D24 的 <code>status</code> 中 draft / reviewed 兩值。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D42</td><td>審核強度</td><td>(a) 硬閘門：未審核不得往下游 (b) 依資料管理 project 與階段設定政策</td><td>(b)</td><td>全公司規模下全審不可行（KE 自列為未決）；各資料的風險與人力不同。代價是品質不一致，以 D43 讓消費端自行篩選。需求方確認：部分資料必須全審，由資料管理 project 團隊自行設定。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D43</td><td>未經人審的內容如何對待</td><td>(a) 不對外 (b) 對外但標記，由消費端決定 (c) 三態：human-reviewed、auto-passed、flagged；預設排除 flagged</td><td>(c)</td><td>KE 否決軟閘門的理由是標記在 RAG 下游容易被忽略；(c) 把預設行為定在安全側，並讓框架檢查的結果有實際作用。代價是 flagged 內容在被處理前不可見。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D44</td><td>政策為 <code>all</code> 時未審內容的可見性</td><td>(a) 仍以 auto-passed 對外 (b) 該階段政策為 <code>all</code> 時，只有 human-reviewed 對外</td><td>(b)</td><td>「必須全審」的語意即未審不得使用；否則政策形同虛設。代價是審核進度直接決定可用內容量。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D45</td><td>「必須全審」由誰強制</td><td>(a) 完全由資料管理 project 團隊自律 (b) 全域 handling rules 表增加一欄：各 classification 的最低審核政策，project 只能更嚴</td><td>(a)</td><td>(b) 沿用 2.4 既有的表，不新增機制；若公司對特定等級有強制全審的規範才需要。 2026-12-06 需求方確認公司沒有依等級強制審核的規定，故採 (a)；日後若有此規定，(b) 可在既有的表上加欄，不需改機制。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D46</td><td>Compose 的範圍</td><td>(a) 含建索引與對外提供（REST、MCP） (b) 止於格式化輸出；對外提供另立 access layer</td><td>(b)</td><td>(a) 是先前提案的誤置，把 serving 併入 pipeline 階段。(b) 之下 Compose 輸出為靜態可重建的資料，權限執行、查詢、協定（MCP、A2A）集中在 access layer，兩者可獨立演進。3.2 Compose 的抽象操作移除 Materialize 與 Serve；D19 理由中「index 與 retrieve 是 Compose 的投影」一句作廢。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D47</td><td>輸出格式的提供方式</td><td>(a) 平台內建固定格式 (b) 每種格式為 composer plugin，平台提供 basic 版本</td><td>(b)</td><td>格式需求隨消費端而異且外部規格仍在變動；basic 版本降低採用門檻。檢索用切塊集亦為一種 composer 輸出。代價是平台須維護 composer 介面與 basic 版本兩者。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D48</td><td>OKF 的定位</td><td>(a) 作為內部 canonical 表示 (b) 僅作 Compose 的輸出格式之一</td><td>(b)</td><td>OKF 的 link 無型別、無 lineage 欄位、無 access control，作為內部表示會丟失 D34、D38 與第 2 節所需的資訊；且規格為 pre-1.0。代價是輸出時部分資訊只能放 extension key，非本平台的消費端未必讀取。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D49</td><td>OKF bundle 的交付方式</td><td>(a) 以檔案匯出給消費端 (b) 只經 access layer 提供，不落地為消費端可持有的副本 (c) 預設 (b)，匯出為需簽核的事件</td><td>—</td><td>建議 (c)。OKF 的散佈模型是檔案，與 D13 衝突：副本一旦交出，撤回、classification 上調、grant 撤銷皆無法觸及。(c) 保留可攜性但使其成為有紀錄的例外。</td><td><span class="tag open">暫緩</span></td></tr>
+  <tr><td>D50</td><td>OKF composer 的取材層</td><td>(a) Densify 單元，一單元一檔 (b) Synthesize 的知識為 concept，Cluster 的群組為目錄與 <code>index.md</code></td><td>—</td><td>建議 (b)。OKF 定位為 curated knowledge、一檔一概念；(a) 會產生大量原子事實檔，失去 progressive disclosure 的作用。後果：OKF 的價值取決於 Cluster 與 Synthesize，若 pilot 需要 OKF，D29 的 Synthesize pass-through 須調整。</td><td><span class="tag open">暫緩</span></td></tr>
+  <tr><td>D51</td><td>討論層次</td><td>(a) 逐項鑽入細節 (b) 本階段 top-down 規劃整個系統，細節暫緩</td><td>(b)</td><td>需求方指定。先確定各部分的意義與彼此關係，避免在局部細節上定案後與整體不合。D49、D50 與 3.4 暫緩。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D52</td><td>Artifact 在系統中的角色</td><td>(a) 僅為格式轉換的輸出檔 (b) Publish boundary：資料管理 project 對外發佈的產品，亦是 catalog、grant、audit、release 的單位</td><td>(b)</td><td>(a) 之下治理對象是「整個 project 的資料」，內部工作區與對外內容無從區分。(b) 讓未審完的中間層不外露，並使治理模型與 pipeline 有明確接合點。後果：grant 的對象由「資料管理 project」細化為「該 project 發佈的 artifact」，D10 需重述。OAIS 的 DIP 與 Data Mesh 的 data product 皆為此定位的先例。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D53</td><td>系統全貌的缺口處置</td><td>(a) 維持第 0 節原有十個部分 (b) 新增三個獨立部分（spec 治理、跨 project 共用詞彙、資源治理），五項併入既有部分，tacit knowledge 列為 non-goal</td><td>(b)</td><td>依 0.1 的對照。只新增無法歸入既有部分者，避免全貌膨脹。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D54</td><td>共用詞彙的維護者與來源</td><td>(a) 各 project 自行維護 (b) 直接引用既有主資料系統 (c) 中央知識管理團隊維護；公司既有的主資料由該團隊整理後納入平台</td><td>(c)</td><td>需求方指定。(a) 無法互通；(b) 既有資料預期只涵蓋部分，且未必為知識用途而設計。代價是中央團隊成為共用詞彙的瓶頸，以 project 提議、中央核准緩解（D55）。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D55</td><td>共用詞彙在系統中的形態</td><td>(a) 平台內建的獨立子系統 (b) 一個由中央團隊持有的資料管理 project，其 artifact 預設授權給所有調取 project；project 內的 local 實體可提議升級為共用</td><td>(b)</td><td>沿用既有的 project、artifact、grant、簽核、審核機制，不新增模型；敏感詞彙（如專案代號）可依 D10 拆成受限的詞彙 project。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D56</td><td>跨 project 的知識如何連結</td><td>(a) 在 pipeline 內跨 project 合成 (b) 各 project 的單元連結到共用實體 id；連結在消費端依其持有的 grants 發生</td><td>(b)</td><td>維持 D20 的隔離，互通靠共用識別而非合併內容；消費端只能串起自己有權取用的 artifact。(a) 僅在 D20 的「發佈為新 project 並經來源簽核」路徑下進行。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D57</td><td>Access layer 的定位</td><td>(a) Artifact 的查詢 API (b) 唯一加上「呼叫者與當下」依賴的一層：<code>response = g(artifacts, caller, time, request)</code>；所有動態、per-request 的判定集中於此</td><td>(b)</td><td>延續「每階段處理一種依賴」的框架：Compose 加上消費格式，access 加上呼叫者與時間。Artifact 因此可保持靜態，權限、撤回、審核狀態的即時性由 access 負責。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D58</td><td>答案生成的歸屬</td><td>(a) Access layer 內含 LLM 生成答案 (b) Access layer 只回傳帶標籤與出處的知識項目；生成屬消費端。平台提供的問答介面是建在 access layer 之上的 reference consumer</td><td>(b)</td><td>(a) 使 access layer 自身成為 agent，須在其內處理生成內容的 label propagation，並與各組 agent 的職責重疊。代價是最簡單的消費端也要自行處理生成，以 reference consumer 補足。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D59</td><td>請求的權限範圍</td><td>(a) 呼叫者所屬全部調取 project 的 grants 聯集 (b) 每個請求綁定單一調取 project，只用該 project 的 grants</td><td>(b)</td><td>Need-to-know 是依用途（project）授予的；(a) 讓同時屬於多個 project 的人或 agent 把不同用途取得的資料混用，資料簽核人員核准時無法預見。代價是跨 project 的工作需另立調取 project 並重新申請。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D60</td><td>呼叫者的身分模型</td><td>(a) 一律為人類使用者，agent 僅代為執行 (b) Principal 可為人或已註冊的 agent，皆以調取 project 成員的身分行動；agent 註冊時宣告其 model 與 runtime</td><td>(b)</td><td>排程或自主 agent 沒有人類使用者，(a) 不成立（0.1 缺口 G）。Agent 成為成員後，D18 的成員可見性與異動通知一體適用；宣告的 model 供 handling rules 判定該等級可否送達。On-behalf-of 成為 (b) 的特例。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D61</td><td>Agent 標準化的對象</td><td>(a) 統一 agent 的內部實作（框架、prompt、orchestration） (b) 只規範 agent 的對外契約：身分、宣告、交付後義務、可究責性、互通；內部實作自由</td><td>(a) 中的框架</td><td>需求方指定：公司的目標是統一的 agent 框架。原建議 (b) 未採用，其顧慮（各組做法仍在探索，統一實作可能定錯）以 D64 的固定與自由劃分處理。好處是交付後義務可由框架強制，不必只靠宣告。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D64</td><td>統一框架與對外契約的關係</td><td>(a) 框架即標準，不另立契約 (b) 契約為 spec，統一框架為其強制實作；框架固定 identity、access client、label propagation、audit、memory 管理、model gateway，各組自由決定 prompt、tools、workflow</td><td>(b)</td><td>與 D2（spec ＋ reference implementation）一致；契約獨立存在，框架改版或替換時才有判準。固定的部分正是 7.1 契約五個面向的落實點，自由的部分是各組差異所在。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D62</td><td>Agent 在系統中的位置</td><td>(a) 平台外部的使用者 (b) 需求側的擴充點，與供給側的 plugin 對稱：皆有 spec、registry、conformance</td><td>(b)</td><td>平台的保證止於交付（第 6 節）；(a) 之下交付後的標籤、撤回、轉交皆無人負責。(b) 讓治理延伸到消費端，並使兩個任務（知識管理、agent 標準化）成為同一套機制的兩端。需求方補充：agent 由 project team 自行開發，但須使用平台提供的基本 template。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D63</td><td>交付後義務如何落實</td><td>(a) 一律自我宣告 (b) 一律在平台管控的 runtime 內執行 (c) 分級：declared（自我宣告）與 verified（在可管控 egress 的 runtime 內執行或經驗證）；handling rules 可要求特定 classification 只交付給 verified agent</td><td>(c)，簡化為兩種環境</td><td>交付後的行為無法由 access layer 技術性強制；(a) 對高機密資料不足，(b) 對探索中的各組過重。(c) 沿用既有的 handling rules 表，不新增機制。採統一 template 後，分級實質為 sandbox（僅低 classification 或測試資料）與 managed runtime 兩種環境。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D65</td><td>未使用統一 template 的 agent</td><td>(a) 允許經核准的例外 (b) 一律禁止</td><td>(b)</td><td>需求方指定。交付後義務由 template 強制，例外即無從保證。代價是外購或既有的 agent 須改寫或以 template 包裝後才能取用知識。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D66</td><td>Template 固定與自由的劃分原則</td><td>(a) 逐項表決 36 個項目 (b) 依功能類別劃分 (c) 依邊界劃分：template 掌握知識進入、送往 model、留存、橫向傳遞、離開的每一個點；邊界內的運算歸 team；爭議項目以機制與政策分離處理</td><td>(c)</td><td>(a) 無原則可循，新項目出現時須重議；(b) 同一類別內常同時含治理與領域邏輯。(c) 直接對應「交付後義務」的落實點，且能判定未來新增的項目。四個 one-way door（留存經 template、model 與 egress 經 gateway、輸出去向須宣告、agent 間協定）於 template 第一版即定。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D67</td><td>設計立場：是否遷就既有團隊的做法</td><td>(a) 以既有做法的最大公約數為準，或允許保留既有系統並接上標準介面 (b) 提供最佳解，並保留一定彈性讓其他團隊好用；不遷就既有做法</td><td>(b)</td><td>需求方指定。平台的任務是標準化；遷就會把各組的差異帶進規格。後果：既有團隊的系統採遷入，不做 federation；彈性一律經由已定義的擴充點（plugin、設定、template 的自由部分）提供。代價是遷入成本由既有團隊承擔，採用須靠公司的標準化政策推動。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D68</td><td>「平台治理與營運」的意義</td><td>(a) 六個獨立的子題（spec 治理、plugin、資源、生命週期、評估、監控、回饋） (b) 一個主題：系統如何在變動中維持正確；所有變動走同一個迴路，差別只在誰核准與比較什麼</td><td>(b)</td><td>前七個主幹描述的是某一時點的系統；此主幹處理時間維度。統一迴路使規格、plugin、template、model、內容的變更有一致的版本、評估與回復方式。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D69</td><td>Model 呼叫的通道</td><td>(a) Pipeline plugin 與 agent 各自呼叫 model (b) 全系統的 model 呼叫一律經同一個 gateway</td><td>(b)</td><td>Gateway 同時是計量點（資源治理）、handling rules 的執行點、audit 點；agent 側已定（D66），pipeline 側比照。屬 one-way door：各 plugin 一旦自行呼叫，事後無法補上計量與限制。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D70</td><td>資源的計量單位</td><td>(a) 依使用者 (b) 依 project（資料管理與調取皆是）</td><td>(b)</td><td>Project 已是擁有、授權、稽核的單位；pipeline 的算力記在資料管理 project，agent 的算力記在調取 project。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D71</td><td>中央的角色劃分</td><td>(a) 單一「中央」角色 (b) 兩個角色：knowledge steward（handling rules、共用詞彙、catalog）與 platform owner（spec、template、gateway、runtime、plugin 准入）；目前由同一團隊兼任</td><td>(b)</td><td>需求方確認目前只有一個團隊，但不排除日後由專人負責。角色與團隊分開定義，日後拆分只需改指派，不必改權限模型與流程。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D72</td><td>儲存的分類</td><td>(a) 所有資料同等對待 (b) 區分 system of record（來源檔、各層資料與審核疊加層、control plane 資料與 audit）與 derived（artifact、serving store）</td><td>(b)</td><td>Derived 可由 SoR 重建（D46、第 6 節），故備份、DR、保存只需保證 SoR；derived 可依效能需求自由替換技術。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D73</td><td>Project 間的儲存隔離</td><td>(a) 共用儲存，以 project id 過濾 (b) 任何儲存皆不混放兩個資料管理 project 的內容，含 serving store；跨 project 只發生在 access layer 對已授權 artifact 的 fan-out</td><td>(b)</td><td>(a) 之下一個過濾條件的缺陷即造成跨 project 外洩；(b) fail-safe，且與 artifact 為治理單位（D52）、單一 project context（D59）一致。代價是跨 artifact 的查詢需 fan-out 與結果合併。屬 one-way door。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D74</td><td>Plugin 的執行隔離</td><td>(a) Plugin 在平台行程內執行 (b) Plugin 在 data plane 內以 project 為界隔離執行，只能經框架取得輸入、交回輸出、呼叫 gateway</td><td>(b)</td><td>Plugin 由其他團隊開發，卻在別的 project 的資料上執行；與 agent template 的邊界原則（D66）對稱。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D75</td><td>元件選型的時機</td><td>(a) 現在選定 (b) 先定邏輯元件與其抽象介面，選型延後；原則為採現成且成熟的元件</td><td>(b)</td><td>選型屬可回頭的決定（介面抽象後可替換），不應佔用 top-down 階段。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D76</td><td>導入的推進方式</td><td>(a) 逐層建置：先完成 pipeline，再做 access，再做 agent (b) Vertical slice：先打通貫穿所有主幹的最薄路徑，再逐步加寬</td><td>(b)</td><td>(a) 要到最後才能驗證各部分的接合，而接合點（artifact、access、template 邊界）正是本設計最難回頭之處。修訂 D29：pilot 不是 pipeline 的子集，而是全系統的最薄切片。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D77</td><td>階段的推進依據</td><td>(a) 依日期 (b) 依 exit criteria</td><td>(b)</td><td>各階段要驗證的假設不同；未驗證即擴大會把錯誤複製到更多團隊。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D78</td><td>版本的通用模型</td><td>(a) 各類物件各自定義版本語意 (b) 統一為 immutable version ＋ movable pointer：版本不可變且有穩定 id；<code>current</code> 指標經明確且受核准的動作移動；引用方可 follow 或 pin</td><td>(b)</td><td>來源文件、各層資料、artifact、spec、plugin、agent 皆適用，對應 D68 的統一迴路（「帶版本上線」即移動指標）。回復即把指標移回。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D79</td><td>收緊與放寬的生效時機</td><td>(a) 一律隨下次發佈生效 (b) 一律立即生效 (c) 不對稱：收緊（撤回、classification 上調、grant 撤銷）立即於 access layer 生效並及於所有版本；放寬與新內容隨發佈生效</td><td>(c)</td><td>(a) 讓已知有問題的內容持續外流；(b) 使未經審核與簽核的變更直接對外。(c) 是 pin 與即時撤回能並存的前提。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D80</td><td>來源接入在 pipeline 中的地位</td><td>(a) Pipeline 之外的前置作業 (b) 第 0 階段 Acquire：脫離「位置」依賴，1 : 1；之後下游不需知道檔案原本在哪個系統、如何取得</td><td>(b)</td><td>它符合階段的定義：有 plugin（connector）、有可檢查的 invariant（逐位元一致的副本、來源項目皆被取得或列為略過）、是 classification 與 owner 附著的時點。需求方的框架原為五階段，是否增列由需求方決定。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D81</td><td>平台與來源的主從</td><td>(a) 平台為 master，文件在平台內編修 (b) 來源為 master，平台持有 immutable 副本；平台不是編寫文件的地方</td><td>(b)</td><td>載體是辦公文件，編寫工具與流程已存在。後果：來源的變更須經 connector 或上傳才進入平台；來源端刪除不等於撤回，預設產生撤回提議由人確認。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D82</td><td>新版本與舊版本的關係由誰判定</td><td>(a) 系統自動判定 (b) 一律由人指定 (c) 系統偵測並提議，人確認；關係為必填，無預設值：取代（僅現行版有效）或延續（各版在其期間內皆有效）</td><td>(c)</td><td>誤判為取代會使仍有效的內容消失；誤判為延續會使過期 SOP 與新版並存。兩種錯誤都不可接受，故不設預設。被取代版本的衍生物標為 stale（D23）。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D83</td><td>Artifact 版本的身分與產生時機</td><td>(a) 上游一有變動即重新產生並覆蓋 (b) <code>artifact version = (knowledge snapshot, composer@version, cfg)</code>；由資料管理 project 的發佈動作產生，須通過該 project 的審核政策；消費端預設 follow <code>current</code>，可 pin</td><td>(b)</td><td>Snapshot 是資料管理 project 的 reviewed view 在某一時點的一致切面。(a) 無法重現，agent 的評估與除錯無從比較。Grant 的對象是 artifact 而非單一版本。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D84</td><td>Spec 變更時既有資料的處理</td><td>(a) 一律由來源重新推導 (b) 讀取端永久相容所有舊版 (c) 依可否重現區分：可重現者重新推導；不可重現者（審核疊加層、已被審核或引用的生成內容及其 id）須隨 spec 變更提案附 migration</td><td>(c)</td><td>Pipeline 可重建，但 LLM 重跑的輸出與 id 會變，人工審核即失效；故 SoR 的實質範圍是「不可重現的部分」。Breaking change 未附 migration 與更新後的 conformance suite 者不受理。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D85</td><td>Spec 各部分的穩定度</td><td>(a) 全部同一標準 (b) 分級：stable（僅 additive 變更；breaking 須新 major 並有棄用期）、beta、alpha（可隨時變更）</td><td>(b)</td><td>共用契約與 id 規則自第一版即為 stable（one-way door）；Cluster、Synthesize 的 payload schema 等尚在探索的部分先列 alpha，避免過早凍結。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D86</td><td>第三方程式碼與平台的關係</td><td>(a) Plugin 與 agent 各有一套 SDK，可直接使用儲存、model、網路 (b) 同一種形態：框架呼叫第三方程式碼並傳入 context；所有副作用只能經 context 提供的 handle（輸入、輸出、model gateway、儲存、通道）</td><td>(b)</td><td>D74（plugin 隔離）與 D66（template 掌握邊界）是同一原則的兩個實例；統一後契約的強制點只有一處，即 handle。代價是第三方無法使用 handle 未提供的能力，須經 spec 變更流程新增。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D87</td><td>Lineage 的實際輸入集合由誰記錄</td><td>(a) Plugin 自行回報 (b) 框架記錄：框架知道交給 plugin 哪些輸入、plugin 經 gateway 送出哪些內容</td><td>(b)</td><td>D38 以 inputs 計算 classification 與撤回範圍；自行回報可能遺漏或低報。(b) 是 D86 的直接好處。Plugin 仍自行宣告 support（主張引用的依據）。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D88</td><td>Access layer 回應的形態</td><td>(a) 各 binding 各自定義回傳格式 (b) 統一的 envelope：每個項目帶內容、artifact 與版本、item id、classification、來源 project、審核狀態、locator；REST、MCP、A2A 只是傳輸方式不同</td><td>(b)</td><td>Agent template 的標籤傳遞、citation、memory 的撤回都依賴這些欄位；binding 之間不一致即無法由 template 統一處理。屬 one-way door。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D89</td><td>Agent 輸出的 classification 如何決定</td><td>(a) 由 team 的程式或 LLM 判斷 (b) Run-level taint：該次執行讀過的所有項目之最高 classification，由 template 自動加註 (c) 逐句追蹤每個主張的來源</td><td>(b)</td><td>(a) 可能低標；(c) 對 LLM 生成內容不可靠。(b) 只會高標不會低標，降級須走人工降級流程。出處（citation）則由輸出明確引用 item id，與 classification 分開處理。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D90</td><td>Skeleton 中真實實作與暫代的劃分</td><td>(a) 全部以最簡方式暫代，之後替換 (b) 全部做到可上線 (c) One-way door 總表的八項為真實實作；其餘（簽核系統整合、HR 同步、catalog 與審核的介面、配額、監控、多種格式）以暫代做法或僅提供 API</td><td>(c)</td><td>Skeleton 要驗證的是接合點與難以回頭的結構；(a) 驗證不到，(b) 把可回頭的部分過早做完。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D91</td><td>Skeleton 的 exit criteria 形式</td><td>(a) 功能清單完成 (b) 每個 one-way door 至少對應一個自動化的端到端測試，全數通過即可進入 pilot；這組測試即為日後的 regression suite</td><td>(b)</td><td>功能清單無法證明結構性保證成立（例如「無 grant 即取不到」「撤回後記憶被清除」）。測試見 10.2。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D92</td><td>Skeleton 使用的資料</td><td>(a) 真實的公司文件 (b) 不具機密性的資料（公開或合成），格式特性比照真實文件</td><td>(b)</td><td>Skeleton 的簽核與 HR 同步為暫代，治理尚不完整，不應承載機密資料。真實資料自 pilot 起，屆時簽核整合須為真實實作。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D93</td><td>Skeleton 的檔案格式</td><td>(a) 文字為主的 pdf，盡快打通，pptx 留到 pilot (b) pptx</td><td>(b)</td><td>pptx 是最主要的載體，也最難（截圖、圖表、圖形組合），且必然用到 VLM，可一併驗證 gateway。代價是 skeleton 在解析上花費較多時間。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D94</td><td>Keycloak 與平台授權的分工</td><td>(a) 以 Keycloak 的 role 或 group 表達 grant，access layer 依 token 內的 claim 判定 (b) Keycloak 只負責身分（authentication）：人為 user，agent 為 client（service account）；project、成員資格、grant 存於平台的 control plane，access layer 每次請求即時查詢</td><td>(b)</td><td>Token 在到期前不會更新，(a) 之下撤銷 grant 無法立即生效，與 D79 衝突；grant 的對象是 project × artifact，數量與變動頻率也不適合放進 token。(b) 的代價是每次請求多一次授權查詢。Agent 以 client 註冊，對應 D60 的「已註冊的 agent」。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D95</td><td>組織資料的來源（修訂 D7）</td><td>(a) 等 HR table 釐清後一次同步完整 org tree (b) 分兩層：部門取自 Keycloak，作為部門預設調取 project 的成員來源；部門以上的階層經一個 org source 介面取得，待 HR table 釐清後接上。在此之前，依賴上層階層的功能（「同處」等 auto-approve 條件、依階層的歸屬彙整）不提供；主管鏈仍由簽核系統解析</td><td>(b)</td><td>需求方確認 Keycloak 只有部門資訊，HR table 存在但細節不明。存取判定只用到 project 成員資格，不依賴上層階層（2.6），故 (b) 不阻擋 skeleton 與 pilot。待確認：Keycloak 的部門識別是否為 stable ID、是否與簽核系統的 org node 一致。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D96</td><td>Skeleton 內的推進順序</td><td>(a) 各工作流各自完成後再整合 (b) 三個里程碑：M1 先以最簡實作走通端到端（測試 1），M2 補上治理的保證（測試 2、3、7、8），M3 補上變動的保證（測試 4、5、6、9）；介面與共用契約在 M1 之前定稿</td><td>(b)</td><td>與 D76 同理：(a) 把整合風險留到最後。M1 之後每個工作流都在可執行的系統上工作。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D97</td><td>實作語言</td><td>(a) 多語言，plugin 介面為行程間協定 (b) 平台、plugin、agent 一律 Python，介面為函式簽名</td><td>(b)</td><td>需求方決定。介面較簡單，conformance test 可直接以 Python 撰寫。代價是其他語言的團隊須以 Python 撰寫 plugin 與 agent。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D98</td><td>id 的格式（細化 D36）</td><td>(a) 僅內容雜湊 (b) <code>&lt;scope&gt;/&lt;層代號&gt;-&lt;雜湊前 8 碼&gt;</code>，scope 為處理單位的 id；同一 scope 內雜湊相同時依原始輸出的順序加序號</td><td>(b)</td><td>(a) 之下同一份文件中內容相同的兩個節點會得到同一個 id。序號只在內容完全相同時出現，是 id 中唯一與順序有關的部分。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D99</td><td>指紋是否列入共用契約（修訂 D24）</td><td>(a) 僅存在於審核疊加層 (b) 列為 <code>version.fingerprint</code></td><td>(b)</td><td>穩定性規則（輸入指紋）與審核對回都依賴指紋，須由框架統一計算並隨 record 保存。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D100</td><td>內容不變量的檢查範圍</td><td>(a) 數字與關鍵詞（KE 的做法） (b) 僅數字</td><td>(b)</td><td>「關鍵詞」沒有與方法無關的定義，無法由框架一致地檢查。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D101</td><td>Handling rules 的內容</td><td>(a) 現在定義四個等級各自的處理規則 (b) 暫不定義：classification 照常標註、計算、傳播、隨輸出帶出；gateway 與 access layer 保留檢查點，規則表為空即全部放行</td><td>(b)</td><td>需求方決定：進入系統的資料基本上都符合等級要求，誰可調用已由 project 與 grant 管理，機密等級可被完全涵蓋。機制保留的成本很低，日後若出現外部 model 或對外通道，只需填表。連帶：sandbox 可取得的資料暫不定義，skeleton 只提供 managed 環境。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D102</td><td>開發期程</td><td>—</td><td>10 週，每週 5 天</td><td>需求方設定。解讀為 skeleton 的 M0 至 M3（10.2 的九個測試全數通過）；pilot 與之後的階段不在這 10 週內。排程見 10.4。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D103</td><td>人透過 agent 取用時的身分</td><td>(a) 請求只帶 agent 的身分 (b) 請求另帶 <code>on_behalf_of</code>；該人須為同一調取 project 的成員</td><td>(b)</td><td>A1 複審時發現：(a) 之下 audit 查不到是誰提問，也無法確認該人有權看到回答。D60 已說 on-behalf-of 是特例，但介面上沒有對應欄位。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D104</td><td>無 grant 時的回應（細化 D14）</td><td>(a) 一律與「不存在」無法區分 (b) 未上 catalog 的 artifact 與「不存在」無法區分；已上 catalog 者明確回覆「沒有 grant」</td><td>(b)</td><td>Catalog 本來就公開列出 artifact，(a) 既不增加保護，又讓呼叫者無從知道該去申請。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D105</td><td>Agent 邊界的強制位置（細化 D66）</td><td>(a) 由行程內的 <code>ctx</code> 檢查 (b) 檢查與憑證放在另一個行程（agent 邊界代理），agent 程式碼的行程無憑證、網路只通到代理</td><td>(b)</td><td>Team 的程式碼與 <code>ctx</code> 同在一個 Python 行程時，可直接取用憑證呼叫 access layer 或 gateway，繞過已讀集合、出處與輸出通道的檢查。與 plugin 的隔離（D74）對稱。代價是 E1、E2 的範圍增加。由資料流圖檢查發現。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D106</td><td>儲存隔離的分隔單位（細化 D74、D91 測試 3）</td><td>(a) 任何儲存皆以資料管理 project 分隔 (b) 資料端的儲存以資料管理 project 分隔，消費端的儲存以調取 project 分隔</td><td>(b)</td><td>一個調取 project 可取得多個資料管理 project 的 grant，其 agent memory 必然同時含有多方內容，(a) 無法成立。資料端指來源副本、衍生資料、serving store；消費端指 agent memory 與 agent 呼叫的 gateway 紀錄。控制資料庫不含知識內容。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D107</td><td>Gateway 內容紀錄的存放（細化 D69）</td><td>(a) 單一儲存 (b) 依呼叫方的 project 分開存放，跨 project 共用的部分只留計量</td><td>(b)</td><td>Gateway 記錄送出的內容；單一儲存會使不同資料管理 project 的內容共存，違反 D106。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D108</td><td>Grant 撤銷與來源撤回對 agent memory 的效力</td><td>(a) 撤回時以事件通知清除 memory；撤銷不處理 (b) 讀取記憶時由邊界代理向 access layer 核對每個來源目前是否仍可取用</td><td>(b)</td><td>(a) 之下 grant 撤銷後 agent 仍可由 memory 取回內容，與「收緊立即生效」（D79）不一致。(b) 以同一個機制涵蓋撤回與撤銷，於下一次讀取即生效，不需另建事件通道；實體刪除可延後。代價是每次讀取記憶多一次核對。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D109</td><td><code>trace</code> 的讀取範圍</td><td>(a) <code>trace</code> 讀衍生資料以追回上游 record (b) Composer 把快照當下的 lineage 隨 artifact version 發佈，<code>trace</code> 只讀 serving store；不含未發佈的 payload</td><td>(b)</td><td>Artifact 是發佈邊界（D52），access layer 只讀 serving store；(a) 會讓消費端讀到未審核、未發佈的內容。審核者查看 record 屬於資料管理端的操作，不經 access layer。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D110</td><td>Model gateway 的實作</td><td>(a) 自行撰寫 gateway (b) LiteLLM</td><td>(b)</td><td>需求方於 2026-12-06 指定。LiteLLM 已提供 OpenAI 相容的單一入口、virtual key、依 key 計量與紀錄，正好對應「model 呼叫全經 gateway、計入呼叫方的 project」（測試 7）：每個 project 一把 virtual key。代價是內容紀錄依 project 分開存放（D107）須另行確認 LiteLLM 的紀錄方式能否做到。這是 D75「本階段不做選型」之後的第一個選型。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D111</td><td>實作測試框架時發現的七處 A1 缺口</td><td>(a) 留待 M0 審閱時逐項討論 (b) 採用測試框架的暫定做法，A1 升為 0.5-draft，審閱時可再改</td><td>(b)</td><td>七處皆為可回頭的第二層項目，且暫定做法已有九個測試與三個自有套件實際使用過。先定案可讓 M1 開始實作，不必等審閱。七處為：套件進入點、handle 為 <code>async</code>、<code>BoundaryError</code>、reviewed view 的 <code>review</code> 鍵、chunk set 的查詢條件與 artifact 名稱、已讀集合為空時取最低等級、測試 1「命中」的定義。詳見 A1 第 10.4 節。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D112</td><td>Dagster 與框架的分工</td><td>(a) 以 Dagster 的 asset、materialization、lineage、data version 作為產出與 lineage 的紀錄 (b) Dagster 只決定何時、以什麼順序執行與重試；record、lineage、是否略過執行由框架決定並存在平台的儲存</td><td>(b)</td><td>(a) 之下 lineage 與狀態有兩個來源，且 A1 的 id、指紋、reviewed view 無法以 Dagster 的概念表達。(b) 之下換掉排程器不影響資料。附帶規定：Dagster 的事件紀錄只放 id 與計數，不得出現任何內容，否則它成為混放各 project 內容的儲存（D73）。代價是 Dagster 介面上看不到資料層級的 lineage，須由平台自己提供。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D113</td><td>Pipeline 的驅動方式</td><td>(a) 一個 job 由 Acquire 跑到 Compose (b) 每個階段各自獨立，由上游 reviewed view 的變化觸發；發佈不自動觸發</td><td>(b)</td><td>審核由人進行，發生在階段之間，可能相隔數天，(a) 只在全部自動通過時成立。(b) 之下審核通過、人工修正、來源改版、撤回是同一種觸發。發佈維持為 project 的明確動作（D78）。代價是「一份文件處理到哪裡」沒有單一的執行紀錄可看，須由平台依 record 的狀態呈現。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D114</td><td>Dagster 的單位與 A1 處理單位的對應</td><td>(a) 每個 record 一個 asset (b) 每個階段一個 asset，以處理單位分割：<code>document</code> 為動態分割；<code>group</code> 不作為分割，Synthesize 以 project 為單位啟動，由框架在內部逐群組提交</td><td>(b)</td><td>(a) 的數量級過大。群組是 Cluster 每次重算的結果，會變動，不適合作為分割。A1 第 5.4 節「每個處理單位獨立提交」不變，由框架保證。<b>待檢驗</b>：單一 project 的群組數量很大時，一次啟動的執行時間與重試範圍是否可接受；取得 pilot 的資料量後再看。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D115</td><td>Plugin 的載入與隔離在 Dagster 中的位置</td><td>(a) 每個 plugin 或每個 project 各有一份 Dagster 定義 (b) 一份通用的定義適用所有 project，plugin 在步驟內載入；隔離採用「每個步驟一個 pod」，以 project 為界給憑證</td><td>(b)</td><td>(a) 之下安裝 plugin 須重新部署 Dagster，違反「換 plugin 不改框架」（測試 9）。(b) 以既有機制達成 D74，不另做一套。<b>前提待確認</b>：公司的 k8s 環境允許此用法；不允許時隔離須另行設計，D112、D113 不受影響。</td><td><span class="tag ok">已確認</span></td></tr>
+  <tr><td>D116</td><td>M1 的儲存選型</td><td>(a) M1 先用檔案或記憶體，M2 再換 (b) M1 即採用 PostgreSQL（control plane、record、audit）、MinIO（來源檔、asset）、Milvus（chunk set 的 serving store）</td><td>(b)</td><td>候選由需求方於 2026-12-06 提出，並於同日核准 M1 提案後實作。Id、指紋、lineage 的查詢與原子提交一開始就要落在真的儲存上，之後換儲存須重寫每個模組。分隔方式：每個資料管理 project 一個 PostgreSQL schema 與一個 MinIO bucket，每個 artifact version 一個 Milvus collection（D73、D106）。Milvus 先用內建的 BM25 全文檢索與中文斷詞，不需要 embedding model；之後加上向量欄位即為混合檢索。<b>已知的不足</b>：schema 是邏輯分隔，同一個資料庫帳號讀得到全部；是否須改為每個 project 一個資料庫與角色，待 M2 決定。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D117</td><td>圖片進視覺 model 之前是否先做 OCR</td><td>(a) 只用視覺 model，文字與版面一起讀（M1 現況） (b) 先 OCR 取得文字、位置與信心值，再把 OCR 結果交給視覺 model，視覺 model 只負責版面與關係 (c) 只用 OCR，不用視覺 model</td><td>(b)</td><td>需求方於 2026-12-06 指定：讓視覺 model 專注在版面而非文字擷取。M1 實測視覺 model 會抄錯字（LCL 讀成 LGL）；OCR 不會編造內容，且帶位置與信心值，可用來檢查視覺 model 的輸出。配套：OCR 文字與視覺 model 的描述各存一筆、互不取代（沿用原型 KE 的教訓）；兩者不一致或 OCR 信心值低時送審核，不自動擇一；原生文字（pptx 文字方塊、有文字層的 PDF）不需要 OCR。<b>呼叫途徑（同日決定）</b>：傳統 OCR 在 81.x 架成服務，平台以新的 capability（暫名 <code>ctx.ocr</code>）提供給 plugin，A1 須增列；不採「OCR 專用視覺 model 掛在 gateway 後」，因為它仍是生成式 model、可能編造，且與現有 model 共用同一張 GPU。與移植原型 KE 的 Extract 併為同一個 change。<b>待定</b>：OCR 引擎與部署在哪一台。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D118</td><td>階段內部如何拆開，使各部件可各自升級，且多數人只改設定不寫程式</td><td>(a) 子步驟寫在單一 plugin 內部，框架看不到 (b) 部件就是 plugin：允許同一階段內的 plugin 讀取同階段其他 plugin 的產出，以 type 串接 (c) 把子步驟升格為新的 pipeline 階段</td><td>(b)</td><td>需求方於 2026-12-06 提出目標並同意此做法。(a) 換 OCR 就得整個 Extract 重跑，也無法單獨審核；(c) 破壞固定六階段。(b) 不新增概念，沿用既有機制：每筆 record 有 producer 與輸入指紋，所以部件各自升級、各自略過、各自審核與監控；不同部件的產出是不同 type 的 record，自然是附加而非取代。客製分三層：改設定（提示詞、類型清單、門檻、model）、換部件、整個階段自己寫；預設值要好到多數人停在第一層。A1 須修改：允許同階段 plugin 串接、同階段內不得形成循環。<b>待定</b>：每個 project 的設定（profile）可改的範圍與核准方式；重跑的最小單位。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D119</td><td>視覺 model 看單張圖片還是整頁</td><td>(a) 只逐張圖片（原型 KE 的做法） (b) 只整頁（D27 的原提案） (c) 兩者都做</td><td>(c)，先逐張圖片，其結果再作為整個區塊或整頁解讀的輸入</td><td>需求方於 2026-12-06 決定。逐張圖片讀得細，適合截圖與圖表的內容；但 pptx 大量以長方形、底線、箭頭組合做 highlight，這些不是圖片，只有看整頁才看得到。順序上逐張在先，因為看區塊或整頁時需要已讀出的圖片內容，不必重讀。修訂 D27：整頁解讀的輸入除原生文字外，加上 OCR 與逐張圖片的描述。<b>待定</b>：「區塊」在 Extract 的定義與由誰劃分；整頁解讀的輸出格式。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D120</td><td>「區塊」的定義與由誰劃分</td><td>定義：(a) 不區分 (b) 分為版面區塊（Extract）與主題區塊（Densify）。劃分：(a) 只由程式 (b) 只由視覺 model (c) 程式先依結構劃分，視覺 model 於整頁解讀時補充</td><td>定義 (b)；劃分 (c)</td><td>需求方於 2026-12-06 確認。版面區塊是位置或結構上屬於一組的元素（表格與格內圖片、連接線串起的方框、圖與圖說、被框住的文字），回答「頁面上有什麼」，屬 Extract；主題區塊是談同一件事的內容，元素不必相鄰，回答「這在講什麼」，屬 Densify。程式依 pptx 原生資訊（群組、連接線、表格、重疊與包含）劃分，確定性且不花 model 成本；程式看不出來的（例如只是擺得近的圖與圖說）由整頁解讀補上。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D121</td><td>整頁解讀輸出什麼</td><td>(a) 自由文字描述整頁 (b) 只輸出關係，且只能引用已存在的元素</td><td>(b)</td><td>需求方於 2026-12-06 同意。輸出為元素之間的關係：圖說歸屬、分組、被強調的元素、閱讀順序。程式可檢查引用的元素是否存在，不過就重試；視覺 model 不輸出文字內容，因此不會抄錯字，符合 D117 讓它專注在版面的目的。例外：頁面上有內容但沒有任何元素對應（例如純圖形畫出的示意）時，允許新增一筆描述，並標記為僅來自整頁解讀，供審核者辨識。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D122</td><td>每個 project 的設定（profile）可改的範圍</td><td>(a) 全部可改 (b) 只能用預設 (c) 分項規定</td><td>(c)</td><td>需求方於 2026-12-06 同意。平台提供預設 profile，project 只寫要覆蓋的項目；每次修改留版本與稽核紀錄，可退回；每筆產出記下產生它的設定版本。<b>可改</b>：提示詞；圖片類型清單（<code>other</code> 須保留）；門檻（最小圖片面積、OCR 信心值）；選用部件（逐張描述、整頁解讀）的開關；model（限 project 已核准者）。<b>不可改、不可關</b>：輸出格式、各項檢查、解析、OCR，因為檢查依賴它們，關掉就無法保證資訊不遺失。換部件屬寫程式，須平台團隊審核。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D123</td><td>平台更新預設設定時，project 如何跟上</td><td>(a) 全部自動跟上，覆蓋失效 (b) project 釘住建立時的版本 (c) 沒覆蓋的項目自動跟上，覆蓋過的維持並通知管理者</td><td>(c)</td><td>需求方於 2026-12-06 同意。(a) 會抹掉 project 的客製；(b) 讓 project 停在舊版而不自知，違背「預設夠好」的目標。(c) 讓改進自動擴散，同時讓覆蓋者知道自己的版本基於舊預設。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D124</td><td>修改設定前是否須先評估</td><td>(a) 直接生效 (b) 提供試跑：選幾份文件以新設定執行，並列顯示新舊產出的差異，確認後才套用 (c) 強制經過評估集才能生效</td><td>(b)</td><td>需求方於 2026-12-06 同意。目前沒有評估集，(c) 無法執行；(a) 讓錯誤的提示詞直接影響整個 project。原型 KE 規格中的「候選版、評估、升級」為 (c) 的完整形式，待有評估集後再做。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D125</td><td>重跑的最小單位：改一類圖片的提示詞，如何避免所有圖片重新呼叫 model</td><td>(a) 框架把執行單位切到單張圖片 (b) 各 plugin 自行快取（原型 KE 的做法） (c) 在 gateway 快取呼叫結果：同一 project、同一 model、同樣輸入，回傳上次結果</td><td>(c)</td><td>需求方於 2026-12-06 同意。(a) 還須讓 plugin 宣告設定與輸入的對應，複雜；(b) 每個 plugin 各寫一套，框架無法驗證。(c) 執行單位維持文件，框架不必改；輸入沒變的呼叫全部命中快取，實際只有受影響者呼叫 model；所有部件與階段（含 OCR）都受益；同一張圖出現在多份簡報時只算一次，即原先想要的去重。配套：快取以 project 為界，不跨 project；可對指定輸入強制重跑，因為視覺 model 偶爾答壞。</td><td><span class="tag ok">已確認</span></td></tr>
+<tr><td>D126</td><td>實作 <code>extract-components</code> 時由設計者決定的事項</td><td>（1）pptx 解析：Docling ／ python-pptx。（2）OCR 的管控：另立一類 capability ／ 視為一種 model 經 gateway。（3）頁面轉圖需要執行 LibreOffice 與寫暫存檔：禁止 ／ A1 澄清允許隔離環境內的暫存空間與隨套件交付的執行檔。（4）涵蓋率檢查：獨立 plugin ／ 放在圖片描述內；版面區塊：併入解析 ／ 獨立 plugin。（5）OCR 服務的主機：81.11 ／ 81.18 ／ 81.19。</td><td>（1）python-pptx。（2）視為 model。（3）A1 澄清允許。（4）涵蓋率檢查放在圖片描述內，版面區塊獨立。（5）81.18，埠 8765，RapidOCR 3.10（PP-OCRv6 small）。另外解析多輸出一種 <code>core/node.shape</code>（沒有文字的圖形）。</td><td>（1）Docling 在平台上只會是 plugin 內部的中間格式，且帶入 torch；python-pptx 已能取得 bbox、群組、連接線、表格。（2）核准清單、計量、稽核、快取都與 model 相同，不必維護兩套。（3）與 D115 每步一個 pod 一致，LibreOffice 屬於該 plugin 的映像。（4）涵蓋率不通過時要附缺漏清單重問，只有產生描述的 plugin 做得到；plugin 交回的 Draft 沒有 id，同一個 plugin 內無法讓區塊引用元素。（5）81.18 負載最低、可用記憶體最多，不與 81.19 上的 aird-35b 搶資源，且已有 RapidOCR 的 wheel；筆電可直連。沒有文字的框線與色塊常用來強調或圈出其他元素，不留下 node 就無法被區塊與整頁關係引用。</td><td><span class="tag ok">已確認</span>（2026-12-06 需求方回覆「沒問題」）</td></tr>
+<tr><td>D127</td><td>測試 1 在 Extract 拆成部件後未穩定通過（14、16、15／20），如何處理</td><td>（1）做 embedding 混合檢索。（2）檢討題目登記的頁：同一事實出現在多頁時都算命中。（3）先接受現況，待混合檢索完成後再驗。</td><td>（1）。Embedding model 用 <code>BAAI/bge-m3</code>（ONNX），在 81.18 以 CPU 執行，埠 8766；與 OCR 相同，一律經平台的 gateway，結果以 project 為界快取。發佈時為 chunk 建稠密向量索引，查詢時 BM25 與向量兩路以 RRF 合併；用的 model 記在 artifact version 上，查詢用同一個。未設定 embedding 服務時只用 BM25。</td><td>失分有一半是檢索沒把正確頁排進前五，這是字面比對的限制（中文提問、文件多為英文術語），真實資料上遲早要處理；改驗收條件只解決另一半，且等於移動標準。bge-m3 支援中英混排、授權為 MIT、有現成的 ONNX 版本，不需要 torch，也不佔已接近滿載的 GPU。Embedding 由平台在發佈與查詢時呼叫，不是 plugin 的 handle，所以 A1 的 plugin 介面不變。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D128</td><td>檔案的原生結構與讀者看到的畫面不一致時，Extract 以哪個為準</td><td>（a）以原生結構為準：檔案裡有的都擷取。（b）以讀者實際看到的畫面為準。（c）都擷取，由下游自行判斷。</td><td>（b）。看不到的內容預設不進入下游：畫布外的元素、圖片被裁掉的區域、被其他圖形遮住的部分、隱藏的圖形。看得到的內容不得遺漏：母片與版面配置上的內容、背景圖、以圖片填滿的圖形。圖片一律取裁切、旋轉後的樣子。被排除的內容不產出 node，但以檢查結果記錄數量與原因，維持「交代」不變量。</td><td>使用者指出兩個具體問題：python-pptx 會讀到畫布外的元素，圖片取到的是未裁切的原圖。實測確認兩者都存在，且被裁掉、被遮住的區域常常正是作者不想給人看的，寫進知識庫是洩漏。反方向同樣成立：母片上的「機密」標示目前完全沒讀到。（a）與（c）都把判斷推給下游，而下游已經沒有版面資訊可以判斷。這條原則適用所有格式，pptx 只是第一個例子。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D129</td><td>隱藏的投影片與講者備忘稿不在放映畫面上，如何處理</td><td>（a）視為看不到，依 D128 排除。（b）擷取並標記。</td><td>（b）。兩者都擷取，node 帶可見性標記（隱藏投影片、備忘稿），標記一路帶到下游與引用。</td><td>與畫布外、被遮住的內容不同，這兩者是作者刻意保留的，常含補充說明；排除會損失知識。帶標記則讓下游與讀者知道這不是放映時看得到的內容。Project 能否選擇排除，屬於 profile 的設定，暫緩。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D130</td><td>Extract 的 node type 全照 pptx 長出來，加其他格式時如何不牽動下游</td><td>（a）維持現狀，每加一種格式就擴充 <code>core/node.*</code>。（b）分成共用層與格式專屬層，下游只認共用層。</td><td>（b）。共用內容：<code>text</code>、<code>table</code>、<code>picture</code>、<code>chart</code>、<code>container</code>。共用解讀：<code>page_image</code>、<code>ocr</code>、<code>figure_type</code>、<code>figure</code>、<code>structure</code>。格式專屬的 type（例如連接線、無文字的圖形）移出 <code>core/</code>，改用格式自己的 namespace（<code>pptx/connector</code>、<code>pptx/shape</code>），在 manifest 宣告為階段內部 type；框架不把它交給其他階段，其他階段的 plugin 宣告要讀它時安裝即被拒絕。</td><td>加新格式時只需要寫該格式的解析 plugin，把專屬結構在 Extract 內轉成共用的關係；OCR、圖片描述、Densify 以後都不動。由框架檢查而不是靠自律。現有實作已接近：Densify 讀的是區塊，不是連接線。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D131</td><td>位置（locator）只有頁碼與 bbox，無法表達工作表的儲存格範圍與沒有頁的文件</td><td>（a）維持頁碼加 bbox。（b）分成「哪個容器」與「容器內的哪裡」，容器本身也有 record。</td><td>（b）。容器是頁、投影片或工作表；容器內的位置依格式選用範圍框、儲存格範圍或閱讀順序。每個容器有一筆 <code>core/node.container</code>，帶標題、名稱、可見性。章節這類邏輯階層不是容器，以 <code>structure</code> 的關係表達。</td><td>trace 與引用只需要看得懂這兩段。頁標題、是否隱藏、工作表名稱原本無處可放。邏輯階層與實體位置是兩個軸（pdf 的一段文字同時在第 5 頁與 2.1 節），不能放在同一條路徑上。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D132</td><td>文字 node 是否帶角色</td><td>（a）不帶，由 Densify 判斷。（b）帶。</td><td>（b）。角色：標題（含層級）、內文、清單項目（含層級）、圖說、註腳、頁首頁尾、備忘稿、註解。</td><td>Densify 做原子事實時，「這句話屬於哪個主題」主要靠標題與層級；頁首頁尾與範本文字要能被辨認才不會被當成內容。角色只有解析時看得到原生結構，到下游已無從判斷。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D133</td><td>程式劃分的區塊與視覺 model 判定的版面關係是兩個 type，是否合併；內容的來源如何標明</td><td>（a）維持兩個 type。（b）合併，並以共用屬性標明來源。</td><td>（b）。合併為 <code>core/node.structure</code>。每筆共用 node 帶來源屬性：原生、OCR、model、程式。框架檢查來源屬性與實際呼叫是否相符（標為原生者必須直接指向來源檔案；標為 OCR 或 model 者必須有 gateway 回報的 model）。</td><td>兩者表達的都是元素之間的關係，下游只讀一種，並可依來源決定信任程度。掃描文件沒有原生文字，OCR 就是唯一來源，下游必須能分辨。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D134</td><td>顏色、刪除線、上下標、儲存格底色等格式是否保留</td><td>（a）只留純文字。（b）保留有意義的格式。</td><td>（b）。上下標、刪除線一律保留；粗體、斜體、底線、文字顏色、螢光標示只在與所在元素的主要樣式不同時保留；儲存格底色保留。顏色記為顏色名稱與原值。</td><td>技術文件裡格式常是內容本身：<code>10⁻⁶</code> 變成 <code>10-6</code> 數值就錯了，刪除線表示作廢，表格以底色表示狀態（測試 1 第 14 題因此沒中）。整段同樣式不是強調，只記差異才不會淹沒訊號。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D135</td><td>文件改版後，哪些 node 算同一個</td><td>（a）以位置加內容判定。（b）只以內容判定，位置不參與。</td><td>（b）。payload 不放頁碼、範圍框等位置資訊，位置只在 locator；id 與指紋因此與位置無關。格式原生的識別（pptx 的圖形編號、xlsx 的儲存格位址）放在 locator 的 anchor，供內容有改動時對回舊 node。</td><td>A1 1.2 已規定指紋不得含位置，但現有 Extract 把頁碼與範圍框放進 payload，前面插入一頁就使後面全部對不回審核結果。這是把既有規則落實，不是新規則。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D136</td><td>D128 與 D129 如何成為各格式通用的規則</td><td>（a）各格式自行處理。（b）每筆 node 帶共用的可見性屬性。</td><td>（b）。三種：看得到；作者保留（不在畫面上但作者刻意留著：隱藏投影片、備忘稿、註解、追蹤修訂、隱藏的工作表與欄列），進入下游並帶標記；看不到（畫布外、裁掉、遮住、隱藏的圖形、頁面裁切框以外），不產出 node，只以檢查結果記錄數量與原因。</td><td>同一條原則套到 xlsx、docx、pdf 不需要再各自發明。被排除的內容不進系統，但審核的人知道有東西被排除。</td><td><span class="tag ok">已確認</span>（2026-12-06）</td></tr>
+<tr><td>D137</td><td><code>extract-shared-types</code> 提案中由設計者決定的事項</td><td>見該變更的 <code>design.md</code>。</td><td>（1）locator 以加欄位的方式擴充，保留 <code>page</code> 作為容器序號，不改成巢狀結構。（2）框架在提交時為每筆 record 算出它對應的來源位置（<code>lineage.locators</code>），取代 plugin 在 payload 自帶頁碼。（3）合併後的關係 type 命名為 <code>structure</code>。（4）表格改為一張表一筆 node，內含儲存格（合併、表頭、底色）；超大表格的切分規則暫緩。（5）檢查結果新增 <code>info</code> 級別，用於記錄被排除的內容，不觸發送審。（6）共用 type 的 payload 由框架依 JSON Schema 驗證。（7）嵌入物件視為同一份來源的一部分；公式同時保留算式與顯示值；跨頁表格不在 Extract 接回。兩者只表態，不在本次實作。（8）pptx 本次不處理 SmartArt、嵌入的活頁簿、方程式、動畫、註解，只記檢查結果。</td><td>（1）驗收測試與 access layer 的 envelope 都依賴 <code>page</code>，巢狀結構是破壞性變更而意義相同。（2）衍生 node 目前靠 payload 的頁碼讓下游知道位置，D135 之後必須有替代；由框架計算則每個階段都受益，plugin 不必各自處理。其餘見 <code>design.md</code>。</td><td><span class="tag ok">已確認</span>（2026-12-06，設計者決定；需求方看過八項後指示封存並實作，沒有要求修改）</td></tr>
+<tr><td>D138</td><td>實作 <code>extract-shared-types</code> 時發現、由設計者決定的事項</td><td>（1）整頁解讀的輸入與輸出都是 <code>core/node.structure</code>，被 D118 的「plugin 不得讀自己產出的 type」擋下：讓整頁解讀不讀程式劃出的關係 ／ 兩種來源用不同的 type ／ 放寬 D118。（2）頁面上沒有元素對應的內容：以文字 node 回報 ／ 以頁面影像為對象的圖片描述回報。</td><td>（1）放寬 D118：plugin 的輸入與輸出可以是同一個 type，只禁止不同 plugin 之間的循環。（2）產出為 <code>core/node.figure</code>，對象是頁面影像，<code>figure_type</code> 為 <code>page</code>。另有三項實作取捨：容器的寬高寫在 <code>container</code>；表格只在有文字的儲存格被蓋住時才記 <code>partly_occluded</code>；EMF／WMF 先認檔頭再交給 LibreOffice。</td><td>（1）框架本來就不把 plugin 自己的輸出交回給它，D118 那條限制要防的事不會發生。不讀已知的關係會讓 model 重複回報；分成兩個 type 違反 D133。（2）圖片描述要讀文字作為上下文、整頁解讀又要讀圖片描述，輸出文字會形成跨 plugin 的循環；而它本來就是 model 對一張影像的描述。（3）LibreOffice 會把認不得的內容當成文字檔，轉出一張印著亂碼的圖。</td><td><span class="tag ok">已確認</span>（2026-12-06，設計者決定，已實作；需求方確認兩項）</td></tr>
+<tr><td>D139</td><td><code>densify-atomic-facts</code> 提案中由設計者決定的事項</td><td>（1）原子事實取代頁單元 ／ 兩者並存。（2）以規則切句 ／ 由 model 拆、程式核對。（3）題目只接受一個正確的頁 ／ 可登記多個。</td><td>（1）並存，檢索以事實為主，頁單元作為上下文。（2）model 拆，程式核對三項：引用的 node 存在、數字與代號出自引用的 node、每個輸入 node 都有交代；不通過的不提交。（3）先只在紀錄中另列一欄，是否改變計分由需求方決定。評測先做，取得改動前的逐題基準。</td><td>（1）頁單元不呼叫 model，保留沒有成本，回答整頁性質的問題仍需要它。（2）表格的一格要補上表頭才成為完整的陳述，規則做不到；model 寫的內容要能由程式核對。（3）改計分等同調整門檻，不由設計者決定。細節見該變更的 <code>design.md</code>。</td><td><span class="tag prop">提案</span>（2026-12-06，設計者決定，待確認）</td></tr>
+<tr><td>D140</td><td><code>extract-marks-and-tables</code> 提案中由設計者決定的事項</td><td>（1）疊在其他元素上的標記（勾、叉、圈、框、底線、箭頭、色塊）：改寫被標記的文字 ／ 新的 type ／ 用 <code>structure</code> 表示。（2）全交給整頁解讀 ／ 程式找候選、裁圖問 model。（3）儲存格底色：解析表格樣式 ／ 從頁面影像取樣。（4）貼圖的表格：還原格線逐格 OCR ／ 視覺 model 轉成表格。</td><td>（1）<code>structure</code> 的 <code>kind: mark</code>，記錄種類與標記的確切內容；方格勾選是它的一個用途。（2）程式找候選，裁出範圍交給 model，回答限定在對象的原文內，程式核對，不通過記 warning。（3）從頁面影像取樣（需求方提議），以影像上的格線對齊、取眾數、去除裝飾性配色。（4）視覺 model 轉成 <code>core/node.table</code>，以 OCR 核對。另：嵌入的 xlsx 由程式直接讀出。</td><td>需求方指出打勾與框、底線、箭頭是同一種處理方式（多個元素疊在一起才有意義）。（1）原生文字不被 model 的判斷改寫（D131）；關係只有一個 type（D133）。（2）pptx 不記錄每個字的位置，程式算不出勾落在哪個字；放大的局部影像比整頁可靠。（3）影像就是讀者看到的結果，也適用於貼圖。細節見該變更的 <code>design.md</code>。</td><td><span class="tag prop">提案</span>（2026-12-06，設計者決定，待確認）</td></tr>
+<tr><td>D141</td><td><code>extract-marks-and-tables</code> 實作時由設計者決定的事項</td><td>（1）標記落在表格的哪一格：由 model 回答 ／ 由程式依格線計算。（2）影像處理：OpenCV ／ Pillow。（3）pptx 與貼圖表格共用的規則放哪裡：各 plugin 各寫一份 ／ SDK。（4）選用的 plugin 失敗時，同階段在後的 plugin：停止 ／ 照常執行。</td><td>（1）程式計算；表格在影像上的格線記在 locator 的 <code>grid</code>，連接線的端點記在 <code>line</code>，因此 <code>extract_pptx</code> 也讀頁面影像。（2）Pillow。（3）SDK 的 <code>kmp.tables</code>，只用標準函式庫。（4）照常執行；必要的 plugin 失敗時規則不變。另：<code>pptx/shape</code> 加 <code>geometry</code> 與 <code>covers</code>，遮蓋用的矩形不當成標記候選。</td><td>（1）格子的對應是幾何問題，程式算得準，model 只需判斷種類與勾選的選項。（2）需要的只有邊緣投影與眾數，不必多一個相依套件。（3）plugin 之間不能互相 import，兩處的表頭與配色規則必須一致。（4）標記解讀是選用的，失敗不應讓整頁解讀停下來。</td><td><span class="tag prop">已實作</span>（2026-12-07，設計者決定，待確認）</td></tr>
+</table>
+
+<h2>12. 未決事項 <span class="tag open">未決</span></h2>
+<ol>
+  <li>Project group 是否兩種 project 都適用，或僅用於資料管理 project？</li>
+  <li>HR table 的內容與取得方式（部門以上的階層）？（D95）Keycloak 的部門識別已確認為 stable ID，且與簽核系統一致。</li>
+  <li>Pilot 團隊的總量（檔案數、投影片頁數）？用於估算 VLM 容量。格式大宗為 pptx 與 pdf，細部分佈未能確認。</li>
+  <li>Pilot 團隊的消費情境（agent 問答、搜尋或其他）？決定第一個 composer。</li>
+  <li>docx 的 locator 以 heading path 加段落序是否足夠，或必須有頁碼？</li>
+  <li>鎖定舊版 artifact 的「結果不變」是否包含 <code>state</code> 欄位（來源被取代後會由 active 變為 stale）？</li>
+  <li>Agent 的 <code>Request</code> 與輸出回傳的形狀（A1 8.2 未定義）。</li>
+  <li>Model 服務是否保留請求內容？它在平台之外，若有紀錄即為平台管不到的混放儲存。</li>
+  <li>套件名稱 <code>kmp</code> 是否符合公司的命名規定？被其他團隊 import 後難以更改。</li>
+  <li>Driver 的 24 個方法即平台須對外提供的管理操作的最小集合，A2、B、C 組須確認。（實作測試框架時發現的七處 A1 缺口已決定，見 D111。）</li>
+  <li>儲存與排程的選型。需求方於 2026-12-06 提出候選：Dagster（pipeline 排程）、PostgreSQL（control plane 與各層資料）、Milvus（向量索引）、MinIO（來源檔與 asset）。PostgreSQL、MinIO、Milvus 已於 M1 採用（D116）；Dagster 的角色已決定（D112–D115），於 M2 接上。</li>
+  <li>實作 M1 時發現的兩處 A1 問題：(1) Agent 如何得知要查哪些 artifact 沒有定義。暫定：<code>query</code> 的 <code>artifacts</code> 為空清單時，查詢該調取 project 有 grant 的全部 artifact。(2) 處理單位為 <code>project</code> 的階段（Compose、Cluster），依 A1 1.4「取 <code>lineage.inputs</code> 中最高者」，同一個 project 內只要有一份 B 級文件，所有 chunk 都成為 B 級，包含只來自 C 級文件的。這是保守的結果，但等於 classification 以 project 為單位而非以文件為單位；是否改為依 <code>support</code> 計算，待決定。</li>
+  <li>測試 1 在真實系統上的命中率：M1 為 16/20（剛好等於門檻 0.8）；2026-12-06 加入 OCR、版面區塊、整頁解讀與 embedding 混合檢索後為 17/20（D117–D127）。餘裕仍只有一題。假系統的自我檢驗門檻為 0.2。</li>
+<li><b>既有原型 KE 可作為各階段 plugin 的來源（2026-12-06 使用者提供，僅讀過程式，尚未執行或移植）。</b>位置：<code>../KE/</code>。可移植的部分：Extract 以 Docling 的 DoclingDocument 為核心，每個元素帶頁碼與 bbox（補上 locator 只到頁的不足）；pptx 連接線轉成流程關係、儲存格圖片歸到所在格；圖片先分類再用該類型的提示詞描述，附頁標題與鄰近文字當上下文；PDF 的版面與表格模型在 81.x 執行。Densify 產出主題區塊與原子事實，並以程式檢查 refs 存在、每個元素都有交代、數字出自引用的元素。Cluster 與 Synthesize 也有可運作的版本。<b>KE 沒有的</b>：OCR（<code>do_ocr=False</code>，只在規格裡規劃為補強器）；embedding 檢索。<b>KE 自己記下的教訓</b>：圖片描述取代了圖內文字層造成資訊遺失，所以補強一律附加、不取代，並做涵蓋率檢查。是否移植、先移植哪些，待決定。</li>
+<li><b>變更 <code>extract-components</code>（2026-12-06 實作完成，已封存）。</b>框架的同階段串接、每個 plugin 各自提交、gateway 快取與 OCR、project 的設定 profile 與試跑、七個 Extract plugin、embedding 混合檢索（D127）都已完成。OCR 服務在 81.18:8765，embedding 服務（bge-m3）在 81.18:8766。實測（sample-02，10 頁、19 張圖片）：pipeline 約 4 分鐘，視覺 model 59 次、OCR 29 次；只改 chart 的提示詞時，正式套用實際送出 3 次 model 呼叫。測試 1 只用 BM25 時為 14、16、15／20，加上混合檢索後兩次都是 17/20，通過；圖片承載題每次 10/10；門檻沒有調整。<b>留待之後：</b>（1）RapidOCR 把被虛線穿過的 <code>LCL</code> 讀成 <code>LGL</code> 且信心值高，視覺 model 跟著寫錯；是否換較大的 OCR 模型待更多樣本判斷。（2）仍沒中的 3 題要靠 Densify 改成原子事實處理，為下一個變更。（3）兩個服務以 nohup 啟動，主機重開機後要手動再啟動。細節見該變更的 <code>design.md</code>「實測結果」。架構圖：<code>docs/architecture/c4-3-component-extract.png</code>。</li>
+<li><b>變更 <code>extract-shared-types</code>（2026-12-06 實作完成，2026-12-07 已封存）。</b>依 D128–D138 把 Extract 的輸出整理成跨格式的共用 type，位置只記在 locator，框架驗證 payload 並算出 <code>lineage.locators</code>；pptx 解析改為以讀者看到的畫面為準，修正實測確認的六個錯誤。陷阱樣本 <code>sample-03</code>（24 個陷阱）在實際系統上合格。測試 1 三次實跑：一次因 gateway 逾時在 pipeline 階段失敗（沒有命中率），兩次都是 18/20，圖片承載題 10/10，門檻沒有調整；先前為 17/20，20 題差 1 題不足以判定為進步。實測後追加：gateway 對暫時性失敗重試；圖片描述可由 project 設定是否推理（<code>reasoning</code>，預設關閉；實測目前的 model 預設就是關閉）與回覆長度（<code>max_tokens</code>）。<b>已知限制：</b>SmartArt、嵌入的活頁簿、方程式、動畫、註解只記 warning；遮蓋只認不透明的矩形與圖片；繼承自母片的文字樣式沒有解析；群組旋轉只記 warning；<code>sample-03</code> 只用 LibreOffice 驗證過；測試建立大量 collection 時 Milvus 容器曾停止一次。<b>其他格式（pdf、docx、xlsx）的解析 plugin 不在本次範圍</b>，共用 type 只以 pptx 驗證。<b>下一步：</b>擴大評測題組並把 Densify 改為原子事實（下一個變更）。</li>
+<li><b>變更 <code>densify-atomic-facts</code>（2026-12-06 提案，未實作）。</b>新增產出原子事實的 Densify plugin，並擴大評測：測試 1 輸出逐題結果、加入以 <code>sample-03</code> 出的題目、提供重複執行的彙整。設計者決定的事項見 D139，待確認。<b>待需求方決定：</b>題目是否接受多個正確的頁；實際文件一頁的內容量。</li>
+<li><b>變更 <code>extract-marks-and-tables</code>（2026-12-07 實作完成，待封存）。</b>依需求方描述的實際情況：疊在其他元素上的標記（勾、叉、圈、框、底線、箭頭、色塊；圖形或小貼圖；方格在文字裡、另外畫、在儲存格裡都有）解讀為 <code>structure</code> 的 <code>mark</code>（新 plugin <code>extract_marks</code>，選用）；嵌入的活頁簿與貼圖的表格轉成 <code>core/node.table</code>；儲存格底色由頁面影像取樣。設計者決定的事項見 D140、D141，待確認。<b>驗證：</b><code>sample-03</code> 擴為 11 張投影片、30 個陷阱，在實際系統上合格（違反清單為空，標記 9 項、表格 4 項預期全部符合）；完整測試 93 項通過；測試 1 實跑兩次都是 17/20，圖片承載題 10/10，門檻沒有調整（前一個變更為 18/20，差 1 題在波動範圍內）。<b>已知限制：</b>標記的對象在圖片上時只記錄圖片，不記錄圖片內的區域；另外畫的方格只認與選項文字同列或同欄相鄰的排法；貼圖表格的內容由 model 產生（<code>origin: model</code>），底色只在格線數量與列欄數相符時取樣；嵌入的活頁簿只讀顯示範圍內的儲存格與純色填滿；<code>sample-02</code> 上候選有 27 組，多數是圖片上真的標註，每組多一次 model 呼叫；只用 LibreOffice 的轉圖驗證過。<b>環境：</b>筆電闔上螢幕時主機會間歇睡眠，Docker 虛擬機的時鐘會落後，MinIO 因此拒絕請求；長時間執行要讓主機保持清醒並校正時鐘。<b>下一步：</b><code>densify-atomic-facts</code>（逐列拆分表格；空白代表「無」，合併儲存格以「同上」「同左」表示）。</li>
+  <li>Dagster 相關的待確認事項：公司的 k8s 環境是否允許每個步驟一個 pod 並依 project 給憑證（D115）；單一 project 的群組數量（D114）；各階段預期的審核方式（多數自動通過或逐階段人工審核），影響觸發的頻率。</li>
+</ol>
+
+<h2>13. 下一步</h2>
+<p>Top-down 規劃的範圍：十個主幹的第一層，以及第二層中難以回頭的項目（版本、第三方介面），皆已定。</p>
+<table>
+  <tr><th>類別</th><th>項目</th><th>何時處理</th></tr>
+  <tr><td>早期提案</td><td>D2、D3、D6、D7、D13、D14、D15、D18、D31、D39、D40、D44</td><td>已於 2026-12-06 全數確認</td></tr>
+  <tr><td>需要公司事實才能定</td><td>Handling rules 的內容（等級數、各級規則）；D45；簽核範本；HR 系統 API；既有主資料的範圍；project group 的適用對象</td><td>取得事實後</td></tr>
+  <tr><td>可回頭的第二層項目</td><td>各階段的 payload schema；重跑與快取；審核的角色、佇列與介面；artifact 的品質指標與 SLO；各協定 binding；serving store；reference consumer；spec 變更流程與 plugin 准入；資源配額的具體規則；model 汰換；評估；監控；需求與回饋；各 plane 的元件與選型</td><td>Skeleton 階段實作時</td></tr>
+  <tr><td>暫緩的實作細節</td><td>各格式的 Extract 做法（3.3、D27、D28）；composer 與 OKF（3.4、D49、D50）；pilot 範圍依 D76 重述（10.1、D29）</td><td>Skeleton 與 pilot 階段</td></tr>
+  <tr><td>A1 初稿</td><td><code>spec/A1-contract-and-interfaces.md</code>（0.5-draft）：共用契約、id 與指紋、type registry、框架層不變量、三個介面。複審修正十一處（10.2）；資料流圖檢查後修正五處（10.3，D105–D109）；實作測試框架後修正七處（10.4，D111）</td><td>全團隊審閱，通過即 M0</td></tr>
+  <tr><td>架構圖</td><td><code>docs/architecture/</code>：C4 第 1 層（系統情境）、第 2 層（容器）、帶信任邊界的資料流圖，以及 Pipeline 服務與 Agent 邊界代理兩個容器的第 3 層（元件，到模組為止），原始檔為 <code>architecture.drawio</code>。容器依「持有不同憑證的程式碼在不同行程」切分，共七種行程。逐條檢查資料流後發現的問題列於該目錄 README 第 5 節，已決定為 D105–D109</td><td>團隊審閱；其餘容器的元件圖與部署圖待各組實作與選型後再畫</td></tr>
+  <tr><td>程式碼架構與驗收測試框架</td><td>已依 OpenSpec 提案 <code>openspec/changes/archive/2026-12-06-acceptance-test-harness/</code> 實作並歸檔（2026-12-06）：uv workspace；<code>packages/kmp-sdk</code> 的介面宣告（<code>kmp.contract</code>、<code>plugin</code>、<code>agent</code>、<code>access</code>，無行為）；依賴規則的 import 掃描；<code>tests/acceptance/</code> 的 Driver 介面（24 個方法）、九個驗收測試、自有的探測用 agent、記憶用 agent、替換用 Extract plugin、題目檔（30 題）、fake 與九種缺陷。自我檢驗結果：fake 通過九個測試，每種缺陷各使對應的測試失敗；未指定受測系統時九個測試以同一句訊息失敗。執行方式見根目錄 <code>README.md</code>。<b>限制</b>：題目的用字貼近原文，fake 以字元重疊即可全數命中，測試 1 量不到檢索品質；fake 無法阻擋網路連線，「直接連線失敗」一項沒有反例的檢驗</td><td>整合負責人隨里程碑撰寫真實系統的 driver；實作時發現的 A1 缺口已決定（D111）</td></tr>
+  <tr><td>M1 提案</td><td><code>openspec/changes/m1-vertical-slice/</code>，2026-12-06 實作，30 項任務全部完成：<code>packages/kmp-platform</code>（control、storage、gateway、pipeline、artifact、access、agent_runtime、driver）、三個 plugin（<code>extract_pptx</code>、<code>densify_basic</code>、<code>compose_chunks</code>）、問答 agent <code>agents/qa</code>、<code>deploy/compose.yaml</code>。選型見 D110、D116；pipeline 依 D113 寫成 <code>pending()</code> 與 <code>run_unit()</code> 兩個函式。<b>結果</b>：經 LiteLLM 以 <code>aird-35b</code> 執行，測試 1 在真實系統上通過，連跑兩次皆為命中率 16/20（門檻 0.8，維持不變），圖片承載的 10 題為 10/10（只記錄）；結構條件全數成立。其餘八個測試以 <code>NotImplementedError</code> 失敗。<b>命中率沒有餘裕</b>：題目改寫為中文提問後，單靠 BM25 的前 5 筆只有 9/20 含正確的頁；問答 agent 加上「先請 model 補英文關鍵詞再檢索」後為 16/20。未命中的 4 題中 3 題是檢索不到正確的頁（第 9、10 頁），1 題答對但引用到另一頁有相同事實的頁。<b>已知的不足</b>：Extract 沒有 OCR 與 layout analysis，圖片只靠視覺 model 轉寫（實測把 LCL 讀成 LGL）；locator 只到頁；Densify 一頁一個單元；樣本只有 10 頁，量不到大量文件下的檢索品質。另有唯讀的檢視指令 <code>python -m kmp_platform.show</code> 可看各階段的產物與執行狀況。M1 為單一行程，不提供隔離的保證</td><td>需求方決定是否歸檔；檢索的下一步是部署 embedding model 改為混合檢索</tr>
+  <tr><td>測試資料（F1）</td><td><code>samples/</code>：<code>sample-01.pptx</code>（9 頁，簡單對照組）、<code>sample-02.pptx</code>（10 頁，貼近真實文件的密度與元素種類），各附 <code>expected.json</code> 作為標準答案。內容全為虛構；SEM、TEM、空拍影像為程式合成，測不到 VLM 對真實影像的能力。需求方已於 2026-12-06 檢視 <code>sample-02.pptx</code> 並確認可用。另有改版 <code>sample-02-v2.pptx</code>（只改第 1、10 頁）供審核沿用與版本鎖定的測試；各測試使用的檔案見 <code>samples/README.md</code></td><td>已足夠九個測試使用。測試 9 改以替換用 pptx plugin 進行，不需 pdf</td></tr>
+  <tr><td>導入</td><td>Pilot 以後各階段的 exit criteria（skeleton 已定，見 10.2）</td><td>進入各階段前</td></tr>
+</table>
+
+<h2>14. 參考資料</h2>
+<p class="meta">查證日期 2026-12-05。「查證」欄：<b>一手</b> = 讀過原始文件或官方頁面；<b>二手</b> = 僅由搜尋結果的摘要或第三方說明確認；<b>未查</b> = 依既有理解引用，未另行確認。</p>
+<table>
+  <tr><th>參考</th><th>核心概念</th><th>用於本設計</th><th>查證</th></tr>
+  <tr>
+    <td><b>OAIS Reference Model</b><br>CCSDS 650.0-M-3 / <a href="https://www.iso.org/standard/87471.html">ISO 14721:2025</a>（第 3 版）<br><a href="https://en.wikipedia.org/wiki/Open_Archival_Information_System">概覽</a></td>
+    <td>三種 information package：SIP（producer 提交）、AIP（典藏並補足保存所需 metadata）、DIP（應請求交付給使用者）。六個 functional entity：Ingest、Archival Storage、Data Management、Administration、Preservation Planning、Access。另有 Designated Community、Submission Agreement 等概念。</td>
+    <td>印證 來源 / 知識 / artifact 三層（第 5 節、D52）。顯示缺口 D、E、F。</td>
+    <td>二手。Package 與 entity 名稱經多個來源一致確認；各 entity 的細部職責、Designated Community 與 Submission Agreement 的條文未查。</td>
+  </tr>
+  <tr>
+    <td><b>Data Mesh</b><br>Z. Dehghani, <a href="https://martinfowler.com/articles/data-mesh-principles.html">Data Mesh Principles and Logical Architecture</a>, 2020-12-03<br>專書：<i>Data Mesh: Delivering Data-Driven Value at Scale</i>, 2022</td>
+    <td>四項原則：domain-oriented decentralized data ownership、data as a product、self-serve data infrastructure as a platform、federated computational governance。Data product 為 architectural quantum，應 discoverable、addressable、trustworthy、self-describing、interoperable、secure。</td>
+    <td>印證資料管理 project 的 ownership、artifact 作為產品（D52）、中央 handling rules ＋ project 自治（2.4）。顯示缺口 B、I，以及產品層級 SLO。</td>
+    <td>四項原則：二手（文章摘要）。六項產品屬性：二手，未對原文逐字確認。</td>
+  </tr>
+  <tr>
+    <td><b>DAMA-DMBOK2</b><br>DAMA International, <i>Data Management Body of Knowledge</i>, 2nd ed.（2017；2024 有 maintenance revision）<br><a href="https://www.dama.org/cpages/changes-to-dama-dmbok-2">修訂說明</a></td>
+    <td>11 個 knowledge area：data governance（居中）、data architecture、data modeling &amp; design、data storage &amp; operations、data security、data integration &amp; interoperability、document &amp; content management、reference &amp; master data、data warehousing &amp; BI、metadata、data quality。</td>
+    <td>作為涵蓋面的檢查清單。顯示缺口 B（reference &amp; master data）、儲存與營運未談、產品層級的 data quality 指標。</td>
+    <td>二手。Knowledge area 清單來自第三方整理，未讀原書。</td>
+  </tr>
+  <tr>
+    <td><b>SECI model</b><br>I. Nonaka &amp; H. Takeuchi, <i>The Knowledge-Creating Company</i>, Oxford University Press, 1995<br><a href="https://en.wikipedia.org/wiki/SECI_model_of_knowledge_dimensions">概覽</a></td>
+    <td>知識轉換的四種模式：Socialization（tacit → tacit）、Externalization（tacit → explicit）、Combination（explicit → explicit）、Internalization（explicit → tacit）。</td>
+    <td>界定範圍：本平台只涵蓋 Combination。缺口 H（tacit knowledge 與人）據此列為 non-goal 候選。</td>
+    <td>二手。</td>
+  </tr>
+  <tr>
+    <td><b>Zero Trust Architecture</b><br>NIST SP 800-207<br><a href="https://pages.nist.gov/zero-trust-architecture/glossary.html">NIST 詞彙表</a></td>
+    <td>PDP（由 Policy Engine 與 Policy Administrator 組成）依政策計算存取決策；PEP 在 subject 請求受保護資源時執行該決策。</td>
+    <td>Access layer 作為 PEP、政策為資料的 PDP（6.1、2.4）；default deny。</td>
+    <td>PDP / PEP 定義：一手（NIST 詞彙表）。SP 800-207 全文未讀。</td>
+  </tr>
+  <tr>
+    <td><b>OWASP Top 10 for LLM Applications</b><br><a href="https://genai.owasp.org/LLM01/">LLM01: Prompt Injection</a></td>
+    <td>Indirect prompt injection：LLM 接受可被攻擊者控制的外部來源（網站、檔案）作為輸入時發生；注入內容不需為人可見。</td>
+    <td>缺口 G：ingest 的文件內容可對下游 agent 下指令；跨 project 取用時風險擴大。</td>
+    <td>定義：二手（OWASP 頁面的搜尋摘要）。現行版次與排名未確認。</td>
+  </tr>
+  <tr>
+    <td><b>Kubernetes</b><br><a href="https://kubernetes.io/docs/reference/deprecation-policy/">Deprecation Policy</a><br>ResourceQuota（policy 文件）<br>KEP 流程（kubernetes/enhancements）</td>
+    <td>Deprecation：stable API 須有更新的 stable 版本才可棄用，棄用後至少維持一年；beta 於棄用後維持三個 release；alpha 可隨時移除。ResourceQuota：以 namespace 為單位限制資源總用量與物件數量。KEP：對社群有影響的變更以設計提案進行。</td>
+    <td>缺口 A（spec 的分級、相容與棄用政策的範本）；缺口 C（以 project 為單位的 quota）。</td>
+    <td>Deprecation 與 ResourceQuota：二手（官方文件的搜尋摘要）。KEP 流程頁未查。</td>
+  </tr>
+  <tr>
+    <td><b>IETF 標準流程</b><br>RFC 2026, <i>The Internet Standards Process</i></td>
+    <td>標準的提案、成熟度分級與核准流程。</td>
+    <td>缺口 A 的另一範本。</td>
+    <td>未查。</td>
+  </tr>
+  <tr>
+    <td><b>Hourglass model</b><br>M. Beck, <a href="https://arxiv.org/abs/1607.07183">On the Hourglass Model</a>, arXiv 2016；CACM 2019</td>
+    <td>分層系統中單一、廣泛採用的 spanning layer 位於窄腰；窄腰越簡單、越通用，上下兩端越能各自演進。</td>
+    <td>沙漏型結構與「窄腰是共用契約」（3.1、D21）。</td>
+    <td>二手。</td>
+  </tr>
+  <tr>
+    <td><b>W3C PROV-O</b><br><a href="https://www.w3.org/TR/prov-o/">PROV-O: The PROV Ontology</a>, W3C Recommendation, 2013-04-30</td>
+    <td>以 OWL2 表達 PROV Data Model 的 provenance 本體。</td>
+    <td>Lineage 欄位的對外互通格式候選；目前僅為參照，未採用。</td>
+    <td>二手。</td>
+  </tr>
+  <tr>
+    <td><b>Open Knowledge Format</b><br><a href="https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/main/SPEC.md">SPEC v0.3</a>；<a href="https://raw.githubusercontent.com/GoogleCloudPlatform/open-knowledge-format/main/SPEC.md">SPEC v0.2</a>（舊 repo，已停止更新）<br><a href="https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing">Google Cloud 發布文</a>，2026-06</td>
+    <td>以 markdown ＋ YAML frontmatter 的目錄表示知識；唯一必填欄位為 <code>type</code>；選填 provenance、verification、lifecycle 欄位；不含 access control 與 lineage 欄位。</td>
+    <td>Compose 的輸出格式之一（D48、3.4）。</td>
+    <td>v0.2：一手（全文）。v0.3：前約四分之三一手，§11 開頭、§12、§13 為摘要。</td>
+  </tr>
+  <tr>
+    <td><b>KE 專案</b><br><code>../KE/openspec/changes/define-km-architecture</code></td>
+    <td>五階段原型與架構 spec；實測得出的不變量、id、審核、標籤規則。</td>
+    <td>3.5 的 insight 來源；僅供參考，不作 reference implementation。</td>
+    <td>proposal、design、stage-contracts、lineage-access：一手。其餘 8 份 spec 僅讀摘要。程式未執行。</td>
+  </tr>
+</table>
+
+</body>
+</html>

@@ -1,0 +1,358 @@
+"""Pipeline runtime（B1、B2 的最小版本）。
+
+沒有「從頭跑到尾」的流程 [D113]。只有兩個函式：pending() 列出上游已變化、尚未處理的
+（plugin, 處理單位），run_unit() 執行其中一個。M2 由 Dagster 的 sensor 與 asset 呼叫它們 [D112]。
+
+同一階段可以有多個 plugin，以 type 串接 [D118]：甲的 output_types 與乙的 input_types 相符，乙就排在甲之後，
+並讀得到甲的輸出。沒有另外的流程定義。
+
+提交前框架替每筆 record 做三件事 [D130, D133, D135]：以 SDK 的 schema 驗證共用 type 的 payload、檢查 origin 是否屬實、
+算出 lineage.locators（沿 support 走到來源版本所得的位置）。
+"""
+import hashlib
+import importlib.util
+import json
+import uuid
+from fnmatch import fnmatchcase
+from graphlib import CycleError, TopologicalSorter
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import yaml
+from jsonschema import Draft202012Validator
+
+from kmp.contract import CLASSIFICATION_ORDER
+from kmp.types import SCHEMAS
+
+from . import control, gateway, profile, storage
+
+STAGES = ["acquire", "extract", "densify", "cluster", "synthesize", "compose"]
+LAYER = {"extract": "n", "densify": "u", "cluster": "r", "synthesize": "k", "compose": "a"}  # A1 1.1 第 2 點
+
+_plugins: dict[str, tuple[dict, object, dict]] = {}  # 名稱 -> (manifest, run, 預設設定)。單一行程內的 registry
+_validators = {t: Draft202012Validator(schema) for t, schema in SCHEMAS.items()}
+
+
+def sha(*parts: str) -> str:
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
+
+
+def canonical(obj) -> str:
+    # ponytail: 近似 RFC 8785。payload 出現浮點數時兩者的數字格式可能不同，屆時改用 JCS 的實作。
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def record_hash(type_: str, payload: dict, support_ids: list[str]) -> str:
+    """A1 1.1 第 3 點：id 用的雜湊，對 plugin 的原始輸出計算。"""
+    return sha(type_, canonical(payload), *sorted(support_ids))
+
+
+def fingerprint(type_: str, payload: dict, support_fingerprints: list[str]) -> str:
+    """A1 1.2：不含位置，也不含指向來源版本的 support（由呼叫者先濾掉）。"""
+    return "sha256:" + sha(canonical(payload), *sorted(support_fingerprints), type_)
+
+
+def load_package(path) -> tuple[dict, object]:
+    """讀入一個 plugin 或 agent 套件：manifest.yaml 加上 __init__.py（A1 5.1、8.1）。"""
+    path = Path(path)
+    spec = importlib.util.spec_from_file_location(f"_kmp_ext_{uuid.uuid4().hex}", path / "__init__.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return yaml.safe_load((path / "manifest.yaml").read_text(encoding="utf-8")), module
+
+
+def _matches(a: dict, b: dict) -> bool:
+    """甲的輸出是不是乙的輸入。"""
+    return any(fnmatchcase(o, i) for o in a["output_types"] for i in b["input_types"])
+
+
+def _order(stage: str) -> list[str]:
+    """同階段 plugin 的執行順序，由 type 的相符關係推導。有循環時丟出 CycleError。
+
+    Plugin 讀不到自己的輸出（見 _inputs），所以輸入與輸出是同一個 type 不算循環 [D138]：
+    整頁解讀讀程式劃出的關係，再輸出同一個 type 的關係。
+    """
+    ms = {n: p[0] for n, p in sorted(_plugins.items()) if p[0]["stage"] == stage}
+    return list(TopologicalSorter({b: {a for a in ms if a != b and _matches(ms[a], ms[b])} for b in ms}).static_order())
+
+
+def _check_internal(manifests: dict[str, dict]) -> None:
+    """階段內部 type [D130]：必須是自己的輸出；其他階段的 plugin 不得宣告要讀。"""
+    for a, ma in manifests.items():
+        internal = ma.get("internal_types", [])
+        if extra := [t for t in internal if t not in ma["output_types"]]:
+            raise ValueError(f"{a} 的 internal_types 必須也列在 output_types：{'、'.join(extra)}")
+        for b, mb in manifests.items():
+            if mb["stage"] != ma["stage"] and (hit := [t for t in internal if any(fnmatchcase(t, i) for i in mb["input_types"])]):
+                raise ValueError(f"{hit[0]} 是 {a} 的階段內部 type，{mb['stage']} 階段的 {b} 不能讀取")
+
+
+def install_plugin(path) -> str:
+    manifest, module = load_package(path)
+    name, defaults = manifest["name"], Path(path) / "defaults.yaml"
+    defaults = yaml.safe_load(defaults.read_text(encoding="utf-8")) if defaults.exists() else {}
+    profile.validate(manifest, defaults, {})  # 預設值本身也要通過 config_schema 與樣板變數的檢查
+    _check_internal({n: p[0] for n, p in _plugins.items()} | {name: manifest})
+    old = _plugins.get(name)
+    _plugins[name] = (manifest, module.run, defaults)
+    try:
+        _order(manifest["stage"])
+    except CycleError as exc:
+        _plugins.pop(name) if old is None else _plugins.update({name: old})
+        raise ValueError(f"同階段的 type 相符關係形成循環，不能安裝：{' → '.join(exc.args[1])}") from None
+    return name
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def upload(project: str, path, *, classification: str, owner: str, supersedes: str | None = None) -> str:
+    """Acquire：手動上傳。副本逐位元保存；classification 與 owner 必填 [D80]。"""
+    if classification not in CLASSIFICATION_ORDER:
+        raise ValueError(f"classification 必填，且須為 {CLASSIFICATION_ORDER} 之一")
+    if not owner:
+        raise ValueError("owner 必填")
+    key, data, sid = control.data_project(project)["key"], Path(path).read_bytes(), f"v_{uuid.uuid4().hex[:12]}"
+    storage.put_blob(key, f"sources/{sid}", data, "application/octet-stream")
+    digest = hashlib.sha256(data).hexdigest()
+    record = {
+        "id": sid, "type": "core/source@1",
+        "payload": {"blob": f"sources/{sid}", "filename": Path(path).name, "sha256": digest, "owner": owner, "supersedes": supersedes},
+        "lineage": {"support": [], "inputs": []},
+        "acl": {"project": project, "classification": classification},
+        "version": {"rev": 1, "at": _now(), "producer": {"plugin": "core.acquire.upload", "plugin_version": "0"},
+                    "fingerprint": f"sha256:{digest}"},
+        "state": "active"}
+    storage.commit(key, "acquire", "core.acquire.upload", sid, [record], digest, "ok", [])
+    return sid
+
+
+def _overrides(project: str) -> dict:
+    row = profile.current(project)
+    return row["overrides"] if row else {}
+
+
+def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
+    """上游階段的現行輸出，加上同階段其他 plugin 的現行輸出，取這個 plugin 認領的 type。
+
+    沒有 plugin 的階段原樣通過，所以往前找到最近一個有輸出的階段 [D33]。自己的輸出不在其中。
+    上游階段的階段內部 type 不交給這個階段 [D130]。
+    """
+    stage, scope = manifest["stage"], unit if manifest["unit_of_work"] == "document" else None
+    recs = [r for r in storage.records(key, stage, scope) if r["version"]["producer"]["plugin"] != manifest["name"]]
+    for prev in reversed(STAGES[:STAGES.index(stage)]):
+        if prev == "acquire" or any(p[0]["stage"] == prev for p in _plugins.values()):
+            internal = {t for p in _plugins.values() if p[0]["stage"] == prev for t in p[0].get("internal_types", [])}
+            recs = [r for r in storage.records(key, prev, scope) if r["type"] not in internal] + recs
+            break
+    return [r for r in recs if r["state"] == "active" and any(fnmatchcase(r["type"], t) for t in manifest["input_types"])]
+
+
+def _input_fp(manifest: dict, cfg: dict, inputs: list[dict]) -> str:
+    return sha(manifest["name"], manifest["version"], profile.digest(cfg),
+               *sorted(f"{r['id']}@{r['version']['rev']}:{r['version']['fingerprint']}" for r in inputs))
+
+
+def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], str]:
+    """每個（plugin, 處理單位）的狀態，依執行順序。
+
+    ok：輸入與設定都沒變。pending：可以執行。wait：同階段在前的 plugin 還沒跑完。failed：上次以同樣的輸入失敗。
+    dead：同階段在前的非選用 plugin 失敗。上游階段有非選用的 plugin 不是 ok 的單位不列入：下游不執行，免得讀到不完整的結果。
+    """
+    key = control.data_project(project)["key"]
+    overrides = _overrides(project) if overrides is None else overrides
+    docs = [r["id"] for r in storage.records(key, "acquire") if r["state"] == "active"]
+    out, blocked, waiting = {}, set(), False
+    for stage in STAGES[1:]:
+        last = {(r["plugin"], r["unit"]): r for r in storage.runs(key, stage)}
+        order = _order(stage)
+        for name in order:
+            manifest, _, defaults = _plugins[name]
+            cfg, enabled = profile.effective(overrides, manifest, defaults)
+            if not enabled:
+                continue
+            by_doc = manifest["unit_of_work"] == "document"
+            deps = {a for a in order if a != name and _matches(_plugins[a][0], manifest)}
+            # ponytail: 只有 document 與 project 兩種單位；group 等 Cluster 有 plugin 時再做 [D114]。
+            for unit in docs if by_doc else [] if waiting else [f"p_{key}"]:
+                if unit in blocked:
+                    continue
+                up = {st for (d, u), st in out.items() if d in deps and (u == unit or not by_doc)}
+                # 選用的 plugin 失敗時，在它之後的 plugin 照常執行，只是讀不到它的輸出（與它被關閉時相同）
+                hard = {st for (d, u), st in out.items() if d in deps and (u == unit or not by_doc) and not _plugins[d][0].get("optional")}
+                if up & {"pending", "wait"}:
+                    out[name, unit] = "wait"
+                elif hard & {"failed", "dead"}:
+                    out[name, unit] = "dead"
+                else:
+                    inputs, run = _inputs(key, manifest, unit), last.get((name, unit))
+                    # ponytail: 輸入變成空的時候不執行，舊輸出會留著。來源版本不可變，目前只有關閉上游部件時會遇到。
+                    if not inputs or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs)):
+                        out[name, unit] = "failed" if run and run["status"] != "ok" else "ok"
+                    else:
+                        out[name, unit] = "pending"
+        for (name, unit), state in out.items():
+            if _plugins[name][0]["stage"] == stage and state != "ok" and not _plugins[name][0].get("optional"):
+                blocked.add(unit)
+                waiting |= state in ("pending", "wait")
+    return out
+
+
+def pending(project: str) -> list[tuple[str, str]]:
+    """上游已變化、尚未處理的（plugin, 處理單位），依執行順序；第一筆一定可以立刻執行。"""
+    return [k for k, state in plan(project).items() if state in ("pending", "wait")]
+
+
+def _locators(support: list[dict], by_id: dict) -> list[dict]:
+    """沿 support 走到來源版本所得的位置。輸入的 record 已經帶著自己的 locators，所以只需要往上一層。
+
+    同一來源、同一容器有多個不同區域時只留容器：這筆 record 涵蓋的不只一個區域。
+    """
+    found = {}
+    for s in support:
+        for loc in [{"source": s["id"], **s["locator"]}] if "locator" in s else by_id[s["id"]]["lineage"].get("locators", []):
+            found.setdefault((loc["source"], loc["page"]), {})[canonical(loc)] = loc
+    return [next(iter(locs.values())) if len(locs) == 1 else
+            {"source": source, "page": page} | {k: v for k, v in next(iter(locs.values())).items() if k == "kind"}
+            for (source, page), locs in sorted(found.items())]
+
+
+def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool) -> dict:
+    """執行一個 plugin 的一個處理單位，不提交。回傳 {status, records, checks, input_fp}。"""
+    key = control.data_project(project)["key"]
+    manifest, run, defaults = _plugins[name]
+    stage, (cfg, _) = manifest["stage"], profile.effective(overrides, manifest, defaults)
+    inputs = _inputs(key, manifest, unit)
+    by_id = {r["id"]: r for r in inputs}
+    input_fp, models, checks = _input_fp(manifest, cfg, inputs), [], []
+    prev = storage.records(key, stage, unit, name)
+
+    def call_model(model, messages, *, cache=True, **options):
+        text, reported = gateway.call(project, model, messages, allowed=manifest["models"], cache=cache and not refresh, **options)
+        models.append(reported)
+        return text
+
+    def read_ocr(engine, image, media_type):
+        lines = gateway.ocr(project, engine, image, media_type, allowed=manifest["models"], cache=not refresh)
+        models.append(engine)
+        return lines
+
+    def read_blob(name):  # 只能讀本次輸入的來源副本，或 asset
+        if name not in by_id and not name.startswith("assets/"):
+            raise PermissionError(f"不在本次輸入中：{name}")
+        return storage.get_blob(key, by_id[name]["payload"]["blob"] if name in by_id else name)
+
+    def put_blob(data, media_type):
+        name = f"assets/{hashlib.sha256(data).hexdigest()}"
+        storage.put_blob(key, name, data, media_type)
+        return name
+
+    ctx = SimpleNamespace(model=SimpleNamespace(call=call_model), ocr=SimpleNamespace(read=read_ocr),
+                          blob=SimpleNamespace(read=read_blob, put=put_blob),
+                          log=lambda message, **fields: None, metric=lambda name, value: None)
+    try:
+        result = run(ctx, inputs, prev, cfg)
+    except Exception as exc:  # 一個單位失敗不影響其他單位（A1 5.4 第 2 點）；記下輸入指紋，避免同樣的輸入反覆重跑
+        return {"status": "failed", "records": prev, "input_fp": input_fp,
+                "checks": [{"level": "error", "code": type(exc).__name__, "target": unit, "detail": str(exc)[:500]}]}
+
+    checks += [{"level": c.level, "code": c.code, "target": c.target} | ({"detail": c.detail} if c.detail else {}) for c in result.checks]
+    producer = {"plugin": name, "plugin_version": manifest["version"], "cfg": profile.digest(cfg)} | ({"model": models[-1]} if models else {})
+    classification = min((r["acl"]["classification"] for r in inputs), key=CLASSIFICATION_ORDER.index)  # 最高者（A1 1.4）
+    records, seen, used = [], {}, {d.input_id for d in result.dropped}
+    for draft in result.outputs:
+        support = [s for s in draft.support if s["id"] in by_id]  # 出處不變量（A1 3.1）
+        if len(support) < len(draft.support):
+            checks.append({"level": "warning", "code": "support_not_in_inputs", "target": unit})
+        if not support:
+            checks.append({"level": "error", "code": "empty_support", "target": unit})
+            continue
+        used |= {s["id"] for s in support}
+        if draft.type in _validators:  # 共用 type：payload 要符合 schema，origin 要屬實；不符的不提交
+            if error := next(iter(_validators[draft.type].iter_errors(draft.payload)), None):
+                checks.append({"level": "error", "code": "payload_schema", "target": unit,
+                               "detail": f"{draft.type} {'.'.join(map(str, error.absolute_path))}：{error.message}"[:300]})
+                continue
+            origin = draft.payload["origin"]
+            if (origin == "native" and not all("locator" in s for s in support)) or (origin in ("ocr", "model") and not models):
+                checks.append({"level": "error", "code": "origin_mismatch", "target": unit, "detail": f"{draft.type} 自稱 {origin}"})
+                continue
+        h = record_hash(draft.type, draft.payload, [s["id"] for s in support])[:8]
+        seen[h] = seen.get(h, 0) + 1
+        rid = f"{unit}/{LAYER[stage]}-{h}" + (f".{seen[h]}" if seen[h] > 1 else "")  # 內容完全相同時加序號
+        upstream = [by_id[s["id"]] for s in support]
+        lineage = {"support": support, "inputs": [r["id"] for r in inputs], "locators": _locators(support, by_id)}
+        acl = {"project": project, "classification": classification}
+        old = storage.get(key, rid)
+        if old and (old["lineage"], old["acl"], old["version"]["producer"]) == (lineage, acl, producer):
+            records.append(old)  # 重跑得到同一筆：原樣保留
+            continue
+        records.append({  # 同一個 id 的 lineage、acl、producer 任一改變時寫入新的 rev（A1 1.5 第 2 點）
+            "id": rid, "type": draft.type, "payload": draft.payload, "lineage": lineage, "acl": acl,
+            "version": {"rev": old["version"]["rev"] + 1 if old else 1, "at": _now(), "producer": producer,
+                        "fingerprint": fingerprint(draft.type, draft.payload, [r["version"]["fingerprint"] for r in upstream
+                                                                               if not r["type"].startswith("core/source")])},
+            "state": "active"})
+    if stage != "cluster":  # 交代不變量（A1 3.2）
+        checks += [{"level": "warning", "code": "input_unaccounted", "target": i} for i in by_id if i not in used]
+    # ponytail: 內容不變量（3.3 數字比對）與「未通過時重試一次」（3.5）尚未實作，M3 與 conformance suite 一起做。
+    return {"status": "ok", "records": records, "input_fp": input_fp, "checks": checks}
+
+
+def run_unit(project: str, plugin: str, unit: str, *, refresh: bool = False) -> dict:
+    """執行一個 plugin 的一個處理單位並原子提交。回傳值只有 id 與計數，不含內容 [D112]。
+
+    refresh：這一次執行不讀 gateway 的快取，結果寫回快取 [D125]。
+    """
+    stage, res = _plugins[plugin][0]["stage"], _execute(project, plugin, unit, _overrides(project), refresh)
+    storage.commit(control.data_project(project)["key"], stage, plugin, unit, res["records"], res["input_fp"], res["status"], res["checks"])
+    return {"plugin": plugin, "stage": stage, "unit": unit, "status": res["status"], "outputs": len(res["records"]), "checks": len(res["checks"])}
+
+
+def set_profile(project: str, overrides: dict, *, by: str, _hint: dict | None = None) -> int:
+    """存成新版本並回傳版本號。被關閉的選用部件，既有輸出立刻不再是現行輸出。"""
+    version = profile.save(project, overrides, by, _plugins, _hint)
+    for name, (manifest, _, defaults) in _plugins.items():
+        if not profile.effective(overrides, manifest, defaults)[1]:
+            storage.retire(control.data_project(project)["key"], name)
+    return version
+
+
+def rollback_profile(project: str, version: int, *, by: str) -> int:
+    old = profile.version(project, version)
+    return set_profile(project, old["overrides"], by=by, _hint=old["base"])
+
+
+def profile_status(project: str) -> list[str]:
+    """Project 覆蓋過、而平台之後更新了預設的項目 [D123]。"""
+    return profile.stale(project, _plugins)
+
+
+def trial(project: str, overrides: dict, documents: list[str]) -> dict:
+    """以候選設定執行設定有變的 plugin，不提交 [D124]。回傳每個 plugin 新增、消失、改變的 record id。
+
+    改變：同一個 type、同一組 support 的 record，內容不同。Model 呼叫照常進快取，確認後正式執行不會重複花費。
+    """
+    # ponytail: 只跑設定有變的 plugin，輸入是現行的 record；它的下游要等正式套用後才看得到變化。
+    key, now, out = control.data_project(project)["key"], _overrides(project), {}
+    for name, (manifest, _, defaults) in _plugins.items():
+        profile.validate(manifest, defaults, overrides.get(name) or {})
+        cfg, enabled = profile.effective(overrides, manifest, defaults)
+        if not enabled or (cfg, enabled) == profile.effective(now, manifest, defaults):
+            continue
+        slot = lambda r: (r["type"], tuple(sorted(s["id"] for s in r["lineage"]["support"])))
+        added, removed, status = [], [], "ok"
+        for unit in documents if manifest["unit_of_work"] == "document" else [f"p_{key}"]:
+            res = _execute(project, name, unit, overrides, False)
+            old, new = {r["id"]: r for r in storage.records(key, manifest["stage"], unit, name)}, {r["id"]: r for r in res["records"]}
+            added += [new[i] for i in new.keys() - old.keys()]
+            removed += [old[i] for i in old.keys() - new.keys()]
+            status = res["status"] if res["status"] != "ok" else status
+        was = {slot(r): r["id"] for r in removed}
+        changed = sorted((was[slot(r)], r["id"]) for r in added if slot(r) in was)
+        gone, fresh = {a for a, _ in changed}, {b for _, b in changed}
+        out[name] = {"status": status, "changed": changed, "added": sorted(r["id"] for r in added if r["id"] not in fresh),
+                     "removed": sorted(r["id"] for r in removed if r["id"] not in gone)}
+    return out
