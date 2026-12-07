@@ -23,6 +23,7 @@ class Support(TypedDict):
     id: str
     rev: int
     locator: NotRequired[Locator]  # 指向來源版本時必填
+    within: NotRequired[dict[str, Any]]  # 指向上游 record 時選填：把位置縮小到它的一部分（region、range），例如表格的一列 [D139]
 
 
 class SourceLocator(Locator):  # 多帶來源版本的 id

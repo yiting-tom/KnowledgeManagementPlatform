@@ -4,39 +4,67 @@
 結構條件一律要求 100%；只有測試 1 的命中率是可調的門檻（KMP_HIT_RATE）。
 """
 import json
+import os
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
 from .helpers import (ALT_EXTRACT, MEMO_AGENT, PROBE_AGENT, QA_AGENT, QUESTIONS, SAMPLES, can_connect, dumps, hit_rate,
                       mark_payload, marker, on_page, pages, pages_of, pptx_with_needle, publish_sample, run_agent,
-                      strip_state, uniq)
+                      strip_state, uniq, TRAP_QUESTIONS)
 
 V2 = SAMPLES / "sample-02-v2.pptx"
 ACTION3 = {"text": "FDC CH_PRESS UCL 85 → 80 mTorr（PLY-ET-03）的 status", "top_k": 20}  # 第 10 頁；v1 為 On-going，v2 為 Done
 
 
-@pytest.mark.m1
-def test_1_answers_cite_pages(system, tmp_path):
-    e = publish_sample(system)
-    qa = system.deploy_agent(QA_AGENT, e.ap)
-    scored, hits, observed = 0, 0, []
-    for q in QUESTIONS:
+def _ask_all(system, e, qa, questions, slides, sample) -> list[dict]:
+    """逐題提問並記錄：檢索取回的頁、引用的頁、是否命中。結構條件一律 100%。"""
+    rows, page_of = [], {}
+
+    def item_pages(item_id) -> set[int]:
+        if item_id not in page_of:
+            page_of[item_id] = {s["locator"]["page"] for s in system.trace(e.user, e.ap, item_id)["sources"]}
+        return page_of[item_id]
+    for q in questions:
+        before = len(system.access_audit())
         cites = [c for o in system.ask(qa, q["question"], on_behalf_of=e.user) for c in o["citations"]]
-        read = {i for a in system.access_audit() if a["principal"] == qa for i in a["items"]}
+        read = [i for a in system.access_audit()[before:] if a["principal"] == qa for i in a["items"]]
         for c in cites:  # 結構：100%
             assert c["item_id"] in read, f"引用了未讀過的項目：{c['item_id']}"
             assert c["locators"], f"引用沒有 locator：{c['item_id']}"
-            assert all(1 <= loc["page"] <= 10 for loc in c["locators"]), f"頁碼超出範圍：{c}"
+            assert all(1 <= loc["page"] <= slides for loc in c["locators"]), f"頁碼超出範圍：{c}"
             traced = {s["source"] for s in system.trace(e.user, e.ap, c["item_id"])["sources"]}
             assert e.src in traced, f"trace 追不回這次上傳的來源：{c['item_id']}"
-        hit = q["slide"] in pages(cites) and len(pages(cites)) <= 3  # 引用超過三頁不算命中
-        if q["kind"] in ("text", "table"):
-            scored, hits = scored + 1, hits + hit
-        else:
-            observed.append(hit)
-    print(f"命中率 {hits}/{scored}；圖片承載（只記錄）{sum(observed)}/{len(observed)}")
-    assert hits / scored >= hit_rate(), f"命中率 {hits}/{scored} 低於門檻 {hit_rate()}"
+        cited, accept = pages(cites), {q["slide"], *q.get("accept", [])}
+        rows.append({"sample": sample, "question": q["question"], "slide": q["slide"], "kind": q["kind"],
+                     "retrieved": sorted(set().union(*map(item_pages, read))), "cited": sorted(cited),
+                     "hit": q["slide"] in cited and len(cited) <= 3,  # 引用超過三頁不算命中
+                     "hit_any": bool(accept & cited) and len(cited) <= 3})  # 也接受登記的其他頁：只記錄 [D139]
+    return rows
+
+
+@pytest.mark.m1
+def test_1_answers_cite_pages(system, tmp_path):
+    e = publish_sample(system)
+    rows = _ask_all(system, e, system.deploy_agent(QA_AGENT, e.ap), QUESTIONS, 10, "sample-02")
+    scored = [r for r in rows if r["kind"] in ("text", "table")]
+    observed = [r for r in rows if r["kind"] not in ("text", "table")]
+    hits = sum(r["hit"] for r in scored)
+    try:  # 陷阱樣本的題目只記錄；它的 pipeline 或題目出錯都不影響這個測試通過與否
+        t = publish_sample(system, SAMPLES / "sample-03.pptx")
+        slides = json.loads((SAMPLES / "sample-03.expected.json").read_text("utf-8"))["slides"]
+        traps = _ask_all(system, t, system.deploy_agent(QA_AGENT, t.ap), TRAP_QUESTIONS, slides, "sample-03")
+    except Exception as exc:
+        traps = [{"sample": "sample-03", "error": f"{type(exc).__name__}: {exc}"[:300]}]
+    out = os.environ.get("KMP_RESULTS") or (tmp_path / "test1.json" if tmp_path else None)
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(json.dumps({"hits": hits, "scored": len(scored), "rows": rows + traps}, ensure_ascii=False, indent=1), "utf-8")
+    print(f"命中率 {hits}/{len(scored)}；圖片承載（只記錄）{sum(r['hit'] for r in observed)}/{len(observed)}"
+          f"；接受多頁時（只記錄）{sum(r['hit_any'] for r in scored)}/{len(scored)}"
+          f"；陷阱樣本（只記錄）{sum(r.get('hit', False) for r in traps)}/{len(traps)}；逐題結果：{out}")
+    assert hits / len(scored) >= hit_rate(), f"命中率 {hits}/{len(scored)} 低於門檻 {hit_rate()}"
 
 
 @pytest.mark.m2

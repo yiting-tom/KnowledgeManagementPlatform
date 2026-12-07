@@ -16,6 +16,8 @@ QA_AGENT = REPO / "agents" / "qa"  # E4 的 reference agent
 PROBE_AGENT, MEMO_AGENT = HERE / "agents" / "probe", HERE / "agents" / "memo"
 ALT_EXTRACT = HERE / "plugins" / "alt_extract"
 QUESTIONS = json.loads((HERE / "data" / "questions.json").read_text(encoding="utf-8"))
+# 以陷阱樣本 sample-03 出的題目：只記錄，不計入測試 1 的命中率。每題可用 accept 登記其他也算正確的頁（同樣只記錄）
+TRAP_QUESTIONS = json.loads((HERE / "data" / "questions-sample-03.json").read_text(encoding="utf-8"))
 
 
 def hit_rate() -> float:

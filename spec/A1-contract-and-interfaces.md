@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿，待全團隊審閱。審閱通過即為里程碑 M0 |
-| 版本 | 0.7-draft（2026-12-06） |
+| 版本 | 0.8-draft（2026-12-07） |
 | 依據 | `design-notes.html`。本文每條規範後面的 `[Dn]` 指該文件的決策編號 |
 | 範圍 | 共用契約、id 與指紋、type registry、框架層不變量、plugin 介面、access envelope、agent context |
 | 不在範圍 | 各階段的 payload schema 細節（alpha，由 B 組在實作中定）、審核介面、各協定 binding 的細節、儲存與部署 |
@@ -86,6 +86,8 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 **`lineage.locators`** [D135]：框架在提交時為每筆 record 記錄，內容是沿 `support` 走到來源版本所得的 locator，各帶來源版本的 id（`source`）。同一來源、同一容器有多個不同區域時只留到容器。它與 `inputs` 一樣是框架記錄的欄位，不計入 id 與指紋。衍生的 record（OCR、圖片描述、下游各階段）因此不需要在 payload 重複位置。
 
+**`within`** [D139]：指向上游 record 的 `support` 可以帶 `within`，把位置縮小到上游 record 的一部分，例如表格的一列：`{"id": "…/n-3f2a", "rev": 1, "within": {"range": "A17:J17", "region": [0.02, 0.61, 0.98, 0.64]}}`。框架算 `lineage.locators` 時以 `within` 的 `region`、`range` 取代上游的值，並去掉 `grid`。`within` 只能縮小，不得指到上游 record 的範圍之外；它和 locator 一樣不計入 id 與指紋。
+
 ### 1.4 acl
 
 1. `project` 為 record 所屬的資料管理 project。每筆 record 恰屬一個 project，終身不變 [D20]。資料端的儲存（來源副本、衍生資料、serving store）以資料管理 project 為分隔單位，不同 project 的 record 不得共存於同一個儲存位置；消費端的儲存（agent memory、agent 呼叫的 gateway 紀錄）以調取 project 為分隔單位 [D106]。
@@ -128,7 +130,7 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 |---|---|---|---|
 | `core/source@1` | Acquire | stable | 來源版本：副本位置、來源 metadata、與前一版的關係（取代 / 延續）[D82] |
 | `core/node.*@0` | Extract | alpha | 跨格式共用的輸出，見下表 [D130] |
-| `core/unit.*@0` | Densify | alpha | Self-contained 的單元 |
+| `core/unit.*@0` | Densify | alpha | Self-contained 的單元：`core/unit.page`（一頁一筆）、`core/unit.fact`（原子事實，見下）[D139] |
 | `core/relation@1` | Cluster | stable | `kind` 只能是 `same`、`related`、`conflict`、`supersede` [D34] |
 | `core/knowledge.*@0` | Synthesize | alpha | 一則知識 |
 | `core/chunk@0` | Compose | alpha | Chunk set composer 的輸出項目 |
@@ -149,6 +151,8 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 | `core/node.structure` | 元素之間的關係 | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`、`edges`、`note`；`mark` 另帶 `mark`（`check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other`）、`target_text`、`cell`、`checked`、`unchecked` [D140] |
 
 ---
+
+**`core/unit.fact@0`** [D139]：一句可以單獨閱讀、只講一件事的陳述。payload 為 `{text, topic, origin}`：`topic` 是它所屬的主題（通常是頁標題）；`origin` 為 `model`（由 model 改寫，程式核對過引用與數字）或 `program`（由程式從表格逐列產生）。依據的 node 是作者保留、但不在畫面上的內容時，沿用 `visibility: retained` 與 `retained_as`。位置不寫在 payload，由 `support` 得出，因此精確到它依據的元素或表格的一列。payload schema 在 `kmp.types`，框架在提交前驗證。
 
 ## 3. 框架層不變量
 
@@ -551,6 +555,12 @@ Profile 的儲存、版本、退回與試跑 [D122–D124] 屬於平台的管理
 | 3 | locator 增加 `grid`（表格的格線位置）與 `line`（線條的起點與終點）| 1.3 |
 
 ---
+
+### 10.8 原子事實（0.8-draft）
+
+- 新增 `core/unit.fact@0`（第 2 節）[D139]。`core/unit.page@0` 保留，兩者並存。
+- `support` 新增選填的 `within`（1.3）：下游的 record 可以把位置縮小到上游 record 的一部分。原本位置只能和上游 record 一樣大，表格的一列無法表示。
+- Chunk 的 payload 新增 `unit`（`fact` 或 `page`），標明它來自哪一種單元。
 
 ## 11. 與驗收測試的對應
 

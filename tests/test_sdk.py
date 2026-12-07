@@ -49,6 +49,7 @@ def test_shared_type_schemas_accept_examples_and_reject_positions():
         "core/node.figure_type@0": {"origin": "model", "target": "n-1", "figure_type": "chart"},
         "core/node.figure@0": {"origin": "model", "target": "n-1", "text": "一張管制圖"},
         "core/node.structure@0": {"origin": "program", "kind": "flow", "members": ["n-1", "n-2"], "edges": [{"from": "n-1", "to": "n-2", "directed": True}]},
+        "core/unit.fact@0": {"origin": "program", "text": "量測：批號：L01；判定：NG（紅底）", "topic": "量測"},
     }
     assert set(examples) == set(types.SCHEMAS)
     errors = lambda t, payload: [e.message for e in Draft202012Validator(types.SCHEMAS[t]).iter_errors(payload)]

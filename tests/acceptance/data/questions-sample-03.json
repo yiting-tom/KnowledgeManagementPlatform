@@ -1,0 +1,74 @@
+[
+ {
+  "question": "ETCH-01 這台機台量到的數值是多少？判定結果是什麼？",
+  "slide": 5,
+  "kind": "table",
+  "fact": "機台 ETCH-01：量測結果 45.2 nm、NG（紅底）"
+ },
+ {
+  "question": "哪一台機台的量測結果被標成需要觀察（Watch）？",
+  "slide": 5,
+  "kind": "table",
+  "fact": "機台 ETCH-03：45.0 nm、Watch（黃底）"
+ },
+ {
+  "question": "SCATTER-30 這組數據中，Pressure 為 3 的那一點 Etch rate 是多少？",
+  "slide": 5,
+  "kind": "chart",
+  "fact": "SCATTER-30: (1, 2), (3, 4)"
+ },
+ {
+  "question": "講者在備忘稿裡提醒這一頁要先講什麼？",
+  "slide": 6,
+  "kind": "notes",
+  "fact": "講者備忘：這一頁先講背景 NOTES-17"
+ },
+ {
+  "question": "哪一張投影片被設定成不會放映？上面寫了什麼？",
+  "slide": 2,
+  "kind": "hidden",
+  "fact": "這一頁不會放映 HIDDENSLIDE-07"
+ },
+ {
+  "question": "大表格裡 L17 那一列，欄5 的值是多少？",
+  "slide": 11,
+  "kind": "table",
+  "fact": "L17 的欄5 為 17.5"
+ },
+ {
+  "question": "大表格裡 L17 那一列，欄4 有沒有填值？",
+  "slide": 11,
+  "kind": "table",
+  "fact": "L17 的欄4 是空白（無）"
+ },
+ {
+  "question": "大表格裡 L23 那一列，欄9 的值是多少？",
+  "slide": 11,
+  "kind": "table",
+  "fact": "L23 的欄9 為 23.9"
+ },
+ {
+  "question": "批號 S20 的狀態欄寫的是什麼？有沒有被另外標色？",
+  "slide": 10,
+  "kind": "table",
+  "fact": "批號 STYLE-46 S20：狀態 S22（紅底）"
+ },
+ {
+  "question": "判定結果的三個選項（合格、退回、保留）裡，勾選的是哪一個？",
+  "slide": 8,
+  "kind": "mark",
+  "fact": "判定為□合格□退回□保留，勾在合格"
+ },
+ {
+  "question": "外觀、尺寸的確認表中，尺寸那一項勾選的是「是」還是「否」？",
+  "slide": 8,
+  "kind": "mark",
+  "fact": "尺寸 CELLBOX-44：勾選「否」"
+ },
+ {
+  "question": "底壓的規格是多少 Torr？原本的流量被改成多少？",
+  "slide": 4,
+  "kind": "text",
+  "fact": "底壓 10^-6 Torr，流量 45 sccm（已刪除）改為 50 sccm"
+ }
+]

@@ -1,6 +1,6 @@
-"""Extract 共用 type 的 payload JSON Schema（A1 第 2 節、5.5）。
+"""共用 type 的 payload JSON Schema：Extract 的 `core/node.*` 與 Densify 的原子事實（A1 第 2 節、5.5）。
 
-框架在提交前以這些 schema 驗證 `core/node.*` 的 payload；plugin 開發者也可以直接拿來驗證自己的輸出。
+框架在提交前以這些 schema 驗證 payload；plugin 開發者也可以直接拿來驗證自己的輸出。
 這裡只有資料（dict），不依賴任何套件。欄位為 `@0`（alpha）：同一個 major 內只會加欄位。
 """
 ORIGINS = ("native", "ocr", "model", "program")  # 內容的來源：直接取自來源檔案、OCR、model、由程式從其他 node 推導
@@ -60,4 +60,7 @@ SCHEMAS: dict[str, dict] = {
                                    cell={"type": "object", "required": ["row", "col"], "properties": {
                                        "row": _INT, "col": _INT, "row_header": _STR, "col_header": _STR}},
                                    checked={"type": "array", "items": _STR}, unchecked={"type": "array", "items": _STR}),
+    # ---- Densify ----
+    # 原子事實 [D139]：一句可以單獨閱讀的陳述。topic 是它所屬的主題（通常是頁標題）；origin 為 model 或 program（表格逐列）
+    "core/unit.fact@0": _node(["text"], text={"type": "string", "minLength": 1}, topic=_STR),
 }
