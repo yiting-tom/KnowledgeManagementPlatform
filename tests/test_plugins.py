@@ -95,7 +95,7 @@ def feed(manifest, nodes) -> list[dict]:
     return [n for n in nodes if any(fnmatchcase(n["type"], t) for t in manifest["input_types"])]
 
 
-def make_ctx(blobs: dict, answers=(), ocr=lambda image: []):
+def make_ctx(blobs: dict, answers=(), ocr=lambda image: [], table=lambda image: []):
     """假的 ctx。answers：model 依序回覆的文字，用完後重複最後一個；calls 記下每次呼叫。"""
     calls, queue = [], list(answers)
 
@@ -106,7 +106,8 @@ def make_ctx(blobs: dict, answers=(), ocr=lambda image: []):
     def put(data, media_type):
         blobs[name := f"assets/{hashlib.sha256(data).hexdigest()}"] = data
         return name
-    return SimpleNamespace(model=SimpleNamespace(call=call), ocr=SimpleNamespace(read=lambda engine, image, media_type: ocr(image)),
+    return SimpleNamespace(model=SimpleNamespace(call=call), ocr=SimpleNamespace(read=lambda engine, image, media_type: ocr(image),
+                                                                                 table=lambda engine, image, media_type: table(image)),
                            blob=SimpleNamespace(read=blobs.__getitem__, put=put), log=lambda *a, **k: None, metric=lambda *a: None, calls=calls)
 
 
@@ -267,48 +268,79 @@ def test_figure_coverage_check_appends_never_replaces(parsed, ocred):
     assert not skipped.outputs  # 類型設定為不描述
 
 
-def table_picture() -> bytes:
-    """一張表格的截圖：3 列 2 欄，有格線，第 2 列第 1 欄紅底。"""
-    from PIL import ImageDraw
-    im = Image.new("RGB", (201, 91), "white")
-    draw = ImageDraw.Draw(im)
-    for r in range(3):
-        for c in range(2):
-            draw.rectangle([c * 100, r * 30, c * 100 + 100, r * 30 + 30], fill="#D9D9D9" if r == 0 else "red" if (r, c) == (2, 1) else "white", outline="black")
-    buf = io.BytesIO()
-    im.save(buf, "PNG")
-    return buf.getvalue()
+def _cell(row, col, text, fill="FFFFFF", **span):
+    return {"row": row, "col": col, "rowspan": 1, "colspan": 1, "text": text, "bbox": [0, 0, 1, 1], "fill": fill} | span
 
 
-def test_figure_turns_a_table_picture_into_a_table(parsed, ocred):
-    """貼圖的表格：描述之外另有一筆 core/node.table（origin: model），底色從圖片取樣，數字以 OCR 核對 [D140]。"""
-    blobs = dict(parsed.blobs) | {"assets/table": table_picture()}
+def table_inputs(ocred, lines):
+    """一張被分類為表格的圖片（頁面上的位置是第一張圖的），加上它的 OCR 與類型。"""
     pic = copy.deepcopy(ocred.pics[1]) | {"id": "pic-table"}
-    pic["payload"]["asset"] = "assets/table"
     read = {"id": "ocr-table", "type": "core/node.ocr@0", "version": {"rev": 1}, "lineage": pic["lineage"],
-            "payload": {"origin": "ocr", "target": pic["id"], "text": "Lot Result A1002 87",
-                        "lines": [{"text": "Lot Result A1002 87", "bbox": [0, 0, 1, 1], "confidence": 0.99}]}}
+            "payload": {"origin": "ocr", "target": pic["id"], "text": "\n".join(l["text"] for l in lines), "lines": lines}}
     typed = {"id": "type-table", "type": "core/node.figure_type@0", "version": {"rev": 1}, "lineage": pic["lineage"],
              "payload": {"origin": "model", "target": pic["id"], "figure_type": "table"}}
-    manifest, module, cfg = plugin("extract_figure")
-    answer = json.dumps({"header_rows": 1, "rows": [["Lot", "Result"], ["A1001", "OK"], ["A1002", "NG"]]})
-    ctx = make_ctx(blobs, ["| Lot | Result |\n| A1002 | 87 |", answer])
-    result = module.run(ctx, [pic, read, typed], [], cfg)
-    figure, table = result.outputs
-    assert (figure.type, table.type, table.payload["origin"]) == ("core/node.figure@0", "core/node.table@0", "model")
+    return [pic, read, typed]
+
+
+def test_table_image_merged_cells_and_fills(parsed, ocred):
+    """貼圖的表格由辨識引擎還原（origin: ocr），合併的表頭只出現一次，底色經 keep_fills [D143]。"""
+    found = [{"bbox": [0.1, 0.2, 0.9, 0.8], "rows": 4, "cols": 3, "header_rows": 2, "cells": [
+        _cell(0, 0, "機台", "D9D9D9", rowspan=2), _cell(0, 1, "膜厚", "D9D9D9", colspan=2), _cell(1, 1, "中心", "D9D9D9"), _cell(1, 2, "邊緣", "D9D9D9"),
+        _cell(2, 0, "ETCH-01"), _cell(2, 1, "45.2"), _cell(2, 2, "47.9", "FF0000"),
+        _cell(3, 0, "ETCH-02", "EAF1FB"), _cell(3, 1, "44.8", "EAF1FB"), _cell(3, 2, "45.1", "EAF1FB")]}]
+    inputs = table_inputs(ocred, [{"text": "ETCH-01", "bbox": [0.1, 0.5, 0.3, 0.6], "confidence": 0.99}])
+    manifest, module, cfg = plugin("extract_table_image")
+    sent = []
+    ctx = make_ctx(parsed.blobs, table=lambda image: sent.append(image) or found)
+    result = module.run(ctx, inputs, [], cfg)
+    [table] = result.outputs
+    assert sent == [parsed.blobs[inputs[0]["payload"]["asset"]]] and not ctx.calls  # 不呼叫 model
+    assert (table.type, table.payload["origin"]) == ("core/node.table@0", "ocr") and manifest["deterministic"]
     assert not list(Draft202012Validator(SCHEMAS[table.type]).iter_errors(table.payload))
-    assert (table.payload["rows"], table.payload["cols"], table.payload["header_rows"]) == (3, 2, 1)
-    assert table.payload["text"] == "Lot: A1001 | Result: OK\nLot: A1002 | Result: NG（紅底）"
-    assert {(c["row"], c["col"]): c["fill"]["name"] for c in table.payload["cells"] if "fill" in c} == {(2, 1): "紅"}  # 表頭的灰底不算
-    assert [s["id"] for s in table.support] == ["pic-table", "ocr-table", "type-table"]
-    assert ctx.calls[1]["response_format"]["type"] == "json_schema" and ctx.calls[1]["max_tokens"] == cfg["table_max_tokens"]
-    assert [(c.level, c.code) for c in result.checks] == [("warning", "table_ocr_not_covered")]  # OCR 讀到的 87 不在表格裡
-    # 回覆不是每列欄數相同的表格：不讀快取重問一次，仍不合格就只留描述
-    ctx = make_ctx(blobs, ["| Lot | Result | A1002 | 87 |", json.dumps({"rows": [["a", "b"], ["c"]]})])
-    result = module.run(ctx, [pic, read, typed], [], cfg)
-    assert [d.type for d in result.outputs] == ["core/node.figure@0"] and [c["cache"] for c in ctx.calls] == [True, True, False]
-    assert [(c.level, c.code) for c in result.checks] == [("warning", "table_not_read")]
-    assert not module.run(make_ctx(blobs, ["表格 A1002 87"]), [pic, read, typed], [], cfg | {"table_types": []}).outputs[1:]  # 可以關閉
+    assert (table.payload["rows"], table.payload["cols"], table.payload["header_rows"]) == (4, 3, 2)
+    assert [c for c in table.payload["cells"] if c["text"] == "膜厚"] == [{"row": 0, "col": 1, "text": "膜厚", "colspan": 2, "header": True}]
+    assert {(c["row"], c["col"]): c["fill"]["name"] for c in table.payload["cells"] if "fill" in c} == {(2, 2): "紅"}  # 表頭灰底、整列淺藍不算
+    assert table.payload["text"].splitlines()[0] == "機台: ETCH-01 | 膜厚 / 中心: 45.2 | 膜厚 / 邊緣: 47.9（紅底）"
+    assert [s["id"] for s in table.support] == ["pic-table", "ocr-table", "type-table"] and not result.checks
+    region = at(inputs[0])["region"]  # 表格在圖片中的範圍換算到頁面
+    assert table.support[0]["within"]["region"] == [round(region[0] + (region[2] - region[0]) * 0.1, 4), round(region[1] + (region[3] - region[1]) * 0.2, 4),
+                                                    round(region[0] + (region[2] - region[0]) * 0.9, 4), round(region[1] + (region[3] - region[1]) * 0.8, 4)]
+
+
+def test_table_image_two_tables_and_uncovered_ocr(parsed, ocred):
+    """一張圖兩張表各一筆；表格範圍內的 OCR 行不在表格裡時記 warning，範圍外的不算。"""
+    found = [{"bbox": [0, 0, 1, 0.4], "rows": 2, "cols": 2, "header_rows": 0, "cells": [_cell(0, 0, "Lot"), _cell(0, 1, "Qty"), _cell(1, 0, "L001"), _cell(1, 1, "25")]},
+             {"bbox": [0, 0.6, 1, 1], "rows": 2, "cols": 1, "header_rows": 1, "cells": [_cell(0, 0, "Tool"), _cell(1, 0, "T-11")]}]
+    lines = [{"text": "L001 25", "bbox": [0, 0.2, 1, 0.3], "confidence": 0.99},  # 跨兩格的一行：算有
+             {"text": "Table 2", "bbox": [0, 0.45, 0.3, 0.55], "confidence": 0.99},  # 兩張表之間的標題：不在範圍內
+             {"text": "T-12", "bbox": [0, 0.9, 0.3, 1], "confidence": 0.99},  # 引擎漏了一列
+             {"text": "?", "bbox": [0, 0.9, 0.3, 1], "confidence": 0.3}]  # 信心值低：不核對
+    manifest, module, cfg = plugin("extract_table_image")
+    result = module.run(make_ctx(parsed.blobs, table=lambda image: found), table_inputs(ocred, lines), [], cfg)
+    assert [(t.payload["rows"], t.payload["cols"], t.payload["header_rows"]) for t in result.outputs] == [(2, 2, 1), (2, 1, 1)]  # 引擎沒標表頭：第一列
+    assert [(c.level, c.code, c.target) for c in result.checks] == [("warning", "table_ocr_not_covered", "pic-table")]
+
+
+def test_table_image_no_table_and_not_a_table(parsed, ocred):
+    """引擎沒有找到表格：不產出，記 table_not_read。不是表格類型的圖片不送辨識。"""
+    manifest, module, cfg = plugin("extract_table_image")
+    inputs = table_inputs(ocred, [])
+    result = module.run(make_ctx(parsed.blobs), inputs, [], cfg)
+    assert not result.outputs and [(c.code, c.target) for c in result.checks] == [("table_not_read", "pic-table")]
+    assert {d.input_id for d in result.dropped} == {n["id"] for n in inputs}
+    inputs[2]["payload"]["figure_type"] = "chart"
+    called = []
+    result = module.run(make_ctx(parsed.blobs, table=lambda image: called.append(1) or []), inputs, [], cfg)
+    assert not result.outputs and not result.checks and not called
+
+
+def test_figure_no_longer_turns_tables_into_tables(parsed, ocred):
+    """圖片描述只產出描述；表格改由 core.extract.table_image 處理 [D143]。"""
+    manifest, module, cfg = plugin("extract_figure")
+    ctx = make_ctx(parsed.blobs, ["| Lot | Result |"])
+    result = module.run(ctx, table_inputs(ocred, []), [], cfg)
+    assert [d.type for d in result.outputs] == ["core/node.figure@0"] and len(ctx.calls) == 1
+    assert manifest["output_types"] == ["core/node.figure@0"]
 
 
 def marks_deck():
@@ -438,9 +470,213 @@ def test_densify_merges_page_and_renders_relations(parsed, ocred):
     assert {s["id"] for u in (one, two) for s in u.support} == {n["id"] for n in inputs}
 
 
+def _node(i, type_, page=1, at_=None, **payload):
+    return {"id": i, "type": f"core/node.{type_}@0", "version": {"rev": 1}, "payload": {"origin": "native", **payload},
+            "lineage": {"support": [], "locators": [{"source": "src", "page": page} | (at_ or {})]}}
+
+
+def test_facts_split_tables_by_row_without_the_model():
+    """表格逐列成為事實 [D139]：帶多層表頭、空白寫「無」、合併儲存格註明同上同左、位置指到該列。"""
+    from kmp import tables
+    cell = lambda r, c, text, **more: {"row": r, "col": c, "text": text, **more}
+    cells = [cell(0, 0, "批號", rowspan=2), cell(0, 1, "量測結果", colspan=2), cell(1, 1, "CD"), cell(1, 2, "判定"),
+             cell(2, 0, "L01", rowspan=2), cell(2, 1, "45.2"), cell(2, 2, "OK"),
+             cell(3, 1, ""), cell(3, 2, "NG", fill={"name": "紅", "hex": "#FF0000"}), cell(4, 0, "L02"), cell(4, 1, "44.8", colspan=2)]
+    grid = {"xs": [0.1, 0.3, 0.5, 0.7], "ys": [0.2, 0.3, 0.4, 0.5, 0.6]}  # 最後一列在影像上看不到
+    table = _node("t", "table", at_={"region": [0.1, 0.2, 0.7, 0.6], "grid": grid}, **tables.finish(5, 3, cells, 2))
+    title = _node("h", "text", text="量測", role="title")
+    manifest, module, cfg = plugin("densify_facts")
+    ctx = make_ctx({}, ['{"facts": [], "skipped": [{"ref": "n1", "reason": "只有主題名稱"}]}'])
+    result = module.run(ctx, [title, table], [], cfg)
+    assert [d.payload["text"] for d in result.outputs] == [
+        "量測：批號：L01；量測結果 / CD：45.2；量測結果 / 判定：OK",
+        "量測：批號：L01（同上）；量測結果 / CD：無；量測結果 / 判定：NG（紅底）",
+        "量測：批號：L02；量測結果 / CD：44.8；量測結果 / 判定：44.8（同左）"]
+    assert all(d.payload["origin"] == "program" and d.payload["topic"] == "量測" for d in result.outputs)
+    assert not any(list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
+    assert "45.2" not in ctx.calls[0]["prompt"]  # 表格不交給 model
+    rows = records(result, manifest, [title, table])
+    assert [at(r).get("region") for r in rows] == [[0.1, 0.4, 0.7, 0.5], [0.1, 0.5, 0.7, 0.6], [0.1, 0.2, 0.7, 0.6]]  # 看不到的列退回整張表
+    assert [at(r)["range"] for r in rows] == ["A3:C3", "A4:C4", "A5:C5"] and not any("grid" in at(r) for r in rows)
+    assert [(d.input_id, d.reason) for d in result.dropped] == [("h", "只有主題名稱")]
+
+    plain = _node("p", "table", **tables.finish(1, 2, [cell(0, 0, "甲"), cell(0, 1, "乙")]))  # 只有一列：判斷不出表頭
+    result = module.run(make_ctx({}), [plain], [], cfg)
+    assert [d.payload["text"] for d in result.outputs] == ["甲 | 乙"] and [(c.level, c.code, c.target) for c in result.checks] == [("warning", "table_header_unclear", "p")]
+
+
+def test_facts_from_the_model_are_verified():
+    """引用的代號要存在、數字與代號要出自引用的元素；不通過的不產出 [D139]。"""
+    nodes = [_node("h", "text", text="蝕刻異常", role="title"),
+             _node("a", "text", text="CH_PRESS 達 92 mTorr（UCL 85），觸發 ALM-2031", role="body"),
+             _node("b", "text", text="停機 7.5 hr", role="body"),
+             _node("c", "text", text="講者備忘：先講背景", role="note", visibility="retained", retained_as="notes"),
+             _node("d", "text", text="第 3 頁", role="footer")]
+    manifest, module, cfg = plugin("densify_facts")
+    fact = lambda text, *refs: {"text": text, "refs": list(refs)}
+    reply = lambda *facts, skipped=(): json.dumps({"facts": list(facts), "skipped": [{"ref": r, "reason": "頁碼"} for r in skipped]}, ensure_ascii=False)
+    ctx = make_ctx({}, [reply(fact("蝕刻異常：CH_PRESS 達 92 mTorr，超過 UCL 85", "n2"), fact("蝕刻異常觸發的警報是 ALM-2031", "n2"),
+                              fact("蝕刻異常：停機 8 hr", "n3"),               # 數字不在引用的元素裡
+                              fact("蝕刻異常：CH_PRESS 達 92 mTorr", "n3"),    # 引用錯了元素
+                              fact("蝕刻異常：停機很久", "n9"),                # 不存在的代號
+                              fact("講者打算先講背景", "n4"), skipped=["n1"])])
+    result = module.run(ctx, nodes, [], cfg)
+    prompt = ctx.calls[0]["prompt"]
+    assert "這一頁的主題：蝕刻異常" in prompt and "n2 [body] CH_PRESS 達 92 mTorr" in prompt and "n4 [note] 〔備忘稿〕講者備忘" in prompt
+    assert "第 3 頁" not in prompt  # 頁首頁尾不交給 model
+    assert [(d.payload["text"], [s["id"] for s in d.support]) for d in result.outputs] == [
+        ("蝕刻異常：CH_PRESS 達 92 mTorr，超過 UCL 85", ["a"]), ("蝕刻異常觸發的警報是 ALM-2031", ["a"]), ("〔備忘稿〕講者打算先講背景", ["c"])]
+    assert [d.payload.get("retained_as") for d in result.outputs] == [None, None, "notes"]  # 沿用依據的 node 的 visibility
+    assert all(d.payload["origin"] == "model" and not list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
+    (warning,) = result.checks
+    assert (warning.level, warning.code, warning.target) == ("warning", "fact_rejected", "h") and "第 1 頁：3 筆" in warning.detail and "8" in warning.detail
+    # 每個輸入都有交代：a、c 被引用，h 與 d 有略過的原因；b 沒有被引用也沒有被略過，留給框架記 input_unaccounted
+    assert {s["id"] for d in result.outputs for s in d.support} == {"a", "c"} and {d.input_id for d in result.dropped} == {"h", "d"}
+
+    result = module.run(make_ctx({}, [reply(fact("停機 8 hr", "n3"))]), nodes, [], cfg)  # 一頁沒有任何事實通過
+    assert not result.outputs and [(c.level, c.code) for c in result.checks] == [("warning", "fact_rejected"), ("error", "no_fact")]
+    ctx = make_ctx({}, ["不是 JSON", reply(fact("蝕刻異常：停機 7.5 hr", "n3"))])  # 回覆不是合格的 JSON：不讀快取重問一次
+    assert [d.payload["text"] for d in module.run(ctx, nodes, [], cfg).outputs] == ["蝕刻異常：停機 7.5 hr"] and [c["cache"] for c in ctx.calls] == [True, False]
+
+
 @pytest.mark.skipif(not shutil.which("soffice"), reason="需要 LibreOffice")
 def test_render_one_image_per_page(parsed):
     manifest, module, cfg = plugin("extract_render")
     result = module.run(make_ctx(parsed.blobs), [parsed.source], [], cfg)
     assert [d.support[0]["locator"] for d in result.outputs] == [{"page": 1, "kind": "slide"}, {"page": 2, "kind": "slide"}]
     assert all(parsed.blobs[d.payload["asset"]][:4] == b"\x89PNG" and d.payload["origin"] == "native" and "page" not in d.payload for d in result.outputs)
+
+
+# ---- 標示的裁決 [D145] ----
+def _hl_page():
+    """一頁：12 格紅底與 1 格綠底的表格、圖例、一段有螢光標示的文字、一個圈住文字的標記、純裝飾的藍色首欄。"""
+    from kmp import tables
+    red, green, blue = ({"name": n, "hex": h} for n, h in (("紅", "#FF0000"), ("綠", "#00B050"), ("藍", "#BDD7EE")))
+    cells = [{"row": 0, "col": c, "text": t} for c, t in enumerate(["批號", "W1", "W2", "W3"])]
+    for r in range(1, 6):
+        cells.append({"row": r, "col": 0, "text": f"L{r}", "fill": blue})
+        cells += [{"row": r, "col": c, "text": f"5{r}.{c}", **({"fill": red} if (r - 1) * 3 + c <= 12 else {"fill": green})} for c in range(1, 4)]
+    table = _node("t", "table", **tables.finish(6, 4, cells))
+    title = _node("h", "text", text="膜厚管制", role="title")
+    legend = _node("l", "text", text="紅色：超出 UCL 50 nm　綠色：正常", role="body")
+    sites = _node("s", "text", text="待確認：S2、S4 與 S5", role="body",
+                  spans=[{"start": 4, "end": 6, "marks": ["highlight"], "highlight": {"name": "黃", "hex": "#FFFF00"}},
+                         {"start": 7, "end": 9, "marks": ["highlight"], "highlight": {"name": "黃", "hex": "#FFFF00"}}])
+    circled = _node("c", "text", text="結論是偏高", role="body")
+    mark = {"id": "m", "type": "core/node.structure@0", "version": {"rev": 1}, "lineage": {"locators": [{"source": "src", "page": 1}]},
+            "payload": {"origin": "model", "kind": "mark", "mark": "circle", "members": ["shape-o", "c"], "target_text": "偏高"}}
+    return [title, table, legend, sites, circled, mark]
+
+
+def _verdicts(**groups):
+    return json.dumps({"groups": [{"id": i} | v for i, v in groups.items()]}, ensure_ascii=False)
+
+
+def test_highlight_groups_and_adjudicates():
+    """同一個對象上同一種標示是一組（12 格紅底一筆）；圖例、上下文產出，裝飾不產出也不警告 [D145]。"""
+    manifest, module, cfg = plugin("extract_highlight")
+    nodes = _hl_page()
+    reply = _verdicts(g1={"basis": "decorative"}, g2={"basis": "legend", "meaning": "超出 UCL 50 nm", "evidence": "紅色：超出 UCL 50 nm"},
+                      g3={"basis": "legend", "meaning": "正常", "evidence": "綠色：正常"}, g4={"basis": "context", "meaning": "待確認的站點"},
+                      g5={"basis": "unknown"})
+    ctx = make_ctx({}, [reply])
+    result = module.run(ctx, nodes, [], cfg)
+    prompt = ctx.calls[0]["prompt"]
+    assert len(ctx.calls) == 1 and ctx.calls[0]["response_format"]["type"] == "json_schema" and ctx.calls[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "g2 表格 e5 的 12 格" in prompt and "紅色底色" in prompt and "g4 文字 e3 中的「S2」「S4」：黃色螢光標示" in prompt and "g5 文字 e4 中的「偏高」：被圈起來" in prompt
+    assert "e2 [body] 紅色：超出 UCL 50 nm" in prompt
+    red, green, sites = result.outputs
+    assert all(d.type == "core/node.structure@0" and not list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
+    assert red.payload == {"origin": "model", "kind": "emphasis", "members": ["t"], "signal": "紅色底色", "basis": "legend", "meaning": "超出 UCL 50 nm",
+                           "evidence": "紅色：超出 UCL 50 nm", "cells": [{"row": r, "col": c} for r in range(1, 5) for c in range(1, 4)]}
+    assert [s["id"] for s in red.support] == ["t", "l"]  # 依據的原文所在的元素也在 support
+    assert (sites.payload["basis"], sites.payload["target_text"], "evidence" in sites.payload) == ("context", "S2、S4", False)
+    assert [(c.level, c.code, c.target) for c in result.checks] == [("info", "highlight_unknown", "c")]  # 看不出來：只記 info
+    assert {d.input_id: d.reason for d in result.dropped} == {"h": "沒有標示，或僅作為上下文", "c": "標示的意義看不出來", "m": "標示的意義看不出來"}
+
+
+def test_highlight_verifies_evidence_and_meaning():
+    """編造的圖例、原文沒有的數字：重問一次，仍不通過就不產出並記 highlight_unresolved [D145]。"""
+    manifest, module, cfg = plugin("extract_highlight")
+    nodes = _hl_page()[:3]  # 只剩紅底與綠底兩組
+    fake = _verdicts(g1={"basis": "decorative"}, g2={"basis": "legend", "meaning": "超出規格", "evidence": "紅色：超出規格上限"},
+                     g3={"basis": "context", "meaning": "低於 45 nm"})
+    ctx = make_ctx({}, [fake])
+    result = module.run(ctx, nodes, [], cfg)
+    assert len(ctx.calls) == 2 and "g2 的 evidence「紅色：超出規格上限」不是頁面原文" in ctx.calls[1]["prompt"] and "45" in ctx.calls[1]["prompt"]
+    assert not result.outputs and [(c.level, c.code, c.target) for c in result.checks] == [("warning", "highlight_unresolved", "t")] * 2
+    assert "第 1 頁" in result.checks[0].detail
+    fixed = _verdicts(g2={"basis": "legend", "meaning": "超出 UCL", "evidence": "紅色 ： 超出ＵＣＬ"}, g3={"basis": "decorative"})  # 全形、空白不影響比對
+    result = module.run(make_ctx({}, [fake, fixed]), nodes, [], cfg)
+    assert [d.payload["meaning"] for d in result.outputs] == ["超出 UCL"] and not result.checks
+    assert not module.run(make_ctx({}, ["x"]), [nodes[0]], [], cfg).outputs  # 沒有標示的頁不呼叫 model
+
+
+def test_emphasis_schema_requires_basis_and_evidence():
+    v = Draft202012Validator(SCHEMAS["core/node.structure@0"])
+    base = {"origin": "model", "kind": "emphasis", "members": ["t"]}
+    assert not list(v.iter_errors(base | {"note": "紅框"}))  # 既有的強調關係仍然合格
+    assert list(v.iter_errors(base | {"meaning": "超出 UCL"}))  # 有意義就要有依據
+    assert list(v.iter_errors(base | {"meaning": "超出 UCL", "basis": "legend"}))  # legend 要有原文
+    assert list(v.iter_errors(base | {"meaning": "超出 UCL", "basis": "guess"}))
+    assert not list(v.iter_errors(base | {"meaning": "超出 UCL", "basis": "context", "signal": "紅色底色", "cells": [{"row": 1, "col": 1}]}))
+
+
+def _judged(nodes):
+    manifest, module, cfg = plugin("extract_highlight")
+    reply = _verdicts(g1={"basis": "decorative"}, g2={"basis": "legend", "meaning": "超出 UCL", "evidence": "紅色：超出 UCL 50 nm"},
+                      g3={"basis": "decorative"}, g4={"basis": "context", "meaning": "待確認"}, g5={"basis": "unknown"})
+    return records(module.run(make_ctx({}, [reply]), nodes, [], cfg), manifest, nodes)
+
+
+def test_reading_and_facts_carry_the_meaning():
+    """頁單元寫出意義（context 用推測的語氣）；表格逐列的事實在句尾帶上該列被標示的格的意義 [D145]。"""
+    from kmp.reading import reader
+    nodes = _hl_page()
+    red, sites = judged = _judged(nodes)
+    text = reader(nodes + judged)
+    assert text(red).startswith("「批號 | W1 | W2 | W3") is False and "L1／W1：51.1" in text(red)
+    assert text(red).endswith("（紅色底色：表示超出 UCL）（依據頁面上的「紅色：超出 UCL 50 nm」）")
+    assert text(sites).endswith("中「S2、S4」（黃色螢光標示：可能表示待確認）")
+    manifest, module, cfg = plugin("densify_facts")
+    ctx = make_ctx({}, ['{"facts": [], "skipped": []}'])
+    result = module.run(ctx, nodes + judged, [], cfg)
+    rows = [d.payload["text"] for d in result.outputs]
+    assert rows[0].endswith("；W1、W2、W3的紅色底色表示超出 UCL") and rows[4] == "膜厚管制：批號：L5（藍底）；W1：55.1（綠底）；W2：55.2（綠底）；W3：55.3（綠底）"
+    assert rows[3].endswith("；W1、W2、W3的紅色底色表示超出 UCL") and [s["id"] for s in result.outputs[0].support][1:] == [red["id"]]
+    assert "表示超出 UCL" not in ctx.calls[0]["prompt"]  # 已寫進列的裁決不再交給 model
+    assert "可能表示待確認" in ctx.calls[0]["prompt"]
+
+
+def test_figure_and_page_get_the_highlights(parsed, ocred):
+    """圖片描述與整頁解讀的提示詞帶入已裁決的標示；整頁解讀不重複回報 [D145]。"""
+    inputs, _, _ = figure_inputs(parsed, ocred)
+    pic = ocred.pics[0]
+    judged = {"id": "hl", "type": "core/node.structure@0", "version": {"rev": 1}, "lineage": {"locators": [at(pic)]},
+              "payload": {"origin": "model", "kind": "emphasis", "members": [pic["id"]], "signal": "被打勾", "basis": "context", "meaning": "已確認"}}
+    manifest, module, cfg = plugin("extract_figure")
+    ctx = make_ctx(parsed.blobs, ["Yield 為 92.5%，下方標示 LCL"])
+    result = module.run(ctx, inputs + [judged], [], cfg)
+    assert "作者加在這張圖片上的標示（已裁決）：被打勾：可能表示已確認" in ctx.calls[0]["prompt"] and "已裁決" not in ctx.calls[1]["prompt"]
+    assert "hl" in {s["id"] for s in result.outputs[0].support}
+
+    page, image = page_inputs(parsed)
+    elems = sorted((n for n in page if "region" in at(n)), key=lambda n: (at(n)["region"][1], at(n)["region"][0]))
+    judged = judged | {"payload": judged["payload"] | {"members": [elems[1]["id"]], "signal": "紅色底色", "basis": "legend", "evidence": "x"}}
+    manifest, module, cfg = plugin("extract_page")
+    answer = json.dumps({"relations": [{"kind": "emphasis", "members": ["e2"]}, {"kind": "emphasis", "members": ["e3"]}], "unmatched": []})
+    ctx = make_ctx(parsed.blobs, [answer])
+    result = module.run(ctx, page + [judged], [], cfg)
+    assert "e2：紅色底色，表示已確認" in ctx.calls[0]["prompt"] and "emphasis：e2" not in ctx.calls[0]["prompt"]
+    assert [d.payload["members"] for d in result.outputs] == [[elems[2]["id"]]]
+
+
+def test_figure_type_classifier_settings(parsed, ocred):
+    """分類的 max_tokens 與 reasoning 可設定；預設的呼叫與改動前相同（不送 chat_template_kwargs）[D145]。"""
+    manifest, module, cfg = plugin("extract_figure_type")
+    ctx = make_ctx(parsed.blobs, ['{"type": "chart"}'])
+    module.run(ctx, ocred.pics, [], cfg)
+    assert all(c["max_tokens"] == 50 and "chat_template_kwargs" not in c for c in ctx.calls)
+    ctx = make_ctx(parsed.blobs, ['{"type": "chart"}'])
+    module.run(ctx, ocred.pics, [], cfg | {"classifier": cfg["classifier"] | {"max_tokens": 2000, "reasoning": True}})
+    assert all(c["max_tokens"] == 2000 and c["chat_template_kwargs"] == {"enable_thinking": True} for c in ctx.calls)

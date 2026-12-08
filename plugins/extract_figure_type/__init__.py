@@ -21,7 +21,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             continue
         url = f"data:{p['media_type']};base64,{base64.b64encode(ctx.blob.read(p['asset'])).decode()}"
         answer = ctx.model.call(cfg["model"], [{"role": "user", "content": [
-            {"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": url}}]}], temperature=0, max_tokens=50)
+            {"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": url}}]}], temperature=0, max_tokens=cfg["classifier"]["max_tokens"],
+            # 不開啟時不送這個選項：與改動前的呼叫相同，快取仍然命中 [D145]
+            **({"chat_template_kwargs": {"enable_thinking": True}} if cfg["classifier"]["reasoning"] else {}))
         # 名稱長的先比，免得 table 搶走 data_table 這類名稱；分類不出來時用 other
         kind = next((k for k in sorted(cfg["types"], key=len, reverse=True) if re.search(rf"(?<![A-Za-z0-9_]){re.escape(k)}(?![A-Za-z0-9_])", answer)), "other")
         vis = {k: p[k] for k in ("visibility", "retained_as") if k in p}

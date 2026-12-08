@@ -1,5 +1,5 @@
 name: core.extract.page
-version: 0.3.0
+version: 0.5.0
 stage: extract
 input_types: ["core/node.page_image@0", "core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.picture@0",
               "pptx/connector@0", "pptx/shape@0", "core/node.structure@0", "core/node.ocr@0", "core/node.figure@0"]
@@ -9,7 +9,7 @@ deterministic: false
 models: ["aird-35b-200k", "aird-35b"]
 unit_of_work: document
 optional: true
-prompt_variables: [elements, blocks, ocr_extra]
+prompt_variables: [elements, blocks, ocr_extra, highlights]
 config_schema:
   type: object
   additionalProperties: false
@@ -18,3 +18,12 @@ config_schema:
     max_tokens: {type: integer, minimum: 1}
     max_element_chars: {type: integer, minimum: 1}
     prompt: {type: string}
+    always: {type: boolean}
+    skip:
+      type: object
+      additionalProperties: false
+      properties:
+        background_area: {type: number, minimum: 0, maximum: 1}
+        side_overlap: {type: number, minimum: 0, maximum: 1}
+        margin: {type: number, minimum: 0, maximum: 1}
+        uncovered_area: {type: number, minimum: 0, maximum: 1}

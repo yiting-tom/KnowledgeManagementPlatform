@@ -1,13 +1,15 @@
 name: core.extract.figure
-version: 0.4.0
+version: 0.7.0
 stage: extract
-input_types: ["core/node.picture@0", "core/node.ocr@0", "core/node.figure_type@0", "core/node.text@0"]
-output_types: ["core/node.figure@0", "core/node.table@0"]   # 貼圖的表格另外轉成一張表 [D140]
+input_types: ["core/node.picture@0", "core/node.ocr@0", "core/node.figure_type@0", "core/node.text@0", "core/node.structure@0"]
+output_types: ["core/node.figure@0"]   # 貼圖的表格改由 core.extract.table_image 轉出 [D143]
+# 讀已裁決的標示（core/node.structure）；整頁解讀輸出 structure 又讀這裡的描述：以 before 排在它之前 [D145]
+before: ["core.extract.page"]
 deterministic: false
 models: ["aird-35b-200k", "aird-35b"]
 unit_of_work: document
 optional: true
-prompt_variables: [context, slide_title, nearby_text, row_header, col_header, ocr_text]
+prompt_variables: [context, slide_title, nearby_text, row_header, col_header, ocr_text, highlights]
 config_schema:
   type: object
   additionalProperties: false
@@ -20,8 +22,6 @@ config_schema:
     retries: {type: integer, minimum: 0, maximum: 5}
     retry_if_contains: {type: array, items: {type: string}}
     min_confidence: {type: number, minimum: 0, maximum: 1}
-    table_types: {type: array, items: {type: string}}
-    table_max_tokens: {type: integer, minimum: 1}
     types:               # 類型名稱 -> 描述用的提示詞。一定要有 other，且 other 不能略過
       type: object
       required: [other]

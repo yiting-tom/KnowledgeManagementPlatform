@@ -1,0 +1,96 @@
+"""圖片描述的數值核對 [D150]：描述裡的數值與代碼要在這張圖的 OCR 裡，或標成估計值。假的 model，不需要儲存。"""
+from types import SimpleNamespace
+
+import yaml
+from jsonschema import Draft202012Validator
+
+from kmp.types import SCHEMAS
+from kmp_platform.pipeline import load_package
+
+from .acceptance.helpers import REPO
+
+PATH = REPO / "plugins" / "extract_figure"
+_, figure = load_package(PATH)
+CFG = yaml.safe_load((PATH / "defaults.yaml").read_text(encoding="utf-8"))
+OCR = "FDC Dashboard\nLT-24107 / #07 CH_PRESS 92 mTorr USL 85\n112.5 1,234 ALM-2O31"  # 2O31：OCR 把 0 讀成 O
+
+
+def _rec(id_, kind, payload, region=(0.1, 0.2, 0.6, 0.8)):
+    return {"id": id_, "type": f"core/node.{kind}@0", "version": {"rev": 1},
+            "lineage": {"locators": [{"page": 1, "region": list(region)}]}, "payload": {"origin": "model"} | payload}
+
+
+def run(*answers, ocr=OCR, confidence=0.2):
+    calls, queue = [], list(answers)
+
+    def call(model, messages, *, cache=True, **options):
+        calls.append(messages[0]["content"][0]["text"])
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+    inputs = [_rec("pic", "picture", {"origin": "native", "asset": "a", "media_type": "image/png"}),
+              _rec("type", "figure_type", {"target": "pic", "figure_type": "chart"}),
+              _rec("title", "text", {"origin": "native", "text": "2024 Q3 FDC 報告 LT-55555", "role": "title"}, (0, 0, 1, 0.1))]
+    if ocr is not None:
+        inputs.append(_rec("ocr", "ocr", {"origin": "ocr", "target": "pic", "text": ocr,
+                                         "lines": [{"text": l, "bbox": [0, 0, 1, 1], "confidence": confidence} for l in ocr.splitlines()]}))
+    ctx = SimpleNamespace(model=SimpleNamespace(call=call), blob=SimpleNamespace(read=lambda a: b"png"))
+    result = figure.run(ctx, inputs, [], CFG)
+    return result, calls
+
+
+def test_supported_values_pass_without_retry():
+    """全形、千分位、單位黏著、代碼裡的 O/0 混淆、估計值與條列編號都不擋。"""
+    result, calls = run("1. 類型：FDC 圖\n2. LT-24107 的 #07 壓力 ９２ mTorr，超過 USL 85；112.5、1234；ALM-2031；平均 ≈88 mTorr，約 3–5 點")
+    [d] = result.outputs
+    assert len(calls) == 1 and not result.checks and "unsupported" not in d.payload
+    assert "≈" in calls[0] and "標題與附近文字裡的數值" in calls[0]  # 程式附加的規則
+
+
+def test_fabricated_and_miscopied_values_are_flagged_not_deleted():
+    """編造的批號、抄錯一位數（12.5 不是 112.5 的一部分）、周圍文字裡的代碼都不算依據；重問後仍不符就標示。"""
+    text = "LT-24107 壓力 93 mTorr（應為 92），數值 12.5；批號 LT-99999；報告 LT-55555"
+    result, calls = run(text)
+    [d] = result.outputs
+    assert len(calls) == 2 and "LT-99999" in calls[1] and "請輸出完整的描述" in calls[1]
+    assert d.payload["text"] == text and d.payload["unsupported"] == ["93", "12.5", "LT-99999", "LT-55555"]
+    assert [(c.level, c.code, c.target, c.detail) for c in result.checks if c.code == "figure_number_unsupported"] == [
+        ("warning", "figure_number_unsupported", "pic", "93、12.5、LT-99999、LT-55555")]
+    assert not list(Draft202012Validator(SCHEMAS["core/node.figure@0"]).iter_errors(d.payload))
+
+
+def test_retry_that_marks_estimates_is_accepted():
+    result, calls = run("缺陷 3 個，集中在邊緣", "缺陷 ≈3 個，集中在邊緣", ocr=None)  # 圖上沒有字：計數必須標成估計
+    [d] = result.outputs
+    assert len(calls) == 2 and "\n3\n" in calls[1]
+    assert d.payload["text"] == "缺陷 ≈3 個，集中在邊緣" and "unsupported" not in d.payload and not result.checks
+
+
+def test_one_retry_for_both_directions():
+    """OCR 讀到的沒寫（ocr_not_covered）與描述多寫的數值，合併成一次重問。"""
+    result, calls = run("數值 77", ocr="Yield 92.5%", confidence=0.99)
+    assert len(calls) == 2 and "92.5%" in calls[1] and "77" in calls[1].split("OCR 在圖上沒有讀到")[1]
+    assert sorted(c.code for c in result.checks) == ["figure_number_unsupported", "ocr_not_covered"]
+
+
+def test_numbers_extraction():
+    assert figure.numbers("1. 第 2 張：Q3 的 12.5nm、45%、1,234 與 ≈10~20") == [
+        ("Q3", False), ("12.5", False), ("45", False), ("1,234", False), ("10", True), ("20", True)]
+
+
+def test_labels_and_page_numbers():
+    """實測發現的誤擋：粗體的條列編號、提示詞要的「區塊 N」不取；p.12 的 12 對得上，112.5 裡的 12.5 對不上。"""
+    assert figure.numbers("**1. 呈現的結構**\n區塊 6：文字\n子圖 2") == []
+    assert figure.unsupported_numbers("頁碼 12，數值 12.5", "p.12 | 112.5") == ["12.5"]
+
+
+def test_confusable_mapping_does_not_break_glued_letters():
+    """OCR 把 LCL 45 讀成 LGL45：o/i/l 轉換會把它變成 1G145，原樣也要比。"""
+    assert figure.unsupported_numbers("LGL 45、LOT-A103", "-LGL45- | LOT-A1O3") == []
+
+
+def test_trailing_zeros_are_the_same_value():
+    assert figure.unsupported_numbers("刻度 5、12.5、12", "5.0 | 12.50 | 12.6") == ["12"]
+
+
+def test_dates_and_times_compare_as_a_whole():
+    """實測：OCR 有 2026/10/09，描述寫成 2026/09；逐個數字比都找得到，整串比才抓得到。"""
+    assert figure.unsupported_numbers("Date: 2026/09，14:41，頁 2/5，10/09", "2026/10/09 (Fri) 14:41 | 2 / 5") == ["2026/09"]

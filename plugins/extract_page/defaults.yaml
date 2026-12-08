@@ -3,9 +3,19 @@
 #   {elements}    該頁的元素清單，每行「代號 [類型] (x0, y0, x1, y1) 文字」；座標是佔頁面的比例
 #   {blocks}      程式已經依原生結構劃出的區塊（flow、table、group、contain）與成員代號
 #   {ocr_extra}   OCR 在整頁影像上讀到、但不屬於任何元素的文字
+#   {highlights}  已裁決意義的標示（core.extract.highlight），每行「代號：標示方式，意義」；不必再回報為 emphasis
 model: aird-35b-200k
 max_tokens: 2000
 max_element_chars: 200   # 每個元素帶入提示詞的字數上限
+
+# 需要時才解讀 [D152]：一頁沒有任何「需要看」的訊號（圖片或圖表、沒有文字的圖形、沒接上圖形的箭頭、左右並排的元素、
+# OCR 讀到元素以外的文字、元素以外的非背景區域）就不呼叫 model，留一筆 info page_not_read。
+always: false             # true：每頁都解讀（改動前的行為），用於比較與回退
+skip:
+  background_area: 0.9    # 圖形佔頁面的比例超過此值視為背景，不算元素
+  side_overlap: 0.3       # 兩個元素高度範圍重疊超過較矮者的這個比例、且左右分開，算並排
+  margin: 0.01            # 元素範圍往外放寬的比例（反鋸齒、陰影），算元素以外的區域時用
+  uncovered_area: 0.01    # 元素以外、與背景色不同的像素佔頁面超過此比例就解讀
 
 prompt: |
   這是一頁簡報的影像。它的內容已經拆成以下元素，文字都已取得，你不需要再抄寫文字。
@@ -16,6 +26,9 @@ prompt: |
 
   已知的區塊：
   {blocks}
+
+  已裁決意義的標示（不必再回報為 emphasis）：
+  {highlights}
 
   OCR 在整頁影像上讀到、但不屬於任何元素的文字：
   {ocr_extra}

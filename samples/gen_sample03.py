@@ -362,7 +362,7 @@ def build() -> dict:
          no_text=["XLSXOUT-38"])
     trap(9, "表格的截圖", ocr=["IMGTBL-45"])
     tables = [{"slide": 9, "origin": "native", "rows": 5, "cols": 3, "header_rows": 2},
-              {"slide": 9, "origin": "model", "rows": 4, "cols": 3, "fills": {"2,2": "紅"}}]
+              {"slide": 9, "origin": "ocr", "rows": 4, "cols": 3, "fills": {"2,2": "紅"}}]
 
     # ---- 10：套用樣式的表格 ----
     s = new_slide(prs, "表格的樣式")
@@ -394,6 +394,37 @@ def build() -> dict:
     tables.append({"slide": 11, "origin": "native", "rows": 31, "cols": 10, "cells": 310, "blank": sum((r + c) % 3 == 0 for r in range(1, 31) for c in range(1, 10)),
                    "fills": {"17,4": "紅"}})
 
+    # ---- 12：標示的意義 [D145] ----
+    s = new_slide(prs, "膜厚管制")
+    table = s.shapes.add_table(5, 4, Inches(0.5), Inches(1.4), Inches(6), Inches(2.5)).table
+    values = [["批號 HILITE-47", "W1", "W2", "W3"], ["L1", "48.2", "51.3", "49.0"], ["L2", "47.5", "48.8", "49.9"],
+              ["L3", "52.1", "50.6", "49.2"], ["L4", "46.9", "47.7", "48.4"]]
+    over = [(1, 2), (3, 1), (3, 2)]  # 超過 UCL 50 的格：紅底，圖例在表格下方
+    for r, row in enumerate(values):
+        for c, value in enumerate(row):
+            table.cell(r, c).text = value
+            if r and (c == 0 or (r, c) in over):  # 第一欄整欄淺藍：純裝飾的配色
+                table.cell(r, c).fill.solid()
+                table.cell(r, c).fill.fore_color.rgb = RED if c else RGBColor(0xBD, 0xD7, 0xEE)
+    box(s, "紅色：超出 UCL 50 nm", 0.5, 4.0, w=6, h=0.4)
+    box(s, "待確認的站點 HILITE-48", 7.0, 1.4, w=3, h=0.4)
+    sites = box(s, "", 7.0, 1.9, w=3, h=0.8)
+    para = sites.text_frame.paragraphs[0]
+    for text, marked in (("CD 量測：", False), ("S1", False), ("、", False), ("S2", True), ("、", False), ("S3", False), ("、", False), ("S4", True)):
+        run = para.add_run()
+        run.text = text
+        if marked:  # 螢光標示；頁面上沒有說明，意義只能由上方的標題推得
+            run._r.get_or_add_rPr().append(parse_xml(f'<a:highlight {NS}><a:srgbClr val="FFFF00"/></a:highlight>'))
+    trap(12, "標示與圖例仍是原文", text=["紅色：超出 UCL 50 nm", "CD 量測：S1、S2、S3、S4"])
+    tables.append({"slide": 12, "origin": "native", "rows": 5, "cols": 4,
+                   "fills": {f"{r},{c}": "紅" if c else "藍" for r in range(1, 5) for c in range(4) if c == 0 or (r, c) in over}})
+    # 標示的裁決（core.extract.highlight）的答案：basis 為 none 表示不應產出（裝飾或看不出來）；meaning 列出意義應含的字之一
+    highlights = [
+        {"slide": 12, "target": "table", "signal": "紅色底色", "cells": [list(x) for x in over], "basis": "legend",
+         "evidence": "紅色：超出 UCL 50 nm", "meaning": ["UCL", "管制", "超出"]},
+        {"slide": 12, "target": "text", "signal": "黃色螢光標示", "target_text": ["S2", "S4"], "basis": "context", "meaning": ["確認"]},
+        {"slide": 12, "target": "table", "signal": "藍色底色", "basis": "none"}]
+
     prs.core_properties.created = prs.core_properties.modified = datetime(2026, 12, 6)
     prs.save(OUT / "sample-03.pptx")
     expected = {"file": "sample-03.pptx", "slides": len(prs.slides),
@@ -402,6 +433,7 @@ def build() -> dict:
                 # 以下需要頁面影像或視覺 model，只在實際系統上核對（tests/conformance/run_sample03.py）
                 "marks": marks,     # 每筆要有一筆 kind 為 mark 的關係與它相符
                 "tables": tables,   # 每筆要有一張表格與它相符；fills 是應帶底色的格（"列,欄": 顏色），其餘的格不得帶底色
+                "highlights": highlights,  # 標示的裁決，逐筆核對見 tests/conformance/highlights.py
                 "traps": traps}
     (OUT / "sample-03.expected.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return expected

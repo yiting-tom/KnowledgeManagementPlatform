@@ -1,0 +1,151 @@
+{
+  "file": "sample-04.pptx",
+  "slides": 6,
+  "template": [
+    {
+      "type": "picture",
+      "template": "master",
+      "name": "Logo",
+      "pages": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "type": "text",
+      "template": "master",
+      "text": "機密等級：內部使用 CONF-42",
+      "role": "header",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "type": "text",
+      "template": "master",
+      "text": "文件編號 KM-SYN-0043 DOCNO-43",
+      "role": "footer",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "type": "picture",
+      "template": "master",
+      "name": "background",
+      "pages": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ]
+    },
+    {
+      "type": "picture",
+      "template": "layout",
+      "name": "Deco",
+      "pages": [
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "type": "text",
+      "template": "layout",
+      "text": "部門：製程整合 DEPT-46",
+      "role": "footer",
+      "pages": [
+        3,
+        4
+      ]
+    },
+    {
+      "type": "text",
+      "template": "placeholder",
+      "text": "KMP 合成樣本 FOOTER-47",
+      "role": "footer",
+      "pages": [
+        1,
+        2,
+        4,
+        5
+      ]
+    },
+    {
+      "type": "text",
+      "template": "placeholder",
+      "text": "2026-12-08",
+      "role": "footer",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "type": "text",
+      "template": "placeholder",
+      "text": "1",
+      "role": "footer",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "type": "text",
+      "template": "placeholder",
+      "text": "2",
+      "role": "footer",
+      "pages": [
+        2
+      ]
+    },
+    {
+      "type": "text",
+      "template": "placeholder",
+      "text": "5",
+      "role": "footer",
+      "pages": [
+        5
+      ]
+    },
+    {
+      "type": "text",
+      "template": "placeholder",
+      "text": "6",
+      "role": "footer",
+      "pages": [
+        6
+      ]
+    }
+  ],
+  "not_template": [
+    {
+      "type": "picture",
+      "name": "background",
+      "pages": [
+        4
+      ]
+    }
+  ],
+  "absent": [
+    "Band"
+  ],
+  "checks": [
+    [
+      "info",
+      "excluded_occluded",
+      5
+    ]
+  ]
+}

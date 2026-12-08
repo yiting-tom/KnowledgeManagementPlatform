@@ -1,0 +1,52 @@
+{
+ "file": "09-filter-chips.png",
+ "note": "麵包屑、頁面標題、篩選標籤列與搜尋框；全框線；下方分頁",
+ "size": [
+  1000,
+  540
+ ],
+ "tables": [
+  {
+   "bbox": [
+    0.02,
+    0.237,
+    0.98,
+    0.4889
+   ],
+   "rows": [
+    [
+     "ID",
+     "Tool",
+     "Issue",
+     "Severity",
+     "Owner",
+     "Due"
+    ],
+    [
+     "EXC-0912",
+     "EX-07",
+     "CH pressure OOC",
+     "High",
+     "PIE",
+     "11/08"
+    ],
+    [
+     "EXC-0915",
+     "EX-09",
+     "Particle adders",
+     "High",
+     "EQ",
+     "11/10"
+    ],
+    [
+     "EXC-0921",
+     "CVD-02",
+     "Thickness drift",
+     "High",
+     "PIE",
+     "11/15"
+    ]
+   ]
+  }
+ ]
+}

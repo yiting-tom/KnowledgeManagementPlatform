@@ -1,0 +1,18 @@
+name: core.densify.facts
+version: 0.1.0
+stage: densify
+input_types: ["core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.figure@0", "core/node.ocr@0",
+              "core/node.structure@0"]
+output_types: ["core/unit.fact@0"]
+deterministic: false
+models: ["aird-35b-200k", "aird-35b"]
+unit_of_work: document
+optional: true   # 關閉時只剩頁單元（core.densify.basic），pipeline 照常走完
+prompt_variables: [topic, nodes]
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    model: {type: string}
+    max_tokens: {type: integer, minimum: 1}
+    prompt: {type: string}

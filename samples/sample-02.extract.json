@@ -1,0 +1,1599 @@
+{
+ "file": "sample-02.pptx",
+ "generator": "gen_sample02.py",
+ "note": "Extract 的逐項答案 [D148]。原生內容由 python-pptx 讀出初稿後對照 gen_sample02.py 逐項校對；tests/test_extract_score.py 核對它與 pptx 沒有脫節。圖片描述的答案由 sample-02.expected.json 裡 kind 為 image-only 的事實推導；貼圖表格的答案在 tests/conformance/table_images.py。",
+ "text_complete": true,
+ "text": [
+  {
+   "slide": 1,
+   "text": "EX-07 CH-B Pressure OOC — RCA & CA Summary"
+  },
+  {
+   "slide": 1,
+   "text": "PIE Etch Weekly | W45 | p.1"
+  },
+  {
+   "slide": 1,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 1,
+   "text": "• 10/09 14:32 EX-07 CH-B 發生 CH_PRESS OOC（92 mTorr，UCL 85），FDC trigger ALM-2031"
+  },
+  {
+   "slide": 1,
+   "text": "• Impact：1 lot（LT-24107, 25 wfrs）hold；#05–#07 KLA scan，#07 defect count 58 → rework"
+  },
+  {
+   "slide": 1,
+   "text": "• RC：lid O-ring（FKM）使用 5.5 個月後 compression 由 18% 降至 9%（min. 12%），造成 chamber leak"
+  },
+  {
+   "slide": 1,
+   "text": "• Leak rate 8.2 mTorr/10 min（spec ≤ 5）；He leak check 於 lid 側有 response"
+  },
+  {
+   "slide": 1,
+   "text": "• CA：10/09 PM 更換 O-ring；PM 後 leak rate 1.2，W42 起 defect count 回到 baseline（≤ 25）"
+  },
+  {
+   "slide": 1,
+   "text": "• PA：O-ring 更換週期 6 → 4 個月；FDC CH_PRESS UCL 85 → 80；fan-out 到 EX-05 / EX-06"
+  },
+  {
+   "slide": 1,
+   "text": "• Yield：LT-24107 CP yield 88.5%（baseline 96%）；W42 之後 lots ≥ 95.8%"
+  },
+  {
+   "slide": 1,
+   "text": "OOC：92 mTorr"
+  },
+  {
+   "slide": 1,
+   "text": "（LT-24107）"
+  },
+  {
+   "slide": 1,
+   "text": "前 4 lots 已有 drift"
+  },
+  {
+   "slide": 1,
+   "text": "Status：Closed (W45)"
+  },
+  {
+   "slide": 1,
+   "text": "Abbr.：RCA = root cause analysis；CA / PA = corrective / preventive action；OOC = out of control"
+  },
+  {
+   "slide": 1,
+   "text": "• SPC rule：1 point > UCL → MES auto hold（rule R-117）"
+  },
+  {
+   "slide": 1,
+   "text": "• OOC 前 4 lots 連續上升（70 → 71 → 74 → 78），WECO rule 未啟用，未 alarm"
+  },
+  {
+   "slide": 1,
+   "text": "• 建議加開 trend rule（6 points in a row increasing）"
+  },
+  {
+   "slide": 2,
+   "text": "Timeline & Evidence（10/09）"
+  },
+  {
+   "slide": 2,
+   "text": "PIE Etch Weekly | W45 | p.2"
+  },
+  {
+   "slide": 2,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 2,
+   "text": "leak rate 超 spec 64%"
+  },
+  {
+   "slide": 2,
+   "text": "① first OOC 14:32"
+  },
+  {
+   "slide": 2,
+   "text": "• 從 first OOC 到 hold 約 1 min；到 mail 通知 9 min"
+  },
+  {
+   "slide": 2,
+   "text": "• #07 在 OOC 期間跑完 ME step → 需 KLA scan 判定"
+  },
+  {
+   "slide": 2,
+   "text": "• Tool down time：14:33–22:05，共 7.5 hr"
+  },
+  {
+   "slide": 2,
+   "text": "EQ report（人工通報）"
+  },
+  {
+   "slide": 2,
+   "text": "System log（自動紀錄）"
+  },
+  {
+   "slide": 3,
+   "text": "Defect Analysis — LT-24107 #07（KLA + SEM review）"
+  },
+  {
+   "slide": 3,
+   "text": "PIE Etch Weekly | W45 | p.3"
+  },
+  {
+   "slide": 3,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 3,
+   "text": "Particle 集中在 7–9 點鐘方向 edge"
+  },
+  {
+   "slide": 3,
+   "text": "Particle ~0.4 µm；EDX：C / F / O → FKM"
+  },
+  {
+   "slide": 3,
+   "text": "• #07 particle 41 ea 佔 70.7%，集中在 wafer edge（lid O-ring 正下方的區域）；#05、#06 在 OOC 前完成，defect 接近 baseline"
+  },
+  {
+   "slide": 3,
+   "text": "• SEM / EDX：particle 成分為 C、F、O，與 FKM O-ring 一致，排除 chamber wall polymer peeling（應含 Si / Cl）"
+  },
+  {
+   "slide": 3,
+   "text": "• Scratch、Residue 數量與 baseline 相同，判定與本次 event 無關"
+  },
+  {
+   "slide": 4,
+   "text": "Root Cause — Lid O-ring Wear-out"
+  },
+  {
+   "slide": 4,
+   "text": "PIE Etch Weekly | W45 | p.4"
+  },
+  {
+   "slide": 4,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 4,
+   "text": "Why 1"
+  },
+  {
+   "slide": 4,
+   "text": "CH_PRESS OOC"
+  },
+  {
+   "slide": 4,
+   "text": "Why 2"
+  },
+  {
+   "slide": 4,
+   "text": "Chamber leak"
+  },
+  {
+   "slide": 4,
+   "text": "8.2 mTorr/10min"
+  },
+  {
+   "slide": 4,
+   "text": "Why 3"
+  },
+  {
+   "slide": 4,
+   "text": "Lid O-ring"
+  },
+  {
+   "slide": 4,
+   "text": "compression 9%"
+  },
+  {
+   "slide": 4,
+   "text": "Why 4"
+  },
+  {
+   "slide": 4,
+   "text": "使用 5.5 個月"
+  },
+  {
+   "slide": 4,
+   "text": "plasma 侵蝕"
+  },
+  {
+   "slide": 4,
+   "text": "Why 5"
+  },
+  {
+   "slide": 4,
+   "text": "PM cycle 6 個月"
+  },
+  {
+   "slide": 4,
+   "text": "沿用 vendor spec"
+  },
+  {
+   "slide": 4,
+   "text": "• Vendor spec 6 個月是以 O2 clean 為主的 process 訂定；PLY-ET-03 使用 Cl2 / HBr，RF hr 相同下 seal 劣化較快"
+  },
+  {
+   "slide": 4,
+   "text": "• EX-05 / EX-06 的 O-ring 已使用 3 / 4.5 個月，leak rate 1.4 / 2.9 mTorr/10 min（尚在 spec 內）"
+  },
+  {
+   "slide": 5,
+   "text": "Process Flow & FDC Data Flow"
+  },
+  {
+   "slide": 5,
+   "text": "PIE Etch Weekly | W45 | p.5"
+  },
+  {
+   "slide": 5,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 5,
+   "text": "Tool sensor"
+  },
+  {
+   "slide": 5,
+   "text": "(CH_PRESS, TV_POS)"
+  },
+  {
+   "slide": 5,
+   "text": "EAP"
+  },
+  {
+   "slide": 5,
+   "text": "FDC"
+  },
+  {
+   "slide": 5,
+   "text": "(1 Hz raw)"
+  },
+  {
+   "slide": 5,
+   "text": "SPC"
+  },
+  {
+   "slide": 5,
+   "text": "(mean / lot)"
+  },
+  {
+   "slide": 5,
+   "text": "MES"
+  },
+  {
+   "slide": 5,
+   "text": "(hold rule R-117)"
+  },
+  {
+   "slide": 5,
+   "text": "Mail / SMS"
+  },
+  {
+   "slide": 5,
+   "text": "alert"
+  },
+  {
+   "slide": 5,
+   "text": "FDC data flow（現況）"
+  },
+  {
+   "slide": 5,
+   "text": "SPC 只看 lot mean → 單片 excursion 會被平均掉"
+  },
+  {
+   "slide": 5,
+   "text": "• ME step setpoint 65 mTorr；OOC 當下 actual 92（+42%）"
+  },
+  {
+   "slide": 5,
+   "text": "• ME 以 EPD 結束，壓力偏高時 ER 下降，step time 由約 45 s 拉長到 61 s"
+  },
+  {
+   "slide": 5,
+   "text": "• PA：SPC 增加 wafer-level max chart；FDC UCL 85 → 80"
+  },
+  {
+   "slide": 5,
+   "text": "• Q-time 未受影響（hold 於 etch 後）"
+  },
+  {
+   "slide": 6,
+   "text": "Verification — Leak Rate / Defect / Yield"
+  },
+  {
+   "slide": 6,
+   "text": "PIE Etch Weekly | W45 | p.6"
+  },
+  {
+   "slide": 6,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 6,
+   "text": "• Leak rate 與 defect count 高度相關（R² = 0.99，n = 8 lots）；leak rate < 5 時 defect count ≤ 25"
+  },
+  {
+   "slide": 6,
+   "text": "• PM 後 EX-07 CP yield 由 88.5% 回到 96.9%，與 EX-05 / EX-06 同水準"
+  },
+  {
+   "slide": 6,
+   "text": "• Post-PM qual：particle adder 3 ea（spec ≤ 10）、ER 418 nm/min（target 420 ±10）、unif. 1.9%（spec ≤ 3%）"
+  },
+  {
+   "slide": 6,
+   "text": "• 11/06 追蹤 leak rate 1.3，無 drift → 判定 CA 有效"
+  },
+  {
+   "slide": 6,
+   "text": "• EX-06 leak rate 2.9 已達 spec 的 58%，建議提前於 W47 PM 更換"
+  },
+  {
+   "slide": 7,
+   "text": "Reference — Literature & Previous Review"
+  },
+  {
+   "slide": 7,
+   "text": "PIE Etch Weekly | W45 | p.7"
+  },
+  {
+   "slide": 7,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 7,
+   "text": "約 5 個月後超過 spec"
+  },
+  {
+   "slide": 7,
+   "text": "↑ 2026 Q2 PM review 沿用 vendor spec 6 個月"
+  },
+  {
+   "slide": 7,
+   "text": "• 文獻：12 個 chamber、9 個月的量測，前 4 個月 leak rate < 2，之後快速上升，建議 lid seal 4 個月更換"
+  },
+  {
+   "slide": 7,
+   "text": "• 與本次 EX-07 的 5.5 個月、8.2 mTorr/10 min 一致"
+  },
+  {
+   "slide": 7,
+   "text": "• Q2 review 的 MTBC 310 RF hr 不受本次變更影響"
+  },
+  {
+   "slide": 8,
+   "text": "Leak Mechanism & OCAP Path"
+  },
+  {
+   "slide": 8,
+   "text": "PIE Etch Weekly | W45 | p.8"
+  },
+  {
+   "slide": 8,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 8,
+   "text": "本次"
+  },
+  {
+   "slide": 8,
+   "text": "路徑"
+  },
+  {
+   "slide": 8,
+   "text": "8.2 > 5 → Yes"
+  },
+  {
+   "slide": 8,
+   "text": "Lid (Al, anodized)"
+  },
+  {
+   "slide": 8,
+   "text": "plasma (Cl2 / HBr)"
+  },
+  {
+   "slide": 8,
+   "text": "ESC"
+  },
+  {
+   "slide": 8,
+   "text": "air in-leak"
+  },
+  {
+   "slide": 8,
+   "text": "(N2 / O2 / H2O)"
+  },
+  {
+   "slide": 8,
+   "text": "new seal"
+  },
+  {
+   "slide": 8,
+   "text": "comp. 18%"
+  },
+  {
+   "slide": 8,
+   "text": "worn"
+  },
+  {
+   "slide": 8,
+   "text": "9%"
+  },
+  {
+   "slide": 8,
+   "text": "FKM particle → wafer edge"
+  },
+  {
+   "slide": 8,
+   "text": "to TV / TMP"
+  },
+  {
+   "slide": 8,
+   "text": "wafer"
+  },
+  {
+   "slide": 8,
+   "text": "① Leak path"
+  },
+  {
+   "slide": 8,
+   "text": "② Impact zone"
+  },
+  {
+   "slide": 8,
+   "text": "• ① Lid seal compression 不足 → air in-leak，CH_PRESS 上升、TV 開度加大補償（TV_POS 78%）"
+  },
+  {
+   "slide": 8,
+   "text": "• ② O-ring 表面被 plasma 侵蝕後剝落，FKM particle 落在最近的 wafer edge（7–9 點鐘方向）"
+  },
+  {
+   "slide": 8,
+   "text": "• In-leak 的 O2 / H2O 同時使 ER 下降，EPD time 拉長"
+  },
+  {
+   "slide": 8,
+   "text": "• 本次依 OCAP-ET-017 Rev.B 走 Yes path；PIE disposition 於 2.5 hr 內完成（spec ≤ 4 hr）"
+  },
+  {
+   "slide": 8,
+   "text": "• OCAP response time：hold ≤ 2 min、EQ on-site ≤ 15 min、PIE disposition ≤ 4 hr"
+  },
+  {
+   "slide": 8,
+   "text": "• 本次 hold 1 min、EQ on-site 12 min，皆符合"
+  },
+  {
+   "slide": 9,
+   "text": "PFA（SEM / TEM）, Site Check & Fan-out Monitoring"
+  },
+  {
+   "slide": 9,
+   "text": "PIE Etch Weekly | W45 | p.9"
+  },
+  {
+   "slide": 9,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 9,
+   "text": "X-SEM：trench bottom 有 residue，CD 48 nm（target 50 ±3）"
+  },
+  {
+   "slide": 9,
+   "text": "TEM：gate oxide 2.1 nm，無 pitting → poly etch 未 punch-through"
+  },
+  {
+   "slide": 9,
+   "text": "Bulk gas yard（N2 × 4）"
+  },
+  {
+   "slide": 9,
+   "text": "空拍巡檢（10/10）：bulk gas yard 無施工、無 tank 切換 → 排除 gas supply 因素"
+  },
+  {
+   "slide": 9,
+   "text": "FDC viewer 截圖：TV_POS 於 14:30–14:41 超過 USL"
+  },
+  {
+   "slide": 9,
+   "text": "■ > 5（NG）　■ 2.5–5（watch）　■ < 2.5（OK）　EX-06 連續 5 週上升"
+  },
+  {
+   "slide": 9,
+   "text": "• PFA 確認 gate oxide 完整，#07 rework 可行；EX-06 leak rate 3.4 持續上升，W47 PM 更換不再延後；EX-08（O-ring age 1 個月）作為 reference"
+  },
+  {
+   "slide": 10,
+   "text": "Action Items & Schedule"
+  },
+  {
+   "slide": 10,
+   "text": "PIE Etch Weekly | W45 | p.10"
+  },
+  {
+   "slide": 10,
+   "text": "虛構範例資料，僅供系統測試 / Fictional data for system testing"
+  },
+  {
+   "slide": 10,
+   "text": "Schedule（W45–W52）"
+  },
+  {
+   "slide": 10,
+   "text": "W45"
+  },
+  {
+   "slide": 10,
+   "text": "W46"
+  },
+  {
+   "slide": 10,
+   "text": "W47"
+  },
+  {
+   "slide": 10,
+   "text": "W48"
+  },
+  {
+   "slide": 10,
+   "text": "W49"
+  },
+  {
+   "slide": 10,
+   "text": "W50"
+  },
+  {
+   "slide": 10,
+   "text": "W51"
+  },
+  {
+   "slide": 10,
+   "text": "W52"
+  },
+  {
+   "slide": 10,
+   "text": "#1"
+  },
+  {
+   "slide": 10,
+   "text": "#2"
+  },
+  {
+   "slide": 10,
+   "text": "#3"
+  },
+  {
+   "slide": 10,
+   "text": "#4"
+  },
+  {
+   "slide": 10,
+   "text": "#5"
+  },
+  {
+   "slide": 10,
+   "text": "#6"
+  },
+  {
+   "slide": 10,
+   "text": "• #3、#4 需 PIE / IT 協調 SPC chart 設定，預計 W50 完成 UAT"
+  },
+  {
+   "slide": 10,
+   "text": "• #6 LT-24107 rework 後 CP 預計 W52 出，若 yield < 93% 需開 MRB"
+  },
+  {
+   "slide": 10,
+   "text": "• 本案 8D-2026-0412 於 W45 結案，PA 追蹤至 2027 Q1"
+  },
+  {
+   "slide": 10,
+   "text": "Abbreviation"
+  },
+  {
+   "slide": 10,
+   "text": "FDC fault detection & classification ｜ SPC statistical process control ｜ MES manufacturing execution system ｜ EAP equipment automation program ｜ PM preventive maintenance"
+  },
+  {
+   "slide": 10,
+   "text": "TV throttle valve ｜ TMP turbo molecular pump ｜ ESC electrostatic chuck ｜ EPD end-point detection ｜ ME / OE / BT main etch / over etch / break-through ｜ ER etch rate"
+  },
+  {
+   "slide": 10,
+   "text": "CP chip probing ｜ MTBC mean time between cleans ｜ MRB material review board ｜ UAT user acceptance test ｜ YE yield enhancement ｜ PIE process integration engineering"
+  }
+ ],
+ "tables": [
+  {
+   "slide": 1,
+   "header_rows": 1,
+   "cells": [
+    [
+     "Tool / CH",
+     "Recipe",
+     "Lot",
+     "Owner",
+     "8D No."
+    ],
+    [
+     "EX-07 / B",
+     "PLY-ET-03",
+     "LT-24107",
+     "PIE Etch",
+     "8D-2026-0412"
+    ]
+   ],
+   "fills": {}
+  },
+  {
+   "slide": 2,
+   "header_rows": 1,
+   "cells": [
+    [
+     "Time",
+     "Event",
+     "By"
+    ],
+    [
+     "14:32",
+     "CH_PRESS OOC, ALM-2031",
+     "FDC"
+    ],
+    [
+     "14:33",
+     "Lot LT-24107 auto hold (R-117)",
+     "MES"
+    ],
+    [
+     "14:41",
+     "Mail to PIE / MFG / YE",
+     "EQ"
+    ],
+    [
+     "15:10",
+     "Leak rate check 8.2 mTorr/10 min",
+     "EQ"
+    ],
+    [
+     "19:30–21:40",
+     "PM：更換 lid O-ring，seasoning 5 wfrs",
+     "EQ"
+    ],
+    [
+     "22:05",
+     "Release to production",
+     "MFG"
+    ]
+   ],
+   "fills": {}
+  },
+  {
+   "slide": 3,
+   "header_rows": 1,
+   "cells": [
+    [
+     "Wafer",
+     "Total",
+     "Particle",
+     "Scratch",
+     "Residue",
+     "Disposition"
+    ],
+    [
+     "#05",
+     "21",
+     "12",
+     "5",
+     "4",
+     "Pass"
+    ],
+    [
+     "#06",
+     "27",
+     "18",
+     "5",
+     "4",
+     "Pass (waive)"
+    ],
+    [
+     "#07",
+     "58",
+     "41",
+     "9",
+     "8",
+     "Rework"
+    ]
+   ],
+   "fills": {}
+  },
+  {
+   "slide": 9,
+   "header_rows": 2,
+   "cells": [
+    [
+     "Tool",
+     "Leak rate (mTorr/10 min)",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "",
+     "W41",
+     "W42",
+     "W43",
+     "W44",
+     "W45"
+    ],
+    [
+     "EX-05",
+     "1.3",
+     "1.4",
+     "1.4",
+     "1.5",
+     "1.5"
+    ],
+    [
+     "EX-06",
+     "2.6",
+     "2.9",
+     "3.1",
+     "3.3",
+     "3.4"
+    ],
+    [
+     "EX-07",
+     "8.2",
+     "1.2",
+     "1.2",
+     "1.3",
+     "1.3"
+    ],
+    [
+     "EX-08",
+     "1.0",
+     "1.0",
+     "1.1",
+     "1.1",
+     "1.1"
+    ]
+   ],
+   "fills": {
+    "2,1": "綠",
+    "2,2": "綠",
+    "2,3": "綠",
+    "2,4": "綠",
+    "2,5": "綠",
+    "3,1": "黃",
+    "3,2": "黃",
+    "3,3": "黃",
+    "3,4": "黃",
+    "3,5": "黃",
+    "4,1": "紅",
+    "4,2": "綠",
+    "4,3": "綠",
+    "4,4": "綠",
+    "4,5": "綠",
+    "5,1": "綠",
+    "5,2": "綠",
+    "5,3": "綠",
+    "5,4": "綠",
+    "5,5": "綠"
+   },
+   "merged": [
+    [
+     0,
+     0,
+     2,
+     1
+    ],
+    [
+     0,
+     1,
+     1,
+     5
+    ]
+   ]
+  },
+  {
+   "slide": 10,
+   "header_rows": 1,
+   "cells": [
+    [
+     "#",
+     "Action",
+     "Type",
+     "Owner",
+     "Due",
+     "Status"
+    ],
+    [
+     "1",
+     "EX-07 CH-B lid O-ring 更換",
+     "CA",
+     "EQ",
+     "10/09",
+     "Done"
+    ],
+    [
+     "2",
+     "O-ring PM cycle 6 → 4 個月（PM checklist rev. D）",
+     "PA",
+     "EQ",
+     "12/05",
+     "Done"
+    ],
+    [
+     "3",
+     "FDC CH_PRESS UCL 85 → 80 mTorr（PLY-ET-03）",
+     "PA",
+     "PIE",
+     "12/12",
+     "On-going"
+    ],
+    [
+     "4",
+     "SPC 增加 wafer-level max chart 與 trend rule",
+     "PA",
+     "PIE / IT",
+     "12/19",
+     "On-going"
+    ],
+    [
+     "5",
+     "Fan-out：EX-05 / EX-06 leak check，EX-06 於 W47 更換",
+     "PA",
+     "EQ",
+     "11/21",
+     "Done"
+    ],
+    [
+     "6",
+     "LT-24107 #07 rework 後 CP 追蹤",
+     "Follow-up",
+     "YE",
+     "12/26",
+     "Open"
+    ]
+   ],
+   "fills": {}
+  }
+ ],
+ "charts": [
+  {
+   "slide": 6,
+   "series": [
+    {
+     "name": "Before (W41)",
+     "points": [
+      [
+       "EX-05",
+       96.1
+      ],
+      [
+       "EX-06",
+       95.8
+      ],
+      [
+       "EX-07",
+       88.5
+      ]
+     ]
+    },
+    {
+     "name": "After (W42–W45)",
+     "points": [
+      [
+       "EX-05",
+       96.3
+      ],
+      [
+       "EX-06",
+       96
+      ],
+      [
+       "EX-07",
+       96.9
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "slide": 9,
+   "series": [
+    {
+     "name": "EX-05",
+     "points": [
+      [
+       "W41",
+       1.3
+      ],
+      [
+       "W42",
+       1.4
+      ],
+      [
+       "W43",
+       1.4
+      ],
+      [
+       "W44",
+       1.5
+      ],
+      [
+       "W45",
+       1.5
+      ]
+     ]
+    },
+    {
+     "name": "EX-06",
+     "points": [
+      [
+       "W41",
+       2.6
+      ],
+      [
+       "W42",
+       2.9
+      ],
+      [
+       "W43",
+       3.1
+      ],
+      [
+       "W44",
+       3.3
+      ],
+      [
+       "W45",
+       3.4
+      ]
+     ]
+    },
+    {
+     "name": "EX-07",
+     "points": [
+      [
+       "W41",
+       8.2
+      ],
+      [
+       "W42",
+       1.2
+      ],
+      [
+       "W43",
+       1.2
+      ],
+      [
+       "W44",
+       1.3
+      ],
+      [
+       "W45",
+       1.3
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "pictures": [
+  {
+   "slide": 1,
+   "at": [
+    7.0,
+    1.05
+   ],
+   "what": "SPC 管制圖（img_spc）",
+   "type": [
+    "chart"
+   ],
+   "ocr": [
+    "SPC: CH_PRESS mean / lot",
+    "UCL 85",
+    "CL 65",
+    "LCL 45",
+    "lot seq.",
+    "mTorr"
+   ]
+  },
+  {
+   "slide": 2,
+   "at": [
+    0.35,
+    1.05
+   ],
+   "what": "信件截圖（img_email）",
+   "type": [
+    "text"
+   ],
+   "ocr": [
+    "EQ On-call <eq-oncall@example.local>",
+    "PIE Etch Team",
+    "2026/10/09 (Fri) 14:41",
+    "[EX-07] CH-B pressure OOC, lot LT-24107 on hold",
+    "leak rate check = 8.2 mTorr / 10 min（spec ≤ 5）",
+    "ETA 22:00 release to production"
+   ]
+  },
+  {
+   "slide": 2,
+   "at": [
+    6.65,
+    1.05
+   ],
+   "what": "FDC Dashboard 網頁截圖（img_web）",
+   "type": [
+    "slide_screenshot",
+    "table"
+   ],
+   "ocr": [
+    "FDC Dashboard – EX-07",
+    "Recipe: PLY-ET-03",
+    "LT-24107 / #07",
+    "92 mTorr",
+    "ALM-2031",
+    "TV_POS",
+    "ALM-2032",
+    "Summary: 3 OOC events / 1 lot affected / hold by MES rule R-117"
+   ]
+  },
+  {
+   "slide": 3,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "wafer map（img_wafer_map）",
+   "type": [
+    "wafer_map"
+   ],
+   "ocr": [
+    "LT-24107 #07  Defect Map (total 58)",
+    "Particle (41)",
+    "Scratch (9)",
+    "Residue (8)"
+   ]
+  },
+  {
+   "slide": 3,
+   "at": [
+    4.6,
+    1.0
+   ],
+   "what": "Pareto 圖（img_pareto）",
+   "type": [
+    "chart"
+   ],
+   "ocr": [
+    "Defect Pareto by type (#07, KLA scan)",
+    "Particle",
+    "Scratch",
+    "Residue",
+    "41",
+    "cum. %"
+   ]
+  },
+  {
+   "slide": 3,
+   "at": [
+    9.3,
+    1.0
+   ],
+   "what": "SEM 影像（img_sem）",
+   "type": [
+    "photo"
+   ],
+   "ocr": [
+    "SEM 20.0kX  5.0kV  WD 4.1mm",
+    "500 nm",
+    "EDX: C, F, O (fluoro-elastomer)"
+   ]
+  },
+  {
+   "slide": 4,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "機台示意圖（img_chamber）",
+   "type": [
+    "diagram"
+   ],
+   "ocr": [
+    "EX-07 CH-B schematic (not to scale)",
+    "Lid O-ring ← leak point",
+    "Gas inlet (Cl2 / HBr / O2)",
+    "TV (throttle valve)",
+    "RF 13.56 MHz",
+    "TMP",
+    "ESC"
+   ]
+  },
+  {
+   "slide": 4,
+   "at": [
+    6.75,
+    1.0
+   ],
+   "what": "設計圖（img_drawing）",
+   "type": [
+    "diagram"
+   ],
+   "ocr": [
+    "DETAIL A – LID SEAL GROOVE (SCALE 10:1)",
+    "W 3.60 ±0.05",
+    "D 2.40 ±0.03",
+    "O-ring Ø3.53 (AS568-240, FKM)",
+    "compression: 18 % (new) → 9 % (after 5.5 mo)",
+    "min. required: 12 %",
+    "DWG No. EX-CH-B-017",
+    "Rev. C"
+   ]
+  },
+  {
+   "slide": 5,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "製程流程截圖（img_process_flow）",
+   "type": [
+    "flowchart"
+   ],
+   "ocr": [
+    "Poly gate module – process flow (excerpt)",
+    "PR Coat",
+    "Expose",
+    "Develop",
+    "ADI",
+    "Poly Etch",
+    "(EX-07)",
+    "PR Strip",
+    "Wet Clean",
+    "AEI / KLA",
+    "Q-time: Develop → Poly Etch ≤ 8 hr；Poly Etch → PR Strip ≤ 4 hr"
+   ]
+  },
+  {
+   "slide": 5,
+   "at": [
+    0.35,
+    4.6
+   ],
+   "what": "試算表截圖 recipe（img_excel）",
+   "type": [
+    "table"
+   ],
+   "ocr": [
+    "recipe_PLY-ET-03_v7.xlsx",
+    "Press (mTorr)",
+    "Cl2 / HBr / O2 (sccm)",
+    "80 / 120 / 4",
+    "EPD"
+   ]
+  },
+  {
+   "slide": 6,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "散佈圖（img_scatter）",
+   "type": [
+    "chart"
+   ],
+   "ocr": [
+    "Leak rate vs. defect count",
+    "R² = 0.99",
+    "n = 8 lots",
+    "spec 5",
+    "leak rate (mTorr/10 min)",
+    "defect count / wafer"
+   ]
+  },
+  {
+   "slide": 6,
+   "at": [
+    8.45,
+    1.0
+   ],
+   "what": "試算表截圖 leak check（img_excel）",
+   "type": [
+    "table"
+   ],
+   "ocr": [
+    "leak_check_log.xlsx",
+    "O-ring age (mo)",
+    "10/09 (post-PM)",
+    "8.2",
+    "NG"
+   ]
+  },
+  {
+   "slide": 7,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "論文截圖（img_paper）",
+   "type": [
+    "text",
+    "slide_screenshot"
+   ],
+   "ocr": [
+    "Effect of Elastomer Seal Degradation on",
+    "Plasma Etch Chamber Leak Rate",
+    "Fig. 3. Leak rate vs. seal service time.",
+    "Leak rate exceeds 5 mTorr/10 min after",
+    "about 5 months.",
+    "4 months is recommended for lid seals."
+   ]
+  },
+  {
+   "slide": 7,
+   "at": [
+    7.15,
+    1.0
+   ],
+   "what": "舊投影片截圖（img_prev_slide）",
+   "type": [
+    "slide_screenshot"
+   ],
+   "ocr": [
+    "EX-05 PM Review (2026 Q2)",
+    "Lid O-ring lifetime: 6 months (vendor spec)",
+    "MTBC: 310 RF hr（target ≥ 300）",
+    "MTBC (RF hr)"
+   ]
+  },
+  {
+   "slide": 8,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "OCAP 流程圖截圖（img_ocap）",
+   "type": [
+    "flowchart"
+   ],
+   "ocr": [
+    "OCAP-ET-017 Rev.B — Chamber Pressure OOC (Poly Etch)",
+    "CH_PRESS OOC alarm (FDC)",
+    "> 5 mTorr/10min ?",
+    "Escalate to PIE",
+    "open 8D if > 2 hr",
+    "Response time：hold ≤ 2 min；EQ on-site ≤ 15 min；PIE disposition ≤ 4 hr"
+   ]
+  },
+  {
+   "slide": 9,
+   "at": [
+    0.35,
+    1.0
+   ],
+   "what": "SEM 剖面（img_sem_xsec）",
+   "type": [
+    "photo"
+   ],
+   "ocr": [
+    "SEM 100kX  2.0kV  X-section   LT-24107 #07 edge",
+    "200 nm",
+    "CD 48 nm",
+    "residue"
+   ]
+  },
+  {
+   "slide": 9,
+   "at": [
+    3.5,
+    1.0
+   ],
+   "what": "TEM（img_tem）",
+   "type": [
+    "photo"
+   ],
+   "ocr": [
+    "TEM 400kX  200kV   BF",
+    "5 nm",
+    "Pt cap",
+    "Poly-Si",
+    "SiO2 2.1 nm",
+    "Si sub."
+   ]
+  },
+  {
+   "slide": 9,
+   "at": [
+    6.65,
+    1.0
+   ],
+   "what": "空拍（img_aerial）",
+   "type": [
+    "photo"
+   ],
+   "ocr": [
+    "DJI_0042.JPG   2026/10/10 09:14   ALT 80 m"
+   ]
+  },
+  {
+   "slide": 9,
+   "at": [
+    10.4,
+    1.0
+   ],
+   "what": "深色底的趨勢圖（img_dark_plot）",
+   "type": [
+    "chart"
+   ],
+   "ocr": [
+    "TV_POS (%)  14:00–15:00",
+    "USL 70"
+   ]
+  }
+ ],
+ "marks": [
+  {
+   "slide": 1,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住 SPC 圖上的 OOC 點"
+  },
+  {
+   "slide": 1,
+   "mark": "arrow",
+   "target": "picture",
+   "what": "箭頭由「OOC：92 mTorr」指向 OOC 點"
+  },
+  {
+   "slide": 1,
+   "mark": "arrow",
+   "target": "picture",
+   "what": "箭頭由「前 4 lots 已有 drift」指向上升段"
+  },
+  {
+   "slide": 2,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住信件裡的 leak rate check"
+  },
+  {
+   "slide": 2,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住網頁表格的 14:32 那一列"
+  },
+  {
+   "slide": 2,
+   "mark": "arrow",
+   "target": "picture",
+   "what": "箭頭由「① first OOC 14:32」指向那一列"
+  },
+  {
+   "slide": 3,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住 wafer map 的 particle 群聚"
+  },
+  {
+   "slide": 3,
+   "mark": "circle",
+   "target": "picture",
+   "what": "紅圈圈住 SEM 影像的 particle"
+  },
+  {
+   "slide": 4,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住示意圖的 O-ring"
+  },
+  {
+   "slide": 4,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住設計圖的 compression"
+  },
+  {
+   "slide": 5,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住製程流程的 Poly Etch"
+  },
+  {
+   "slide": 5,
+   "mark": "frame",
+   "target": "text",
+   "what": "紅框圍住 data flow 的 SPC 方塊"
+  },
+  {
+   "slide": 5,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住 recipe 的 ME 列"
+  },
+  {
+   "slide": 6,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住 leak check 的 10/09 列"
+  },
+  {
+   "slide": 7,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住論文的 Fig. 3 圖說"
+  },
+  {
+   "slide": 7,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住舊投影片的 lifetime 那一行"
+  },
+  {
+   "slide": 8,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住 OCAP 的 leak rate 判斷"
+  },
+  {
+   "slide": 8,
+   "mark": "highlight",
+   "target": "picture",
+   "what": "半透明綠色色塊標出 Yes 路徑"
+  },
+  {
+   "slide": 9,
+   "mark": "circle",
+   "target": "picture",
+   "what": "紅圈圈住 SEM 剖面的 residue"
+  },
+  {
+   "slide": 9,
+   "mark": "frame",
+   "target": "picture",
+   "what": "紅框圍住 TEM 的 gate oxide"
+  },
+  {
+   "slide": 9,
+   "mark": "circle",
+   "target": "picture",
+   "what": "紅圈圈住空拍的 gas yard"
+  }
+ ],
+ "blocks": [
+  {
+   "slide": 5,
+   "kind": "flow",
+   "edges": [
+    [
+     "Tool sensor\n(CH_PRESS, TV_POS)",
+     "EAP"
+    ],
+    [
+     "EAP",
+     "FDC\n(1 Hz raw)"
+    ],
+    [
+     "FDC\n(1 Hz raw)",
+     "SPC\n(mean / lot)"
+    ],
+    [
+     "SPC\n(mean / lot)",
+     "MES\n(hold rule R-117)"
+    ],
+    [
+     "MES\n(hold rule R-117)",
+     "Mail / SMS\nalert"
+    ]
+   ]
+  },
+  {
+   "slide": 8,
+   "kind": "group",
+   "members": [
+    "Lid (Al, anodized)",
+    "plasma (Cl2 / HBr)",
+    "ESC",
+    "air in-leak",
+    "(N2 / O2 / H2O)",
+    "new seal",
+    "comp. 18%",
+    "worn",
+    "9%",
+    "FKM particle → wafer edge",
+    "to TV / TMP",
+    "wafer"
+   ]
+  }
+ ],
+ "page": [
+  {
+   "slide": 3,
+   "kind": "caption_of",
+   "members": [
+    "Particle 集中在 7–9 點鐘方向 edge",
+    "@picture:Defect Map"
+   ]
+  },
+  {
+   "slide": 3,
+   "kind": "caption_of",
+   "members": [
+    "Particle ~0.4 µm",
+    "@picture:SEM 20.0kX"
+   ]
+  },
+  {
+   "slide": 7,
+   "kind": "caption_of",
+   "members": [
+    "2026 Q2 PM review 沿用 vendor spec",
+    "@picture:EX-05 PM Review"
+   ]
+  },
+  {
+   "slide": 9,
+   "kind": "caption_of",
+   "members": [
+    "X-SEM：trench bottom",
+    "@picture:X-section"
+   ]
+  },
+  {
+   "slide": 9,
+   "kind": "caption_of",
+   "members": [
+    "TEM：gate oxide 2.1 nm",
+    "@picture:TEM 400kX"
+   ]
+  },
+  {
+   "slide": 9,
+   "kind": "caption_of",
+   "members": [
+    "空拍巡檢（10/10）",
+    "@picture:DJI_0042"
+   ]
+  },
+  {
+   "slide": 9,
+   "kind": "caption_of",
+   "members": [
+    "FDC viewer 截圖",
+    "@picture:TV_POS"
+   ]
+  },
+  {
+   "slide": 9,
+   "kind": "caption_of",
+   "members": [
+    "■ > 5（NG）",
+    "@table"
+   ]
+  }
+ ],
+ "figure_skip": {
+  "1": [
+   "OOC"
+  ],
+  "3": [
+   "70.7%",
+   "20kX",
+   "0.4"
+  ]
+ }
+}

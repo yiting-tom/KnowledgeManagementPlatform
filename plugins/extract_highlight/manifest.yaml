@@ -1,0 +1,19 @@
+name: core.extract.highlight
+version: 0.1.0
+stage: extract
+input_types: ["core/node.text@0", "core/node.table@0", "core/node.structure@0"]
+output_types: ["core/node.structure@0"]   # kind: emphasis，帶 meaning、signal、basis [D145]
+# 整頁解讀也讀寫 core/node.structure，圖片描述讀這裡的輸出：以 before 排在它們之前 [D145]
+before: ["core.extract.figure", "core.extract.page"]
+deterministic: false
+models: ["aird-35b-200k", "aird-35b"]
+unit_of_work: document
+optional: true
+prompt_variables: [elements, highlights]
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    model: {type: string}
+    max_tokens: {type: integer, minimum: 1}
+    prompt: {type: string}

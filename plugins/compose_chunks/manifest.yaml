@@ -1,5 +1,5 @@
 name: core.compose.chunks
-version: 0.1.0
+version: 0.2.0
 stage: compose
 input_types: ["core/unit.*@0", "core/knowledge.*@0"]
 output_types: ["core/chunk@0"]

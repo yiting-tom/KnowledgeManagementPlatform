@@ -1,8 +1,11 @@
 """Pipeline plugin 介面（A1 第 5 節）。"""
 from dataclasses import dataclass, field
-from typing import Any, Literal, NotRequired, Protocol, TypedDict
+from collections.abc import Callable, Iterable
+from typing import Any, Literal, NotRequired, Protocol, TypedDict, TypeVar
 
 from kmp.contract import Record, Support
+
+T, R = TypeVar("T"), TypeVar("R")
 
 Stage = Literal["acquire", "extract", "densify", "cluster", "synthesize", "compose"]
 
@@ -20,6 +23,7 @@ class Manifest(TypedDict):  # 5.1
     config_schema: NotRequired[dict[str, Any]]
     optional: NotRequired[bool]  # true 才能由 project 的設定關閉
     prompt_variables: NotRequired[list[str]]  # 設定中名為 prompt 的樣板可用的變數
+    before: NotRequired[list[str]]  # 同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
 
 
 @dataclass
@@ -70,6 +74,8 @@ class OcrLine(TypedDict):
 
 class OcrHandle(Protocol):  # engine 須列在 manifest 的 models
     def read(self, engine: str, image: bytes, media_type: str) -> list[OcrLine]: ...
+    # 影像中的表格 [D143]：[{bbox, rows, cols, header_rows, grid?, cells: [{row, col, rowspan, colspan, text, bbox, fill}]}]，bbox 與 grid 正規化到 0–1
+    def table(self, engine: str, image: bytes, media_type: str) -> list[dict[str, Any]]: ...
 
 
 class BlobHandle(Protocol):
@@ -89,6 +95,9 @@ class StageContext(Protocol):  # 5.2：新增 handle 屬於 spec 變更
 
     def log(self, message: str, **fields: Any) -> None: ...
     def metric(self, name: str, value: float) -> None: ...
+    # 對每個項目呼叫 fn，項目之間可能同時執行，結果依 items 的順序 [D151]。並行度由框架決定；plugin 不自己開執行緒。
+    # fn 只回傳值，不改共用的狀態（例如往外層的清單 append）；任一項丟出例外時整個呼叫丟出同一個例外。
+    def map(self, fn: Callable[[T], R], items: Iterable[T]) -> list[R]: ...
 
 
 class Run(Protocol):  # plugin 套件須匯出名為 run 的函式

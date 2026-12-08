@@ -1,5 +1,5 @@
 name: core.extract.figure_type
-version: 0.2.0
+version: 0.3.0
 stage: extract
 input_types: ["core/node.picture@0"]
 output_types: ["core/node.figure_type@0"]
@@ -18,7 +18,7 @@ config_schema:
       type: object
       additionalProperties: false
       required: [prompt]
-      properties: {prompt: {type: string}}
+      properties: {prompt: {type: string}, max_tokens: {type: integer, minimum: 1}, reasoning: {type: boolean}}
     types:               # 類型名稱 -> 給分類器看的說明。一定要有 other
       type: object
       required: [other]

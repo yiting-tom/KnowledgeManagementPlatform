@@ -82,9 +82,20 @@ def embed(project: str, model: str, texts: list[str]) -> list[list[float]]:
     return [one(t) for t in texts]
 
 
-def ocr(project: str, engine: str, image: bytes, media_type: str, *, allowed: list[str], cache: bool = True) -> list[dict]:
-    """回傳文字行的清單：{text, bbox（0–1）, confidence}。引擎與 model 用同一份核准清單。"""
+def _recognize(path: str, field: str, project: str, engine: str, image: bytes, media_type: str, allowed: list[str], cache: bool):
+    """OCR 服務上的一個端點。引擎與 model 用同一份核准清單，依（引擎、影像內容）快取。"""
     if engine not in allowed:
         raise PermissionError(f"manifest 未宣告的 OCR 引擎：{engine}")
-    send = lambda: _post(env("KMP_OCR_URL").rstrip("/") + "/ocr", image, {"Content-Type": media_type, "X-Engine": engine})["lines"]
-    return _cached(project, engine, [hashlib.sha256(image).hexdigest(), media_type], cache, send)[0]
+    send = lambda: _post(env("KMP_OCR_URL").rstrip("/") + path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
+    extra = [] if path == "/ocr" else [path]  # 端點也在鍵裡；/ocr 不加，既有的 OCR 快取仍有效
+    return _cached(project, engine, [hashlib.sha256(image).hexdigest(), media_type, *extra], cache, send)[0]
+
+
+def ocr(project: str, engine: str, image: bytes, media_type: str, *, allowed: list[str], cache: bool = True) -> list[dict]:
+    """回傳文字行的清單：{text, bbox（0–1）, confidence}。"""
+    return _recognize("/ocr", "lines", project, engine, image, media_type, allowed, cache)
+
+
+def table(project: str, engine: str, image: bytes, media_type: str, *, allowed: list[str], cache: bool = True) -> list[dict]:
+    """回傳影像中的表格清單（形狀見 OCR 服務的 /table）[D143]。"""
+    return _recognize("/table", "tables", project, engine, image, media_type, allowed, cache)

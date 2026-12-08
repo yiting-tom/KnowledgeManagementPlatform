@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿，待全團隊審閱。審閱通過即為里程碑 M0 |
-| 版本 | 0.8-draft（2026-12-07） |
+| 版本 | 0.9-draft（2026-12-07） |
 | 依據 | `design-notes.html`。本文每條規範後面的 `[Dn]` 指該文件的決策編號 |
 | 範圍 | 共用契約、id 與指紋、type registry、框架層不變量、plugin 介面、access envelope、agent context |
 | 不在範圍 | 各階段的 payload schema 細節（alpha，由 B 組在實作中定）、審核介面、各協定 binding 的細節、儲存與部署 |
@@ -135,20 +135,20 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 | `core/knowledge.*@0` | Synthesize | alpha | 一則知識 |
 | `core/chunk@0` | Compose | alpha | Chunk set composer 的輸出項目 |
 
-6. Extract 的共用 type [D130–D136]。每筆 payload 帶 `origin`（`native` 直接取自來源檔案、`ocr`、`model`、`program` 由程式從其他 node 推導）；作者保留但不在畫面上的內容另帶 `visibility: retained` 與 `retained_as`（`hidden_container`、`notes`、`comment`、`revision`、`hidden_range`）。
+6. Extract 的共用 type [D130–D136]。每筆 payload 帶 `origin`（`native` 直接取自來源檔案、`ocr`、`model`、`program` 由程式從其他 node 推導）；作者保留但不在畫面上的內容另帶 `visibility: retained` 與 `retained_as`（`hidden_container`、`notes`、`comment`、`revision`、`hidden_range`）。每頁重複的範本內容帶選填的 `template`（`master`、`layout`、`placeholder`）；一份文件只有一筆，support 列出每個看得到它的容器 [D154]。
 
 | type | 意義 | payload 的重點 |
 |---|---|---|
 | `core/node.text` | 一段文字 | `text`、`role`（`title`、`heading`、`body`、`list_item`、`caption`、`footnote`、`header`、`footer`、`note`、`comment`）、`level`、`spans`（有意義的格式 [D134]） |
-| `core/node.table` | 一張表（原生表格、嵌入的活頁簿、由 model 從圖片轉出的表格）| `rows`、`cols`、`header_rows`、`cells`（合併區只在起點格出現；`fill` 是讀者看到的底色，只記與表格配色不同的格；`formula`）、`text`（每列帶表頭的可讀文字） |
+| `core/node.table` | 一張表（原生表格、嵌入的活頁簿、由表格辨識引擎從圖片還原的表格 [D143]）| `rows`、`cols`、`header_rows`、`cells`（合併區只在起點格出現；`fill` 是讀者看到的底色，只記與表格配色不同的格；`formula`）、`text`（每列帶表頭的可讀文字） |
 | `core/node.picture` | 一張圖，讀者看到的樣子 | `asset`、`media_type`、`alt`、`cell` |
 | `core/node.chart` | 原生圖表的資料 | `kind`、`title`、`axes`、`series`、`text` |
 | `core/node.container` | 頁、投影片、工作表 | `kind`、`title`、`name`、`width`、`height` |
 | `core/node.page_image` | 容器轉成的影像 | `asset`、`width`、`height` |
 | `core/node.ocr` | 影像上辨識出的文字 | `target`、`lines`、`text` |
 | `core/node.figure_type` | 圖片的類型 | `target`、`figure_type` |
-| `core/node.figure` | 影像的描述 | `target`、`text`、`figure_type` |
-| `core/node.structure` | 元素之間的關係 | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`、`edges`、`note`；`mark` 另帶 `mark`（`check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other`）、`target_text`、`cell`、`checked`、`unchecked` [D140] |
+| `core/node.figure` | 影像的描述 | `target`、`text`、`figure_type`、`unsupported`（選填，字串清單：描述裡在這張圖片的 OCR 中找不到依據、也沒有標成估計值的數值與代碼；同時記 warning `figure_number_unsupported`，target 為圖片，detail 列出數值 [D150]） |
+| `core/node.structure` | 元素之間的關係 | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`、`edges`、`note`；`mark` 另帶 `mark`（`check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other`）、`target_text`、`cell`、`checked`、`unchecked` [D140]；`emphasis` 可帶意義 [D145]：`meaning`、`signal`（標示的方式，由程式寫）、`basis`（`legend` 頁面上有說明；`context` 由上下文推得）、`evidence`（說明的原文）、`cells`、`target_text`。帶 `meaning` 時 `basis` 必填，`basis` 為 `legend` 時 `evidence` 必填，由框架依 schema 驗證 |
 
 ---
 
@@ -229,6 +229,7 @@ unit_of_work: document         # 第 5.4 節
 config_schema: { … }           # cfg 的 JSON Schema
 optional: false                # 選填。true 才能由 project 的設定關閉 [D122]
 prompt_variables: [context]    # 選填。設定中名為 prompt 的樣板可用的變數；用到其他變數的設定會被拒絕
+before: []                     # 選填。同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
 ```
 
 Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__init__.py` 匯出第 5.2 節的 `run` [D111]。
@@ -236,6 +237,7 @@ Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__
 框架依 `(stage, input_types)` 分派。無 plugin 認領的 type 在 Cluster 與 Synthesize 一律 pass-through [D33]。
 
 **同階段串接** [D118]：同一階段可安裝多個 plugin。甲的 `output_types` 與乙的 `input_types` 相符時，乙排在甲之後，乙的輸入除了上游階段的現行輸出，還包含甲的現行輸出。順序只由 type 推導，沒有另外的流程定義。相符關係不得在不同的 plugin 之間形成循環；違反者安裝時即被拒絕。Plugin 讀不到自己的輸出，所以 `input_types` 與自己的 `output_types` 相符不算循環 [D138]：它讀的是其他 plugin 產出的同一種 type。
+兩個 plugin 互相讀對方輸出的 type 時（例如標示的裁決與整頁解讀都讀寫 `core/node.structure`），type 推導不出先後，由其中一方在 manifest 的 `before` 列出另一方 [D145]：甲列出乙，甲就排在乙之前，乙不算甲的上游；甲之後重跑時仍讀得到乙上一次的輸出。`before` 只能解開互讀，不能用來排列沒有 type 關係的 plugin（那些本來就沒有先後的需要）。
 
 Plugin 套件可附 `defaults.yaml` 作為預設設定。資料管理 project 的設定只記錄它覆蓋的項目，`cfg` 是預設與覆蓋逐鍵合併的結果，並須通過 `config_schema` [D122]。
 
@@ -257,9 +259,11 @@ Plugin 必須是**無副作用的函式**。所有對外動作只能經 `ctx` �
 |---|---|---|
 | `ctx.model.call(model, messages, …)` | 呼叫 LLM / VLM | 計量、handling rules、audit；記錄送出的內容 [D69]。內容紀錄依呼叫方的 project 分開存放 [D107] |
 | `ctx.ocr.read(engine, image, media_type)` | 對一張影像做 OCR，回傳文字行的清單：`text`、`bbox`（正規化到 0–1）、`confidence` | 與 `model.call` 同一套核准清單、計量與 audit；`engine` 須列在 manifest 的 `models` [D117] |
+| `ctx.ocr.table(engine, image, media_type)` | 辨識影像中的表格，回傳表格的清單：`bbox`、`rows`、`cols`、`header_rows`、`grid`（有框線時）、`cells`（`row`、`col`、`rowspan`、`colspan`、`text`、`bbox`、`fill`）；位置正規化到 0–1 | 與 `ocr.read` 相同：核准清單、紀錄、依（引擎、影像內容）快取 [D143] |
 | `ctx.blob.read(record_id)` | 讀取來源副本或 asset 的位元組 | 記入實際輸入集合 [D87] |
 | `ctx.blob.put(bytes, media_type)` | 存放衍生的 asset（例如頁面影像），回傳可放進 payload 的參照 | 歸屬 project、隨 record 一起撤回 |
 | `ctx.source.fetch(item)` | 僅 Acquire：經已註冊的來源連線取得項目 | 來源憑證不交給 plugin。Skeleton 為手動上傳，不提供此 handle |
+| `ctx.map(fn, items)` | 同時處理多個項目（圖片、頁），結果依 `items` 的順序回傳 | 平行度與對外呼叫數由框架限制（`KMP_WORKERS`）；`producer.model` 依項目順序記錄，不受完成先後影響。`fn` 只回傳值、不得改動共用狀態；plugin 不得自行開執行緒 [D151] |
 | `ctx.log` / `ctx.metric` | 記錄與指標 | — |
 
 Plugin **不得**：存取隔離環境以外的檔案系統、資料庫、網路；讀取 `inputs` 以外的 record；保存跨次呼叫的狀態。執行環境以 project 為界隔離，上述限制由環境強制，不靠自律 [D74]。
@@ -561,6 +565,15 @@ Profile 的儲存、版本、退回與試跑 [D122–D124] 屬於平台的管理
 - 新增 `core/unit.fact@0`（第 2 節）[D139]。`core/unit.page@0` 保留，兩者並存。
 - `support` 新增選填的 `within`（1.3）：下游的 record 可以把位置縮小到上游 record 的一部分。原本位置只能和上游 record 一樣大，表格的一列無法表示。
 - Chunk 的 payload 新增 `unit`（`fact` 或 `page`），標明它來自哪一種單元。
+
+### 10.9 貼圖表格的辨識（0.9-draft）
+
+變更 `recognize-table-images` [D143，設計者的決定]。
+
+| # | 變動 | 節 | 相容性 |
+|---|---|---|---|
+| 1 | 新增 `ctx.ocr.table`，與 `ctx.ocr.read` 同一套核准清單、紀錄與快取 | 5.2 | 相容：`ocr` handle 增加一個方法 |
+| 2 | 貼圖的表格由表格辨識引擎還原，`origin` 由 `model` 改為 `ocr` | 2 | 相容：只改來源說明 |
 
 ## 11. 與驗收測試的對應
 

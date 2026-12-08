@@ -70,5 +70,17 @@
   "slide": 4,
   "kind": "text",
   "fact": "底壓 10^-6 Torr，流量 45 sccm（已刪除）改為 50 sccm"
+ },
+ {
+  "question": "膜厚管制表裡，哪些批號、哪一週的膜厚超出 UCL？",
+  "slide": 12,
+  "kind": "highlight",
+  "fact": "批號 HILITE-47 表：L1 W2 51.3、L3 W1 52.1、L3 W2 50.6 為紅底，圖例「紅色：超出 UCL 50 nm」"
+ },
+ {
+  "question": "CD 量測中哪些站點被標示為待確認？",
+  "slide": 12,
+  "kind": "highlight",
+  "fact": "待確認的站點 HILITE-48：S2、S4 以螢光標示"
  }
 ]

@@ -1,5 +1,5 @@
 name: core.extract.pptx
-version: 0.4.0
+version: 0.5.0
 stage: extract
 input_types: ["core/source@1", "core/node.page_image@0"]   # 頁面影像只用來看表格在畫面上的格線與底色 [D140]
 output_types: ["core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.picture@0", "core/node.container@0",

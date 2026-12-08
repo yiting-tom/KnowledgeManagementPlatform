@@ -12,8 +12,12 @@
 import hashlib
 import importlib.util
 import json
+import os
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
+from functools import cache
 from graphlib import CycleError, TopologicalSorter
 from datetime import datetime
 from pathlib import Path
@@ -67,14 +71,26 @@ def _matches(a: dict, b: dict) -> bool:
     return any(fnmatchcase(o, i) for o in a["output_types"] for i in b["input_types"])
 
 
-def _order(stage: str) -> list[str]:
-    """同階段 plugin 的執行順序，由 type 的相符關係推導。有循環時丟出 CycleError。
+def _deps(stage: str) -> dict[str, set[str]]:
+    """同階段每個 plugin 要等哪些 plugin：type 相符的上游。
 
     Plugin 讀不到自己的輸出（見 _inputs），所以輸入與輸出是同一個 type 不算循環 [D138]：
-    整頁解讀讀程式劃出的關係，再輸出同一個 type 的關係。
+    整頁解讀讀程式劃出的關係，再輸出同一個 type 的關係。兩個 plugin 互相讀對方輸出的 type 時，由 manifest 的
+    before 決定誰在前 [D145]：甲列出乙，甲就在乙之前，乙的輸出不算甲的上游（甲重跑時仍讀得到乙上一次的輸出）。
     """
     ms = {n: p[0] for n, p in sorted(_plugins.items()) if p[0]["stage"] == stage}
-    return list(TopologicalSorter({b: {a for a in ms if a != b and _matches(ms[a], ms[b])} for b in ms}).static_order())
+    deps = {b: {a for a in ms if a != b and _matches(ms[a], ms[b])} for b in ms}
+    for a, m in ms.items():
+        for b in m.get("before", []):
+            if b in deps:
+                deps[b].add(a)
+                deps[a].discard(b)
+    return deps
+
+
+def _order(stage: str) -> list[str]:
+    """同階段 plugin 的執行順序。有循環時丟出 CycleError。"""
+    return list(TopologicalSorter(_deps(stage)).static_order())
 
 
 def _check_internal(manifests: dict[str, dict]) -> None:
@@ -167,14 +183,14 @@ def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], s
     out, blocked, waiting = {}, set(), False
     for stage in STAGES[1:]:
         last = {(r["plugin"], r["unit"]): r for r in storage.runs(key, stage)}
-        order = _order(stage)
+        order, stage_deps = _order(stage), _deps(stage)
         for name in order:
             manifest, _, defaults = _plugins[name]
             cfg, enabled = profile.effective(overrides, manifest, defaults)
             if not enabled:
                 continue
             by_doc = manifest["unit_of_work"] == "document"
-            deps = {a for a in order if a != name and _matches(_plugins[a][0], manifest)}
+            deps = stage_deps[name]
             # ponytail: 只有 document 與 project 兩種單位；group 等 Cluster 有 plugin 時再做 [D114]。
             for unit in docs if by_doc else [] if waiting else [f"p_{key}"]:
                 if unit in blocked:
@@ -208,11 +224,14 @@ def pending(project: str) -> list[tuple[str, str]]:
 def _locators(support: list[dict], by_id: dict) -> list[dict]:
     """沿 support 走到來源版本所得的位置。輸入的 record 已經帶著自己的 locators，所以只需要往上一層。
 
-    同一來源、同一容器有多個不同區域時只留容器：這筆 record 涵蓋的不只一個區域。
+    同一來源、同一容器有多個不同區域時只留容器：這筆 record 涵蓋的不只一個區域。support 帶 within 時位置縮小到它指的部分。
     """
     found = {}
     for s in support:
         for loc in [{"source": s["id"], **s["locator"]}] if "locator" in s else by_id[s["id"]]["lineage"].get("locators", []):
+            if "within" in s:  # 位置縮小到上游 record 的一部分，例如表格的一列 [D139]
+                # ponytail: 不檢查 within 是否落在上游的範圍內；plugin 來自不受信任的來源時要加。
+                loc = {k: v for k, v in loc.items() if k != "grid"} | s["within"]
             found.setdefault((loc["source"], loc["page"]), {})[canonical(loc)] = loc
     return [next(iter(locs.values())) if len(locs) == 1 else
             {"source": source, "page": page} | {k: v for k, v in next(iter(locs.values())).items() if k == "kind"}
@@ -229,15 +248,37 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
     input_fp, models, checks = _input_fp(manifest, cfg, inputs), [], []
     prev = storage.records(key, stage, unit, name)
 
+    used = lambda: getattr(_item, "models", models)  # ctx.map 之內記在該項自己的清單，結束後依項目順序併入
+
     def call_model(model, messages, *, cache=True, **options):
-        text, reported = gateway.call(project, model, messages, allowed=manifest["models"], cache=cache and not refresh, **options)
-        models.append(reported)
+        with _calls:
+            text, reported = gateway.call(project, model, messages, allowed=manifest["models"], cache=cache and not refresh, **options)
+        used().append(reported)
         return text
 
-    def read_ocr(engine, image, media_type):
-        lines = gateway.ocr(project, engine, image, media_type, allowed=manifest["models"], cache=not refresh)
-        models.append(engine)
-        return lines
+    def recognize(fn):  # ctx.ocr.read 與 ctx.ocr.table：經 gateway，並記下引擎供 origin 的核對
+        def call(engine, image, media_type):
+            with _calls:
+                result = fn(project, engine, image, media_type, allowed=manifest["models"], cache=not refresh)
+            used().append(engine)
+            return result
+        return call
+
+    def pmap(fn, items):  # ctx.map：同時處理多個項目，結果依項目順序 [D151]
+        items = list(items)
+        if threading.current_thread().name.startswith("kmp-map") or len(items) < 2:  # 巢狀呼叫時逐一執行，免得佔滿執行緒而卡住
+            return [fn(i) for i in items]
+
+        def one(item):
+            _item.models = mine = []
+            try:
+                return fn(item), mine
+            finally:
+                del _item.models
+        out = list(_pool(WORKERS, "kmp-map").map(one, items))
+        for _, mine in out:
+            models.extend(mine)
+        return [r for r, _ in out]
 
     def read_blob(name):  # 只能讀本次輸入的來源副本，或 asset
         if name not in by_id and not name.startswith("assets/"):
@@ -249,8 +290,8 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
         storage.put_blob(key, name, data, media_type)
         return name
 
-    ctx = SimpleNamespace(model=SimpleNamespace(call=call_model), ocr=SimpleNamespace(read=read_ocr),
-                          blob=SimpleNamespace(read=read_blob, put=put_blob),
+    ctx = SimpleNamespace(model=SimpleNamespace(call=call_model), ocr=SimpleNamespace(read=recognize(gateway.ocr), table=recognize(gateway.table)),
+                          blob=SimpleNamespace(read=read_blob, put=put_blob), map=pmap,
                           log=lambda message, **fields: None, metric=lambda name, value: None)
     try:
         result = run(ctx, inputs, prev, cfg)
@@ -306,9 +347,44 @@ def run_unit(project: str, plugin: str, unit: str, *, refresh: bool = False) -> 
 
     refresh：這一次執行不讀 gateway 的快取，結果寫回快取 [D125]。
     """
-    stage, res = _plugins[plugin][0]["stage"], _execute(project, plugin, unit, _overrides(project), refresh)
+    return _commit(project, plugin, unit, _execute(project, plugin, unit, _overrides(project), refresh))
+
+
+def _commit(project: str, plugin: str, unit: str, res: dict) -> dict:
+    stage = _plugins[plugin][0]["stage"]
     storage.commit(control.data_project(project)["key"], stage, plugin, unit, res["records"], res["input_fp"], res["status"], res["checks"])
     return {"plugin": plugin, "stage": stage, "unit": unit, "status": res["status"], "outputs": len(res["records"]), "checks": len(res["checks"])}
+
+
+# 並行度 [D151]：同時執行的處理單位數、ctx.map 同時處理的項目數，以及整個行程同時對外（model、OCR）的呼叫數，都不超過它
+WORKERS = int(os.environ.get("KMP_WORKERS", "4"))
+_calls = threading.BoundedSemaphore(WORKERS)
+_item = threading.local()  # ctx.map 正在處理的項目所用的 model 與引擎
+
+
+@cache
+def _pool(workers: int, prefix: str = "kmp-unit") -> ThreadPoolExecutor:  # 行程內共用，執行緒（與各自的資料庫連線）不隨每一輪重建
+    return ThreadPoolExecutor(workers, thread_name_prefix=prefix)
+
+
+def run_units(project: str, todo: list[tuple[str, str]], *, workers: int | None = None) -> list[dict]:
+    """同時執行多個（plugin, 處理單位），依 todo 的順序逐一提交；回傳值與逐一呼叫 run_unit 相同 [D151]。
+
+    todo 必須彼此不相依：plan() 中同一輪狀態為 pending 的項目。提交順序與逐一執行時相同，所以 record 的
+    產生順序（下游讀到的輸入順序）也相同。框架本身的錯誤（例如儲存連不上）在其餘單位都提交後才丟出，並註明是哪個單位。
+    """
+    overrides, pool = _overrides(project), _pool(workers or WORKERS)
+    futures = [pool.submit(_execute, project, plugin, unit, overrides, False) for plugin, unit in todo]
+    out, error = [], None
+    for (plugin, unit), future in zip(todo, futures):
+        try:
+            out.append(_commit(project, plugin, unit, future.result()))
+        except Exception as exc:
+            exc.add_note(f"處理單位：{plugin}:{unit}")
+            error = error or exc
+    if error:
+        raise error
+    return out
 
 
 def set_profile(project: str, overrides: dict, *, by: str, _hint: dict | None = None) -> int:

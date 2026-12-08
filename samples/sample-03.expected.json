@@ -1,6 +1,6 @@
 {
   "file": "sample-03.pptx",
-  "slides": 11,
+  "slides": 12,
   "retained": {
     "hidden_container": [
       2
@@ -91,7 +91,7 @@
     },
     {
       "slide": 9,
-      "origin": "model",
+      "origin": "ocr",
       "rows": 4,
       "cols": 3,
       "fills": {
@@ -118,6 +118,68 @@
       "fills": {
         "17,4": "紅"
       }
+    },
+    {
+      "slide": 12,
+      "origin": "native",
+      "rows": 5,
+      "cols": 4,
+      "fills": {
+        "1,0": "藍",
+        "1,2": "紅",
+        "2,0": "藍",
+        "3,0": "藍",
+        "3,1": "紅",
+        "3,2": "紅",
+        "4,0": "藍"
+      }
+    }
+  ],
+  "highlights": [
+    {
+      "slide": 12,
+      "target": "table",
+      "signal": "紅色底色",
+      "cells": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "basis": "legend",
+      "evidence": "紅色：超出 UCL 50 nm",
+      "meaning": [
+        "UCL",
+        "管制",
+        "超出"
+      ]
+    },
+    {
+      "slide": 12,
+      "target": "text",
+      "signal": "黃色螢光標示",
+      "target_text": [
+        "S2",
+        "S4"
+      ],
+      "basis": "context",
+      "meaning": [
+        "確認"
+      ]
+    },
+    {
+      "slide": 12,
+      "target": "table",
+      "signal": "藍色底色",
+      "basis": "none"
     }
   ],
   "traps": [
@@ -496,6 +558,18 @@
       "trap": "大表格：空白格保留",
       "text": [
         "欄0: L17"
+      ],
+      "no_text": [],
+      "ocr": [],
+      "no_ocr": [],
+      "checks": []
+    },
+    {
+      "slide": 12,
+      "trap": "標示與圖例仍是原文",
+      "text": [
+        "紅色：超出 UCL 50 nm",
+        "CD 量測：S1、S2、S3、S4"
       ],
       "no_text": [],
       "ocr": [],

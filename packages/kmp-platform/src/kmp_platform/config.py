@@ -1,5 +1,6 @@
 """連線設定，全部來自環境變數。儲存的預設值對應 deploy/compose.yaml；gateway 沒有預設值。"""
 import os
+import threading
 from functools import cache
 
 
@@ -10,11 +11,16 @@ def env(name: str, default: str | None = None) -> str:
     return value
 
 
-@cache
+_local = threading.local()
+
+
 def pg():
-    import psycopg
-    from psycopg.rows import dict_row
-    return psycopg.connect(env("KMP_PG_DSN", "postgresql://kmp:kmp@127.0.0.1:55432/kmp"), autocommit=True, row_factory=dict_row)
+    """每個執行緒一條連線 [D151]：共用一條時，別的執行緒的語句會落進提交中的交易。"""
+    if not hasattr(_local, "pg"):
+        import psycopg
+        from psycopg.rows import dict_row
+        _local.pg = psycopg.connect(env("KMP_PG_DSN", "postgresql://kmp:kmp@127.0.0.1:55432/kmp"), autocommit=True, row_factory=dict_row)
+    return _local.pg
 
 
 @cache

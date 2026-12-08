@@ -122,12 +122,15 @@
 
 變更 `extract-components` 的設計，已實作，依據 D117–D125。原始檔為 `architecture.drawio` 的第 6 頁。各 plugin 讀寫的 type 與設定方式見根目錄 `README.md` 的「Extract 的部件」。
 
-- Extract 由八個 plugin 組成（圖上是變更 `extract-components` 當時的七個），以 record 的 type 串接，框架據此排出順序。分三層：原生結構（不呼叫 model）、逐張圖片（先 OCR 再交給視覺 model）、整頁（只輸出元素之間的關係）。
+- Extract 由十個 plugin 組成（圖上是變更 `extract-components` 當時的七個），以 record 的 type 串接，框架據此排出順序。分三層：原生結構（不呼叫 model）、逐張圖片（先 OCR 再交給視覺 model）、整頁（只輸出元素之間的關係）。
 - 圖中容器之間的箭頭是「這一層的產出被下一層讀取」；實際上每個 plugin 只讀取符合自己 `input_types` 的 record。
 - 框架以（plugin, 處理單位）記錄輸入指紋並提交，所以各 plugin 各自升級與略過。
 - Model 與 OCR 都只經 gateway；gateway 的快取以 project 為界。
 - 標示「選用」的 plugin 可由 project 的設定關閉。
 - 變更 `extract-marks-and-tables`（D140）之後多一個 plugin「標記解讀」（圖上未畫）：程式找出疊在其他元素上的標記，視覺 model 看局部影像判定它標到什麼，程式核對。解析改為也讀頁面影像，用來對齊表格的格線並取樣底色；嵌入的活頁簿與貼圖的表格都成為 `core/node.table`。選用的 plugin 失敗時不再擋住同階段在它之後的 plugin。
+- 變更 `recognize-table-images`（D143）之後再多一個 plugin「貼圖表格」（圖上未畫）：類型為 `table` 的圖片經 gateway 的 `ctx.ocr.table` 交給 OCR 服務的表格辨識（docling TableFormer 加 OpenCV），產出 `origin: ocr` 的 `core/node.table`；圖片描述不再轉表格，整個過程不經生成式 model。
+- 變更 `adjudicate-highlights`（D145）之後再多一個 plugin「標示的裁決」（圖上未畫）：排在標記解讀與貼圖表格之後、圖片描述與整頁解讀之前。程式把一頁上的底色、文字顏色、螢光標示與標記分組，交給只讀文字的 model 判定意義，程式核對圖例的原文與數字，產出帶 `meaning` 的 `emphasis`。它與整頁解讀、圖片描述互相讀對方輸出的 type，先後由 manifest 的 `before` 決定，這是 type 推導之外唯一的排序依據。
+- 變更 `densify-atomic-facts`（D139）之後，Densify 有兩個 plugin：頁單元（不呼叫 model）與原子事實（表格由程式逐列拆，其餘一頁呼叫一次 model 並由程式核對引用與數字）。兩者都發佈；`support` 可以帶 `within` 把位置縮小到上游 record 的一部分（表格的一列）。
 - 變更 `extract-shared-types`（D128–D138）之後：輸出分為跨格式共用的 `core/node.*` 與階段內部的 `pptx/*`，Densify 只收到前者；程式劃出的與 model 判定的關係是同一個 type（`structure`），以 `origin` 區分；解析以讀者看到的畫面為準；位置只記在 locator，框架為每筆 record 算出 `lineage.locators`。
 
 ## 5. 逐條檢查資料流後發現的問題

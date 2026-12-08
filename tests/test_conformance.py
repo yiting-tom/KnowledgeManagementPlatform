@@ -216,3 +216,15 @@ def test_inserting_a_slide_keeps_fingerprints_of_later_content():
     old, new = prints(before, 1), prints(after, 0)
     assert len(old) > 200 and not old - new  # 每一筆都在新版本的下一頁找到相同的指紋
     assert {page for page, _ in new - old} == {1}  # 多出來的只有新的那一頁
+
+
+@pytest.mark.parametrize("sample", ["sample-01.pptx", "sample-02.pptx", "sample-02-v2.pptx", "sample-03.pptx"])
+def test_pptx_parses_every_sample(sample):
+    """不呼叫 model：解析每一份樣本都不拋例外、有圖片。螢光標示（a:highlight）沒有 oxml 類別，曾讓 sample-03 解析失敗。"""
+    nodes = parse((SAMPLES / sample).read_bytes()).nodes
+    pictures = [n for n in nodes if kind(n) == "picture"]
+    assert pictures
+    if sample == "sample-03.pptx":
+        assert {str(p): sum(at(n)["page"] == p for n in pictures) for p in (3, 6)} == EXPECTED["pictures"]
+        marked = next(n["payload"] for n in nodes if n["payload"].get("text") == "CD 量測：S1、S2、S3、S4")
+        assert [(s["highlight"]["name"], marked["text"][s["start"]:s["end"]]) for s in marked["spans"]] == [("黃", "S2"), ("黃", "S4")]

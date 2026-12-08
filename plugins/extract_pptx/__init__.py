@@ -4,6 +4,7 @@
 - 看不到的不產出 node，只留一筆 info：畫布外、標為隱藏、被上層不透明的矩形或圖片完全蓋住。
 - 圖片存的是讀者看到的樣子：套用裁切、旋轉、翻轉，超出畫布與被蓋住的部分去掉。
 - 看得到但不在投影片圖形清單裡的也要讀：版面配置與母片上的圖形、背景圖、以圖片填滿的圖形。
+- 範本內容（母片、版面配置、頁尾／日期／頁碼版位）標 `template`，一份簡報只記一筆，support 列出看得到它的每一頁 [D154]。
 - 隱藏的投影片與備忘稿照常擷取，標為 retained [D129]。
 
 輸出共用 type（text、table、chart、picture、container）與階段內部的 pptx/connector、pptx/shape [D130]。
@@ -14,6 +15,7 @@ anchor 是圖形在檔案裡的路徑，例如 `shape:17`、`group:5/shape:17`�
 儲存格圖片與連接線的讀法移植自原型 KE 的 blocks.py。
 """
 import io
+import json
 import math
 import re
 import shutil
@@ -99,7 +101,7 @@ def _walk(shapes, prefix="", to_slide=lambda x, y: (x, y), hidden=False, flags=N
 
 def _hex(fill) -> str | None:
     """solidFill 的顏色（六碼十六進位）。有透明度時回傳 None。"""
-    if fill is None or fill.xpath(".//a:alpha"):
+    if fill is None or fill.find(f".//{qn('a:alpha')}") is not None:  # a:highlight 沒有對應的 oxml 類別，不能用 xpath 的前綴
         return None
     if (srgb := fill.find(qn("a:srgbClr"))) is not None:
         return srgb.get("val").upper()
@@ -451,12 +453,12 @@ def _layers(slide):
 
 
 def _background(slide):
-    """背景圖：（所在的 part, blipFill）。投影片自己有背景時蓋過版面配置與母片的。"""
-    for holder in (slide, slide.slide_layout, slide.slide_layout.slide_master):
+    """背景圖：（所在的 part, blipFill, 範本的層）。投影片自己有背景時蓋過版面配置與母片的。"""
+    for holder, layer in ((slide, None), (slide.slide_layout, "layout"), (slide.slide_layout.slide_master, "master")):
         bg = holder._element.find(f"{qn('p:cSld')}/{qn('p:bg')}")
         if bg is not None:
             fill = bg.find(f"{qn('p:bgPr')}/{qn('a:blipFill')}")
-            return (holder.part, fill) if fill is not None and fill.find(qn("a:blip")) is not None else None
+            return (holder.part, fill, layer) if fill is not None and fill.find(qn("a:blip")) is not None else None
 
 
 def _unsupported(slide) -> set[str]:
@@ -479,6 +481,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         prs = Presentation(io.BytesIO(ctx.blob.read(src["id"])))
         w, h = prs.slide_width, prs.slide_height
         canvas = [0, 0, w, h]
+        once = {}  # (type, payload) -> 範本內容的那一筆
         note = lambda level, code, page, n=0: checks.append(Check(level, code, src["id"], f"第 {page} 張投影片" + (f"：{n} 個" if n else "")))
 
         for page, slide in enumerate(prs.slides, 1):
@@ -491,6 +494,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 core = type_.startswith("core/")
                 region = [round(v, 4) for v in (box[0] / w, box[1] / h, box[2] / w, box[3] / h)] if box else None
                 locator = {"page": page, "kind": "slide"} | ({"region": region} if region else {}) | {"anchor": anchor} | (_at or {})
+                if anchor.startswith(("master/", "layout/")):  # 範本內容標出定義處 [D154]
+                    payload["template"] = anchor.split("/")[0]
                 payload = {k: v for k, v in payload.items() if v is not None}
                 drafts.append(Draft(type_, ({"origin": "native"} if core else {}) | vis | payload,
                                     [{"id": src["id"], "rev": src["version"]["rev"], "locator": locator}]))
@@ -538,6 +543,10 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             def picture(part, image, fill, anchor, box, z, *, size=None, rot=0, flip=(False, False), **payload):
                 """存讀者看到的樣子。box 是旋轉後的範圍框；size 是未旋轉的寬高。"""
                 seen, (_, rects, vague) = _meet(box, canvas), covered(z, box)
+                if payload.get("template") or anchor.startswith(("master/", "layout/")):
+                    # ponytail: 範本圖片存範本上的樣子，不塗各頁疊在上面的內容，每頁的影像才相同而只記一筆 [D154]；
+                    # 被投影片內容蓋住的部分因此會進系統。要嚴格時改為各頁不同的影像各記一筆。
+                    rects, vague = [], []
                 blob, media_type = image.blob, image.content_type  # 取封裝宣告的格式，不靠解碼影像來猜
                 if media_type in VECTOR_TYPES and (png := _to_png(blob, VECTOR_TYPES[media_type])):
                     blob, media_type = png, "image/png"
@@ -555,8 +564,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             if bg := _background(slide):
                 if covered(-1, canvas)[0]:
                     excluded["excluded_occluded"] += 1
-                elif (image := blob_of(*bg)) is not None:
-                    picture(bg[0], image, bg[1], "background", canvas, -1, name="background")
+                elif (image := blob_of(bg[0], bg[1])) is not None:
+                    picture(bg[0], image, bg[1], "background", canvas, -1, name="background", template=bg[2])
 
             anchors = {item[0].shape_id: item[2] for item in items if not item[4]}
             labels = {item[2]: _label(item[0]) for item in items}
@@ -659,9 +668,11 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                             flags.add("partly_occluded")
                         paragraphs = shape.text_frame.paragraphs
                         dominant, low = _dominant(paragraphs), (box[1] + box[3]) / 2 > h / 2
+                        field = shape.is_placeholder and shape.placeholder_format.type in FOOTERS  # 投影片上的頁尾、日期、頁碼版位
                         for para in paragraphs:
                             if (rich := _rich([para], part, dominant))["text"]:
-                                add("core/node.text@0", seen, anchor, **rich, **_role(shape, para, template, low))
+                                add("core/node.text@0", seen, anchor, **rich, **_role(shape, para, template, low),
+                                    **({"template": "placeholder"} if field and not template else {}))
                     elif filled is None and not shape.is_placeholder and not template:  # 沒有文字的圖形（框線、色塊、箭頭）
                         geom = el.spPr.find(qn("a:prstGeom")) if el.tag == qn("p:sp") else None
                         # covers：不透明的矩形蓋在別的元素上。它是遮蓋，不是標記（標記解讀不看它）
@@ -683,7 +694,12 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 rest += drafts[start:]
             for order, d in enumerate([first, *rest]):
                 d.support[0]["locator"]["order"] = order
-                out.append(d)
+                if "template" not in d.payload:
+                    out.append(d)
+                elif (key := (d.type, json.dumps(d.payload, sort_keys=True))) in once:  # 範本內容只記一筆，support 列出每一頁 [D154]
+                    once[key].support += d.support
+                else:
+                    out.append(once.setdefault(key, d))
 
             for code, n in sorted(excluded.items()):
                 note("info", code, page, n)

@@ -1,0 +1,1290 @@
+{
+  "file": "sample-pdf-01.pdf",
+  "scan": "sample-pdf-01-scan.pdf",
+  "pages": 5,
+  "header": "KMP Synthetic Sample PDF-01｜內部使用",
+  "footer": "第 {n} 頁",
+  "texts": [
+    {
+      "page": 1,
+      "role": "title",
+      "text": "PDF 解析樣本 01：CVD-02 膜厚異常調查報告"
+    },
+    {
+      "page": 1,
+      "role": "heading",
+      "text": "1. 摘要 Summary",
+      "level": 1
+    },
+    {
+      "page": 1,
+      "role": "body",
+      "text": "本報告整理 2026 年 11 月 CVD-02 機台膜厚偏高的調查結果。Root cause 為 showerhead 局部堵塞，經 RCA 清洗與更換零件後，thickness uniformity 回到 1.8% 以內。"
+    },
+    {
+      "page": 1,
+      "role": "heading",
+      "text": "1.1 檢查項目 Checklist",
+      "level": 2
+    },
+    {
+      "page": 1,
+      "role": "list_item",
+      "text": "確認 showerhead 的孔徑與堵塞狀況",
+      "level": 1
+    },
+    {
+      "page": 1,
+      "role": "list_item",
+      "text": "比對 MFC flow 與 recipe 的設定值",
+      "level": 1
+    },
+    {
+      "page": 1,
+      "role": "list_item",
+      "text": "SiH4 flow：設定 120 sccm",
+      "level": 2
+    },
+    {
+      "page": 1,
+      "role": "list_item",
+      "text": "N2O flow：設定 2400 sccm",
+      "level": 2
+    },
+    {
+      "page": 1,
+      "role": "list_item",
+      "text": "量測 49 點膜厚並計算 uniformity",
+      "level": 1
+    },
+    {
+      "page": 1,
+      "role": "body",
+      "text": "下一頁以雙欄版面說明兩個假設的驗證過程。"
+    },
+    {
+      "page": 1,
+      "role": "footnote",
+      "text": "RCA 清洗：以 SC-1 與 SC-2 溶液去除微粒與金屬汙染的濕式流程。"
+    },
+    {
+      "page": 2,
+      "role": "heading",
+      "text": "2. 假設驗證 Hypotheses",
+      "level": 1
+    },
+    {
+      "page": 2,
+      "role": "body",
+      "text": "【A-1】假設 A 為 RF power 漂移。RF forward power 的紀錄在整個 11 月維持 1500 W ± 3 W，看不出任何漂移的趨勢。",
+      "column": "left"
+    },
+    {
+      "page": 2,
+      "role": "body",
+      "text": "【A-2】reflected power 一直低於 15 W，matching network 的 load 與 tune 位置也正常，因此排除假設 A。",
+      "column": "left"
+    },
+    {
+      "page": 2,
+      "role": "body",
+      "text": "【A-3】同一期間 CVD-01 與 CVD-03 使用同一版 RF generator 韌體，兩台的膜厚都在規格內。",
+      "column": "left"
+    },
+    {
+      "page": 2,
+      "role": "body",
+      "text": "【B-1】假設 B 為 showerhead 堵塞。以 borescope 檢查，中心區有 12 個孔部分堵塞，邊緣區正常。",
+      "column": "right"
+    },
+    {
+      "page": 2,
+      "role": "body",
+      "text": "【B-2】堵塞的位置與 wafer map 上的厚膜區域一致（見圖 1），符合氣流在中心區減少的推論。",
+      "column": "right"
+    },
+    {
+      "page": 2,
+      "role": "body",
+      "text": "【B-3】更換 showerhead 後重測，center 與 edge 的膜厚差由 15.4 nm 降到 1.1 nm，假設 B 成立。",
+      "column": "right"
+    },
+    {
+      "page": 2,
+      "role": "caption",
+      "text": "圖 1：CVD-02 晶圓 W07 的膜厚分布（合成影像）"
+    },
+    {
+      "page": 3,
+      "role": "heading",
+      "text": "3. 量測結果 Results",
+      "level": 1
+    },
+    {
+      "page": 3,
+      "role": "body",
+      "text": "表 1 為更換 showerhead 前後的膜厚量測，表頭有合併儲存格。"
+    },
+    {
+      "page": 3,
+      "role": "body",
+      "text": "表 2 為 11 月各批次的良率紀錄，沒有框線，跨兩頁。"
+    },
+    {
+      "page": 4,
+      "role": "heading",
+      "text": "4. 結論 Conclusion",
+      "level": 1
+    },
+    {
+      "page": 4,
+      "role": "body",
+      "text": "CVD-02 已恢復量產；showerhead 的 PM 週期由 3000 RF hours 縮短為 2000 RF hours。"
+    },
+    {
+      "page": 5,
+      "role": "heading",
+      "text": "5. 附錄 Appendix",
+      "level": 1
+    }
+  ],
+  "pictures": [
+    {
+      "page": 2,
+      "caption": "圖 1：CVD-02 晶圓 W07 的膜厚分布（合成影像）"
+    }
+  ],
+  "traps": {
+    "visible": [
+      {
+        "page": 5,
+        "text": "TRAP-VISIBLE-03 這段文字讀者看得到。"
+      }
+    ],
+    "invisible": [
+      {
+        "page": 5,
+        "text": "TRAP-WHITE-01 這段文字是白色的，讀者看不到。"
+      },
+      {
+        "page": 5,
+        "text": "TRAP-COVERED-02 這段文字被一張不透明的圖片完全蓋住。"
+      }
+    ]
+  },
+  "tables": [
+    {
+      "name": "表 1",
+      "pages": [
+        3
+      ],
+      "ruled": true,
+      "rows": 6,
+      "cols": 4,
+      "header_rows": 2,
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "text": "機台 Tool",
+          "rowspan": 2
+        },
+        {
+          "row": 0,
+          "col": 1,
+          "text": "膜厚 Thickness (nm)",
+          "colspan": 2
+        },
+        {
+          "row": 0,
+          "col": 3,
+          "text": "判定",
+          "rowspan": 2
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "text": "中心 Center"
+        },
+        {
+          "row": 1,
+          "col": 2,
+          "text": "邊緣 Edge"
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "text": "CVD-01"
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "text": "102.3"
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "text": "98.7"
+        },
+        {
+          "row": 2,
+          "col": 3,
+          "text": "OK"
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "text": "CVD-02"
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "text": "110.5"
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "text": "95.1"
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "text": "NG"
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "text": "CVD-03",
+          "rowspan": 2
+        },
+        {
+          "row": 4,
+          "col": 1,
+          "text": "101.0"
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "text": "99.2"
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "text": "OK"
+        },
+        {
+          "row": 5,
+          "col": 1,
+          "text": "100.4"
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "text": "99.8"
+        },
+        {
+          "row": 5,
+          "col": 3,
+          "text": "OK"
+        }
+      ],
+      "fills": {
+        "3,3": "紅"
+      }
+    },
+    {
+      "name": "表 2",
+      "pages": [
+        3,
+        4
+      ],
+      "ruled": false,
+      "rows": 49,
+      "cols": 4,
+      "header_rows": 1,
+      "repeated_header": true,
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "text": "Lot ID"
+        },
+        {
+          "row": 0,
+          "col": 1,
+          "text": "Step 製程"
+        },
+        {
+          "row": 0,
+          "col": 2,
+          "text": "Tool"
+        },
+        {
+          "row": 0,
+          "col": 3,
+          "text": "Yield (%)"
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "text": "LT-25001"
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 1,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 1,
+          "col": 3,
+          "text": "93.7"
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "text": "LT-25002"
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 2,
+          "col": 3,
+          "text": "97.4"
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "text": "LT-25003"
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "text": "91.4"
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "text": "LT-25004"
+        },
+        {
+          "row": 4,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 4,
+          "col": 3,
+          "text": "95.1"
+        },
+        {
+          "row": 5,
+          "col": 0,
+          "text": "LT-25005"
+        },
+        {
+          "row": 5,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 5,
+          "col": 3,
+          "text": "98.8"
+        },
+        {
+          "row": 6,
+          "col": 0,
+          "text": "LT-25006"
+        },
+        {
+          "row": 6,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 6,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 6,
+          "col": 3,
+          "text": "92.8"
+        },
+        {
+          "row": 7,
+          "col": 0,
+          "text": "LT-25007"
+        },
+        {
+          "row": 7,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 7,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 7,
+          "col": 3,
+          "text": "96.5"
+        },
+        {
+          "row": 8,
+          "col": 0,
+          "text": "LT-25008"
+        },
+        {
+          "row": 8,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 8,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 8,
+          "col": 3,
+          "text": "90.5"
+        },
+        {
+          "row": 9,
+          "col": 0,
+          "text": "LT-25009"
+        },
+        {
+          "row": 9,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 9,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 9,
+          "col": 3,
+          "text": "94.2"
+        },
+        {
+          "row": 10,
+          "col": 0,
+          "text": "LT-25010"
+        },
+        {
+          "row": 10,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 10,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 10,
+          "col": 3,
+          "text": "97.9"
+        },
+        {
+          "row": 11,
+          "col": 0,
+          "text": "LT-25011"
+        },
+        {
+          "row": 11,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 11,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 11,
+          "col": 3,
+          "text": "91.9"
+        },
+        {
+          "row": 12,
+          "col": 0,
+          "text": "LT-25012"
+        },
+        {
+          "row": 12,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 12,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 12,
+          "col": 3,
+          "text": "95.6"
+        },
+        {
+          "row": 13,
+          "col": 0,
+          "text": "LT-25013"
+        },
+        {
+          "row": 13,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 13,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 13,
+          "col": 3,
+          "text": "99.3"
+        },
+        {
+          "row": 14,
+          "col": 0,
+          "text": "LT-25014"
+        },
+        {
+          "row": 14,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 14,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 14,
+          "col": 3,
+          "text": "93.3"
+        },
+        {
+          "row": 15,
+          "col": 0,
+          "text": "LT-25015"
+        },
+        {
+          "row": 15,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 15,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 15,
+          "col": 3,
+          "text": "97.0"
+        },
+        {
+          "row": 16,
+          "col": 0,
+          "text": "LT-25016"
+        },
+        {
+          "row": 16,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 16,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 16,
+          "col": 3,
+          "text": "91.0"
+        },
+        {
+          "row": 17,
+          "col": 0,
+          "text": "LT-25017"
+        },
+        {
+          "row": 17,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 17,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 17,
+          "col": 3,
+          "text": "94.7"
+        },
+        {
+          "row": 18,
+          "col": 0,
+          "text": "LT-25018"
+        },
+        {
+          "row": 18,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 18,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 18,
+          "col": 3,
+          "text": "98.4"
+        },
+        {
+          "row": 19,
+          "col": 0,
+          "text": "LT-25019"
+        },
+        {
+          "row": 19,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 19,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 19,
+          "col": 3,
+          "text": "92.4"
+        },
+        {
+          "row": 20,
+          "col": 0,
+          "text": "LT-25020"
+        },
+        {
+          "row": 20,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 20,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 20,
+          "col": 3,
+          "text": "96.1"
+        },
+        {
+          "row": 21,
+          "col": 0,
+          "text": "LT-25021"
+        },
+        {
+          "row": 21,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 21,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 21,
+          "col": 3,
+          "text": "90.1"
+        },
+        {
+          "row": 22,
+          "col": 0,
+          "text": "LT-25022"
+        },
+        {
+          "row": 22,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 22,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 22,
+          "col": 3,
+          "text": "93.8"
+        },
+        {
+          "row": 23,
+          "col": 0,
+          "text": "LT-25023"
+        },
+        {
+          "row": 23,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 23,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 23,
+          "col": 3,
+          "text": "97.5"
+        },
+        {
+          "row": 24,
+          "col": 0,
+          "text": "LT-25024"
+        },
+        {
+          "row": 24,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 24,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 24,
+          "col": 3,
+          "text": "91.5"
+        },
+        {
+          "row": 25,
+          "col": 0,
+          "text": "LT-25025"
+        },
+        {
+          "row": 25,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 25,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 25,
+          "col": 3,
+          "text": "95.2"
+        },
+        {
+          "row": 26,
+          "col": 0,
+          "text": "LT-25026"
+        },
+        {
+          "row": 26,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 26,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 26,
+          "col": 3,
+          "text": "98.9"
+        },
+        {
+          "row": 27,
+          "col": 0,
+          "text": "LT-25027"
+        },
+        {
+          "row": 27,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 27,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 27,
+          "col": 3,
+          "text": "92.9"
+        },
+        {
+          "row": 28,
+          "col": 0,
+          "text": "LT-25028"
+        },
+        {
+          "row": 28,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 28,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 28,
+          "col": 3,
+          "text": "96.6"
+        },
+        {
+          "row": 29,
+          "col": 0,
+          "text": "LT-25029"
+        },
+        {
+          "row": 29,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 29,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 29,
+          "col": 3,
+          "text": "90.6"
+        },
+        {
+          "row": 30,
+          "col": 0,
+          "text": "LT-25030"
+        },
+        {
+          "row": 30,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 30,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 30,
+          "col": 3,
+          "text": "94.3"
+        },
+        {
+          "row": 31,
+          "col": 0,
+          "text": "LT-25031"
+        },
+        {
+          "row": 31,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 31,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 31,
+          "col": 3,
+          "text": "98.0"
+        },
+        {
+          "row": 32,
+          "col": 0,
+          "text": "LT-25032"
+        },
+        {
+          "row": 32,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 32,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 32,
+          "col": 3,
+          "text": "92.0"
+        },
+        {
+          "row": 33,
+          "col": 0,
+          "text": "LT-25033"
+        },
+        {
+          "row": 33,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 33,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 33,
+          "col": 3,
+          "text": "95.7"
+        },
+        {
+          "row": 34,
+          "col": 0,
+          "text": "LT-25034"
+        },
+        {
+          "row": 34,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 34,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 34,
+          "col": 3,
+          "text": "99.4"
+        },
+        {
+          "row": 35,
+          "col": 0,
+          "text": "LT-25035"
+        },
+        {
+          "row": 35,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 35,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 35,
+          "col": 3,
+          "text": "93.4"
+        },
+        {
+          "row": 36,
+          "col": 0,
+          "text": "LT-25036"
+        },
+        {
+          "row": 36,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 36,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 36,
+          "col": 3,
+          "text": "97.1"
+        },
+        {
+          "row": 37,
+          "col": 0,
+          "text": "LT-25037"
+        },
+        {
+          "row": 37,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 37,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 37,
+          "col": 3,
+          "text": "91.1"
+        },
+        {
+          "row": 38,
+          "col": 0,
+          "text": "LT-25038"
+        },
+        {
+          "row": 38,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 38,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 38,
+          "col": 3,
+          "text": "94.8"
+        },
+        {
+          "row": 39,
+          "col": 0,
+          "text": "LT-25039"
+        },
+        {
+          "row": 39,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 39,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 39,
+          "col": 3,
+          "text": "98.5"
+        },
+        {
+          "row": 40,
+          "col": 0,
+          "text": "LT-25040"
+        },
+        {
+          "row": 40,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 40,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 40,
+          "col": 3,
+          "text": "92.5"
+        },
+        {
+          "row": 41,
+          "col": 0,
+          "text": "LT-25041"
+        },
+        {
+          "row": 41,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 41,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 41,
+          "col": 3,
+          "text": "96.2"
+        },
+        {
+          "row": 42,
+          "col": 0,
+          "text": "LT-25042"
+        },
+        {
+          "row": 42,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 42,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 42,
+          "col": 3,
+          "text": "90.2"
+        },
+        {
+          "row": 43,
+          "col": 0,
+          "text": "LT-25043"
+        },
+        {
+          "row": 43,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 43,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 43,
+          "col": 3,
+          "text": "93.9"
+        },
+        {
+          "row": 44,
+          "col": 0,
+          "text": "LT-25044"
+        },
+        {
+          "row": 44,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 44,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 44,
+          "col": 3,
+          "text": "97.6"
+        },
+        {
+          "row": 45,
+          "col": 0,
+          "text": "LT-25045"
+        },
+        {
+          "row": 45,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 45,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 45,
+          "col": 3,
+          "text": "91.6"
+        },
+        {
+          "row": 46,
+          "col": 0,
+          "text": "LT-25046"
+        },
+        {
+          "row": 46,
+          "col": 1,
+          "text": "Etch 蝕刻"
+        },
+        {
+          "row": 46,
+          "col": 2,
+          "text": "CVD-02"
+        },
+        {
+          "row": 46,
+          "col": 3,
+          "text": "95.3"
+        },
+        {
+          "row": 47,
+          "col": 0,
+          "text": "LT-25047"
+        },
+        {
+          "row": 47,
+          "col": 1,
+          "text": "CMP 研磨"
+        },
+        {
+          "row": 47,
+          "col": 2,
+          "text": "CVD-03"
+        },
+        {
+          "row": 47,
+          "col": 3,
+          "text": "99.0"
+        },
+        {
+          "row": 48,
+          "col": 0,
+          "text": "LT-25048"
+        },
+        {
+          "row": 48,
+          "col": 1,
+          "text": "Dep 沉積"
+        },
+        {
+          "row": 48,
+          "col": 2,
+          "text": "CVD-01"
+        },
+        {
+          "row": 48,
+          "col": 3,
+          "text": "93.0"
+        }
+      ]
+    }
+  ]
+}

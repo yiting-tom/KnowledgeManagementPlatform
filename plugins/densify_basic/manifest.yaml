@@ -1,5 +1,5 @@
 name: core.densify.basic
-version: 0.4.0
+version: 0.4.1
 stage: densify
 # 合併進頁的 type。圖片本身、頁面影像、容器、圖片類型不帶可讀的文字，不列入；連接線的內容由 flow 關係帶入。
 input_types: ["core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.figure@0", "core/node.ocr@0",

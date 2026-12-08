@@ -1,0 +1,16 @@
+name: core.extract.table_image
+version: 0.2.0
+stage: extract
+input_types: ["core/node.picture@0", "core/node.figure_type@0", "core/node.ocr@0"]
+output_types: ["core/node.table@0"]   # 貼圖的表格由辨識引擎還原，不經生成式 model [D143]
+deterministic: true
+models: ["docling-tableformer-2.155.0-trim1"]
+unit_of_work: document
+optional: true
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    engine: {type: string}
+    types: {type: array, items: {type: string}}
+    min_confidence: {type: number, minimum: 0, maximum: 1}

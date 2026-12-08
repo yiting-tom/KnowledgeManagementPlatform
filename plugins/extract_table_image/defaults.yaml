@@ -1,0 +1,3 @@
+engine: docling-tableformer-2.155.0-trim1
+types: [table]         # 圖片類型（core.extract.figure_type 判定）屬於這些的才辨識表格
+min_confidence: 0.8    # OCR 信心值低於這個值的文字行不列入「表格沒有漏字」的核對

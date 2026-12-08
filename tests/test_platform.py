@@ -121,6 +121,26 @@ def test_access_requires_grant_and_agent_boundaries(stores, tmp_path):
 
 # ---- 同階段串接、快取、profile（變更 extract-components）----
 
+def test_facts_are_published_beside_pages_and_can_be_turned_off(stores, monkeypatch):
+    """原子事實與頁單元並存 [D139]；關閉原子事實時 pipeline 仍走完，artifact 只剩頁單元。"""
+    pipeline.install_plugin(REPO / "plugins" / "densify_facts")
+    reply = json.dumps({"facts": [{"text": "報告的摘要", "refs": ["n1"]}], "skipped": []}, ensure_ascii=False)
+    monkeypatch.setattr(gateway, "call", lambda project, model, messages, **options: (reply, model))
+    dp = _project()
+    pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="alice")
+    _run_all(dp)
+    key = control.data_project(dp)["key"]
+    facts = [r for r in storage.records(key, "densify") if r["type"] == "core/unit.fact@0"]
+    assert facts and all(r["payload"]["origin"] == "model" and r["lineage"]["locators"] and r["version"]["producer"]["model"] for r in facts)
+    units = lambda: sorted({r["payload"]["unit"] for r in storage.records(key, "compose") if r["state"] == "active"})
+    assert units() == ["fact", "page"]
+
+    pipeline.set_profile(dp, {"core.densify.facts": {"enabled": False}}, by="alice")
+    _run_all(dp)
+    assert units() == ["page"] and not pipeline.pending(dp)
+    assert artifact.publish(dp, f"{dp}/chunks")
+
+
 def _mini(tmp_path, name, stage, ins, outs, body="", **extra):
     """臨時的 plugin：每筆輸入產出一筆 outs[0]，payload 的 text 來自 cfg 的 word。`body` 是插在最前面的程式碼。"""
     d = tmp_path / name.replace(".", "_")
@@ -163,6 +183,39 @@ def test_cycle_is_rejected_but_reading_own_type_is_not(tmp_path, monkeypatch):
     assert list(pipeline._plugins) == ["t.a"]  # 被拒絕的沒有留在 registry
     pipeline.install_plugin(_mini(tmp_path, "t.self", "extract", ["y/*@0"], ["y/s@0"]))  # 讀寫同一個 type 不算循環：讀不到自己的輸出 [D138]
     pipeline.install_plugin(_mini(tmp_path, "t.next", "densify", ["x/*@0"], ["y/n@0"]))  # 下一個階段可以用萬用字元
+
+
+def test_before_orders_plugins_that_read_each_other(stores, tmp_path, monkeypatch):
+    """甲、乙互相讀對方輸出的 type：甲以 before 列出乙就排在前面，跑得完；不列時是循環 [D145]。關閉甲時乙照常執行。"""
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    keep = "inputs = [r for r in inputs if r['type'] == {!r}]"  # 只對自己真正要處理的輸入產出
+    pipeline.install_plugin(_mini(tmp_path, "t.b", "extract", ["x/a@0"], ["x/b@0", "x/c@0"], keep.format("x/a@0")))
+    with pytest.raises(ValueError, match="循環"):
+        pipeline.install_plugin(_mini(tmp_path, "t.a", "extract", ["core/source@1", "x/b@0"], ["x/a@0"], keep.format("core/source@1")))
+    pipeline.install_plugin(_mini(tmp_path, "t.a", "extract", ["core/source@1", "x/b@0"], ["x/a@0"], keep.format("core/source@1"),
+                                  before=["t.b"], optional=True))
+    assert pipeline._order("extract") == ["t.a", "t.b"]
+    dp = _project()
+    sid = pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
+    assert pipeline.plan(dp) == {("t.a", sid): "pending", ("t.b", sid): "wait"}
+    _drain(dp)
+    assert set(pipeline.plan(dp).values()) == {"ok"}  # 甲重跑一次讀到乙的輸出後就穩定
+    key = control.data_project(dp)["key"]
+    (b,) = storage.records(key, "extract", plugin="t.b")
+    assert storage.get(key, b["lineage"]["inputs"][0])["version"]["producer"]["plugin"] == "t.a"
+    pipeline.set_profile(dp, {"t.a": {"enabled": False}}, by="u")  # 關閉甲：乙讀不到輸入，不執行，pipeline 照樣走完
+    assert pipeline.plan(dp) == {("t.b", sid): "ok"}
+
+
+def test_builtin_highlight_runs_between_marks_and_figure_page(builtin):
+    order = pipeline._order("extract")
+    at = order.index
+    assert at("core.extract.marks") < at("core.extract.highlight") < at("core.extract.figure") < at("core.extract.page")
+    assert at("core.extract.table_image") < at("core.extract.highlight")
+    dp = _project()
+    pipeline.set_profile(dp, {"core.extract.highlight": {"enabled": False}}, by="u")  # 選用：可以關閉
+    sid = pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
+    assert "core.extract.highlight" not in {p for p, _ in pipeline.plan(dp)} and ("core.extract.page", sid) in pipeline.plan(dp)
 
 
 def test_same_stage_plugins_chain_by_type(chain):
@@ -211,7 +264,7 @@ def _count_posts(monkeypatch):
     def post(url, data, headers):
         sent.append(url)
         return {"choices": [{"message": {"content": f"reply {len(sent)}"}}], "model": "m-reported",
-                "lines": [{"text": "LCL", "bbox": [0, 0, 1, 1], "confidence": 0.9}]}
+                "lines": [{"text": "LCL", "bbox": [0, 0, 1, 1], "confidence": 0.9}], "tables": [{"rows": 1, "cols": 1}]}
     monkeypatch.setattr(gateway, "_post", post)
     for name in ("KMP_GATEWAY_URL", "KMP_GATEWAY_KEY", "KMP_OCR_URL"):
         monkeypatch.setenv(name, "http://gateway.invalid")
@@ -244,19 +297,30 @@ def test_ocr_goes_through_gateway(stores, monkeypatch):
         gateway.ocr(dp, "eng", b"other", "image/png", allowed=["eng"])
 
 
+def test_table_goes_through_gateway(stores, monkeypatch):
+    """ctx.ocr.table 與 ctx.ocr.read 同一套規則：核准清單、紀錄、依（引擎、影像）快取 [D143]。"""
+    sent, dp = _count_posts(monkeypatch), _project()
+    with pytest.raises(PermissionError, match="未宣告"):
+        gateway.table(dp, "other-engine", b"img", "image/png", allowed=["tbl"])
+    assert gateway.table(dp, "tbl", b"img", "image/png", allowed=["tbl"]) == gateway.table(dp, "tbl", b"img", "image/png", allowed=["tbl"]) == [{"rows": 1, "cols": 1}]
+    assert sent == ["http://gateway.invalid/table"]  # 未宣告的不送出；第二次命中快取
+    log = [r["cached"] for r in pg().execute("select cached from control.gateway_log where project = %s and model = 'tbl' order by seq", (dp,))]
+    assert log == [False, True]
+
+
 def test_refresh_bypasses_cache(stores, tmp_path, monkeypatch):
     sent = _count_posts(monkeypatch)
     monkeypatch.setattr(pipeline, "_plugins", {})
     pipeline.install_plugin(_mini(tmp_path, "t.m", "extract", ["core/source@1"], ["x/m@0"],
-                                  "ctx.model.call('m', [{'role': 'user', 'content': 'q'}]); ctx.ocr.read('m', b'img', 'image/png')"))
+                                  "ctx.model.call('m', [{'role': 'user', 'content': 'q'}]); ctx.ocr.read('m', b'img', 'image/png'); ctx.ocr.table('m', b'img', 'image/png')"))
     dp = _project()
     sid = pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
     pipeline.run_unit(dp, "t.m", sid)
     pipeline.run_unit(dp, "t.m", sid)
-    assert len(sent) == 2  # 第二次執行全部命中快取
-    assert pipeline.run_unit(dp, "t.m", sid, refresh=True)["status"] == "ok" and len(sent) == 4  # 強制重跑：每個呼叫都對外送出
+    assert len(sent) == 3  # 第二次執行全部命中快取
+    assert pipeline.run_unit(dp, "t.m", sid, refresh=True)["status"] == "ok" and len(sent) == 6  # 強制重跑：每個呼叫都對外送出
     pipeline.run_unit(dp, "t.m", sid)
-    assert len(sent) == 4  # 結果已寫回快取
+    assert len(sent) == 6  # 結果已寫回快取
 
 
 FIGURE, FIGURE_TYPE, OCR = "core.extract.figure", "core.extract.figure_type", "core.extract.ocr"

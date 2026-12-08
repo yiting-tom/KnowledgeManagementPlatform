@@ -1,0 +1,60 @@
+{
+ "file": "02-app-toolbar.png",
+ "note": "視窗標題列＋工具列按鈕＋搜尋框；全框線；下方狀態列",
+ "size": [
+  980,
+  520
+ ],
+ "tables": [
+  {
+   "bbox": [
+    0.0122,
+    0.1615,
+    0.9878,
+    0.4885
+   ],
+   "rows": [
+    [
+     "Recipe",
+     "Ver",
+     "Chamber",
+     "Status",
+     "Editor",
+     "Date"
+    ],
+    [
+     "PLY-ET-01",
+     "v3",
+     "A",
+     "Active",
+     "chen",
+     "10/02"
+    ],
+    [
+     "PLY-ET-02",
+     "v5",
+     "A/B",
+     "Active",
+     "lin",
+     "10/11"
+    ],
+    [
+     "PLY-ET-03",
+     "v7",
+     "B",
+     "Review",
+     "wang",
+     "11/01"
+    ],
+    [
+     "PLY-ET-04",
+     "v1",
+     "C",
+     "Draft",
+     "chen",
+     "11/02"
+    ]
+   ]
+  }
+ ]
+}

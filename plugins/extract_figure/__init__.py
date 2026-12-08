@@ -2,35 +2,29 @@
 
 OCR 先讀字，視覺 model 專注在版面與意義。描述與 OCR 是兩筆 record，互不取代；描述漏掉 OCR 讀到的數字或
 英數詞時附上缺漏清單重問一次，仍缺就記 warning，不自動擇一。提示詞與上下文的作法移植自原型 KE 的 vlm.py。
+反方向也核對：描述裡的數值與代碼要在這張圖的 OCR 裡讀得到，或標成估計值（≈）；不符時重問（與上面合併成一次），
+仍不符就保留描述、記 warning figure_number_unsupported，payload 的 unsupported 列出這些數值 [D150]。
 
-貼圖的表格（類型列在設定的 table_types）除了描述，另外轉成一筆 core/node.table（origin: model）[D140]，
-下游可以和原生表格用同一種方式處理。內容由 model 讀出，所以以 OCR 核對數字；底色不問 model，從圖片取樣。
-轉出的格式寫在程式裡，不能由設定改變 [D122]。
+貼圖的表格只在這裡描述；轉成 core/node.table 由 core.extract.table_image 以辨識引擎處理，不經 model [D143]。
 """
 import base64
-import io
-import json
 import re
-
-from PIL import Image, ImageChops
-
-from kmp import tables
+import unicodedata
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
+from kmp.reading import meant
 
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 LABELS = {"slide_title": "投影片標題", "nearby_text": "附近文字", "row_header": "所在表格列", "col_header": "所在表格欄",
-          "ocr_text": "OCR 讀到的圖中文字（供核對拼字與數字；與圖不符時以圖為準）"}
-TABLE = {"type": "object", "required": ["header_rows", "rows"], "properties": {
-    "header_rows": {"type": "integer", "minimum": 0},
-    "rows": {"type": "array", "minItems": 1, "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}}}}
-TABLE_FORMAT = """
-請把圖片中的表格轉成 JSON：{"header_rows": 表頭佔幾列, "rows": [["第 1 列第 1 欄", "第 1 列第 2 欄"], …]}
-由上到下逐列、由左到右逐欄，照圖上的文字填寫，不要補寫或更正。每一列的欄數要相同；空白的格子填空字串；
-合併的儲存格在它涵蓋的每一格重複填入相同的內容。只輸出 JSON。"""
-EDGE = 8  # 圖片上相鄰像素的明暗差超過這個值算是邊界
-RECHECK = "\n\nOCR 在圖中讀到以下內容，但你的描述沒有提到。請再看一次圖：圖上確實有的就補進描述，圖上沒有的不要寫。請輸出完整的描述。\n{missing}"
+          "ocr_text": "OCR 讀到的圖中文字（供核對拼字與數字；與圖不符時以圖為準）", "highlights": "作者加在這張圖片上的標示（已裁決）"}
+RECHECK = "\n\nOCR 在圖中讀到以下內容，但你的描述沒有提到。請再看一次圖：圖上確實有的就補進描述，圖上沒有的不要寫。\n{missing}"
+# 核對的一部分，寫在程式不放設定：project 改提示詞時不會把它弄掉 [D122, D150]
+NUMBERS_RULE = ("\n\n數值的寫法：圖上印著的數字與代碼照圖上的字寫；圖上沒有印出、由你從圖形估讀、換算或數出來的數值，"
+                "前面一律加「≈」（例如 ≈45%、≈3 個）。圖上沒有的數值不要寫，上面提供的標題與附近文字裡的數值也不要當成圖上的內容。")
+UNSUPPORTED = ("\n\n你的描述裡有以下數值或代碼，但 OCR 在圖上沒有讀到。請再看一次圖：圖上印著的照圖上的字寫；"
+               "從圖形估讀或數出來的，前面加「≈」；圖上沒有的刪掉。\n{values}")
+AGAIN = "\n\n請輸出完整的描述。"
 
 
 def _kind(node) -> str:
@@ -54,34 +48,45 @@ def missing_from(ocr_text: str, description: str) -> list[str]:
     return [t for t in tokens if t.lower().rstrip("%") not in have]
 
 
-def table_of(answer: str) -> tuple[list[list[str]], int] | None:
-    """model 的回覆 ->（各列的文字, 表頭列數）。不是每列欄數相同的表格時回傳 None。"""
-    try:
-        data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", answer.strip()))
-        rows, head = [[str(v).strip() for v in row] for row in data["rows"]], int(data.get("header_rows", 1))
-    except (ValueError, KeyError, TypeError):
-        return None
-    return (rows, min(max(head, 0), len(rows) - 1)) if rows and rows[0] and len({len(r) for r in rows}) == 1 else None
+_ONE = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"  # 千分位整個算一個數
+NUM = rf"{_ONE}(?:[/:]{_ONE})*"  # 日期、時間、a/b 整串比：2026/10/09 漏寫成 2026/09 時，逐個數字比對不出來
+CODE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*")  # 以字母開頭、含數字的才算代碼：LT-24107、Q3
+ESTIMATE = re.compile(rf"(?:≈|~|約|约|大約|估計)\s*(?:{NUM})(?:\s*(?:[-–—~、/]|至|到)\s*(?:{NUM}))*")  # ≈10–20 整段都是估計值
+ORDINAL = re.compile(r"^[\s>#*-]*\d{1,2}[.)、](?!\d)|(?:第|區塊|子圖|步驟)\s*\d+", re.M)  # 條列編號（含 **1.）、提示詞要的區塊與子圖編號：不是圖上的數值
 
 
-def _fills(blob: bytes, cells: list[dict], rows: int, cols: int, head: int) -> None:
-    """從圖片取每一格的底色。圖上的格線數目和表格的列欄數對不上時不取：寧可沒有，不要對錯格。"""
-    im = Image.open(io.BytesIO(blob)).convert("RGB")
-    gray = im.convert("L")
+def numbers(text: str) -> list[tuple[str, bool]]:
+    """描述裡的數值與代碼，以及它是否標成估計值（前面有 ≈、約）。單位不算：12.5 nm 只取 12.5。"""
+    text = ORDINAL.sub(lambda m: " " * len(m[0]), unicodedata.normalize("NFKC", text))
+    estimated = [m.span() for m in ESTIMATE.finditer(text)]
+    codes = [m for m in CODE.finditer(text) if any(c.isdigit() for c in m[0])]
+    found = codes + [m for m in re.finditer(NUM, text) if not any(c.start() <= m.start() < c.end() for c in codes)]
+    return [(m[0], any(a <= m.start() < b for a, b in estimated)) for m in sorted(found, key=lambda m: m.start())]
 
-    def lines(vertical):
-        step = ImageChops.difference(gray, ImageChops.offset(gray, *((1, 0) if vertical else (0, 1)))).point(lambda v: 255 if v > EDGE else 0)
-        return tables.lines(step.resize((im.width, 1) if vertical else (1, im.height), Image.BOX).tobytes())
-    xs, ys = lines(True), lines(False)
-    if (len(ys), len(xs)) != (rows + 1, cols + 1):
-        return
-    seen = {}
-    for d in cells:
-        x0, y0, x1, y1 = xs[d["col"]], ys[d["row"]], xs[d["col"] + 1], ys[d["row"] + 1]
-        crop = im.crop((round(x0 + (x1 - x0) * 0.2), round(y0 + (y1 - y0) * 0.2), round(x1 - (x1 - x0) * 0.2), round(y1 - (y1 - y0) * 0.2)))
-        if crop.width and crop.height:  # 取眾數：文字的筆畫不會把底色拉偏
-            seen[d["row"], d["col"]] = "%02X%02X%02X" % max(crop.getcolors(crop.width * crop.height))[1]
-    tables.keep_fills(seen, cells, head)
+
+def _norm(text: str, confusable: bool = True) -> str:
+    """NFKC、小寫、去千分位；confusable 時含數字的英數串把 OCR 常混淆的 o→0、i/l→1。"""
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", unicodedata.normalize("NFKC", text).lower())
+    text = re.sub(r"(?<=\d)\s*([/:])\s*(?=\d)", r"\1", text)  # OCR 的 2 / 5 與描述的 2/5 相同
+    return re.sub(r"[a-z0-9]*\d[a-z0-9]*", lambda m: m[0].translate(OCR_LIKE), text) if confusable else text
+
+
+OCR_LIKE = str.maketrans("oil", "011")
+
+
+def unsupported_numbers(description: str, ocr_text: str) -> list[str]:
+    """描述裡沒有標成估計值、又不在 OCR 文字裡的數值與代碼。數值要整個對上（12.5 不算 112.5 或 12.56 的一部分）；代碼不計空白與 - _。"""
+    # ponytail: 5 與 05 視為不同；誤擋多了再比數值
+    # 轉換前後各比一次：轉換只放寬（LOT-A1O3 對 LOT-A103），但會把黏著的字母弄壞（LGL45 變 1G145），所以原樣也比
+    sources = [_norm(ocr_text), _norm(ocr_text, False)]
+    squash = lambda s: re.sub(r"[\s_-]", "", s)
+
+    def found(v: str) -> bool:
+        v = _norm(v)
+        zeros = "0*" if "." in v else r"(?:\.0+)?"  # 5 與 5.0、12.5 與 12.50 是同一個值
+        return any(bool(re.search(rf"(?<!\d)(?<!\d\.){re.escape(v)}{zeros}(?!\.?\d)", src)) if v[0].isdigit() else squash(v) in squash(src)
+                   for src in sources)
+    return list(dict.fromkeys(v for v, estimate in numbers(description) if not estimate and not found(v)))
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
@@ -114,12 +119,15 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         near = sorted((t for t in texts if t is not title),
                       key=lambda t: (_center(_at(t)["region"])[0] - cx) ** 2 + (_center(_at(t)["region"])[1] - cy) ** 2)[:cfg["nearby"]]
         ocr = ocr_of.get(pic["id"])
+        judged = [s for s in by_kind.get("structure", []) if s["payload"]["kind"] == "emphasis" and "meaning" in s["payload"]
+                  and pic["id"] in s["payload"]["members"]]  # 已裁決的標示 [D145]
         confident = "\n".join(l["text"] for l in ocr["payload"]["lines"] if l["confidence"] >= cfg["min_confidence"]) if ocr else ""
         values = {"slide_title": title["payload"]["text"] if title else "", "nearby_text": "；".join(t["payload"]["text"] for t in near),
                   "row_header": p.get("cell", {}).get("row_header", ""), "col_header": p.get("cell", {}).get("col_header", ""),
-                  "ocr_text": ocr["payload"]["text"] if ocr else ""}
+                  "ocr_text": ocr["payload"]["text"] if ocr else "",
+                  "highlights": "；".join(f"{s['payload']['signal']}：{meant(s['payload'])}" for s in judged)}
         context = "\n".join(f"{LABELS[k]}：{v}" for k, v in values.items() if v)
-        prompt = spec["prompt"].format(context=context, **values)
+        prompt = spec["prompt"].format(context=context, **values) + NUMBERS_RULE
         url = f"data:{p['media_type']};base64,{base64.b64encode(ctx.blob.read(p['asset'])).decode()}"
 
         def ask(text, cache=True, **options):
@@ -142,30 +150,23 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             reasons[pic["id"]] = "視覺 model 沒有讀到圖片"
             continue
 
-        if missing := missing_from(confident, text):  # 涵蓋率檢查：補強不取代
-            again = ask(prompt + RECHECK.format(missing="、".join(missing[:40])))
+        # 兩個方向的核對，不符時合併成一次重問 [D150]：OCR 讀到的要寫進描述（補強不取代）；描述裡的數值要在 OCR 裡
+        seen = ocr["payload"]["text"] if ocr else ""  # 依據只有這張圖的 OCR，周圍文字不算；低信心值的行也算讀到
+        missing, bad = missing_from(confident, text), unsupported_numbers(text, seen)
+        if missing or bad:
+            again = ask(prompt + (RECHECK.format(missing="、".join(missing[:40])) if missing else "")
+                        + (UNSUPPORTED.format(values="、".join(bad[:40])) if bad else "") + AGAIN)
             text = text if unseen(again) else again
             if missing_from(confident, text):
                 checks.append(Check("warning", "ocr_not_covered", pic["id"]))
+            if bad := unsupported_numbers(text, seen):  # 不刪字：保留描述，標出沒有依據的數值
+                checks.append(Check("warning", "figure_number_unsupported", pic["id"], "、".join(bad)))
 
-        support = [pic] + [n for n in (ocr, typed) if n]
+        support = [pic] + [n for n in (ocr, typed) if n] + judged
         used.update(n["id"] for n in support)
         vis = {k: p[k] for k in ("visibility", "retained_as") if k in p}
-        out.append(Draft("core/node.figure@0", {"origin": "model", **vis, "text": text, "target": pic["id"], "figure_type": kind},
+        out.append(Draft("core/node.figure@0", {"origin": "model", **vis, "text": text, "target": pic["id"], "figure_type": kind}
+                         | ({"unsupported": bad} if bad else {}),
                          [{"id": n["id"], "rev": n["version"]["rev"]} for n in support]))
-
-        if kind in cfg["table_types"]:  # 貼圖的表格另外轉成一張表
-            convert = lambda cache=True: table_of(ask((context + "\n" if context else "") + TABLE_FORMAT.strip(), cache, max_tokens=cfg["table_max_tokens"],
-                                                      response_format={"type": "json_schema", "json_schema": {"name": "table", "schema": TABLE}}))
-            if (found := convert() or convert(False)) is None:  # 不合格式時不讀快取重問一次
-                checks.append(Check("warning", "table_not_read", pic["id"]))
-                continue
-            rows, head = found
-            cells = [{"row": r, "col": c, "text": v} for r, row in enumerate(rows) for c, v in enumerate(row)]
-            _fills(ctx.blob.read(p["asset"]), cells, len(rows), len(rows[0]), head)
-            table = tables.finish(len(rows), len(rows[0]), cells, head)
-            if missing_from(confident, json.dumps(rows, ensure_ascii=False)):
-                checks.append(Check("warning", "table_ocr_not_covered", pic["id"]))
-            out.append(Draft("core/node.table@0", {"origin": "model", **vis, **table}, [{"id": n["id"], "rev": n["version"]["rev"]} for n in support]))
     return StageResult(outputs=out, checks=checks,
                        dropped=[Dropped(n["id"], reasons.get(n["id"], "僅作為上下文")) for n in inputs if n["id"] not in used])

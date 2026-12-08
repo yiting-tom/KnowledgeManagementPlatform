@@ -22,14 +22,17 @@ members = [
     "kmp-platform",
     "kmp-plugin-compose-chunks",
     "kmp-plugin-densify-basic",
+    "kmp-plugin-densify-facts",
     "kmp-plugin-extract-blocks",
     "kmp-plugin-extract-figure",
     "kmp-plugin-extract-figure-type",
+    "kmp-plugin-extract-highlight",
     "kmp-plugin-extract-marks",
     "kmp-plugin-extract-ocr",
     "kmp-plugin-extract-page",
     "kmp-plugin-extract-pptx",
     "kmp-plugin-extract-render",
+    "kmp-plugin-extract-table-image",
     "kmp-sdk",
     "kmp-workspace",
 ]
@@ -555,6 +558,17 @@ dependencies = [
 requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 
 [[package]]
+name = "kmp-plugin-densify-facts"
+version = "0.1.0"
+source = { virtual = "plugins/densify_facts" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
 name = "kmp-plugin-extract-blocks"
 version = "0.1.0"
 source = { virtual = "plugins/extract_blocks" }
@@ -571,19 +585,26 @@ version = "0.1.0"
 source = { virtual = "plugins/extract_figure" }
 dependencies = [
     { name = "kmp-sdk" },
-    { name = "pillow" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "kmp-sdk", editable = "packages/kmp-sdk" },
-    { name = "pillow", specifier = ">=10" },
-]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 
 [[package]]
 name = "kmp-plugin-extract-figure-type"
 version = "0.1.0"
 source = { virtual = "plugins/extract_figure_type" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-extract-highlight"
+version = "0.1.0"
+source = { virtual = "plugins/extract_highlight" }
 dependencies = [
     { name = "kmp-sdk" },
 ]
@@ -665,6 +686,17 @@ requires-dist = [
     { name = "pypdfium2", specifier = ">=4" },
     { name = "python-pptx", specifier = ">=1.0" },
 ]
+
+[[package]]
+name = "kmp-plugin-extract-table-image"
+version = "0.2.0"
+source = { virtual = "plugins/extract_table_image" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 
 [[package]]
 name = "kmp-sdk"
