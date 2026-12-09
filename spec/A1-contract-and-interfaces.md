@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿，待全團隊審閱。審閱通過即為里程碑 M0 |
-| 版本 | 0.9-draft（2026-12-07） |
+| 版本 | 0.10-draft（2026-12-08） |
 | 依據 | `design-notes.html`。本文每條規範後面的 `[Dn]` 指該文件的決策編號 |
 | 範圍 | 共用契約、id 與指紋、type registry、框架層不變量、plugin 介面、access envelope、agent context |
 | 不在範圍 | 各階段的 payload schema 細節（alpha，由 B 組在實作中定）、審核介面、各協定 binding 的細節、儲存與部署 |
@@ -230,6 +230,7 @@ config_schema: { … }           # cfg 的 JSON Schema
 optional: false                # 選填。true 才能由 project 的設定關閉 [D122]
 prompt_variables: [context]    # 選填。設定中名為 prompt 的樣板可用的變數；用到其他變數的設定會被拒絕
 before: []                     # 選填。同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
+formats: ["pdf"]               # 選填。副檔名清單（小寫、不含點）。有寫時只有 core/source 的檔名副檔名在清單內的文件才交給這個 plugin，其他文件視為沒有輸入；沒寫就不過濾 [D153]
 ```
 
 Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__init__.py` 匯出第 5.2 節的 `run` [D111]。
@@ -260,6 +261,7 @@ Plugin 必須是**無副作用的函式**。所有對外動作只能經 `ctx` �
 | `ctx.model.call(model, messages, …)` | 呼叫 LLM / VLM | 計量、handling rules、audit；記錄送出的內容 [D69]。內容紀錄依呼叫方的 project 分開存放 [D107] |
 | `ctx.ocr.read(engine, image, media_type)` | 對一張影像做 OCR，回傳文字行的清單：`text`、`bbox`（正規化到 0–1）、`confidence` | 與 `model.call` 同一套核准清單、計量與 audit；`engine` 須列在 manifest 的 `models` [D117] |
 | `ctx.ocr.table(engine, image, media_type)` | 辨識影像中的表格，回傳表格的清單：`bbox`、`rows`、`cols`、`header_rows`、`grid`（有框線時）、`cells`（`row`、`col`、`rowspan`、`colspan`、`text`、`bbox`、`fill`）；位置正規化到 0–1 | 與 `ocr.read` 相同：核准清單、紀錄、依（引擎、影像內容）快取 [D143] |
+| `ctx.ocr.document(engine, data, media_type)` | 解析一頁單頁 PDF，回傳 `{width, height, ocr, items[]}`；每個 item 有 `ref`、`label`、`bbox`（0–1，原點在左上）、`text`，必要時有 `visible`、`level`、`depth`、`marker`、表格欄位、`captions` | 與 `ocr.read`、`ocr.table` 相同：核准清單、紀錄、快取（快取鍵包含端點）[D153] |
 | `ctx.blob.read(record_id)` | 讀取來源副本或 asset 的位元組 | 記入實際輸入集合 [D87] |
 | `ctx.blob.put(bytes, media_type)` | 存放衍生的 asset（例如頁面影像），回傳可放進 payload 的參照 | 歸屬 project、隨 record 一起撤回 |
 | `ctx.source.fetch(item)` | 僅 Acquire：經已註冊的來源連線取得項目 | 來源憑證不交給 plugin。Skeleton 為手動上傳，不提供此 handle |
@@ -574,6 +576,18 @@ Profile 的儲存、版本、退回與試跑 [D122–D124] 屬於平台的管理
 |---|---|---|---|
 | 1 | 新增 `ctx.ocr.table`，與 `ctx.ocr.read` 同一套核准清單、紀錄與快取 | 5.2 | 相容：`ocr` handle 增加一個方法 |
 | 2 | 貼圖的表格由表格辨識引擎還原，`origin` 由 `model` 改為 `ocr` | 2 | 相容：只改來源說明 |
+
+### 10.10 Extract 的七項改進（0.10-draft）
+
+變更 `mark-template-content`、`verify-figure-numbers`、`run-units-in-parallel`、`extract-pdf-docling` [D150、D151、D153、D154，設計者的決定；D153 的分派方式由需求方於 2026-12-08 同意]。
+
+| # | 變動 | 節 | 相容性 |
+|---|---|---|---|
+| 1 | 共用欄位新增選填的 `template`；範本內容一份文件一筆，support 列出每個容器 | 2 | 相容：選填欄位；讀 `lineage.locators` 的下游不受影響，只看第一個 locator 的要改 |
+| 2 | `core/node.figure` 新增選填的 `unsupported` 與檢查代碼 `figure_number_unsupported` | 2 | 相容：選填欄位 |
+| 3 | 新增 `ctx.map` | 5.2 | 相容：context 增加一個 handle |
+| 4 | manifest 新增選填的 `formats` | 5.1 | 相容：沒寫就不過濾 |
+| 5 | 新增 `ctx.ocr.document` | 5.2 | 相容：`ocr` handle 增加一個方法 |
 
 ## 11. 與驗收測試的對應
 

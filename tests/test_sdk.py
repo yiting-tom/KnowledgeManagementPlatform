@@ -64,7 +64,7 @@ def test_shared_type_schemas_accept_examples_and_reject_positions():
 
 def test_context_handles_match_a1():
     public = lambda p: {n for n in dir(p) if not n.startswith("_")} - set(dir(typing.Protocol))
-    assert set(plugin.StageContext.__annotations__) | public(plugin.StageContext) == {"model", "ocr", "blob", "source", "log", "metric"}
+    assert set(plugin.StageContext.__annotations__) | public(plugin.StageContext) == {"model", "ocr", "blob", "source", "log", "metric", "map"}
     assert set(agent.AgentContext.__annotations__) | public(agent.AgentContext) == {"knowledge", "model", "memory", "tools", "peers", "emit"}
     assert public(access.AccessLayer) == {"query", "trace", "discover", "request_grant", "report"}
 

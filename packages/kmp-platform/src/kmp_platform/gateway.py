@@ -99,3 +99,8 @@ def ocr(project: str, engine: str, image: bytes, media_type: str, *, allowed: li
 def table(project: str, engine: str, image: bytes, media_type: str, *, allowed: list[str], cache: bool = True) -> list[dict]:
     """回傳影像中的表格清單（形狀見 OCR 服務的 /table）[D143]。"""
     return _recognize("/table", "tables", project, engine, image, media_type, allowed, cache)
+
+
+def document(project: str, engine: str, data: bytes, media_type: str, *, allowed: list[str], cache: bool = True) -> dict:
+    """單頁文件（PDF）的元素，依閱讀順序（形狀見 OCR 服務的 /document）[D153]。"""
+    return _recognize("/document", "page", project, engine, data, media_type, allowed, cache)

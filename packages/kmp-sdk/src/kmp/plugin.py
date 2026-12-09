@@ -24,6 +24,7 @@ class Manifest(TypedDict):  # 5.1
     optional: NotRequired[bool]  # true 才能由 project 的設定關閉
     prompt_variables: NotRequired[list[str]]  # 設定中名為 prompt 的樣板可用的變數
     before: NotRequired[list[str]]  # 同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
+    formats: NotRequired[list[str]]  # 只處理這些副檔名（小寫）的來源；其他文件對它沒有輸入 [D153]
 
 
 @dataclass
@@ -76,6 +77,8 @@ class OcrHandle(Protocol):  # engine 須列在 manifest 的 models
     def read(self, engine: str, image: bytes, media_type: str) -> list[OcrLine]: ...
     # 影像中的表格 [D143]：[{bbox, rows, cols, header_rows, grid?, cells: [{row, col, rowspan, colspan, text, bbox, fill}]}]，bbox 與 grid 正規化到 0–1
     def table(self, engine: str, image: bytes, media_type: str) -> list[dict[str, Any]]: ...
+    # 單頁文件的元素 [D153]：{width, height, ocr, items: [{ref, label, bbox, text?, level?, depth?, marker?, visible?, captions?, 表格另有 table 的欄位}]}
+    def document(self, engine: str, data: bytes, media_type: str) -> dict[str, Any]: ...
 
 
 class BlobHandle(Protocol):

@@ -97,16 +97,18 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 採 (b)，在服務端做（服務手上有這一頁與 pypdfium2）。它一次涵蓋同色、被蓋住、render mode 3 的隱形字、畫在頁面外的字，不需要逐一列舉。實測：看得到的段落範圍內有 24%–44% 的像素改變，兩段陷阱都是 0.000%。門檻定為 1%，item 加 `visible: false`；plugin 不產出，記 info `excluded_invisible`。
 簡化（ponytail）：以段落為單位；一段裡只有一句看不到時整段保留。表格的格不檢查。
 
+實作補充：移除的是頁面最上層的文字物件，以及「含文字的 form XObject」整個（無法只拆 form 裡的字）。form 裡若另有蓋住文字的圖，那段字會被當成看得到——寧可多留，不可漏掉。
+
 ### 7. 沒有文字層的頁走 docling 內建的 OCR
 選項：(a) 只輸出頁面影像，交給 `core.extract.ocr`；(b) 服務對這一頁開啟 docling 的 OCR（RapidOCR，與 `/ocr` 同一組 PP-OCRv6 模型）。
 
-採 (b)。`kmp.reading` 不把整頁影像的 OCR 併入內文（它與原生文字重複），走 (a) 的話掃描檔的內容在 Densify 會整個消失；而且 (a) 只有文字行，沒有段落、表格、閱讀順序。判斷在服務端：這一頁沒有任何看得到的文字（第 6 點的比較，涵蓋純影像與「影像加隱形 OCR 文字層」的可搜尋掃描檔），或文字層的字有一成以上是 U+FFFD／私用區（字型沒有對應表、抽出來是亂碼），就改用 OCR 的 converter，回傳 `ocr: true`。有文字層的頁不開 OCR：試驗中開與不開結果相同，但慢 1.2–5.6 倍；頁面上圖片裡的字照舊由 `core.extract.ocr` 讀。
+採 (b)。`kmp.reading` 不把整頁影像的 OCR 併入內文（它與原生文字重複），走 (a) 的話掃描檔的內容在 Densify 會整個消失；而且 (a) 只有文字行，沒有段落、表格、閱讀順序。判斷在服務端，以字元計：文字層中看得到的字（字元範圍內有第 6 點的像素改變）不到一半（涵蓋純影像與「影像加隱形 OCR 文字層」的可搜尋掃描檔），或有一成以上是 U+FFFD／私用區（字型沒有對應表、抽出來是亂碼），就改用 OCR 的 converter，回傳 `ocr: true`。OCR 的 converter 用 `OcrMode.FULL_PAGE`：整頁以 OCR 讀，不採用文字層（預設的 PDF-aware 模式會沿用隱形文字層）。有文字層的頁不開 OCR：試驗中開與不開結果相同，但慢 1.2–5.6 倍；頁面上圖片裡的字照舊由 `core.extract.ocr` 讀。
 
 ### 8. Gateway 與 SDK
 `ctx.ocr.document(engine, data, media_type) -> dict`，回傳上面的 `page`。gateway 加 `document()`，走既有的 `_recognize`（核准清單、紀錄、快取，端點進快取鍵）。放在 `OcrHandle` 而不另開 handle：同一個服務、同一套規則，新增 handle 屬於 A1 5.2 的變更，加方法較小。
 
 ### 9. 讀不到的內容
-- 一頁解析失敗（gateway 重試後仍失敗）：記 warning `pdf_page_not_parsed`，該頁的 `page_image` 與 `container` 照常產出，OCR 與整頁解讀仍看得到它。其他頁照常。
+- 一頁解析失敗（gateway 重試後仍失敗，即連線錯誤、逾時、服務回傳錯誤）：記 warning `pdf_page_not_parsed`，該頁的 `page_image` 與 `container` 照常產出，OCR 與整頁解讀仍看得到它。其他頁照常。
 - 頁面上有註解（連結與表單欄位以外的 annotation）：記 warning `unsupported_comment`，與 pptx 同一個代碼。
 - 讀不出來的 PDF（加密、損毀）：plugin 失敗，文件停在 Extract（與 pptx 損毀時相同）。
 
@@ -160,6 +162,13 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 - [服務常駐記憶體增加約 1–2 GB] → converter 延後載入；81.18 有 1 TB。
 - [以副檔名分派] → 見第 2 點的 ponytail。
 - [文字層亂碼的判斷只看 U+FFFD 與私用區] → 字型對應錯誤但仍是合法字元的情況偵測不到；之後可比對 OCR 結果。
+- [pdfium 不是 thread-safe] → 第一版部署時，服務的文字層讀取（開檔、轉圖、畫面比較）在鎖外，docling 的轉換在鎖內；兩個 `/document` 同時進來時，正式服務在 libpdfium.so 裡 segfault，整個 OCR 服務消失，pptx 的 `/ocr`、`/table` 也跟著失敗（2026-12-08，兩次）。修法：
+  - 服務端：文字層讀取與轉換放進同一把 `_table_lock`；文字層讀取另外持有 docling 自己的 `pypdfium2_lock`（docling 的 pdfium 後端每次呼叫都持有它；這把鎖不可重入，所以轉換前放開）。pdfium 的物件在鎖內關閉，不留給其他執行緒的垃圾回收。`/table` 走 docling 的影像後端，不經 pdfium；`/ocr` 不用 docling。
+  - plugin 端：同一 project 的多份 PDF 在平台的執行緒池裡同時處理，碰 pdfium 的地方（開檔、切頁、轉圖、讀註解）都持模組內的一把鎖，送服務的部分不持鎖。
+  - 並行測試：在試驗埠上以 16 個執行緒同時送 `/document`（文字版與掃描版的每一頁各重複 3 次）夾雜 `/ocr`、`/table`，跑數輪，確認服務不死、結果與逐一送出時相同。結果（2026-12-09）：舊版未重現崩潰：已載入模型時 16 執行緒跑 5 輪，冷啟動試 3 次（16、10、32 執行緒），服務都沒死、結果都相同。新版冷啟動 1 輪、已載入 2 輪（16 執行緒，每輪 66 件），不同 0、錯誤 0。正式服務部署後，`/ocr`、`/table` 共 62 項回應與部署前相同，`table_images` 120/122，PDF 合格核對通過，沒有新的 segfault。
+    崩潰當時的觸發條件沒有找到；鎖從原理上排除了 pdfium 被同時呼叫的情況。
+  - 服務崩潰時 plugin 的行為照第 9 點：每頁記 `pdf_page_not_parsed`（`RemoteDisconnected`、`Connection refused`），頁面影像照常產出。
+  - 簡化（ponytail）：整個服務同時只有一頁在轉換；吞吐不夠時改成多行程。
 
 ## Migration Plan
 

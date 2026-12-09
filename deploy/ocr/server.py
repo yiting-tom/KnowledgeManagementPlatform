@@ -33,7 +33,7 @@ TABLE_ENGINE = f"docling-tableformer-{version('docling')}-trim1"  # 字尾：/ta
 DOCUMENT_ENGINE = f"docling-{version('docling')}"
 MODELS = Path.home() / "ke-docling" / "models"  # 版面模型與 TableFormer；81.x 沒有對外網路，不下載
 _ocr, _lock = RapidOCR(), threading.Lock()  # ponytail: 一次辨識一張；吞吐不夠時改成多個行程
-_docling, _table_lock, _pdf = None, threading.Lock(), {}  # /document 的 converter：{是否 OCR: converter}，與 /table 共用鎖
+_docling, _table_lock, _pdf = None, threading.Lock(), {}  # /document 的 converter：{是否 OCR: converter}。docling 與 pdfium 一律在 _table_lock 內
 
 
 def _rgb(data: bytes) -> Image.Image:
@@ -226,24 +226,33 @@ def _ink(page) -> np.ndarray:
     return np.abs(full - np.asarray(page.render(scale=1).to_pil().convert("L"), dtype=int)) > 24
 
 
-def document(data: bytes) -> dict:
+def _layer(data: bytes):
+    """文字層：（頁寬, 頁高, 文字的像素, [(字, 範圍)]）。pdfium 的物件都在這裡開、關，呼叫端要持有 _table_lock。"""
     import pypdfium2 as pdfium
-    from docling.datamodel.base_models import DocumentStream
-    from docling_core.types.doc import ContentLayer, ListItem, PictureItem, SectionHeaderItem, TableItem
     pdf = pdfium.PdfDocument(data)
-    page = pdf[0]
-    pw, ph = page.get_size()
-    tp = page.get_textpage()
-    chars = [(tp.get_text_range(i, 1), tp.get_charbox(i)) for i in range(tp.count_chars())]
-    chars = [(c, b) for c, b in chars if c.strip()]
-    ink = _ink(page)
-    seen = lambda l, t, r, b: ink[max(int(t), 0):int(b) + 1, max(int(l), 0):int(r) + 1]  # 72 dpi，左上原點
-    visible = sum(seen(l, ph - t, r, ph - b).any() for _, (l, b, r, t) in chars)
-    garbled = sum(c == "\ufffd" or "\ue000" <= c <= "\uf8ff" for c, _ in chars)
-    pdf.close()
-    # ponytail: 看得到的字不到一半就整頁走 OCR；掃描頁上疊少量真正的文字（例如頁碼）時，那些字改由 OCR 讀
-    ocr = visible < len(chars) / 2 or garbled >= GARBLED * len(chars) or not chars
+    try:
+        page = pdf[0]
+        tp = page.get_textpage()
+        chars = [(tp.get_text_range(i, 1), tp.get_charbox(i)) for i in range(tp.count_chars())]
+        return (*page.get_size(), _ink(page), [(c, b) for c, b in chars if c.strip()])
+    finally:
+        pdf.close()  # 連同 page、textpage、bitmap 一起關：不留給其他執行緒的垃圾回收去呼叫 pdfium
+
+
+def document(data: bytes) -> dict:
+    from docling.datamodel.base_models import DocumentStream
+    from docling.utils.locks import pypdfium2_lock
+    from docling_core.types.doc import ContentLayer, ListItem, PictureItem, SectionHeaderItem, TableItem
+    # pdfium 不是 thread-safe，docling 的 PDF 後端也用它：文字層與轉換在同一把鎖內，任何時刻只有一個執行緒碰 pdfium。
+    # 文字層另持 docling 自己的 pdfium 鎖（不可重入，轉換前放開），docling 內部的執行緒也不會同時用到
     with _table_lock:
+        with pypdfium2_lock:
+            pw, ph, ink, chars = _layer(data)
+        seen = lambda l, t, r, b: ink[max(int(t), 0):int(b) + 1, max(int(l), 0):int(r) + 1]  # 72 dpi，左上原點
+        visible = sum(seen(l, ph - t, r, ph - b).any() for _, (l, b, r, t) in chars)
+        garbled = sum(c == "\ufffd" or "\ue000" <= c <= "\uf8ff" for c, _ in chars)
+        # ponytail: 看得到的字不到一半就整頁走 OCR；掃描頁上疊少量真正的文字（例如頁碼）時，那些字改由 OCR 讀
+        ocr = visible < len(chars) / 2 or garbled >= GARBLED * len(chars) or not chars
         doc = _pdf_converter(ocr).convert(DocumentStream(name="page.pdf", stream=io.BytesIO(data))).document
     pg = doc.pages[1]
     rgb = np.asarray(pg.image.pil_image.convert("RGB"))

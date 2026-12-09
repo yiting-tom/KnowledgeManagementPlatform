@@ -1,11 +1,12 @@
 name: core.extract.render
-version: 0.2.0
+version: 0.2.1
 stage: extract
 input_types: ["core/source@1"]
 output_types: ["core/node.page_image@0"]
 deterministic: true
 models: []
 unit_of_work: document
+formats: ["pptx"]   # 只處理 pptx；其他格式的文件對它沒有輸入 [D153]
 config_schema:
   type: object
   additionalProperties: false

@@ -157,6 +157,10 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     上游階段的階段內部 type 不交給這個階段 [D130]。
     """
     stage, scope = manifest["stage"], unit if manifest["unit_of_work"] == "document" else None
+    if scope and manifest.get("formats"):  # 只處理宣告的格式：其他格式的文件整份沒有輸入，因此不執行 [D153]
+        src = storage.get(key, unit)
+        if not src or Path(src["payload"]["filename"]).suffix.lower().lstrip(".") not in manifest["formats"]:
+            return []
     recs = [r for r in storage.records(key, stage, scope) if r["version"]["producer"]["plugin"] != manifest["name"]]
     for prev in reversed(STAGES[:STAGES.index(stage)]):
         if prev == "acquire" or any(p[0]["stage"] == prev for p in _plugins.values()):
@@ -290,7 +294,8 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
         storage.put_blob(key, name, data, media_type)
         return name
 
-    ctx = SimpleNamespace(model=SimpleNamespace(call=call_model), ocr=SimpleNamespace(read=recognize(gateway.ocr), table=recognize(gateway.table)),
+    ctx = SimpleNamespace(model=SimpleNamespace(call=call_model), ocr=SimpleNamespace(read=recognize(gateway.ocr), table=recognize(gateway.table),
+                                                                                 document=recognize(gateway.document)),
                           blob=SimpleNamespace(read=read_blob, put=put_blob), map=pmap,
                           log=lambda message, **fields: None, metric=lambda name, value: None)
     try:

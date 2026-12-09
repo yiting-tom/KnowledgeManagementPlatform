@@ -88,7 +88,8 @@ def test_sample_03_retained_and_roles(trap):
     text = {n["payload"]["text"]: n["payload"] for n in trap.nodes if kind(n) == "text"}
     assert text["講者備忘：這一頁先講背景 NOTES-17"]["role"] == "note"
     assert (text["第一層 LEVEL1-25"]["level"], text["第二層 LEVEL2-26"]["level"]) == (1, 2)
-    assert sum(n["payload"].get("text") == "機密 MASTER-19" and n["payload"]["role"] == "header" for n in trap.nodes) == EXPECTED["slides"]
+    assert sorted(l["page"] for n in trap.nodes if n["payload"].get("text") == "機密 MASTER-19" and n["payload"]["role"] == "header"
+                  for l in n["lineage"]["locators"]) == list(range(1, EXPECTED["slides"] + 1))  # 範本內容一筆（隱藏頁另一筆），locators 列出每頁
     rich = next(p for t, p in text.items() if t.startswith("底壓"))
     marked = {tuple(s["marks"]): rich["text"][s["start"]:s["end"]] for s in rich["spans"]}
     assert marked == {("sup",): "-6", ("sub",): "4", ("strike",): "45 sccm", ("bold", "color"): "NG", ("link",): "規格書"}

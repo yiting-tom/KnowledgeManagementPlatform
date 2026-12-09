@@ -83,12 +83,13 @@ docker compose -f deploy/compose.yaml down -v    # 清除，含資料
 
 ## Extract 的部件
 
-Extract 由十個 plugin 組成，各自記錄、略過、提交與檢視（D117–D121、D140、D143、D145）。順序不用另外定義：一個 plugin 的 `output_types` 與另一個的 `input_types` 相符，後者就排在前者之後並讀得到它的產出。兩個 plugin 互相讀對方輸出的 type 時（標示的裁決、圖片描述、整頁解讀都牽涉 `structure`），由 manifest 的 `before` 決定先後：裁決 → 圖片描述 → 整頁解讀。
+Extract 由十一個 plugin 組成，各自記錄、略過、提交與檢視（D117–D121、D140、D143、D145、D153）。一份文件由哪些 plugin 處理，看 manifest 的 `formats`（副檔名）：`render` 與 `pptx` 只處理 pptx，`pdf` 只處理 PDF，其餘 plugin 讀共用層，兩種格式都處理。順序不用另外定義：一個 plugin 的 `output_types` 與另一個的 `input_types` 相符，後者就排在前者之後並讀得到它的產出。兩個 plugin 互相讀對方輸出的 type 時（標示的裁決、圖片描述、整頁解讀都牽涉 `structure`），由 manifest 的 `before` 決定先後：裁決 → 圖片描述 → 整頁解讀。
 
 | Plugin（目錄） | 讀 | 寫 | 呼叫 | 選用 |
 |---|---|---|---|---|
 | `core.extract.render`（`extract_render`） | 來源 | `page_image` | LibreOffice | |
 | `core.extract.pptx`（`extract_pptx`） | 來源、`page_image`（只用來看表格在畫面上的格線與底色） | `text`、`table`（原生表格與嵌入的活頁簿）、`chart`、`picture`、`container`；階段內部的 `pptx/connector`、`pptx/shape` | LibreOffice（只用來轉 EMF／WMF） | |
+| `core.extract.pdf`（`extract_pdf`） | 來源（PDF） | `page_image`、`container`（`kind: page`）、`text`、`table`、`picture`；有文字層的頁 `origin: native`，沒有可用文字層的頁改用整頁 OCR（`origin: ocr`） | OCR 服務的 `/document`（docling，一次一頁，不經生成式 model） | |
 | `core.extract.blocks`（`extract_blocks`） | 上面的元素 | `structure`（`origin: program`）：flow、cell、group、contain | — | |
 | `core.extract.ocr`（`extract_ocr`） | `picture`、`page_image` | `ocr` | OCR 服務 | |
 | `core.extract.figure_type`（`extract_figure_type`） | `picture` | `figure_type` | 視覺 model | ✓ |
@@ -214,12 +215,12 @@ kmp.refresh("my-project", "core.extract.figure", "<來源版本的 id>")   # 強
 
 ### OCR 服務
 
-OCR 是 81.18 上的一個小型 HTTP 服務（`deploy/ocr/`，RapidOCR 3.10、PP-OCRv6 small，CPU 執行），只由平台的 gateway 呼叫，位址由 `KMP_OCR_URL` 提供。`POST /ocr` 讀字；`POST /table` 辨識表格（docling 2.155 的版面模型與 TableFormer，模型讀 `~/ke-docling/models`，第一次呼叫時才載入，之後一張約 1.5–4 秒）（D143）。
+OCR 是 81.18 上的一個小型 HTTP 服務（`deploy/ocr/`，RapidOCR 3.10、PP-OCRv6 small，CPU 執行），只由平台的 gateway 呼叫，位址由 `KMP_OCR_URL` 提供。`POST /ocr` 讀字；`POST /table` 辨識表格（docling 2.155 的版面模型與 TableFormer，模型讀 `~/ke-docling/models`，第一次呼叫時才載入，之後一張約 1.5–4 秒）（D143）；`POST /document` 解析一頁 PDF（docling 2.155），回傳版面項目：角色、位置、層級、表格、圖說（D153）。讀者看不到的文字（白色字、被蓋住的字）以畫面比較判斷——同一頁轉兩次圖，一次移除文字，文字範圍內改變的像素不到 1% 就標為看不到，plugin 不產出並記 info `excluded_invisible`。看得到的字不到一半、或亂碼達一成的頁改用整頁 OCR。一頁解析失敗記 warning `pdf_page_not_parsed`，該頁仍有 `page_image` 與 `container`；頁面上有註解記 `unsupported_comment`。PDF 給不出文字顏色、粗體、上下標、標題層級、替代文字與圖表的原始資料；跨頁表格不合併。
 
 ```bash
 # 部署或更新（從筆電經 mac 推到 81.18，再啟動）
 COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh mac "ssh sysadmin@192.168.81.18 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
-curl http://192.168.81.18:8765/        # {"engine": "rapidocr-3.10.0", "table_engine": "docling-tableformer-2.155.0"}
+curl http://192.168.81.18:8765/        # {"engine": "rapidocr-3.10.0", "table_engine": "docling-tableformer-2.155.0-trim1", "document_engine": "docling-2.155.0"}
 ```
 
 - 81.x 沒有對外網路：套件從該機的 wheel 目錄離線安裝，缺的 wheel 由 mac 下載後推過去，細節寫在 `start.sh` 開頭。

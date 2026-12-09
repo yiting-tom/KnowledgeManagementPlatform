@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline 與 plugin</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf7; --fg:#1d2430; --mute:#667085; --line:#d9d6cf; --card:#fff; --acc:#0f6e6e; --acc2:#b4541a; --soft:#e6f1f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e8eaed; --mute:#98a2b3; --line:#343b45; --card:#1c2229; --acc:#5cc4c0; --acc2:#f0a36b; --soft:#1d3536; } }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--fg); font: 400 clamp(15px,1.55vw,24px)/1.55 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  section { height: 100vh; scroll-snap-align: start; padding: 6vh 7vw 7vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4vh; position: relative; overflow: hidden; }
+  section::after { content: attr(data-n) " / 23"; position: absolute; right: 3vw; bottom: 2.5vh; font-size: .6em; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .eyebrow { color: var(--acc); font-size: .68em; font-weight: 600; letter-spacing: .14em; }
+  h1 { font-size: 2.7em; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 1.65em; line-height: 1.3; font-weight: 700; text-wrap: balance; max-width: 26em; }
+  p.lead { color: var(--mute); max-width: 38em; }
+  b, strong { font-weight: 650; }
+  em { font-style: normal; color: var(--acc2); font-weight: 650; }
+  ul { padding-left: 1.2em; display: grid; gap: .5em; max-width: 42em; }
+  .grid { display: grid; gap: 1.2vw; }
+  .g2 { grid-template-columns: repeat(2,1fr); } .g3 { grid-template-columns: repeat(3,1fr); } .g4 { grid-template-columns: repeat(4,1fr); } .g5 { grid-template-columns: repeat(5,1fr); } .g6 { grid-template-columns: repeat(6,1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1em 1.1em; font-size: .78em; }
+  .card h3 { font-size: 1.15em; margin-bottom: .35em; }
+  .card .k { color: var(--acc); font-size: .82em; font-weight: 650; letter-spacing: .06em; display: block; margin-bottom: .2em; }
+  .card p + p { margin-top: .4em; }
+  .mute { color: var(--mute); }
+  .map { position: absolute; top: 3.5vh; right: 3vw; display: flex; gap: .35em; font-size: .52em; color: var(--mute); }
+  .map span { border: 1px solid var(--line); border-radius: 4px; padding: .05em .55em; }
+  .map span:first-child { margin-right: .8em; }
+  .map .on { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 650; }
+  .flow { display: flex; align-items: stretch; gap: .5vw; font-size: .78em; }
+  .flow > div { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .8em .9em; }
+  .flow > i { align-self: center; font-style: normal; color: var(--mute); }
+  .flow .hi { background: var(--soft); border-color: var(--acc); }
+  .band { background: var(--soft); border-left: 4px solid var(--acc); border-radius: 6px; padding: .7em 1em; font-size: .82em; max-width: 52em; }
+  .dia { font-size: .72em; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .55em .8em; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  .node.hi { background: var(--soft); border-color: var(--acc); }
+  .node small, .dia small { color: var(--mute); font-size: .88em; }
+  .frame { border: 1.5px dashed var(--acc); border-radius: 12px; padding: 1.3em .9em .9em; position: relative; }
+  .frame > .tag { position: absolute; top: -.8em; left: 1em; background: var(--bg); padding: 0 .5em; color: var(--acc); font-weight: 650; }
+  .arr { align-self: center; text-align: center; color: var(--mute); }
+  .chip { display: inline-block; border: 1px solid var(--line); border-radius: 99px; padding: .05em .75em; background: var(--bg); margin: .15em; }
+  .col { display: flex; flex-direction: column; gap: .5em; justify-content: center; }
+  .bar { border: 1px solid var(--line); border-radius: 5px; padding: .1em .6em; }
+  svg.shape { width: 100%; height: 5.5vh; display: block; }
+  table { border-collapse: collapse; width: 100%; font-size: .76em; }
+  th, td { text-align: left; padding: .55em .8em; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--mute); font-weight: 600; font-size: .9em; }
+  td:first-child { font-weight: 650; white-space: nowrap; }
+  ol.doors { padding-left: 1.4em; display: grid; grid-template-columns: 1fr 1fr; gap: .5em 3vw; font-size: .82em; }
+  @media (max-width: 800px) { .map { display: none; } html { scroll-snap-type: none; } section { height: auto; min-height: 100vh; } .grid, ol.doors { grid-template-columns: 1fr !important; } .grid > * { grid-column: auto !important; grid-row: auto !important; } .flow { flex-direction: column; } .flow > i { transform: rotate(90deg); } }
+  @media print { html { scroll-snap-type: none; } section { page-break-after: always; } @page { size: 16in 9in; margin: 0; } }
+
+  .lane { display:grid; grid-template-columns: 7.5em 1fr; gap:.6em; align-items:center; }
+  .lane > .lab { color:var(--mute); font-size:.9em; text-align:right; }
+  .row { display:flex; gap:.5em; align-items:stretch; }
+  .row > .node { flex:1; }
+  .row > i, .down { font-style:normal; color:var(--mute); align-self:center; text-align:center; }
+  .node.m { border-color:var(--acc2); } .node.m b { color:var(--acc2); }
+  .node.o { border-style:dashed; }
+  .big { font-size:2.1em; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .legend { display:flex; gap:1.2em; font-size:.62em; color:var(--mute); }
+  .legend span::before { content:""; display:inline-block; width:.9em; height:.9em; border:1.5px solid var(--line); border-radius:3px; margin-right:.4em; vertical-align:-.1em; background:var(--card); }
+  .legend .l-hi::before { background:var(--soft); border-color:var(--acc); } .legend .l-m::before { border-color:var(--acc2); } .legend .l-o::before { border-style:dashed; }
+  .no { opacity:.55; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.9em 1.1em; font:.6em/1.55 ui-monospace,"SF Mono",Menlo,monospace; white-space:pre; overflow:hidden; }
+  pre .c { color:var(--mute); } pre .k { color:var(--acc); font-weight:650; }
+  .step { counter-increment: s; } .step b::before { content: counter(s) ". "; color:var(--acc); }
+  .steps { counter-reset: s; }
+  .pic { width:100%; height:5.2vh; display:block; margin-bottom:.4em; color:var(--acc); }
+  .pic * { fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; } .pic .f { fill:currentColor; stroke:none; }
+  .back { border:1.5px dashed var(--acc); border-top:none; height:1.7em; border-radius:0 0 14px 14px; margin:-.4em 9% 0; position:relative; font-size:.72em; }
+  .back span { position:absolute; left:50%; bottom:-.75em; transform:translateX(-50%); background:var(--bg); padding:0 .7em; color:var(--acc); font-weight:650; white-space:nowrap; }
+  .back::before { content:"▲"; position:absolute; left:-.55em; top:-.9em; color:var(--acc); font-size:.8em; }
+  .lbl { font-style:normal; color:var(--mute); font-size:.85em; text-align:center; align-self:center; white-space:nowrap; }
+  .bars { display:grid; grid-template-columns:11em 1fr; gap:.45em 1em; align-items:center; font-size:.72em; }
+  .bars .t { display:grid; gap:.25em; } .bars .b { height:1.25em; border-radius:4px; display:flex; align-items:center; justify-content:flex-end; padding-right:.5em; font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; }
+  .bars .b.old { background:var(--line); color:var(--fg); } .bars .b.new { background:var(--acc); color:var(--bg); }
+  .stack { display:flex; height:2.6em; border-radius:8px; overflow:hidden; font-size:.66em; border:1px solid var(--line); }
+  .stack > div { display:flex; flex-direction:column; justify-content:center; padding:0 .5em; border-right:2px solid var(--bg); line-height:1.2; white-space:nowrap; overflow:hidden; }
+  .stack .m { background:var(--acc2); color:var(--bg); } .stack .e { background:var(--acc); color:var(--bg); } .stack .p { background:var(--line); }
+  .legend.fill .l-m::before { background:var(--acc2); } .legend.fill .l-hi::before { background:var(--acc); } .legend.fill span:last-child::before { background:var(--line); }
+  .pair { display:grid; grid-template-columns:1fr 2.2em 1fr 1.9fr; gap:.42em .6em; align-items:center; font-size:.7em; }
+  .pair .node { padding:.38em .8em; } .pair .eq { text-align:center; color:var(--mute); } .pair .h { color:var(--mute); font-size:.9em; font-weight:600; }
+  .mx { display:grid; grid-template-columns:4.6em repeat(6,1fr); gap:.32em; font-size:.62em; align-items:center; }
+  .mx .hd { text-align:center; color:var(--mute); } .mx .c { height:2em; border-radius:5px; background:var(--line); display:flex; align-items:center; justify-content:center; font-weight:650; }
+  .mx .ok { background:var(--acc); color:var(--bg); } .mx .run { background:var(--acc2); color:var(--bg); } .mx .bad { background:none; border:2px dashed var(--acc2); color:var(--acc2); } .mx .wait { background:none; border:1.5px solid var(--line); color:var(--mute); font-weight:400; }
+</style>
+</head>
+<body>
+
+<section data-n="1">
+  <span class="eyebrow">知識管理平台 · Pipeline · 2026-12</span>
+  <h1>Pipeline：把文件變成<br>可查證的知識</h1>
+  <p class="lead">從目標出發：為什麼切成階段、為什麼用 plugin、怎麼寫一個自己的 plugin、目前得到什麼結果。</p>
+</section>
+
+<section data-n="2">
+  <span class="eyebrow">目標</span>
+  <h2>要做的是平台，不是單一應用</h2>
+  <div class="dia row" style="align-items:center;max-width:56em"><div class="node "><b>簡報、文件</b><small>pptx、PDF…</small></div><i>→</i><div class="node hi"><b>Pipeline</b><small>六個階段</small></div><i>→</i><div class="node "><b>知識</b><small>可檢索、可引用</small></div><i>→</i><div class="node "><b>問答、搜尋、agent</b></div></div><div class="back" style="max-width:50em"><span>每一筆都追得回來源的那一頁、那個位置</span></div><div class="grid g3"><div class="card"><span class="k">可查證</span><h3>每一筆知識都追得到來源</h3><p class="mute">哪一份文件、哪一頁、哪個位置、由誰產生。</p></div><div class="card"><span class="k">可擴充</span><h3>新格式、新做法不必改平台</h3><p class="mute">各團隊可以加入自己的處理步驟。</p></div><div class="card"><span class="k">可量測</span><h3>每一步的對錯都有數字</h3><p class="mute">改了哪裡、變好還是變壞，馬上知道。</p></div></div><div class="band" style="margin-top:.6em">model 直接讀文件做不到這三件事：會編造、無法追溯、換格式或換 model 就要重來。</div>
+</section>
+
+<section data-n="3">
+  <span class="eyebrow">從要求到架構</span>
+  <h2>七個要求，推導出「階段 × plugin」</h2>
+  <div class="dia row" style="align-items:center"><div class="col" style="flex:1.5"><div><span class="chip">可追溯</span><span class="chip">高內聚、低耦合</span><span class="chip">可擴充</span><span class="chip">可測試</span><span class="chip">可重用</span><span class="chip">可維護</span><span class="chip">效能與可擴展</span></div></div><i>→</i><div class="col" style="flex:1.2"><div class="node hi"><b>階段</b><small>每個階段只做一件事</small></div><div class="node hi"><b>Plugin</b><small>每個階段的做法可以抽換</small></div><div class="node hi"><b>契約</b><small>階段之間只靠資料的形狀銜接</small></div></div><i>→</i><div class="col" style="flex:1"><div class="node "><b>平台</b><small>契約、追溯、排程、儲存</small></div></div></div>
+</section>
+
+<section data-n="4">
+  <span class="eyebrow">階段</span>
+  <h2>六個階段，各司其職</h2>
+  <div class="flow dia"><div><svg class="pic" viewBox="0 0 60 36" aria-hidden="true"><path d="M22 4h12l6 6v22H22z"/><path d="M34 4v6h6"/></svg><b>Acquire</b><br><small>取得檔案</small></div><i>→</i><div class="hi"><svg class="pic" viewBox="0 0 60 36" aria-hidden="true"><rect x="8" y="5" width="16" height="9" rx="1.5"/><rect x="8" y="20" width="16" height="11" rx="1.5"/><path d="M8 25.500h16M16 20v11"/><rect x="34" y="5" width="18" height="12" rx="1.5"/><path d="M36 14l5-5 4 3 5-5"/><path d="M34 23h18M34 28h12"/></svg><b>Extract</b><br><small>讀出內容與結構</small></div><i>→</i><div class="hi"><svg class="pic" viewBox="0 0 60 36" aria-hidden="true"><path d="M10 7h40M10 14h32M10 21h40M10 28h24"/><circle class="f" cx="6" cy="7" r="1.6"/><circle class="f" cx="6" cy="14" r="1.6"/><circle class="f" cx="6" cy="21" r="1.6"/><circle class="f" cx="6" cy="28" r="1.6"/></svg><b>Densify</b><br><small>整理成知識單元</small></div><i>→</i><div><svg class="pic" viewBox="0 0 60 36" aria-hidden="true"><circle cx="17" cy="18" r="13"/><circle cx="43" cy="18" r="13"/><circle class="f" cx="12" cy="15" r="2"/><circle class="f" cx="20" cy="13" r="2"/><circle class="f" cx="17" cy="23" r="2"/><circle class="f" cx="40" cy="14" r="2"/><circle class="f" cx="47" cy="21" r="2"/></svg><b>Cluster</b><br><small>找出關係</small></div><i>→</i><div><svg class="pic" viewBox="0 0 60 36" aria-hidden="true"><circle class="f" cx="8" cy="8" r="2"/><circle class="f" cx="8" cy="18" r="2"/><circle class="f" cx="8" cy="28" r="2"/><path d="M12 8l16 8M12 18h16M12 28l16-8"/><rect x="30" y="9" width="24" height="18" rx="2"/><path d="M35 15h14M35 21h9"/></svg><b>Synthesize</b><br><small>彙整</small></div><i>→</i><div class="hi"><svg class="pic" viewBox="0 0 60 36" aria-hidden="true"><rect x="10" y="4" width="34" height="8" rx="1.5"/><rect x="10" y="14" width="34" height="8" rx="1.5"/><rect x="10" y="24" width="34" height="8" rx="1.5"/><circle cx="50" cy="26" r="4.500"/><path d="M53.500 29.500l4 4"/></svg><b>Compose</b><br><small>組成可檢索的成品</small></div></div><div class="band">每個階段只讀上一個階段的輸出。目前有 plugin 的是 Extract（11 個）、Densify（2 個）、Compose（1 個）；Cluster 與 Synthesize 先原樣通過。</div>
+</section>
+
+<section data-n="5">
+  <span class="eyebrow">分工</span>
+  <h2>平台管規則，plugin 只管「怎麼做」</h2>
+  <div class="grid g2 dia" style="align-items:stretch"><div class="frame col" style="justify-content:flex-start"><span class="tag">平台</span><div class="node "><b>契約</b><small>資料的形狀與檢查</small></div><div class="node "><b>追溯</b><small>id、來源、位置、版本</small></div><div class="node "><b>執行</b><small>順序、略過、提交、失敗隔離</small></div><div class="node "><b>對外呼叫</b><small>model 與 OCR 的核准、紀錄、快取</small></div></div><div class="frame col" style="justify-content:flex-start"><span class="tag">Plugin</span><div class="node hi"><b>一個函式</b><small>輸入紀錄 → 輸出紀錄</small></div><div class="node hi"><b>一份宣告</b><small>讀什麼、寫什麼、用哪些 model</small></div><div class="node hi"><b>一份預設設定</b><small>提示詞、門檻</small></div><p class="mute" style="font-size:.9em">不知道排程、儲存、其他 plugin 的存在。</p></div></div>
+</section>
+
+<section data-n="6">
+  <span class="eyebrow">資料</span>
+  <h2>所有階段交換的都是同一種東西：紀錄</h2>
+  <div class="row dia" style="max-width:54em"><div class="node hi"><b>一筆紀錄</b></div><i>＝</i><div class="node "><b>類型</b><small>例如 文字、表格、圖片描述</small></div><i>＋</i><div class="node "><b>內容</b><small>payload</small></div><i>＋</i><div class="node "><b>依據</b><small>來自哪些紀錄、哪個位置</small></div><i>＋</i><div class="node "><b>產生者</b><small>哪個 plugin、哪個 model</small></div></div><div class="dia row" style="align-items:center"><div class="node "><b>答案引用</b></div><i>←</i><div class="node "><b>可檢索的段落</b><small>Compose</small></div><i>←</i><div class="node "><b>知識單元</b><small>Densify</small></div><i>←</i><div class="node hi"><b>表格紀錄</b><small>Extract</small></div><i>←</i><div class="node hi"><b>第 5 頁、某個範圍</b><small>位置</small></div><i>←</i><div class="node "><b>來源檔案</b><small>Acquire</small></div></div><p class="lead" style="font-size:.7em">每筆紀錄記下它的依據，所以從任何成品都能一路追回來源。</p><div class="grid g2"><div class="card"><span class="k">plugin 交出</span><p>類型、內容、依據。</p></div><div class="card"><span class="k">平台補上</span><p>id、來源與位置的完整鏈、權限、版本、狀態。</p></div></div>
+</section>
+
+<section data-n="7">
+  <span class="eyebrow">Plugin 的定義</span>
+  <h2>一個 plugin 就是一個目錄、三個檔案</h2>
+  <div class="grid g3 dia"><div class="node hi"><b>manifest.yaml</b><small>宣告：名稱、階段、讀寫的類型、用到的 model、設定的格式</small></div><div class="node hi"><b>__init__.py</b><small>一個 <code>run</code> 函式</small></div><div class="node "><b>defaults.yaml</b><small>預設設定：model、提示詞、門檻</small></div></div><div class="band">只依賴 SDK（<code>kmp</code>，只用標準函式庫）。Plugin 之間不能互相引用，平台依路徑載入。</div>
+</section>
+
+<section data-n="8">
+  <span class="eyebrow">Plugin 的定義 · 宣告</span>
+  <h2>manifest：說清楚讀什麼、寫什麼</h2>
+  <div class="row" style="align-items:center;gap:1.5vw"><div style="flex:1.7;min-width:0"><pre><span class="k">name</span>: core.extract.ocr
+<span class="k">version</span>: 0.2.0
+<span class="k">stage</span>: extract
+<span class="k">input_types</span>:  ["core/node.picture@0", "core/node.page_image@0"]   <span class="c"># 讀：圖片、頁面影像</span>
+<span class="k">output_types</span>: ["core/node.ocr@0"]                                <span class="c"># 寫：OCR 結果</span>
+<span class="k">models</span>: ["rapidocr-3.10.0"]                                     <span class="c"># 沒列出的，平台不讓它呼叫</span>
+<span class="k">unit_of_work</span>: document                                          <span class="c"># 一次處理一份文件</span>
+<span class="k">optional</span>: true                                                  <span class="c"># 選填：可以由 project 關閉</span>
+<span class="k">formats</span>: ["pdf"]                                                <span class="c"># 選填：只處理這些副檔名</span></pre></div><div class="dia col" style="flex:1;align-items:stretch"><div style="text-align:center"><span class="chip">圖片</span><span class="chip">頁面影像</span></div><div class="lbl">↓ 讀</div><div class="node hi"><b>core.extract.ocr</b><small>階段：extract<br>一次一份文件</small></div><div class="lbl">↓ 寫</div><div style="text-align:center"><span class="chip">OCR 結果</span></div><div class="node" style="border-style:dashed"><small>只能呼叫：rapidocr-3.10.0</small></div></div></div>
+</section>
+
+<section data-n="9">
+  <span class="eyebrow">Plugin 的定義 · 函式</span>
+  <h2>run：輸入紀錄，交回三樣東西</h2>
+  <div class="dia row" style="align-items:center"><div class="col" style="flex:1"><div class="node "><b>inputs</b><small>這份文件裡符合類型的紀錄</small></div><div class="node "><b>cfg</b><small>預設 ＋ project 的覆蓋</small></div><div class="node "><b>ctx</b><small>對外呼叫的唯一管道</small></div></div><i>→</i><div class="node hi"><b>run( )</b><small>沒有副作用的函式</small></div><i>→</i><div class="col" style="flex:1.2"><div class="node hi"><b>outputs</b><small>產出的紀錄</small></div><div class="node hi"><b>dropped</b><small>沒用到的輸入與原因</small></div><div class="node hi"><b>checks</b><small>發現的問題：error／warning／info</small></div></div></div><div class="band">每筆輸入都要有交代：不是被用到，就是寫明為什麼沒用。</div>
+</section>
+
+<section data-n="10">
+  <span class="eyebrow">Plugin 的定義 · 範例</span>
+  <h2>一個完整的 plugin：OCR，約 15 行</h2>
+  <pre><span class="k">def</span> run(ctx, inputs, prev, cfg):
+    out, dropped, checks = [], [], []
+    <span class="k">for</span> n <span class="k">in</span> inputs:
+        p = n["payload"]
+        <span class="k">if</span> p.get("media_type") <span class="k">not in</span> IMAGE_TYPES:
+            dropped.append(Dropped(n["id"], "沒有可辨識的影像"))            <span class="c"># 交代沒用到的輸入</span>
+            <span class="k">continue</span>
+        lines = ctx.ocr.read(cfg["engine"], ctx.blob.read(p["asset"]), p["media_type"])   <span class="c"># 對外只經 ctx</span>
+        out.append(Draft("core/node.ocr@0",
+                         {"origin": "ocr", "target": n["id"], "lines": lines},
+                         [{"id": n["id"], "rev": n["version"]["rev"]}]))       <span class="c"># 依據：這張圖</span>
+        <span class="k">if</span> any(l["confidence"] &lt; cfg["min_confidence"] <span class="k">for</span> l <span class="k">in</span> lines):
+            checks.append(Check("warning", "ocr_low_confidence", n["id"]))
+    <span class="k">return</span> StageResult(outputs=out, dropped=dropped, checks=checks)</pre><p class="lead" style="font-size:.7em">取自 <code>plugins/extract_ocr</code>，略去兩個欄位。</p>
+</section>
+
+<section data-n="11">
+  <span class="eyebrow">順序</span>
+  <h2>不用畫流程圖：順序由讀寫的類型推導</h2>
+  <div class="dia row" style="align-items:center"><div class="node hi"><b>pptx</b><small>解析檔案</small></div><div class="col" style="flex:.5"><span class="lbl">圖片 →</span><span class="lbl">圖片 →</span></div><div class="col" style="flex:1.2"><div class="node hi"><b>ocr</b><small>辨識圖上的字</small></div><div class="node m"><b>figure_type</b><small>判斷圖片類型</small></div></div><div class="col" style="flex:.6"><span class="lbl">OCR →</span><span class="lbl">圖片類型 →</span></div><div class="node hi"><b>table_image</b><small>表格截圖還原</small></div><span class="lbl">表格 →</span><div class="node "><b>下游</b><small>Densify…</small></div></div><p class="lead" style="font-size:.7em">箭頭上是資料的類型。誰寫出某種類型、誰讀它，就決定了先後。</p><div class="grid g2"><div class="card"><span class="k">加一個 plugin</span><p>宣告它讀什麼、寫什麼，平台自己把它排進去。</p></div><div class="card"><span class="k">拿掉一個 plugin</span><p>選用的可以關閉；讀它輸出的 plugin 照常執行，只是少了那份輸入。</p></div></div>
+</section>
+
+<section data-n="12">
+  <span class="eyebrow">對外呼叫</span>
+  <h2>model、OCR、檔案都只能經過 ctx</h2>
+  <div class="dia row" style="align-items:center"><div class="node hi"><b>Plugin</b></div><i>→</i><div class="col" style="flex:1.3"><div class="node m"><b>ctx.model</b><small>呼叫語言或視覺 model</small></div><div class="node hi"><b>ctx.ocr</b><small>讀字、表格、PDF 版面</small></div><div class="node hi"><b>ctx.blob</b><small>讀來源、存衍生檔</small></div><div class="node hi"><b>ctx.map</b><small>同時處理多張圖或多頁</small></div></div><i>→</i><div class="frame col" style="flex:1.4"><span class="tag">平台的 gateway</span><div><span class="chip">只允許宣告過的 model</span><span class="chip">每次呼叫都有紀錄</span><span class="chip">相同的輸入不重複呼叫</span><span class="chip">同時呼叫數有上限</span></div></div></div><div class="band">Plugin 拿不到金鑰，也不能自己連網路或資料庫。</div>
+</section>
+
+<section data-n="13">
+  <span class="eyebrow">設定</span>
+  <h2>提示詞、model、門檻放設定；格式與檢查放程式</h2>
+  <div class="dia row" style="align-items:center"><div class="node hi"><b>plugin 的預設</b><small>defaults.yaml</small></div><i>＋</i><div class="node "><b>project 的覆蓋</b><small>只記改過的項目</small></div><i>→</i><div class="node hi"><b>cfg</b><small>通過格式檢查才生效</small></div><i>→</i><div class="node "><b>試跑</b><small>不提交，先看哪些紀錄會變</small></div></div><div class="band">各團隊可以換提示詞、換 model、關掉不需要的 plugin，不用改程式；設定有版本，可以退回。</div>
+</section>
+
+<section data-n="14">
+  <span class="eyebrow">平台代勞</span>
+  <h2>寫 plugin 的人不用處理的事</h2>
+  <div class="flow dia"><div style="border-color:var(--acc2)"><b>輸入或設定有變？</b><br><small>比對指紋</small></div><i>是 →</i><div class="hi"><b>執行 run</b><br><small>多份文件同時進行</small></div><i>→</i><div class="hi"><b>檢查輸出</b><br><small>格式不符的不提交</small></div><i>→</i><div class="hi"><b>補上追溯</b><br><small>id、來源、位置的完整鏈</small></div><i>→</i><div class="hi"><b>整批提交</b><br><small>輸出、交代、檢查一起生效</small></div><i>→</i><div><b>下游看得到</b></div></div><div class="grid g2 dia" style="max-width:52em"><div class="node" style="border-style:dashed"><b>否 → 略過</b><small>沒變就不重跑，也不重複呼叫 model</small></div><div class="node" style="border-style:dashed"><b>失敗 → 不擴散</b><small>只影響這份文件的這個 plugin，其餘照常</small></div></div><div class="band">這些都由平台處理，plugin 裡一行都不用寫。</div>
+</section>
+
+<section data-n="15">
+  <span class="eyebrow">開發自己的 plugin</span>
+  <h2>五個步驟</h2>
+  <div class="flow dia steps"><div class="step hi"><b>決定讀寫的類型</b><br><small>優先用共用層的類型，下游才接得上</small></div><i>→</i><div class="step hi"><b>寫 manifest</b><br><small>類型、model、設定格式</small></div><i>→</i><div class="step hi"><b>寫 run</b><br><small>交回產出、交代、檢查</small></div><i>→</i><div class="step hi"><b>準備樣本與答案</b><br><small>合成的檔案，答案是確定的</small></div><i>→</i><div class="step hi"><b>安裝，只跑這一段</b><br><small>逐筆比對輸出與答案</small></div></div><div class="grid g2"><div class="card"><span class="k">不用做</span><p>改平台、改其他 plugin、畫流程、處理儲存與金鑰。</p></div><div class="card"><span class="k">要遵守</span><p>沒有副作用；對外只經 ctx；每筆輸入有交代；產出要寫依據。</p></div></div>
+</section>
+
+<section data-n="16">
+  <span class="eyebrow">例子</span>
+  <h2>加入 PDF：多一個 plugin，其餘沿用</h2>
+  <div class="dia row" style="align-items:center"><div class="col" style="flex:1"><div class="node hi"><b>pptx</b><small>render ＋ pptx</small></div><div class="node m"><b>PDF</b><small>新增：pdf（docling 解析）</small></div><div class="node o no"><b>Word、其他</b><small>之後</small></div></div><i>→</i><div class="frame col" style="flex:1.6"><span class="tag">共用輸出層</span><div><span class="chip">文字</span><span class="chip">表格</span><span class="chip">圖片</span><span class="chip">頁面影像</span><span class="chip">容器</span></div></div><i>→</i><div class="col" style="flex:1.3"><div class="node "><b>Extract 其餘 8 個 plugin</b><small>沒有修改</small></div><div class="node "><b>後面的階段</b><small>沒有修改</small></div></div></div><div class="grid g3"><div class="card"><span class="k">文字版 PDF 的段落</span><div class="big">23<small style='font-size:.45em'> / 25</small></div><p class="mute">完全相同；平均相似度 0.999</p></div><div class="card"><span class="k">跨兩頁的表格</span><div class="big">196<small style='font-size:.45em'> / 196</small></div><p class="mute">每格文字</p></div><div class="card"><span class="k">讀者看不到的字</span><div class="big">0</div><p class="mute">白色字、被蓋住的字都沒有讀進來</p></div></div>
+</section>
+
+<section data-n="17">
+  <span class="eyebrow">驗證</span>
+  <h2>每個 plugin 單獨檢驗，不靠最後的問答分數</h2>
+  <div class="flow dia"><div class="hi"><b>產生器</b><br><small>程式做出合成文件</small></div><i>→</i><div><b>樣本 ＋ 已知答案</b></div><i>→</i><div class="hi"><b>只跑要驗的那一段</b></div><i>→</i><div class="hi"><b>逐筆比對</b><br><small>正確、漏掉、多出</small></div><i>→</i><div><b>與上一次對照</b></div></div><div class="grid g2"><div class="card"><span class="k">為什麼</span><p>問答分數混進檢索與回答的影響，看不出是哪一步出錯。</p></div><div class="card"><span class="k">現況</span><p>Extract 的 14 類輸出都有答案與基準；單元測試 129 個。</p></div></div>
+</section>
+
+<section data-n="18">
+  <span class="eyebrow">結果</span>
+  <h2>以 Extract 為例：目前量到的數字</h2>
+  <div class="grid g4"><div class="card"><span class="k">程式讀取的內容</span><div class="big">100%</div><p class="mute">文字 249/249、表格 573/573、圖表 31/31</p></div><div class="card"><span class="k">表格截圖</span><div class="big">120<small style='font-size:.45em'> / 122</small></div><p class="mute">不經生成式 model</p></div><div class="card"><span class="k">描述裡有依據的數字</span><div class="big">99.2%</div><p class="mute">原本 83.9%</p></div><div class="card"><span class="k">表格範圍</span><div class="big">330<small style='font-size:.45em'> / 335</small></div><p class="mute">原本 282</p></div></div><div class="bars"><div>描述裡有依據的數字</div><div class="t"><div class="b old" style="width:83.9%">改前 83.9%</div><div class="b new" style="width:99.2%">改後 99.2%</div></div><div>表格範圍（合成截圖的正確格數）</div><div class="t"><div class="b old" style="width:84.2%">改前 282 / 335</div><div class="b new" style="width:98.5%">改後 330 / 335</div></div><div>同一批範本內容的紀錄數</div><div class="t"><div class="b old" style="width:100%">改前 105 筆</div><div class="b new" style="width:81%">改後 85 筆（內容不變）</div></div></div><p class="lead" style="font-size:.72em">全部是合成樣本上的結果。每一項都是「改一個 plugin、只量那個 plugin」得到的。</p>
+</section>
+
+<section data-n="19">
+  <span class="eyebrow">限制</span>
+  <h2>已知的代價與還沒證明的事</h2>
+  <p class="lead" style="font-size:.74em">一份 10 頁、19 張圖的簡報約 291 秒，時間花在哪裡：</p><div class="stack"><div class="m" style="flex:93"><b>圖片描述</b><span>93 秒</span></div><div class="m" style="flex:70"><b>標記</b><span>70 秒</span></div><div class="e" style="flex:47"><b>OCR ＋ 分類</b><span>47 秒</span></div><div class="m" style="flex:37"><b>整頁解讀</b><span>37 秒</span></div><div class="m" style="flex:24"><b>標示意義</b><span>24 秒</span></div><div class="e" style="flex:10"><b>表格</b><span>10</span></div><div class="p" style="flex:10"><b>其他</b><span>10</span></div></div><div class="legend fill"><span class="l-m">呼叫 model</span><span class="l-hi">辨識引擎</span><span>程式與平台</span></div><table><tr><th>項目</th><th>現況</th></tr><tr><td>標記辨識</td><td>37 個標記找到 33 個，另外誤判 21 個（標題下的橫線、圖解裡的圖形）</td></tr><tr><td>資料</td><td>只用過合成樣本，沒有用過真實文件，也沒有跑過大量文件</td></tr><tr><td>其餘階段</td><td>Cluster、Synthesize 還沒有 plugin；Densify、Compose 是基本實作</td></tr><tr><td>隔離</td><td>「plugin 不能自己連網路」目前靠規範與檢查，執行環境的強制隔離還沒做</td></tr></table>
+</section>
+
+<section data-n="20">
+  <span class="eyebrow">落地到 Dagster · 對應</span>
+  <h2>概念一對一對得上，所以不用另外發明</h2>
+  <div class="pair"><div class="h">我們的概念</div><div></div><div class="h">Dagster 的概念</div><div class="h">意思</div>
+<div class="node hi"><b>階段</b></div><div class="eq">＝</div><div class="node"><b>asset</b></div><div class="mute">六個 asset；上下游關係就是階段的先後</div>
+<div class="node hi"><b>一份文件</b></div><div class="eq">＝</div><div class="node"><b>partition</b></div><div class="mute">新文件進來，就多一個分割</div>
+<div class="node hi"><b>一個階段 × 一份文件</b></div><div class="eq">＝</div><div class="node"><b>一次執行（step）</b></div><div class="mute">各自重試、各自一個 pod，互不影響</div>
+<div class="node hi"><b>輸入有變才跑</b></div><div class="eq">＝</div><div class="node"><b>sensor</b></div><div class="mute">每個階段一個，定時問平台「哪些文件該跑」</div>
+<div class="node hi"><b>Plugin</b></div><div class="eq">在</div><div class="node o"><b>step 裡面</b></div><div class="mute">由平台載入；Dagster 不認識個別 plugin，加 plugin 不用重新部署</div>
+<div class="node hi"><b>紀錄與追溯</b></div><div class="eq">留在</div><div class="node o"><b>平台的儲存</b></div><div class="mute">Dagster 只收 id 與筆數；換排程器不影響資料</div></div>
+  <div class="band">Dagster 只決定「何時跑、跑哪一格、失敗要不要重試」；「跑什麼、算不算變了、結果對不對」仍由平台決定。</div>
+</section>
+
+<section data-n="21">
+  <span class="eyebrow">落地到 Dagster · 畫面</span>
+  <h2>在 Dagster 上看到的是一張「階段 × 文件」的表</h2>
+  <div class="row" style="align-items:center;gap:2vw"><div style="flex:1.5;min-width:0"><div class="mx"><div></div><div class="hd">Acquire</div><div class="hd">Extract</div><div class="hd">Densify</div><div class="hd">Cluster</div><div class="hd">Synthesize</div><div class="hd">Compose</div>
+<div>文件 A</div><div class="c ok">✓</div><div class="c ok">✓</div><div class="c ok">✓</div><div class="c ok">✓</div><div class="c ok">✓</div><div class="c ok">✓</div>
+<div>文件 B</div><div class="c ok">✓</div><div class="c ok">✓</div><div class="c run">執行中</div><div class="c"></div><div class="c"></div><div class="c"></div>
+<div>文件 C</div><div class="c ok">✓</div><div class="c bad">失敗</div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div>
+<div>文件 D</div><div class="c ok">✓</div><div class="c ok">✓</div><div class="c wait">等審核</div><div class="c"></div><div class="c"></div><div class="c"></div>
+<div>新文件 E</div><div class="c run">執行中</div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div></div>
+<p class="mute" style="font-size:.62em;margin-top:.8em">文件 C 的失敗只佔一格，重跑也只重跑那一格。文件 D 停在兩個階段之間等人審核，可以隔好幾天。<br>示意圖：跨文件的階段（如 Synthesize）實際以 project 為單位啟動，不是每份文件一格。</p></div>
+<div class="dia frame col" style="flex:1"><span class="tag">其中一格 ＝ 一個 step</span><div class="node"><b>平台載入這個階段的 plugin</b><small>依讀寫的類型排好順序</small></div><div class="lbl">↓</div><div class="node hi"><b>逐一執行</b><small>ocr、figure_type、table_image…</small></div><div class="lbl">↓</div><div class="node hi"><b>檢查、補追溯、提交</b></div><div class="lbl">↓</div><div class="node o"><small>回報給 Dagster：提交 12 筆、略過 3 個、失敗 0 個</small></div></div></div>
+  <div class="band">每個階段各自被觸發，不是一條從頭跑到尾的流程：審核通過、人工修正、來源改版，對下游都是同一件事「輸入變了」。</div>
+</section>
+
+<section data-n="22">
+  <span class="eyebrow">落地到 Dagster · 程式</span>
+  <h2>整份 Dagster 定義只有一份，所有 project 共用</h2>
+  <pre>docs = dg.DynamicPartitionsDefinition(name="documents")              <span class="c"># 一份文件 ＝ 一個分割</span>
+
+<span class="k">def</span> stage_asset(stage, upstream):                                     <span class="c"># 六個階段用同一個樣板</span>
+    @dg.asset(name=stage, partitions_def=docs, deps=upstream)
+    <span class="k">def</span> _asset(context):
+        r = kmp_platform.run_stage(stage, context.partition_key)      <span class="c"># 平台在這裡載入並執行 plugin</span>
+        <span class="k">return</span> dg.MaterializeResult(metadata={"committed": r.committed, "skipped": r.skipped})   <span class="c"># 只有筆數</span>
+    <span class="k">return</span> _asset
+
+<span class="k">def</span> stage_sensor(stage):                                              <span class="c"># 每個階段一個</span>
+    @dg.sensor(name=f"{stage}_changed", asset_selection=[stage])
+    <span class="k">def</span> _sensor(context):
+        <span class="k">return</span> [dg.RunRequest(partition_key=d) <span class="k">for</span> d <span class="k">in</span> kmp_platform.pending(stage)]   <span class="c"># 問平台：誰的輸入變了</span>
+    <span class="k">return</span> _sensor</pre>
+  <p class="lead" style="font-size:.68em">示意草案，尚未實作；略去「新文件登記為分割」與 project 的區分。<code>run_stage</code> 是平台要補的一個薄入口，內部就是現有的執行流程。</p>
+  <div class="grid g2"><div class="card"><span class="k">為什麼自然</span><p>平台本來就以「一份文件」為單位執行、略過、提交；Dagster 只是把這個單位排上時程。</p></div><div class="card"><span class="k">還要確認</span><p>公司的 k8s 是否允許每個 step 一個 pod 並依 project 給憑證；文件數量很大時分割數的上限。</p></div></div>
+</section>
+
+<section data-n="23">
+  <span class="eyebrow">下一步</span>
+  <h2>接下來</h2>
+  <div class="grid g3 dia" style="align-items:stretch"><div class="frame col" style="justify-content:flex-start"><span class="tag">執行</span><div class="node "><b>接上排程</b><small>依前三頁的對應實作 Dagster</small></div><div class="node "><b>plugin 內平行</b><small>同時處理多張圖、多頁</small></div></div><div class="frame col" style="justify-content:flex-start"><span class="tag">正確性</span><div class="node "><b>標記誤判</b></div><div class="node "><b>真實文件試行</b><small>由 pilot 團隊提供情境</small></div></div><div class="frame col" style="justify-content:flex-start"><span class="tag">範圍</span><div class="node "><b>其餘階段的 plugin</b><small>分群、彙整</small></div><div class="node "><b>發佈前審核</b></div></div></div>
+</section>
+
+<script>
+  // 方向鍵與空白鍵換頁
+  addEventListener('keydown', e => {
+    const d = ({ArrowRight:1, ArrowDown:1, ' ':1, PageDown:1, ArrowLeft:-1, ArrowUp:-1, PageUp:-1})[e.key];
+    if (!d) return; e.preventDefault();
+    scrollTo(0, (Math.round(scrollY / innerHeight) + d) * innerHeight);
+  });
+</script>
+</body>
+</html>

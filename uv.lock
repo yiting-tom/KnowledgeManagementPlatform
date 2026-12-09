@@ -30,6 +30,7 @@ members = [
     "kmp-plugin-extract-marks",
     "kmp-plugin-extract-ocr",
     "kmp-plugin-extract-page",
+    "kmp-plugin-extract-pdf",
     "kmp-plugin-extract-pptx",
     "kmp-plugin-extract-render",
     "kmp-plugin-extract-table-image",
@@ -648,6 +649,23 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-extract-pdf"
+version = "0.1.0"
+source = { virtual = "plugins/extract_pdf" }
+dependencies = [
+    { name = "kmp-sdk" },
+    { name = "pillow" },
+    { name = "pypdfium2" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "kmp-sdk", editable = "packages/kmp-sdk" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "pypdfium2", specifier = ">=4" },
+]
 
 [[package]]
 name = "kmp-plugin-extract-pptx"
