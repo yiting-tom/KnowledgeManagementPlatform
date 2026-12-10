@@ -186,7 +186,7 @@ window.onerror=function(m,s,l,c){var e=document.getElementById('errlog');e.textC
 'use strict';
 const FW=1200, HDR=44, PAD=8;
 const SN={done:'已實作',conf:'已確認、未實作',prop:'提案、待確認'};
-const A='', U='../';
+const A='', U='../data-model/er/';
 /* ---------- 節點 ----------
  id, p(上層), r[x,y,w,h]（在上層框內的座標，框寬固定 1200）, k(person/ext/box/store/ctr), st, t(地圖標題), s(地圖副標)
  i: what 這是什麼, does 負責, not 不負責, now 現況, eng 工程名稱, basis 依據, png 工程圖, rel 其他往來 [id,說明] */
@@ -198,88 +198,88 @@ const NODES=[
  not:['Agent 本身：由另一個團隊開發，在平台之外','成品裡放什麼內容：由資料負責人決定','機密等級：平台不處理，誰能拿只看取用許可','生成答案：只回傳帶出處的資料'],
  now:'已可上傳、加工、發佈檢索索引、查詢與追溯。四種格式、撤回、審核、取用許可的申請與簽核、自架加工服務、排程器都還沒實作。',
  eng:'Knowledge Management Platform（C4 第 1 層的 Software System）',basis:'architecture/README.md 第 1、2 節；D173、D176、D177',
- png:['c4-1-context.png','c4-2-container.png','dfd-trust-boundaries.png',U+'er-1-overview.png',U+'er-c-01-index.png']}},
+ png:['diagrams/c4/c4-1-context.png','diagrams/c4/c4-2-container.png','diagrams/c4/dfd-trust-boundaries.png',U+'er-1-overview.png',U+'er-c-01-index.png']}},
 {id:'source',p:null,r:[30,20,220,120],k:'ext',st:'done',t:'來源系統',s:'文件原本所在的系統',
- i:{what:'文件原本放的地方。',does:['提供文件'],not:['不直接連平台的儲存'],now:'自動接入（連接器）已確認、未實作；目前由資料負責人手動上傳代替。',eng:'來源系統（External System）；A1 connector',basis:'architecture/README.md 第 1 節',png:['c4-1-context.png','swimlane-1-upload-to-access.png']}},
+ i:{what:'文件原本放的地方。',does:['提供文件'],not:['不直接連平台的儲存'],now:'自動接入（連接器）已確認、未實作；目前由資料負責人手動上傳代替。',eng:'來源系統（External System）；A1 connector',basis:'architecture/README.md 第 1 節',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/swimlane-1-upload-to-access.png']}},
 {id:'owner',p:null,r:[290,20,230,120],k:'person',st:'done',t:'資料負責人',s:'上傳、發佈、撤回，簽核誰能取用',
  i:{what:'擁有一批文件與加工結果的人。一批文件與它的加工結果屬於一個「資料管理 project」。',
  does:['上傳文件','決定怎麼加工、成品裡放什麼','發佈與撤回','簽核哪個取用方可以拿哪個成品'],not:['平台的維運'],
  now:'上傳、發佈已可用；審核、撤回、許可的簽核流程未實作。「資料負責人」是否就是管理員加指定簽核人員，待需求方確認。',
- eng:'資料管理者（C4 Person）／data owner；資料管理 project 的管理員與指定簽核人員',basis:'design-notes 2.1 名詞對照；第 12 節「角色對應」',png:['c4-1-context.png','swimlane-1-upload-to-access.png']}},
+ eng:'資料管理者（C4 Person）／data owner；資料管理 project 的管理員與指定簽核人員',basis:'design-notes 2.1 名詞對照；第 12 節「角色對應」',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/swimlane-1-upload-to-access.png']}},
 {id:'consumerTeam',p:null,r:[560,20,230,120],k:'person',st:'done',t:'取用方團隊',s:'為自己的應用或 agent 申請取用',
  i:{what:'想用知識的團隊。取用時一律以某個「調取 project」（取用方的單位：一個團隊、應用或 agent 系統）的身分。',does:['申請取用許可','讓自己的應用或 agent 經存取層取用'],not:['不能直接連平台的儲存'],
- now:'申請流程未實作，目前由平台直接寫入許可。',eng:'取用方團隊、Agent 開發團隊（C4 Person）；資料調取 project',basis:'design-notes 2.1；A1 7.2、7.3',png:['c4-1-context.png','swimlane-3-grant.png']}},
+ now:'申請流程未實作，目前由平台直接寫入許可。',eng:'取用方團隊、Agent 開發團隊（C4 Person）；資料調取 project',basis:'design-notes 2.1；A1 7.2、7.3',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/swimlane-3-grant.png']}},
 {id:'user',p:null,r:[950,20,220,120],k:'person',st:'done',t:'知識使用者',s:'透過 agent 或應用取得知識的員工',
- i:{what:'公司裡實際問問題的人。',does:['向 Agent 系統或其他應用提問'],not:['不直接使用平台'],now:'平台只負責到存取層；回答怎麼交給使用者是對方團隊的事。',eng:'知識使用者（C4 Person）',basis:'architecture/README.md 第 1 節；D173',png:['c4-1-context.png']}},
+ i:{what:'公司裡實際問問題的人。',does:['向 Agent 系統或其他應用提問'],not:['不直接使用平台'],now:'平台只負責到存取層；回答怎麼交給使用者是對方團隊的事。',eng:'知識使用者（C4 Person）',basis:'architecture/README.md 第 1 節；D173',png:['diagrams/c4/c4-1-context.png']}},
 {id:'svcOwner',p:null,r:[30,190,220,120],k:'person',st:'conf',t:'服務擁有者',s:'用平台範本架加工服務',
  i:{what:'某個資料管理 project 的負責人，自己架設並營運一個加工服務（自架的加工程式）。',does:['用平台提供的範本架服務、註冊到平台','服務的在線、容量、升級','決定服務裡用哪個模型、什麼方法'],not:['不拿平台的儲存帳號'],
- now:'已確認、未實作。註冊方式是提案。服務擁有者是否就是 project 管理員，尚未決定。',eng:'服務擁有者（C4 Person）',basis:'D156、D157；architecture/responsibilities.md',png:['c4-1-context.png','swimlane-2-plugin-service.png']}},
+ now:'已確認、未實作。註冊方式是提案。服務擁有者是否就是 project 管理員，尚未決定。',eng:'服務擁有者（C4 Person）',basis:'D156、D157；architecture/responsibilities.md',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/swimlane-2-plugin-service.png']}},
 {id:'pluginSvc',p:null,r:[30,370,220,120],k:'ext',st:'conf',t:'自架加工服務',s:'在平台之外；平台只呼叫與監控',
  i:{what:'資料負責人自己架的加工程式，以網路服務的形式存在，在平台之外。',does:['收到一個處理單位的輸入，回傳加工結果'],not:['不拿平台的儲存帳號','不回頭呼叫平台'],
- now:'已確認、未實作。與平台之間的協定（只有「自我介紹」與「處理一個單位」兩個端點）是提案。',eng:'Plugin 服務（服務型 plugin；範本 kmp-service；GET /manifest、POST /run）',basis:'D156、D157、D161；threat-model.md',png:['swimlane-2-plugin-service.png','sequence-3-plugin-service-call.png','state-6-plugin-service.png','dfd-trust-boundaries.png']}},
+ now:'已確認、未實作。與平台之間的協定（只有「自我介紹」與「處理一個單位」兩個端點）是提案。',eng:'Plugin 服務（服務型 plugin；範本 kmp-service；GET /manifest、POST /run）',basis:'D156、D157、D161；threat-model.md',png:['diagrams/behavior/swimlane-2-plugin-service.png','diagrams/behavior/sequence-3-plugin-service-call.png','diagrams/behavior/state-6-plugin-service.png','diagrams/c4/dfd-trust-boundaries.png']}},
 {id:'svcModel',p:null,r:[30,555,220,110],k:'ext',st:'conf',t:'服務自選的模型',s:'平台看不到',
  i:{what:'自架加工服務自己呼叫的模型與文字辨識（OCR），可能在公司外。',does:['替加工服務做模型推論'],not:['平台不核准、不計量、不快取'],
- now:'已確認、未實作。內容一旦送進去，撤回也收不回；送哪些內容給哪個服務由誰把關，待決（規劃者建議由資料負責人在啟用服務時決定）。',eng:'服務自選的 model 與 OCR（External System）',basis:'D157；threat-model T4、T5；design-notes 第 12 節「D177 後續」',png:['dfd-trust-boundaries.png']}},
+ now:'已確認、未實作。內容一旦送進去，撤回也收不回；送哪些內容給哪個服務由誰把關，待決（規劃者建議由資料負責人在啟用服務時決定）。',eng:'服務自選的 model 與 OCR（External System）',basis:'D157；threat-model T4、T5；design-notes 第 12 節「D177 後續」',png:['diagrams/c4/dfd-trust-boundaries.png']}},
 {id:'agent',p:null,r:[950,200,220,120],k:'ext',st:'done',t:'Agent 系統',s:'另一個團隊開發；經存取層取用',
  i:{what:'另一個團隊開發與營運的 agent。對平台來說，它和其他團隊的應用一樣是取用方。',does:['以調取 project 的身分查詢、追溯'],not:['平台不管它怎麼呼叫模型、怎麼回答、怎麼記憶'],
- now:'它要經網路呼叫存取層，用 REST 還是 MCP、怎麼驗證身分，待與對方團隊確認。',eng:'Agent 系統（External System）',basis:'D173；A1 第 7、8 節',png:['c4-1-context.png','sequence-1-query.png']}},
+ now:'它要經網路呼叫存取層，用 REST 還是 MCP、怎麼驗證身分，待與對方團隊確認。',eng:'Agent 系統（External System）',basis:'D173；A1 第 7、8 節',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/sequence-1-query.png']}},
 {id:'apps',p:null,r:[950,390,220,110],k:'ext',st:'done',t:'其他團隊的應用',s:'經存取層取用知識',
- i:{what:'不在平台上執行的其他系統。',does:['以調取 project 的身分查詢、追溯'],not:['不能直接連儲存'],now:'存取層目前只是平台內的函式，還沒有網路介面。',eng:'其他團隊的應用（External System）',basis:'architecture/README.md 第 1 節；A1 7',png:['c4-1-context.png','sequence-1-query.png']}},
+ i:{what:'不在平台上執行的其他系統。',does:['以調取 project 的身分查詢、追溯'],not:['不能直接連儲存'],now:'存取層目前只是平台內的函式，還沒有網路介面。',eng:'其他團隊的應用（External System）',basis:'architecture/README.md 第 1 節；A1 7',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/sequence-1-query.png']}},
 {id:'keycloak',p:null,r:[260,640,200,105],k:'ext',st:'done',t:'身分驗證',s:'確認是誰；不決定能拿什麼',
- i:{what:'公司的身分驗證服務。人是使用者帳號，agent 是應用程式帳號。',does:['驗證身分'],not:['不決定授權；能拿什麼只看取用許可'],now:'架構圖畫成已實作；但存取層目前收到的呼叫者身分是傳入的字串，還沒有驗證 token。',eng:'Keycloak（External System）',basis:'architecture/README.md 第 1 節；A1 7.2 實作現況',png:['c4-1-context.png']}},
+ i:{what:'公司的身分驗證服務。人是使用者帳號，agent 是應用程式帳號。',does:['驗證身分'],not:['不決定授權；能拿什麼只看取用許可'],now:'架構圖畫成已實作；但存取層目前收到的呼叫者身分是傳入的字串，還沒有驗證 token。',eng:'Keycloak（External System）',basis:'architecture/README.md 第 1 節；A1 7.2 實作現況',png:['diagrams/c4/c4-1-context.png']}},
 {id:'approval',p:null,r:[480,640,200,105],k:'ext',st:'done',t:'簽核系統',s:'公司既有的簽核',
- i:{what:'公司既有的簽核系統，平台不自建簽核引擎。',does:['取用許可與文件匯入的簽核'],not:[],now:'架構圖畫成已實作；目前實際上沒有接上，以平台內指定核准人暫代。',eng:'簽核系統（External System）',basis:'architecture/README.md 第 1 節；design-notes 2.5',png:['c4-1-context.png','swimlane-3-grant.png']}},
+ i:{what:'公司既有的簽核系統，平台不自建簽核引擎。',does:['取用許可與文件匯入的簽核'],not:[],now:'架構圖畫成已實作；目前實際上沒有接上，以平台內指定核准人暫代。',eng:'簽核系統（External System）',basis:'architecture/README.md 第 1 節；design-notes 2.5',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/swimlane-3-grant.png']}},
 {id:'hr',p:null,r:[700,640,200,105],k:'ext',st:'done',t:'HR 系統',s:'部門以上的組織與成員',
- i:{what:'公司的組織與人員資料。',does:['提供組織與成員，讓部門的預設取用方自動同步成員'],not:[],now:'以手動維護暫代；要取哪些內容待確認。',eng:'HR 系統（External System）',basis:'architecture/README.md 第 1 節',png:['c4-1-context.png']}},
+ i:{what:'公司的組織與人員資料。',does:['提供組織與成員，讓部門的預設取用方自動同步成員'],not:[],now:'以手動維護暫代；要取哪些內容待確認。',eng:'HR 系統（External System）',basis:'architecture/README.md 第 1 節',png:['diagrams/c4/c4-1-context.png']}},
 {id:'model',p:null,r:[930,640,200,105],k:'ext',st:'done',t:'模型服務',s:'語言、視覺、向量模型',
- i:{what:'大型語言模型、視覺模型與向量模型（把文字轉成可比對相似度的數字）。',does:['替平台做模型推論'],not:['平台自己的程式不直接呼叫它，一律經模型閘道'],now:'已在使用。它是否保留請求內容須確認。',eng:'Model 服務（LLM、VLM、embedding）',basis:'architecture/README.md 第 1 節、第 5 節第 6 項',png:['c4-1-context.png','c4-2-container.png']}},
+ i:{what:'大型語言模型、視覺模型與向量模型（把文字轉成可比對相似度的數字）。',does:['替平台做模型推論'],not:['平台自己的程式不直接呼叫它，一律經模型閘道'],now:'已在使用。它是否保留請求內容須確認。',eng:'Model 服務（LLM、VLM、embedding）',basis:'architecture/README.md 第 1 節、第 5 節第 6 項',png:['diagrams/c4/c4-1-context.png','diagrams/c4/c4-2-container.png']}},
 
 /* 第 2 層：平台裡的幾大塊 */
 {id:'dagster',p:'platform',r:[150,25,200,125],k:'box',st:'conf',t:'排程器',s:'依計畫觸發加工；定期健康檢查',
  i:{what:'自動安排什麼時候加工哪個處理單位（例如一份文件）的排程器。',does:['依平台算出的待處理清單觸發加工','定期確認自架加工服務在不在線'],not:['不保存任何知識內容'],
- now:'已確認、未實作；目前由人手動執行加工。「每個加工程式一個排程節點」與每 60 秒健康檢查是提案。',eng:'Dagster；run_unit、check_service',basis:'D112–D115、D156、D159（提案）',png:['swimlane-2-plugin-service.png',U+'er-c-06-dagster.png']}},
+ now:'已確認、未實作；目前由人手動執行加工。「每個加工程式一個排程節點」與每 60 秒健康檢查是提案。',eng:'Dagster；run_unit、check_service',basis:'D112–D115、D156、D159（提案）',png:['diagrams/behavior/swimlane-2-plugin-service.png',U+'er-c-06-dagster.png']}},
 {id:'gatewayLog',p:'platform',r:[380,25,200,125],k:'store',st:'done',t:'模型呼叫紀錄',s:'每次呼叫一筆；不記內容',
  i:{what:'模型閘道每次呼叫記一筆：哪個 project、哪個模型、有沒有用到快取。',does:['讓平台知道各 project 用了多少模型'],not:['不記送出的內容'],now:'已實作，全平台一張表。',eng:'Gateway 紀錄（control.gateway_log）',basis:'architecture/README.md 第 2 節儲存表',png:[U+'er-c-03-gateway.png']}},
 {id:'controlDb',p:'platform',r:[610,25,200,125],k:'store',st:'done',t:'控制資料庫',s:'專案、成員、許可、版本；無知識內容',
  i:{what:'全平台一份的管理資料：project、成員、取用許可、專案設定、成品與版本。',does:['記下「目前版本」指到哪一版'],not:['不放任何知識內容'],now:'已實作。目前除了管理中心，加工流程服務、存取層、模型閘道也直接寫它（已知落差，待決定改程式或改原則）。',eng:'控制資料庫（PostgreSQL 的 control schema）',basis:'architecture/README.md 第 2 節、第 5 節 G2',png:[U+'er-3-control-plane.png',U+'er-c-02-control-plane.png']}},
 {id:'control',p:'platform',r:[840,25,210,125],k:'ctr',st:'done',t:'管理中心',
- i:{what:'管 project、成員、取用許可與目錄的地方。',does:['project 與成員','取用許可','目錄（全公司看得到有哪些成品）','與身分驗證、簽核、HR 系統整合'],not:['不碰知識內容'],now:'project、成員、許可、目錄已實作；與外部系統的整合、許可的申請與撤銷未實作。',eng:'Control plane（Container）',basis:'architecture/README.md 第 2 節',png:['c4-2-container.png',U+'er-c-02-control-plane.png']}},
+ i:{what:'管 project、成員、取用許可與目錄的地方。',does:['project 與成員','取用許可','目錄（全公司看得到有哪些成品）','與身分驗證、簽核、HR 系統整合'],not:['不碰知識內容'],now:'project、成員、許可、目錄已實作；與外部系統的整合、許可的申請與撤銷未實作。',eng:'Control plane（Container）',basis:'architecture/README.md 第 2 節',png:['diagrams/c4/c4-2-container.png',U+'er-c-02-control-plane.png']}},
 {id:'pipeline',p:'platform',r:[150,225,220,145],k:'ctr',st:'done',t:'加工流程服務',
  i:{what:'把文件變成知識的地方：收文件、依序執行各階段的加工程式、檢查結果、發佈成品。',does:['上傳','執行各階段的加工（平台團隊寫的內建加工程式在這裡面執行）','檢查每筆結果','發佈、撤回、專案設定','呼叫自架加工服務（未實作）'],not:['不服務取用方：取用一律經存取層'],
- now:'上傳、加工、檢查、發佈已實作。審核、撤回、呼叫自架服務尚未實作。它持有各 project 儲存的寫入權，是權限最大的一塊。',eng:'Pipeline 服務（Container）',basis:'architecture/README.md 第 2 節、4.1 節',png:['c4-3-component-pipeline.png','sequence-2-run-unit.png','state-1-processing-unit.png']}},
+ now:'上傳、加工、檢查、發佈已實作。審核、撤回、呼叫自架服務尚未實作。它持有各 project 儲存的寫入權，是權限最大的一塊。',eng:'Pipeline 服務（Container）',basis:'architecture/README.md 第 2 節、4.1 節',png:['diagrams/c4/c4-3-component-pipeline.png','diagrams/behavior/sequence-2-run-unit.png','diagrams/behavior/state-1-processing-unit.png']}},
 {id:'gateway',p:'platform',r:[440,225,180,145],k:'box',st:'done',t:'模型閘道',s:'平台程式呼叫模型的唯一通道；計量、快取',
- i:{what:'平台自己的程式（內建加工程式、發佈、查詢）呼叫模型與文字辨識都經過這裡。',does:['轉送模型、OCR、向量呼叫','依 project 計量','以 project 為界快取呼叫結果'],not:['自架加工服務的模型呼叫不經過它'],now:'已實作。',eng:'Model gateway（Container）',basis:'architecture/README.md 第 2 節；D157',png:['c4-2-container.png',U+'er-c-03-gateway.png']}},
+ i:{what:'平台自己的程式（內建加工程式、發佈、查詢）呼叫模型與文字辨識都經過這裡。',does:['轉送模型、OCR、向量呼叫','依 project 計量','以 project 為界快取呼叫結果'],not:['自架加工服務的模型呼叫不經過它'],now:'已實作。',eng:'Model gateway（Container）',basis:'architecture/README.md 第 2 節；D157',png:['diagrams/c4/c4-2-container.png',U+'er-c-03-gateway.png']}},
 {id:'access',p:'platform',r:[690,225,260,145],k:'ctr',st:'done',t:'存取層',
  i:{what:'取用方唯一的入口。每次取用都在這裡檢查許可、排除已撤回的資料、記一筆取用紀錄。這一塊沒有元件圖，裡面畫的是每次取用依序經過的關卡。',does:['固定的取用操作','每次即時檢查成員與取用許可','不透露沒上目錄的成品是否存在','直接寫入取用紀錄'],not:['不生成答案','不寫成品（對成品儲存只讀）'],
- now:'檢索與追溯已實作。排除已撤回、寫取用紀錄已確認未實作；其他七種操作是提案。網路介面與身分驗證未做。',eng:'Access layer（access.query、access.trace）',basis:'architecture/README.md 第 2 節；docs/artifact-management.md 第 5 節',png:['sequence-1-query.png',U+'er-c-04-access-layer.png','dfd-trust-boundaries.png','artifact-1-overview.png','artifact-2-components.png','artifact-3-dataflow.png','artifact-4-interfaces.png']}},
+ now:'檢索與追溯已實作。排除已撤回、寫取用紀錄已確認未實作；其他七種操作是提案。網路介面與身分驗證未做。',eng:'Access layer（access.query、access.trace）',basis:'architecture/README.md 第 2 節；docs/artifact/artifact-management.md 第 5 節',png:['diagrams/behavior/sequence-1-query.png',U+'er-c-04-access-layer.png','diagrams/c4/dfd-trust-boundaries.png','diagrams/artifact/artifact-1-overview.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-3-dataflow.png','diagrams/artifact/artifact-4-interfaces.png']}},
 {id:'workspace',p:'platform',r:[150,450,340,225],k:'ctr',st:'done',t:'資料工作區',
- i:{what:'每個資料管理 project 自己的一組儲存：原件、加工產生的檔案與紀錄。不同 project 不共用。',does:['存原件與每一步的加工結果'],not:['取用方讀不到；成品要發佈後才看得到'],now:'已實作（MinIO 一個 bucket、PostgreSQL 一個 schema）。',eng:'來源副本、Assets、衍生資料（MinIO dp-<key>、PostgreSQL dp_<key>）',basis:'architecture/README.md 第 2 節儲存表；docs/data-model.md',png:[U+'er-2-data-project.png',U+'er-c-11-storage.png']}},
+ i:{what:'每個資料管理 project 自己的一組儲存：原件、加工產生的檔案與紀錄。不同 project 不共用。',does:['存原件與每一步的加工結果'],not:['取用方讀不到；成品要發佈後才看得到'],now:'已實作（MinIO 一個 bucket、PostgreSQL 一個 schema）。',eng:'來源副本、Assets、衍生資料（MinIO dp-<key>、PostgreSQL dp_<key>）',basis:'architecture/README.md 第 2 節儲存表；docs/data-model/data-model.md',png:[U+'er-2-data-project.png',U+'er-c-11-storage.png']}},
 {id:'serving',p:'platform',r:[520,450,330,225],k:'ctr',st:'done',t:'成品儲存',
  i:{what:'發佈出去的成品放在這裡。四種格式，每種對應一種取用方式，只用三個儲存服務（Milvus、PostgreSQL、MinIO）。',does:['每個成品版本一組自己的位置','每筆資料帶平台填的必備欄位：編號、審核狀態、出處等'],not:['裝什麼內容由資料負責人的組裝程式決定','取用方不能直接連進來'],
- now:'目前只有檢索索引。另外三種已確認、未實作。',eng:'Serving store',basis:'D162–D166；docs/artifact-management.md 第 1、4 節',png:[U+'er-4-artifact-formats.png','sequence-5-publish-formats.png','state-4-artifact-version.png','artifact-1-overview.png','artifact-2-components.png','artifact-4-interfaces.png']}},
+ now:'目前只有檢索索引。另外三種已確認、未實作。',eng:'Serving store',basis:'D162–D166；docs/artifact/artifact-management.md 第 1、4 節',png:[U+'er-4-artifact-formats.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png','diagrams/artifact/artifact-1-overview.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-4-interfaces.png']}},
 {id:'accessLog',p:'platform',r:[880,450,170,160],k:'store',st:'conf',t:'取用紀錄',s:'每次取用一筆；存取層直接寫入',
  i:{what:'記錄每一次取用，供用量統計與日後分析。它是一個資料儲存，不是另外跑的程式。',does:['記：時間、誰、哪個調取 project、代表誰、操作、成品與解析到的版本、查詢內容本身、結果、回傳項目的編號、筆數、大小、耗時','被拒、出錯、逾時也記','寫不進去時，該次取用失敗'],not:['不記回傳的內容（記了就成為不受撤回影響的副本）','不另起服務'],
- now:'已確認、未實作。現在存取層寫在舊的 audit 表，欄位較少。誰可以讀、保留多久待決；這一版是否另立只能寫入的資料庫帳號也待決。',eng:'取用紀錄（PostgreSQL 的 access_log schema）',basis:'D174、D175；A1 7.3 第 6 點',png:[U+'er-c-05-access-log.png','sequence-1-query.png']}},
+ now:'已確認、未實作。現在存取層寫在舊的 audit 表，欄位較少。誰可以讀、保留多久待決；這一版是否另立只能寫入的資料庫帳號也待決。',eng:'取用紀錄（PostgreSQL 的 access_log schema）',basis:'D174、D175；A1 7.3 第 6 點',png:[U+'er-c-05-access-log.png','diagrams/behavior/sequence-1-query.png']}},
 
 /* 第 3 層：加工流程服務 */
 {id:'upload',p:'pipeline',r:[20,10,250,140],k:'box',st:'done',t:'上傳入口',s:'存一份不可變的原件；記負責人與文件版本',
- i:{what:'文件進平台的第一站。',does:['存原件（之後不再修改）','負責人必填','新版文件可註明取代哪一版'],not:['不加工'],now:'已實作。程式目前還要求填等級，這是已知落差，待移除或改為不解讀的標籤。',eng:'上傳入口（pipeline.upload，Acquire）',basis:'architecture/README.md 4.1；G11',png:['swimlane-1-upload-to-access.png',U+'er-c-07-upload.png']}},
+ i:{what:'文件進平台的第一站。',does:['存原件（之後不再修改）','負責人必填','新版文件可註明取代哪一版'],not:['不加工'],now:'已實作。程式目前還要求填等級，這是已知落差，待移除或改為不解讀的標籤。',eng:'上傳入口（pipeline.upload，Acquire）',basis:'architecture/README.md 4.1；G11',png:['diagrams/behavior/swimlane-1-upload-to-access.png',U+'er-c-07-upload.png']}},
 {id:'review',p:'pipeline',r:[320,10,250,140],k:'box',st:'conf',t:'審核疊加層',s:'人核准、退回、修正；原紀錄不改',
- i:{what:'人的判斷疊在加工結果上，而不是改掉它。下游讀到的是「原紀錄加上審核」的樣子。',does:['記錄核准、退回、修正、裁決（只追加）','標出每筆的審核狀態：人工審過、自動通過、有問題'],not:['不改原紀錄'],now:'已確認、未實作；目前所有資料一律「自動通過」。',eng:'審核疊加層（reviewed view）',basis:'A1 第 4 節',png:['state-3-review.png']}},
+ i:{what:'人的判斷疊在加工結果上，而不是改掉它。下游讀到的是「原紀錄加上審核」的樣子。',does:['記錄核准、退回、修正、裁決（只追加）','標出每筆的審核狀態：人工審過、自動通過、有問題'],not:['不改原紀錄'],now:'已確認、未實作；目前所有資料一律「自動通過」。',eng:'審核疊加層（reviewed view）',basis:'A1 第 4 節',png:['diagrams/behavior/state-3-review.png']}},
 {id:'publish',p:'pipeline',r:[620,10,250,140],k:'ctr',st:'done',t:'發佈',
  i:{what:'把加工結果寫成一個新的成品版本，再移動「目前版本」的指標。成品由平台自己的程式寫入，資料負責人的程式不碰儲存。',does:['一次把同一個 project 宣告的全部成品一起換版，取材自同一份快照（快照＝某一時點所有現行紀錄的清單）','每個版本內容不可變'],not:['不決定成品的內容'],
- now:'現在只寫檢索索引，沒有快照；版本與目前版本的指標已實作。發佈跨三個儲存不是一次完成的：中途失敗會留下沒人知道的位置（缺口，未設計）。',eng:'發佈（artifact.publish）',basis:'D165、D167；docs/artifact-management.md 第 3、4 節',png:['sequence-4-publish-current.png','sequence-5-publish-formats.png','state-4-artifact-version.png',U+'er-c-10-publish.png','artifact-2-components.png','artifact-5-publish-failure.png','artifact-4-interfaces.png']}},
+ now:'現在只寫檢索索引，沒有快照；版本與目前版本的指標已實作。發佈跨三個儲存不是一次完成的：中途失敗會留下沒人知道的位置（缺口，未設計）。',eng:'發佈（artifact.publish）',basis:'D165、D167；docs/artifact/artifact-management.md 第 3、4 節',png:['diagrams/behavior/sequence-4-publish-current.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png',U+'er-c-10-publish.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-5-publish-failure.png','diagrams/artifact/artifact-4-interfaces.png']}},
 {id:'withdraw',p:'pipeline',r:[920,10,250,140],k:'box',st:'conf',t:'撤回',s:'文件不再可用：查詢時排除，必要時實際刪除',
  i:{what:'某份來源文件不再可用。平台用每筆資料的出處判斷哪些已發佈的資料受影響。',does:['一般撤回：查詢時排除，不改任何已發佈的版本，所以立即生效，鎖定的舊版也一樣','安全性撤回：另外從每個還沒清除的版本實際刪掉'],not:['收不回已經交給取用方或送進外部服務的內容'],
- now:'已確認、未實作；撤回這個操作本身也還不存在。加工過程內部的紀錄是否同樣依出處撤回，待決（建議改為依出處）。',eng:'撤回傳播（tombstone）',basis:'A1 1.6；D163；docs/artifact-management.md 4.5、7.6',png:['swimlane-4-withdraw.png','state-2-record.png']}},
+ now:'已確認、未實作；撤回這個操作本身也還不存在。加工過程內部的紀錄是否同樣依出處撤回，待決（建議改為依出處）。',eng:'撤回傳播（tombstone）',basis:'A1 1.6；D163；docs/artifact/artifact-management.md 4.5、7.6',png:['diagrams/behavior/swimlane-4-withdraw.png','diagrams/behavior/state-2-record.png']}},
 {id:'builtin',p:'pipeline',r:[20,195,250,140],k:'ctr',st:'done',t:'內建加工程式',
- i:{what:'平台團隊寫、平台團隊審核的加工程式，在加工流程服務的行程裡執行。依階段排成一條線。',does:['抽取、精煉、歸類、綜合、組裝'],not:['不直接連儲存（靠平台團隊審核程式，不是環境強制）'],now:'已實作。原本的「隔離行程」已從設計移除。',eng:'內建 plugin（plugins/ 下，B3–B5、B7）',basis:'D160、D176；architecture/README.md 4.3',png:['c4-3-component-extract.png','sequence-2-run-unit.png']}},
+ i:{what:'平台團隊寫、平台團隊審核的加工程式，在加工流程服務的行程裡執行。依階段排成一條線。',does:['抽取、精煉、歸類、綜合、組裝'],not:['不直接連儲存（靠平台團隊審核程式，不是環境強制）'],now:'已實作。原本的「隔離行程」已從設計移除。',eng:'內建 plugin（plugins/ 下，B3–B5、B7）',basis:'D160、D176；architecture/README.md 4.3',png:['diagrams/c4/c4-3-component-extract.png','diagrams/behavior/sequence-2-run-unit.png']}},
 {id:'runtime',p:'pipeline',r:[320,195,250,140],k:'box',st:'done',t:'執行器',s:'切處理單位、呼叫加工程式、逐單位提交',
- i:{what:'加工的指揮。處理單位是一次加工的範圍，例如一份文件，或整個 project。',does:['切處理單位','依序呼叫內建加工程式；自架服務交給服務代理','時限與重試','輸入沒變就略過'],not:[],now:'已實作；交給服務代理的部分是提案。',eng:'Stage runtime',basis:'architecture/README.md 4.1',png:['sequence-2-run-unit.png','state-1-processing-unit.png',U+'er-c-08-stage-runtime.png']}},
+ i:{what:'加工的指揮。處理單位是一次加工的範圍，例如一份文件，或整個 project。',does:['切處理單位','依序呼叫內建加工程式；自架服務交給服務代理','時限與重試','輸入沒變就略過'],not:[],now:'已實作；交給服務代理的部分是提案。',eng:'Stage runtime',basis:'architecture/README.md 4.1',png:['diagrams/behavior/sequence-2-run-unit.png','diagrams/behavior/state-1-processing-unit.png',U+'er-c-08-stage-runtime.png']}},
 {id:'invariants',p:'pipeline',r:[620,195,250,140],k:'box',st:'done',t:'規則檢查',s:'配發編號、記出處、檢查每筆都有依據',
  i:{what:'每筆加工結果提交前的關卡。',does:['配發編號、算指紋、填出處','每筆都要有依據（由哪些上游紀錄產生）','每個輸入都要被交代','類型與格式符合規格'],not:['不判斷內容對錯'],now:'已實作；自架服務的回應另有額外檢查（提案）。',eng:'契約與不變量',basis:'A1 第 3 節；architecture/README.md 第 3 節末段',png:[U+'er-c-08-stage-runtime.png']}},
 {id:'svcproxy',p:'pipeline',r:[920,195,250,140],k:'box',st:'prop',t:'服務代理',s:'把一個處理單位送給自架服務，檢查回應',
- i:{what:'執行器和自架加工服務之間的中介。',does:['只送給啟用這個服務的 project','一次請求帶齊輸入，一次回應交回結果','檢查回應：版本相符、類型有宣告、大小上限 64 MB','連不上時不提交，單位維持待處理'],not:['服務不回呼平台'],now:'提案，未實作。',eng:'服務代理（POST /run）',basis:'D161；host-plugin-services design',png:['sequence-3-plugin-service-call.png',U+'er-c-13-service-proxy.png']}},
+ i:{what:'執行器和自架加工服務之間的中介。',does:['只送給啟用這個服務的 project','一次請求帶齊輸入，一次回應交回結果','檢查回應：版本相符、類型有宣告、大小上限 64 MB','連不上時不提交，單位維持待處理'],not:['服務不回呼平台'],now:'提案，未實作。',eng:'服務代理（POST /run）',basis:'D161；host-plugin-services design',png:['diagrams/behavior/sequence-3-plugin-service-call.png',U+'er-c-13-service-proxy.png']}},
 {id:'handle',p:'pipeline',r:[20,380,250,140],k:'box',st:'done',t:'回呼窗口',s:'內建加工程式取檔案、呼叫模型都經這裡',
  i:{what:'內建加工程式要檔案、要呼叫模型時找的窗口。',does:['取放檔案','呼叫模型閘道','記下實際用到的輸入'],not:['自架服務不經過這裡'],now:'已實作。',eng:'Handle 服務（ctx 回呼）',basis:'architecture/README.md 4.1',png:[U+'er-c-09-handle.png']}},
 {id:'storage',p:'pipeline',r:[320,380,250,140],k:'box',st:'done',t:'儲存介面',s:'每次只碰一個 project 的儲存',
@@ -287,42 +287,42 @@ const NODES=[
 {id:'profile',p:'pipeline',r:[620,380,250,140],k:'box',st:'done',t:'專案設定',s:'啟用或關閉加工程式；每次修改是新版本',
  i:{what:'每個資料管理 project 自己的加工設定。',does:['覆寫加工程式的設定','啟用或關閉加工程式，包括在自己的 project 啟用別人的服務','記下誰在何時改了什麼'],not:['不檢查修改者的權限（沒有「負責人」欄位）'],now:'已實作；啟用別人的服務是提案（預設只對註冊者啟用，待確認）。',eng:'Project 設定（set_profile、profile.py）',basis:'D122、D158',png:[U+'er-c-14-profile.png']}},
 {id:'svcreg',p:'pipeline',r:[920,380,250,140],k:'box',st:'prop',t:'服務註冊與健康檢查',s:'登記服務位址；定期確認在線',
- i:{what:'平台記住有哪些自架加工服務、在哪裡、目前在不在線。',does:['註冊、移除服務','名稱全平台唯一；拒絕指向平台自己的位址','健康檢查：在線、不在線、內容有變'],not:['不管服務內部怎麼做'],now:'提案，未實作。由誰執行註冊指令未定。',eng:'服務註冊與健康檢查（register_service、remove_service、check_service；control.services）',basis:'D161；host-plugin-services design 第 8、9 節',png:['swimlane-2-plugin-service.png','state-6-plugin-service.png',U+'er-c-12-service-registry.png']}},
+ i:{what:'平台記住有哪些自架加工服務、在哪裡、目前在不在線。',does:['註冊、移除服務','名稱全平台唯一；拒絕指向平台自己的位址','健康檢查：在線、不在線、內容有變'],not:['不管服務內部怎麼做'],now:'提案，未實作。由誰執行註冊指令未定。',eng:'服務註冊與健康檢查（register_service、remove_service、check_service；control.services）',basis:'D161；host-plugin-services design 第 8、9 節',png:['diagrams/behavior/swimlane-2-plugin-service.png','diagrams/behavior/state-6-plugin-service.png',U+'er-c-12-service-registry.png']}},
 
 /* 第 4 層：內建加工程式 */
 {id:'extract',p:'builtin',r:[30,20,340,180],k:'box',st:'done',t:'抽取',s:'11 個程式：頁面、表格、圖片、標記、標示、描述',
- i:{what:'把文件拆成一筆筆有位置的紀錄。分四層：',does:['原生結構：pptx 頁面轉圖、解析；pdf 解析','逐張圖片：文字辨識、圖片分類、貼圖表格','元素之間的關係：版面關係、標記解讀、標示的裁決','描述與整頁：圖片描述、整頁解讀'],not:['不產生成品'],now:'已實作，逐部件在實際系統上驗證過。',eng:'Extract 階段（11 個 extract_* plugin）',basis:'architecture/README.md 4.3；D117–D153',png:['c4-3-component-extract.png',U+'er-c-15-extract.png']}},
+ i:{what:'把文件拆成一筆筆有位置的紀錄。分四層：',does:['原生結構：pptx 頁面轉圖、解析；pdf 解析','逐張圖片：文字辨識、圖片分類、貼圖表格','元素之間的關係：版面關係、標記解讀、標示的裁決','描述與整頁：圖片描述、整頁解讀'],not:['不產生成品'],now:'已實作，逐部件在實際系統上驗證過。',eng:'Extract 階段（11 個 extract_* plugin）',basis:'architecture/README.md 4.3；D117–D153',png:['diagrams/c4/c4-3-component-extract.png',U+'er-c-15-extract.png']}},
 {id:'densify',p:'builtin',r:[430,20,340,180],k:'box',st:'done',t:'精煉',s:'頁單元；原子事實（表格逐列拆）',
- i:{what:'把抽取的結果整理成適合查詢的單位。',does:['頁單元（不呼叫模型）','原子事實：表格由程式逐列拆，其餘每頁呼叫一次模型並由程式核對'],not:[],now:'已實作。',eng:'Densify（頁單元、core.densify.facts）',basis:'D139',png:['c4-3-component-extract.png']}},
+ i:{what:'把抽取的結果整理成適合查詢的單位。',does:['頁單元（不呼叫模型）','原子事實：表格由程式逐列拆，其餘每頁呼叫一次模型並由程式核對'],not:[],now:'已實作。',eng:'Densify（頁單元、core.densify.facts）',basis:'D139',png:['diagrams/c4/c4-3-component-extract.png']}},
 {id:'cluster',p:'builtin',r:[830,20,340,180],k:'box',st:'done',t:'歸類',s:'目前沒有程式，原樣通過',
- i:{what:'把相關的內容分群。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Cluster',basis:'swimlane-1',png:['swimlane-1-upload-to-access.png']}},
+ i:{what:'把相關的內容分群。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Cluster',basis:'swimlane-1',png:['diagrams/behavior/swimlane-1-upload-to-access.png']}},
 {id:'synth',p:'builtin',r:[830,250,340,180],k:'box',st:'done',t:'綜合',s:'目前沒有程式，原樣通過',
- i:{what:'跨文件綜合整理。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Synthesize',basis:'swimlane-1',png:['swimlane-1-upload-to-access.png']}},
+ i:{what:'跨文件綜合整理。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Synthesize',basis:'swimlane-1',png:['diagrams/behavior/swimlane-1-upload-to-access.png']}},
 {id:'compose',p:'builtin',r:[430,250,340,180],k:'box',st:'done',t:'組裝',s:'把知識排成成品的格式；現在只產生切塊',
  i:{what:'最後一個階段：把整理好的知識排成某種成品格式。內容由資料負責人自己的組裝程式決定（內建的，或自架服務）。',does:['回傳紀錄，不寫入任何儲存','五種紀錄類型：切塊、表格的一列、檔案、關係圖的節點、關係圖的邊','每筆都要附依據，沒有依據不提交'],not:['不連任何儲存；寫入由平台在發佈時做'],
- now:'內建的只產生檢索用的切塊；其他類型已確認、未實作。',eng:'Compose（core.compose.chunks；core/chunk@0、core/row@0、core/file@0、core/graph.node@0、core/graph.edge@0）',basis:'D164；docs/artifact-management.md 3.2、3.3',png:['sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
+ now:'內建的只產生檢索用的切塊；其他類型已確認、未實作。',eng:'Compose（core.compose.chunks；core/chunk@0、core/row@0、core/file@0、core/graph.node@0、core/graph.edge@0）',basis:'D164；docs/artifact/artifact-management.md 3.2、3.3',png:['diagrams/behavior/sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
 
 /* 第 4 層：發佈 */
 {id:'p1',p:'publish',r:[20,20,260,180],k:'box',st:'conf',t:'檢查待處理',s:'還有沒跑完的單位就拒絕',
- i:{what:'發佈前先確認加工都跑完了。',does:['有待處理的單位時拒絕發佈'],not:[],now:'已確認、未實作。已知疑點：「失敗」的單位不算待處理，可能讓與快照不一致的內容被發佈（從設計文字推論，未驗證）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact-management.md 3.5、8 第 4 點',png:['sequence-5-publish-formats.png']}},
+ i:{what:'發佈前先確認加工都跑完了。',does:['有待處理的單位時拒絕發佈'],not:[],now:'已確認、未實作。已知疑點：「失敗」的單位不算待處理，可能讓與快照不一致的內容被發佈（從設計文字推論，未驗證）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact/artifact-management.md 3.5、8 第 4 點',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
 {id:'p2',p:'publish',r:[320,20,260,180],k:'box',st:'conf',t:'取同一份快照',s:'記下此刻所有現行紀錄',
- i:{what:'快照＝某一時點所有現行紀錄（編號與版本）的清單。四種格式都從這一份取材。',does:['讓同時看兩種格式的取用方不會看到一邊新、一邊舊'],not:['不保證四種格式在語意上一致（內容由資料負責人負責）'],now:'已確認、未實作；現在發佈當下直接讀，同時進行的加工可能混入。',eng:'snapshot',basis:'D165；G8',png:['sequence-5-publish-formats.png']}},
+ i:{what:'快照＝某一時點所有現行紀錄（編號與版本）的清單。四種格式都從這一份取材。',does:['讓同時看兩種格式的取用方不會看到一邊新、一邊舊'],not:['不保證四種格式在語意上一致（內容由資料負責人負責）'],now:'已確認、未實作；現在發佈當下直接讀，同時進行的加工可能混入。',eng:'snapshot',basis:'D165；G8',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
 {id:'p3',p:'publish',r:[620,20,260,180],k:'box',st:'done',t:'寫檢索索引',s:'每個版本一個新的集合',
- i:{what:'把切塊寫進 Milvus，每個成品版本一個新的集合（collection）。',does:['文字、關鍵字索引、選填的語意向量','出處隨版本一起保存'],not:[],now:'已實作，是目前唯一的格式。',eng:'artifact.publish → Milvus collection dp_<key>_<h>',basis:'A1 第 6 節實作現況',png:['sequence-4-publish-current.png']}},
+ i:{what:'把切塊寫進 Milvus，每個成品版本一個新的集合（collection）。',does:['文字、關鍵字索引、選填的語意向量','出處隨版本一起保存'],not:[],now:'已實作，是目前唯一的格式。',eng:'artifact.publish → Milvus collection dp_<key>_<h>',basis:'A1 第 6 節實作現況',png:['diagrams/behavior/sequence-4-publish-current.png']}},
 {id:'p4',p:'publish',r:[920,20,260,180],k:'box',st:'conf',t:'寫表格、檔案、關係圖',s:'同一份快照，各寫一個新位置',
- i:{what:'另外三種格式各寫進自己的位置。',does:['表格與關係圖：PostgreSQL 每版一個 schema','檔案目錄：MinIO 每版一個前綴，含 index.json','跨筆檢查：同欄型別一致、路徑不重複、邊的兩端都有節點；不合格整次拒絕'],not:[],now:'已確認、未實作；跨筆檢查的細節是提案。',eng:'define-artifact-formats design 3、9',basis:'D162、D167',png:['sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
+ i:{what:'另外三種格式各寫進自己的位置。',does:['表格與關係圖：PostgreSQL 每版一個 schema','檔案目錄：MinIO 每版一個前綴，含 index.json','跨筆檢查：同欄型別一致、路徑不重複、邊的兩端都有節點；不合格整次拒絕'],not:[],now:'已確認、未實作；跨筆檢查的細節是提案。',eng:'define-artifact-formats design 3、9',basis:'D162、D167',png:['diagrams/behavior/sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
 {id:'p5',p:'publish',r:[920,250,260,180],k:'box',st:'conf',t:'再比對快照',s:'期間有新資料就整次作廢',
- i:{what:'寫完後再算一次快照，和開始時不同（期間有新資料提交）就整次作廢。',does:['任一格式失敗，整次都不生效'],not:[],now:'已確認、未實作。作廢或當掉時留下的位置沒有登記、不會被清掉（缺口；建議寫入前先登記，失敗時依登記清除）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact-management.md 4.6、7.7',png:['sequence-5-publish-formats.png']}},
+ i:{what:'寫完後再算一次快照，和開始時不同（期間有新資料提交）就整次作廢。',does:['任一格式失敗，整次都不生效'],not:[],now:'已確認、未實作。作廢或當掉時留下的位置沒有登記、不會被清掉（缺口；建議寫入前先登記，失敗時依登記清除）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact/artifact-management.md 4.6、7.7',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
 {id:'p6',p:'publish',r:[620,250,260,180],k:'box',st:'done',t:'記版本、移動目前版本',s:'一個交易內完成；版本不可變',
- i:{what:'每個成品有一個「目前版本」指標。取用方預設跟著它；要能重現時用「名稱@版本」鎖定某一版。',does:['記下版本的位置','移動目前版本','舊版可清除，但不能清除目前版本'],not:[],now:'版本與目前版本已實作。版本記下取材的快照、組裝程式與設定是提案；兩次發佈同時進行會撞號（已知）。',eng:'control.artifacts、artifact_versions；current；artifact.resolve',basis:'A1 第 6 節；D83',png:['state-4-artifact-version.png','sequence-4-publish-current.png']}},
+ i:{what:'每個成品有一個「目前版本」指標。取用方預設跟著它；要能重現時用「名稱@版本」鎖定某一版。',does:['記下版本的位置','移動目前版本','舊版可清除，但不能清除目前版本'],not:[],now:'版本與目前版本已實作。版本記下取材的快照、組裝程式與設定是提案；兩次發佈同時進行會撞號（已知）。',eng:'control.artifacts、artifact_versions；current；artifact.resolve',basis:'A1 第 6 節；D83',png:['diagrams/behavior/state-4-artifact-version.png','diagrams/behavior/sequence-4-publish-current.png']}},
 {id:'p7',p:'publish',r:[320,250,260,180],k:'box',st:'prop',t:'候選版本先審',s:'審核者看過才定稿',
- i:{what:'提案：發佈先產生候選版本，審核者看過才移動目前版本。',does:[],not:[],now:'提案。和「四種格式同一快照」都改同一個發佈函式，兩者怎麼合併還沒設計；誰審核也待決。',eng:'review-before-publish',basis:'D146；design-notes 第 12 節「審核者與發佈流程」',png:['state-4-artifact-version.png','swimlane-1-upload-to-access.png']}},
+ i:{what:'提案：發佈先產生候選版本，審核者看過才移動目前版本。',does:[],not:[],now:'提案。和「四種格式同一快照」都改同一個發佈函式，兩者怎麼合併還沒設計；誰審核也待決。',eng:'review-before-publish',basis:'D146；design-notes 第 12 節「審核者與發佈流程」',png:['diagrams/behavior/state-4-artifact-version.png','diagrams/behavior/swimlane-1-upload-to-access.png']}},
 
 /* 第 3 層：成品儲存 */
 {id:'fIndex',p:'serving',r:[30,30,550,285],k:'store',st:'done',t:'檢索索引',s:'用一句話找最相關的段落（語意加關鍵字）\n例：上次講到良率下降的原因是什麼？\n存在 Milvus',
- i:{what:'像搜尋引擎：給一句話，找出最相關的幾段文字。',does:['組裝交來的切塊：必填文字，其他鍵原樣附在結果上','取用操作：檢索'],not:['檢索的排序品質暫不處理'],now:'已實作，現行唯一的格式。',eng:'檢索索引（retrieval；core/chunk@0；Milvus）',basis:'D162；docs/artifact-management.md 1.1、3.3',png:[U+'er-4-artifact-formats.png','sequence-1-query.png']}},
+ i:{what:'像搜尋引擎：給一句話，找出最相關的幾段文字。',does:['組裝交來的切塊：必填文字，其他鍵原樣附在結果上','取用操作：檢索'],not:['檢索的排序品質暫不處理'],now:'已實作，現行唯一的格式。',eng:'檢索索引（retrieval；core/chunk@0；Milvus）',basis:'D162；docs/artifact/artifact-management.md 1.1、3.3',png:[U+'er-4-artifact-formats.png','diagrams/behavior/sequence-1-query.png']}},
 {id:'fTable',p:'serving',r:[620,30,550,285],k:'store',st:'conf',t:'表格',s:'下條件篩選、分組、統計\n例：列出缺陷數大於 10 的批次，依機台計數\n存在 PostgreSQL',
- i:{what:'像試算表：一列一列有欄位的資料。',does:['組裝交來一列：表名與欄值；欄型別由值推得','取用操作：篩選、分組、統計、排序；沒有跨表合併'],not:['不開放任意 SQL'],now:'已確認、未實作。',eng:'RDB（core/row@0；PostgreSQL schema dp_<key>_<h>）',basis:'D162、D166；docs/artifact-management.md 3.3、5.1',png:[U+'er-4-artifact-formats.png']}},
+ i:{what:'像試算表：一列一列有欄位的資料。',does:['組裝交來一列：表名與欄值；欄型別由值推得','取用操作：篩選、分組、統計、排序；沒有跨表合併'],not:['不開放任意 SQL'],now:'已確認、未實作。',eng:'RDB（core/row@0；PostgreSQL schema dp_<key>_<h>）',basis:'D162、D166；docs/artifact/artifact-management.md 3.3、5.1',png:[U+'er-4-artifact-formats.png']}},
 {id:'fFiles',p:'serving',r:[30,345,550,285],k:'store',st:'conf',t:'檔案目錄',s:'像翻資料夾一樣逐層瀏覽、打開閱讀\n例：這個專案的 SOP 目錄有哪些文件？\n存在 MinIO',
  i:{what:'像資料夾：一層一層的目錄與檔案。',does:['組裝交來一個檔案：路徑、類型、文字或已存在的檔案','取用操作：列目錄、讀檔（大檔分段讀）'],not:['不發可直接下載的網址（那樣撤回與撤銷就管不到）'],now:'已確認、未實作。',eng:'檔案系統（core/file@0；MinIO artifacts/<h>/ 與 index.json）',basis:'D162、D166',png:[U+'er-4-artifact-formats.png']}},
 {id:'fGraph',p:'serving',r:[620,345,550,285],k:'store',st:'conf',t:'關係圖',s:'從一個點沿著關係走\n例：機台 A 用到哪些零件？\n存在 PostgreSQL（一般的表）',
@@ -331,52 +331,52 @@ const NODES=[
 /* 第 3 層：存取層 */
 {id:'aOps',p:'access',r:[15,20,210,180],k:'box',st:'done',t:'固定操作',s:'九種；檢索、追溯已有',
  i:{what:'取用方不能送任意查詢，只能用固定的操作，所有操作回傳同一種形狀，每筆帶編號、成品與版本、來源 project、審核狀態、原文位置。',does:['查目錄、看成品裡有什麼','檢索（檢索索引）','篩選統計（表格）','列目錄、讀檔（檔案目錄）','找點、沿關係走（關係圖）','追溯：由一筆結果追回原文位置'],not:['不生成答案'],
- now:'固定操作的原則已確認；檢索與追溯已實作，其他七種的形狀是提案。給 agent 用的工具定義由誰維護待確認（傾向交給 agent 團隊）。',eng:'query 的 op：describe、search、select、list、read、match、traverse；discover、trace',basis:'D166、D168–D171；docs/artifact-management.md 5.1',png:['sequence-1-query.png']}},
+ now:'固定操作的原則已確認；檢索與追溯已實作，其他七種的形狀是提案。給 agent 用的工具定義由誰維護待確認（傾向交給 agent 團隊）。',eng:'query 的 op：describe、search、select、list、read、match、traverse；discover、trace',basis:'D166、D168–D171；docs/artifact/artifact-management.md 5.1',png:['diagrams/behavior/sequence-1-query.png']}},
 {id:'a1',p:'access',r:[252,20,210,180],k:'box',st:'done',t:'① 身分與許可',s:'是成員、有許可才往下；每次即時查',
- i:{what:'第一道關卡。',does:['呼叫者（與被代表的人）必須是調取 project 的成員','該 project 對這個成品要有取用許可','沒上目錄又沒許可的成品，回應與「不存在」無法區分','撤銷許可立即生效'],not:['不看 token 裡夾帶的授權'],now:'已實作。但呼叫者身分目前是傳入的字串，還沒驗證；被代表的人由對方自填，只能檢查是否為成員。',eng:'access.query：members、grants；D94、D104',basis:'A1 7.2、7.3 第 3 點',png:['sequence-1-query.png','swimlane-3-grant.png']}},
+ i:{what:'第一道關卡。',does:['呼叫者（與被代表的人）必須是調取 project 的成員','該 project 對這個成品要有取用許可','沒上目錄又沒許可的成品，回應與「不存在」無法區分','撤銷許可立即生效'],not:['不看 token 裡夾帶的授權'],now:'已實作。但呼叫者身分目前是傳入的字串，還沒驗證；被代表的人由對方自填，只能檢查是否為成員。',eng:'access.query：members、grants；D94、D104',basis:'A1 7.2、7.3 第 3 點',png:['diagrams/behavior/sequence-1-query.png','diagrams/behavior/swimlane-3-grant.png']}},
 {id:'a2',p:'access',r:[489,20,210,180],k:'box',st:'done',t:'② 解析版本',s:'跟隨目前版本，或鎖定某一版',
- i:{what:'決定這次讀哪一版。',does:['跟隨目前版本、鎖定的版本，或翻頁時記下的版本','已清除的版本回「已清除」'],not:[],now:'跟隨與鎖定已實作；翻頁與「已清除」是提案。',eng:'artifact.resolve',basis:'D83、D172',png:['state-4-artifact-version.png']}},
+ i:{what:'決定這次讀哪一版。',does:['跟隨目前版本、鎖定的版本，或翻頁時記下的版本','已清除的版本回「已清除」'],not:[],now:'跟隨與鎖定已實作；翻頁與「已清除」是提案。',eng:'artifact.resolve',basis:'D83、D172',png:['diagrams/behavior/state-4-artifact-version.png']}},
 {id:'a3',p:'access',r:[726,20,210,180],k:'box',st:'prop',t:'③ 檢查請求',s:'放在許可之後，錯誤訊息才不洩漏內容',
  i:{what:'檢查操作和參數合不合規。',does:['操作是否屬於這種格式、名稱與參數是否合規'],not:[],now:'提案。',eng:'access-four-formats design 5',basis:'D172',png:[]}},
 {id:'a4',p:'access',r:[963,20,210,180],k:'box',st:'conf',t:'④ 排除已撤回',s:'依每筆出處排除；鎖定的舊版也生效',
- i:{what:'在儲存的查詢裡就把已撤回、被審核標為有問題的資料排除。',does:['取該 project 已撤回的編號，排除出處與它有交集的資料','不改寫已發佈的版本，所以立即生效'],not:[],now:'已確認、未實作；現在查詢不排除已撤回的來源。存取層要多一項「讀撤回狀態」的權限，帳號設計待定。',eng:'lineage_ids；D163',basis:'docs/artifact-management.md 4.5；architecture/README.md 第 5 節第 10 項',png:['swimlane-4-withdraw.png']}},
+ i:{what:'在儲存的查詢裡就把已撤回、被審核標為有問題的資料排除。',does:['取該 project 已撤回的編號，排除出處與它有交集的資料','不改寫已發佈的版本，所以立即生效'],not:[],now:'已確認、未實作；現在查詢不排除已撤回的來源。存取層要多一項「讀撤回狀態」的權限，帳號設計待定。',eng:'lineage_ids；D163',basis:'docs/artifact/artifact-management.md 4.5；architecture/README.md 第 5 節第 10 項',png:['diagrams/behavior/swimlane-4-withdraw.png']}},
 {id:'a5',p:'access',r:[963,250,210,180],k:'box',st:'done',t:'⑤ 套用條件',s:'查詢文字、篩選條件',
- i:{what:'套用呼叫者給的條件。',does:['查詢文字、篩選條件、目錄、節點種類'],not:[],now:'檢索的查詢文字已實作；其他格式的條件是提案。',eng:'request',basis:'D172',png:['sequence-1-query.png']}},
+ i:{what:'套用呼叫者給的條件。',does:['查詢文字、篩選條件、目錄、節點種類'],not:[],now:'檢索的查詢文字已實作；其他格式的條件是提案。',eng:'request',basis:'D172',png:['diagrams/behavior/sequence-1-query.png']}},
 {id:'a6',p:'access',r:[726,250,210,180],k:'box',st:'prop',t:'⑥ 分組與統計',s:'只算第 4、5 步留下的資料',
  i:{what:'表格的分組、統計，以及目錄、成品概要的計算。',does:['只作用在已排除撤回後的資料上，已撤回的列不會被計數透露'],not:[],now:'提案。',eng:'合成項目（based_on）',basis:'D166、D170',png:[]}},
 {id:'a7',p:'access',r:[489,250,210,180],k:'box',st:'prop',t:'⑦ 排序、分頁、上限',s:'每頁最多 100 筆；單次 10 秒',
  i:{what:'控制每次回多少。',does:['每頁預設 20、上限 100；檢索最多 50','沿關係走最多 5 步、200 個元素','單一回應 1 MB'],not:[],now:'提案。',eng:'access-four-formats design 7',basis:'D172',png:[]}},
 {id:'a8',p:'access',r:[252,250,210,180],k:'box',st:'conf',t:'⑧ 寫取用紀錄',s:'被拒、出錯也記；寫不進去就失敗',
- i:{what:'每次取用的最後一步。',does:['寫一筆取用紀錄','寫不進去，該次取用失敗、不回傳'],not:['不記回傳內容'],now:'已確認、未實作；現在寫在舊的 audit 表，「寫不進去就失敗」已是現行行為。',eng:'access_log insert',basis:'D174、D175',png:['sequence-1-query.png',U+'er-c-05-access-log.png']}},
+ i:{what:'每次取用的最後一步。',does:['寫一筆取用紀錄','寫不進去，該次取用失敗、不回傳'],not:['不記回傳內容'],now:'已確認、未實作；現在寫在舊的 audit 表，「寫不進去就失敗」已是現行行為。',eng:'access_log insert',basis:'D174、D175',png:['diagrams/behavior/sequence-1-query.png',U+'er-c-05-access-log.png']}},
 
 /* 第 3 層：管理中心 */
 {id:'cMembers',p:'control',r:[20,20,370,190],k:'box',st:'done',t:'專案與成員',s:'資料管理 project、調取 project、成員名單',
  i:{what:'兩種 project：資料管理 project（擁有文件）與調取 project（取用方）。',does:['成員名單','部門預設的調取 project（成員由 HR 自動同步）'],not:['沒有「負責人」欄位'],now:'project 與成員已實作；與 HR 同步未實作。',eng:'control.data_projects、members',basis:'design-notes 2.1',png:[U+'er-c-02-control-plane.png']}},
 {id:'cGrant',p:'control',r:[415,20,370,190],k:'ctr',st:'done',t:'取用許可',
  i:{what:'「某個調取 project 可以取用某個成品」的授權，涵蓋該成品所有版本。由成品所屬資料管理 project 的簽核人員核准，帶用途與到期日。平台不處理機密等級，誰能拿只看它。',does:['申請、簽核、寫入','每次取用即時檢查','撤銷、到期'],not:['不是複本：撤銷後取用方就拿不到，平台這邊不留殘留副本'],
- now:'現在只有（調取 project, 成品）兩欄，由平台直接寫入；申請、簽核、用途、到期、撤銷都未實作。',eng:'Grant（control.grants）',basis:'design-notes 2.1–2.5；D177',png:['swimlane-3-grant.png','state-5-grant.png']}},
+ now:'現在只有（調取 project, 成品）兩欄，由平台直接寫入；申請、簽核、用途、到期、撤銷都未實作。',eng:'Grant（control.grants）',basis:'design-notes 2.1–2.5；D177',png:['diagrams/behavior/swimlane-3-grant.png','diagrams/behavior/state-5-grant.png']}},
 {id:'cCatalog',p:'control',r:[810,20,370,190],k:'box',st:'done',t:'目錄',s:'看得到有哪些成品；看不到內容；可不上目錄',
- i:{what:'全公司可見的成品清單，讓取用方知道可以申請什麼。',does:['名稱、負責的 project','資料負責人可選擇不上目錄'],not:['不透露內容，也不透露表名、欄名等形狀（要有許可才看得到）'],now:'「是否上目錄」已實作；查目錄的操作是提案。目錄的「描述」欄位還沒有。',eng:'catalog；catalog_listed；discover',basis:'design-notes 2.3；D104、D169',png:['swimlane-3-grant.png']}},
+ i:{what:'全公司可見的成品清單，讓取用方知道可以申請什麼。',does:['名稱、負責的 project','資料負責人可選擇不上目錄'],not:['不透露內容，也不透露表名、欄名等形狀（要有許可才看得到）'],now:'「是否上目錄」已實作；查目錄的操作是提案。目錄的「描述」欄位還沒有。',eng:'catalog；catalog_listed；discover',basis:'design-notes 2.3；D104、D169',png:['diagrams/behavior/swimlane-3-grant.png']}},
 {id:'cInteg',p:'control',r:[20,240,370,190],k:'box',st:'conf',t:'對外整合',s:'身分驗證、簽核系統、HR',
- i:{what:'管理中心與公司既有系統的接口。',does:['送簽、接收簽核結果','同步組織與成員','驗證身分'],not:['不自建簽核引擎'],now:'整合尚未實作（以平台內指定核准人、手動維護暫代）。',eng:'Keycloak、簽核、HR 整合',basis:'architecture/README.md 第 2 節容器表',png:['c4-2-container.png']}},
+ i:{what:'管理中心與公司既有系統的接口。',does:['送簽、接收簽核結果','同步組織與成員','驗證身分'],not:['不自建簽核引擎'],now:'整合尚未實作（以平台內指定核准人、手動維護暫代）。',eng:'Keycloak、簽核、HR 整合',basis:'architecture/README.md 第 2 節容器表',png:['diagrams/c4/c4-2-container.png']}},
 
 /* 第 4 層：取用許可 */
 {id:'g1',p:'cGrant',r:[20,20,260,190],k:'box',st:'conf',t:'申請',s:'取用方說明用途，送出申請',
- i:{what:'取用方看到目錄上的成品，或查詢時被告知「沒有許可」，就可以申請。',does:['說明用途'],not:[],now:'已確認、未實作（契約只定了介面）。',eng:'request_grant(artifact, purpose)',basis:'A1 7.3',png:['swimlane-3-grant.png']}},
+ i:{what:'取用方看到目錄上的成品，或查詢時被告知「沒有許可」，就可以申請。',does:['說明用途'],not:[],now:'已確認、未實作（契約只定了介面）。',eng:'request_grant(artifact, purpose)',basis:'A1 7.3',png:['diagrams/behavior/swimlane-3-grant.png']}},
 {id:'g2',p:'cGrant',r:[320,20,260,190],k:'box',st:'conf',t:'判定要不要簽',s:'符合免簽條件就直接核准',
- i:{what:'平台判定要不要簽核、送給誰。',does:['資料負責人可自訂免簽條件（例如同一處的 project）'],not:[],now:'已確認、未實作；免簽規則在設計紀錄中是提案。',eng:'auto-approve rule',basis:'design-notes 2.3、2.5',png:['swimlane-3-grant.png']}},
+ i:{what:'平台判定要不要簽核、送給誰。',does:['資料負責人可自訂免簽條件（例如同一處的 project）'],not:[],now:'已確認、未實作；免簽規則在設計紀錄中是提案。',eng:'auto-approve rule',basis:'design-notes 2.3、2.5',png:['diagrams/behavior/swimlane-3-grant.png']}},
 {id:'g3',p:'cGrant',r:[620,20,260,190],k:'box',st:'conf',t:'資料負責人簽核',s:'看用途與成員名單後核准',
- i:{what:'經公司的簽核系統送給資料管理 project 的指定簽核人員。',does:['簽核人員看得到調取 project 的成員名單，以及成員是不是會隨部門變動'],not:[],now:'已確認、未實作。',eng:'簽核系統 callback',basis:'design-notes 2.2、2.5；D18',png:['swimlane-3-grant.png']}},
+ i:{what:'經公司的簽核系統送給資料管理 project 的指定簽核人員。',does:['簽核人員看得到調取 project 的成員名單，以及成員是不是會隨部門變動'],not:[],now:'已確認、未實作。',eng:'簽核系統 callback',basis:'design-notes 2.2、2.5；D18',png:['diagrams/behavior/swimlane-3-grant.png']}},
 {id:'g4',p:'cGrant',r:[920,20,260,190],k:'box',st:'conf',t:'寫入許可',s:'記下用途與到期日',
- i:{what:'核准後寫入一筆許可。',does:['用途、到期日'],not:[],now:'已確認、未實作；目前的許可沒有用途、到期日、申請者與核准者。',eng:'control.grants',basis:'design-notes 2.1；A1 7.2 實作現況',png:['state-5-grant.png']}},
+ i:{what:'核准後寫入一筆許可。',does:['用途、到期日'],not:[],now:'已確認、未實作；目前的許可沒有用途、到期日、申請者與核准者。',eng:'control.grants',basis:'design-notes 2.1；A1 7.2 實作現況',png:['diagrams/behavior/state-5-grant.png']}},
 {id:'g6',p:'cGrant',r:[20,260,260,190],k:'box',st:'conf',t:'撤銷',s:'立即生效，鎖定的舊版也一樣',
- i:{what:'簽核人員收回許可（例如成員異動後）。',does:['下一次取用就拿不到，含鎖定的舊版'],not:['收不回已經交給取用方的內容'],now:'已確認、未實作；目前沒有撤銷操作。',eng:'grant 撤銷；A1 7.3 第 4 點',basis:'D79、D18',png:['state-5-grant.png','swimlane-3-grant.png']}},
+ i:{what:'簽核人員收回許可（例如成員異動後）。',does:['下一次取用就拿不到，含鎖定的舊版'],not:['收不回已經交給取用方的內容'],now:'已確認、未實作；目前沒有撤銷操作。',eng:'grant 撤銷；A1 7.3 第 4 點',basis:'D79、D18',png:['diagrams/behavior/state-5-grant.png','diagrams/behavior/swimlane-3-grant.png']}},
 {id:'g7',p:'cGrant',r:[320,260,260,190],k:'box',st:'conf',t:'到期或專案結束',s:'許可自動失效',
- i:{what:'到期日到了，或調取 project 結束，許可失效。',does:[],not:[],now:'已確認、未實作。',eng:'grant 到期',basis:'design-notes 2.3',png:['state-5-grant.png']}},
+ i:{what:'到期日到了，或調取 project 結束，許可失效。',does:[],not:[],now:'已確認、未實作。',eng:'grant 到期',basis:'design-notes 2.3',png:['diagrams/behavior/state-5-grant.png']}},
 {id:'g0',p:'cGrant',r:[620,260,260,190],k:'box',st:'done',t:'現況：直接寫入',s:'平台內指定的核准人直接寫入；只有兩欄',
- i:{what:'目前實際的做法。',does:['（調取 project, 成品）兩欄'],not:['沒有申請、簽核、到期、撤銷'],now:'已實作。拿掉機密等級後，取用許可是唯一的管制，所以簽核流程與身分驗證建議列為「讓其他團隊開始取用」的前提。',eng:'control.grant',basis:'docs/artifact-management.md 7.3、7.10',png:['swimlane-3-grant.png']}},
+ i:{what:'目前實際的做法。',does:['（調取 project, 成品）兩欄'],not:['沒有申請、簽核、到期、撤銷'],now:'已實作。拿掉機密等級後，取用許可是唯一的管制，所以簽核流程與身分驗證建議列為「讓其他團隊開始取用」的前提。',eng:'control.grant',basis:'docs/artifact/artifact-management.md 7.3、7.10',png:['diagrams/behavior/swimlane-3-grant.png']}},
 {id:'g5',p:'cGrant',r:[920,260,260,190],k:'box',st:'done',t:'每次取用都檢查',s:'存取層每次即時查',
- i:{what:'取用許可不是一次性的通行證：存取層每一次取用都重新查。',does:['成員資格與許可即時查'],not:[],now:'已實作。',eng:'access.query',basis:'A1 7.2；D94',png:['sequence-1-query.png']}},
+ i:{what:'取用許可不是一次性的通行證：存取層每一次取用都重新查。',does:['成員資格與許可即時查'],not:[],now:'已實作。',eng:'access.query',basis:'A1 7.2；D94',png:['diagrams/behavior/sequence-1-query.png']}},
 
 /* 第 3 層：資料工作區 */
 {id:'wSrc',p:'workspace',r:[30,30,550,270],k:'store',st:'done',t:'原件副本',s:'上傳檔案的不可變副本（MinIO）',
@@ -384,9 +384,9 @@ const NODES=[
 {id:'wAssets',p:'workspace',r:[620,30,550,270],k:'store',st:'done',t:'加工產生的檔案',s:'頁面影像、裁圖（MinIO）',
  i:{what:'加工程式產生的檔案。',does:[],not:[],now:'已實作。',eng:'Assets（MinIO assets/）',basis:'architecture/README.md 儲存表',png:[U+'er-c-09-handle.png']}},
 {id:'wRecords',p:'workspace',r:[30,330,550,270],k:'store',st:'done',t:'加工紀錄',s:'每一步產生的紀錄、執行紀錄、模型呼叫快取（PostgreSQL）',
- i:{what:'每一步加工產生的紀錄（每筆帶編號、版本、出處），以及執行紀錄與模型呼叫的快取。',does:['以資料管理 project 分隔'],not:['取用方讀不到；只有發佈後的成品才給出去'],now:'已實作。',eng:'衍生資料（PostgreSQL dp_<key>：records、runs、call_cache）',basis:'docs/data-model.md 第 2、4、6 節',png:[U+'er-2-data-project.png','state-2-record.png']}},
+ i:{what:'每一步加工產生的紀錄（每筆帶編號、版本、出處），以及執行紀錄與模型呼叫的快取。',does:['以資料管理 project 分隔'],not:['取用方讀不到；只有發佈後的成品才給出去'],now:'已實作。',eng:'衍生資料（PostgreSQL dp_<key>：records、runs、call_cache）',basis:'docs/data-model/data-model.md 第 2、4、6 節',png:[U+'er-2-data-project.png','diagrams/behavior/state-2-record.png']}},
 {id:'wReview',p:'workspace',r:[620,330,550,270],k:'store',st:'conf',t:'審核紀錄',s:'只追加，不改原紀錄',
- i:{what:'審核疊加層寫下的紀錄。',does:[],not:[],now:'已確認、未實作。',eng:'審核紀錄（overlay）',basis:'A1 第 4 節',png:['state-3-review.png']}}
+ i:{what:'審核疊加層寫下的紀錄。',does:[],not:[],now:'已確認、未實作。',eng:'審核紀錄（overlay）',basis:'A1 第 4 節',png:['diagrams/behavior/state-3-review.png']}}
 ];
 
 const GHOSTS=[
@@ -700,8 +700,8 @@ function renderCrumbs(){ const c=document.getElementById('crumbs'); c.innerHTML=
   document.getElementById('up').disabled=focusId==='root';
 }
 
-/* ---------- ER 圖（依 docs/data-model.md 第 11.5 節與 docs/er-*.png） ----------
-   d：白話說明；er：圖檔（docs/ 下）；none：這一塊不存資料；ref：它讀寫的方塊 */
+/* ---------- ER 圖（依 docs/data-model/data-model.md 第 11.5 節與 docs/data-model/er/er-*.png） ----------
+   d：白話說明；er：圖檔（docs/data-model/er/ 下）；none：這一塊不存資料；ref：它讀寫的方塊 */
 const ER={
  dagster:{d:'排程器的紀錄存在它自己的資料庫，平台只用到三個概念：每個加工程式一個排程節點（提案）、每個處理單位一個分割、每次觸發一筆執行。它讀平台的 project 清單、各 project 的執行紀錄與服務註冊表，不存任何知識內容。',er:['er-c-06-dagster.png']},
  gatewayLog:{d:'每次呼叫模型記一筆：哪個 project、哪個模型、有沒有用到快取、什麼時候；不記送出的內容。呼叫結果的快取另外放在各資料管理 project 自己的工作區。',er:['er-c-03-gateway.png']},
@@ -752,7 +752,7 @@ const ER={
 };
 const ER_ALL=['er-1-overview.png','er-c-01-index.png'];
 /* 導覽 ②（索引 1）：第 1 步開成品管理系統全圖，講完四種格式之後的一步開成品 CRUD */
-const TBTN={1:{0:[['lb','artifact-1-overview.png','看成品管理系統全圖']],5:[['crud','','看四種成品怎麼新增、讀取、更新、刪除']]}};
+const TBTN={1:{0:[['lb','diagrams/artifact/artifact-1-overview.png','看成品管理系統全圖']],5:[['crud','','看四種成品怎麼新增、讀取、更新、刪除']]}};
 /* 導覽 ②（索引 1）裡講版本、四種格式、取用紀錄的步驟 → ER 圖 */
 const TER={1:{0:['er-4-artifact-formats.png'],1:['er-4-artifact-formats.png'],2:['er-4-artifact-formats.png'],3:['er-4-artifact-formats.png'],4:['er-4-artifact-formats.png'],
   6:['er-c-10-publish.png'],8:['er-c-10-publish.png'],11:['er-c-10-publish.png','er-3-control-plane.png'],17:['er-c-05-access-log.png'],18:['er-c-05-access-log.png']}};
@@ -787,7 +787,7 @@ function renderSide(){
     <p>上方的路徑顯示你在哪裡，可點回任一層；按 Esc 或「上一層」退回。框線的樣式表示現況：實線是已實作，綠色虛線是已確認但還沒做，紫色虛線是提案、等需求方確認。</p>
     <h3>或跟著一條導覽路線走</h3><div class="tours">${TOURS.map((T,i)=>`<button type="button" data-tour="${i}">${i+1}. ${esc(T.t)}（${T.s.length} 步）</button>`).join('')}</div>
     <h3>三件已定的事</h3><ul><li>Agent 由另一個團隊開發，在平台之外，和其他應用一樣經存取層取用。</li><li>平台不處理機密等級；誰能拿，只看資料負責人簽核的取用許可。</li><li>加工程式分兩種：平台團隊寫的內建加工程式（在平台內執行），與資料負責人自架的加工服務（平台只呼叫與監控）。</li></ul>
-    <p class="basis">依據：docs/architecture/README.md、docs/artifact-management.md、spec/A1-contract-and-interfaces.md（0.12-draft）、design-notes.html D156–D177 與第 12 節。內容以 2026-12-09 的文件為準。</p>`;
+    <p class="basis">依據：docs/architecture/README.md、docs/artifact/artifact-management.md、spec/A1-contract-and-interfaces.md（0.12-draft）、design-notes.html D156–D177 與第 12 節。內容以 2026-12-09 的文件為準。</p>`;
   } else {
     const n=N[focusId],i=n.i;
     h+=`<span class="badge ${n.st}">${SN[n.st]}</span><h2>${esc(n.t)}</h2>
@@ -800,7 +800,7 @@ function renderSide(){
     if(focusId in CRUD_NODE)h+=`<h3>新增、讀取、更新、刪除</h3><p><button type="button" data-crud="${CRUD_NODE[focusId]}">看${focusId==='serving'?'四種成品':esc(n.t)}怎麼新增、讀取、更新、刪除</button></p>`;
     if(focusId==='platform')h+=`<h3>整體資料模型</h3><p>全平台有哪些資料、彼此怎麼相連，以及每個元件擁有哪些資料的對照表。</p><div class="pngs">${ER_ALL.map(f=>erBtn(f)).join('')}</div>`;
     const eng=(i.png||[]).map((p,k)=>[p,k]).filter(x=>!/(^|\/)er-/.test(x[0]));
-    if(eng.length)h+=`<h3>看工程圖</h3><div class="pngs">${eng.map(([p,k])=>`<button type="button" data-png="${k}">${esc(p.replace('../',''))}</button>`).join('')}</div>`;
+    if(eng.length)h+=`<h3>看工程圖</h3><div class="pngs">${eng.map(([p,k])=>`<button type="button" data-png="${k}">${esc(p.split('/').pop())}</button>`).join('')}</div>`;
     h+=`<p class="eng" style="margin-top:12px">工程名稱：${esc(i.eng)}</p><p class="basis">依據：${esc(i.basis)}</p>`;
   }
   side.innerHTML=h;
@@ -817,11 +817,11 @@ side.addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b)r
   else if(b.dataset.lb)openLB(b.dataset.lb);
 });
 
-/* ---------- 成品 CRUD（文字依據：docs/artifact-management.md 第 10 節） ---------- */
+/* ---------- 成品 CRUD（文字依據：docs/artifact/artifact-management.md 第 10 節） ---------- */
 const GATE='把關（每次都走）：即時查成員與 grant → 解析版本 → 排除已撤回 → 查詢 → 寫一筆取用紀錄。';
-const P_PUB=['artifact-5-publish-failure.png','sequence-5-publish-formats.png','state-4-artifact-version.png',U+'er-4-artifact-formats.png',U+'er-c-10-publish.png'];
-const P_READ=['sequence-1-query.png','artifact-2-components.png','artifact-4-interfaces.png',U+'er-c-04-access-layer.png',U+'er-c-05-access-log.png'];
-const P_DEL=['swimlane-4-withdraw.png','state-4-artifact-version.png','artifact-2-components.png',U+'er-4-artifact-formats.png'];
+const P_PUB=['diagrams/artifact/artifact-5-publish-failure.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png',U+'er-4-artifact-formats.png',U+'er-c-10-publish.png'];
+const P_READ=['diagrams/behavior/sequence-1-query.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-4-interfaces.png',U+'er-c-04-access-layer.png',U+'er-c-05-access-log.png'];
+const P_DEL=['diagrams/behavior/swimlane-4-withdraw.png','diagrams/behavior/state-4-artifact-version.png','diagrams/artifact/artifact-2-components.png',U+'er-4-artifact-formats.png'];
 const B_PUB='artifact-management 3.3–3.6、4.1–4.3、4.6；define-artifact-formats design 2、7、8、9；D162、D164、D165、D167';
 const B_READ='artifact-management 5.1–5.4；access-four-formats design 2、5、7；record-access-usage design 2、4；D163、D166、D168–D172；A1 7.3';
 const B_DEL='artifact-management 4.4、4.5；define-artifact-formats design 5、11；A1 1.6；D163、D167';
@@ -895,7 +895,7 @@ function crudDetail(){ const [fid,op]=crudSel.split('.'), f=CRUD.find(x=>x.id===
   const sec=(t,a,tag)=>a&&a.length?`<h3>${t}</h3><${tag}>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</${tag}>`:'';
   return `<h2>${esc(f.t)} × ${esc(CRUD_OPS.find(o=>o[0]===op)[1])}</h2><p>${bdg(c.st)}　${esc(c.now)}</p>
   ${sec('步驟',c.steps,'ol')}${sec('限制（上限、不能做什麼）',c.lim,'ul')}${sec('失敗時會怎樣',c.fail,'ul')}
-  <h3>相關工程圖</h3><div class="pngs">${c.png.map(p=>`<button type="button" data-lb="${p}">${esc(p.replace('../',''))}</button>`).join('')}</div>
+  <h3>相關工程圖</h3><div class="pngs">${c.png.map(p=>`<button type="button" data-lb="${p}">${esc(p.split('/').pop())}</button>`).join('')}</div>
   <p><small>依據：${esc(c.basis)}</small></p><p><button type="button" data-cell="${crudSel}">收合</button></p>`;}
 function renderCrud(){ const fsel=crudSel.split('.')[0];
   crudv.innerHTML=`<div class="in"><div class="top"><h2>四種成品怎麼新增、讀取、更新、刪除</h2><span class="sp"></span><button type="button" data-close="1">回到地圖（Esc）</button></div>
@@ -911,7 +911,7 @@ function renderCrud(){ const fsel=crudSel.split('.')[0];
   <div id="crudd" ${crudSel.includes('.')?'':'hidden'}>${crudDetail()}</div>
   <h3>每種格式的差異</h3><div class="fmtd">${CRUD.map(f=>`<p><b>${esc(f.t)}。</b>${esc(f.diff)}</p>`).join('')}
   <p><b>四種共通。</b>讀取的單一回應最多 1 MB、單次 10 秒（提案）。誰可以觸發發佈、清除舊版由誰執行與保留多久、抹除由誰觸發：未定或尚未設計。取用介面的網路形式（REST 或 MCP）與身分驗證待確認。</p></div>
-  <p class="basis">依據：docs/artifact-management.md 第 10 節（本頁的文字版）、第 3–5 節；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；A1 第 6、7 節；artifact.py、access.py。平台不處理機密等級，誰能拿只看取用許可。</p></div>`;}
+  <p class="basis">依據：docs/artifact/artifact-management.md 第 10 節（本頁的文字版）、第 3–5 節；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；A1 第 6、7 節；artifact.py、access.py。平台不處理機密等級，誰能拿只看取用許可。</p></div>`;}
 function openCrud(sel,opt={}){ crudSel=sel||''; crudOpen=true;
   crudv.style.setProperty('--crudtop',document.querySelector('header').getBoundingClientRect().bottom+'px');
   renderCrud(); crudv.hidden=false; document.getElementById('crudbtn').setAttribute('aria-pressed','true');
@@ -956,7 +956,7 @@ function readHash(){ const p=new URLSearchParams(location.hash.slice(1));
 const lb=document.getElementById('lb'),lbi=document.getElementById('lbi'),lbs=document.getElementById('lbs');let lbz=1,lbRet=null;
 function lbSet(z){lbz=Math.max(.05,Math.min(4,z));if(lbi.naturalWidth)lbi.style.width=(lbi.naturalWidth*lbz)+'px';}
 function lbFit(){ if(lbi.naturalWidth)lbSet((lbs.clientWidth-4)/lbi.naturalWidth); }
-function openLB(src){ lbRet=document.activeElement; lbi.onload=lbFit; lbi.src=src; lbi.alt='工程圖 '+src; document.getElementById('lbt').textContent=src.replace('../','');
+function openLB(src){ lbRet=document.activeElement; lbi.onload=lbFit; lbi.src=src; lbi.alt='工程圖 '+src; document.getElementById('lbt').textContent=src.split('/').pop();
   const a=document.getElementById('lbo'); a.href=src; lb.classList.add('open'); document.getElementById('lbx').focus(); if(lbi.complete&&lbi.naturalWidth)lbFit();}
 function closeLB(){lb.classList.remove('open');if(lbRet&&lbRet.focus)lbRet.focus();}
 document.getElementById('lbx').onclick=closeLB;

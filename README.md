@@ -1,6 +1,6 @@
 # Knowledge Management Platform
 
-公司的知識管理平台：把各資料管理 project 的文件經 pipeline 整理成可追溯的知識，發佈成 artifact，消費端（含另一個團隊開發的 agent）一律經 access layer 取用。Agent 與其標準化自 2026-12-09 起由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由資料負責人簽核的 grant 決定（D177，2026-12-09；細節的解讀待需求方確認）。設計見 `design-notes.html`（含決策紀錄），規範見 `spec/A1-contract-and-interfaces.md`，架構圖見 `docs/architecture/`。
+公司的知識管理平台：把各資料管理 project 的文件經 pipeline 整理成可追溯的知識，發佈成 artifact，消費端（含另一個團隊開發的 agent）一律經 access layer 取用。Agent 與其標準化自 2026-12-09 起由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由資料負責人簽核的 grant 決定（D177，2026-12-09；細節的解讀待需求方確認）。設計見 `design-notes.html`（含決策紀錄），規範見 `spec/A1-contract-and-interfaces.md`，架構圖見 `docs/architecture/`，其他文件的索引見 [`docs/README.md`](docs/README.md)。
 
 目前的程式碼：SDK 的介面宣告、驗收測試框架、平台的 M1 最小切片（從上傳 pptx 到問答引用到頁），拆成部件的 Extract（變更 `extract-components` 拆成七個，之後陸續增加，現有 11 個 `extract_*` plugin，見下），以及 Extract 跨格式共用的輸出與合格檢查（變更 `extract-shared-types`）。
 

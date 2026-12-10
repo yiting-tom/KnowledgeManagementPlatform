@@ -1,6 +1,6 @@
 # 成品（artifact）資料管理系統：主管可能問的問題
 
-> 2026-12-09 整理，搭配 `slides-artifact.html` 與 `docs/artifact-management.md`。「依據」欄給我方查證用。
+> 2026-12-09 整理，搭配 `slides-artifact.html` 與 `docs/artifact/artifact-management.md`。「依據」欄給我方查證用。
 > 本文以 2026-12-09 的前提為準：平台不處理機密等級，取用管制只靠取用許可（grant）。
 
 ---
@@ -9,7 +9,7 @@
 
 開始時確實比較快，但之後每個團隊各寫各的格式，取用方要為每份成品寫不同的讀法；資料庫帳號散在各團隊自己的主機上；文件撤回時找不出它在每種格式、每個版本裡產生了哪些資料；取用方直接連資料庫，就沒有地方檢查許可與留紀錄。統一由一套系統寫入，是為了讓這四件事做得到。
 
-依據：`docs/artifact-management.md` 1.2；`design-notes.html` D163（直接連的後果）、D164（選項 (c) 給 plugin 寫入 handle 的後果）。
+依據：`docs/artifact/artifact-management.md` 1.2；`design-notes.html` D163（直接連的後果）、D164（選項 (c) 給 plugin 寫入 handle 的後果）。
 
 **2. 四種格式是怎麼來的？會不會之後又要加第五種？**
 
@@ -27,7 +27,7 @@
 
 他要寫自己的加工程式（最後一步排成成品），架成一個服務，平台送資料過去、他把一筆筆結果放在回覆裡交回來。平台只規定少數欄位（例如表格要有表名與值、檔案要有路徑），其餘自訂；每一筆要附「依據」（由哪些上游資料產生）。他不需要、也拿不到資料庫帳號。
 
-依據：`docs/artifact-management.md` 3；`openspec/changes/host-plugin-services/design.md` 1；define-artifact-formats design 2。
+依據：`docs/artifact/artifact-management.md` 3；`openspec/changes/host-plugin-services/design.md` 1；define-artifact-formats design 2。
 
 **5. 撤回一份文件，多久生效？已經發佈的舊版怎麼辦？**
 
@@ -39,19 +39,19 @@
 
 只靠取用許可：資料負責人簽核哪個團隊能拿哪份成品，系統每次查詢即時檢查。要給不同對象不同範圍，就拆成不同成品或不同資料專案。這個做法成立的前提是「知道呼叫的是誰」與「簽核、到期、撤銷流程」，**兩者目前都沒有做**；另外，同一個資料專案內怎麼拆成不同範圍的成品（一份成品目前綁定一個加工程式），也還沒有定案。
 
-依據：需求方 2026-12-09 決定；`design-notes.html` 第 2 節（敏感資料拆成獨立 project、grant 帶用途與到期日）；`packages/kmp-platform/src/kmp_platform/control.py`（`control.grants` 只有兩欄）；`docs/artifact-management.md` 7.8、第 9 節。
+依據：需求方 2026-12-09 決定；`design-notes.html` 第 2 節（敏感資料拆成獨立 project、grant 帶用途與到期日）；`packages/kmp-platform/src/kmp_platform/control.py`（`control.grants` 只有兩欄）；`docs/artifact/artifact-management.md` 7.8、第 9 節。
 
 **7. 別的團隊（例如 agent 團隊）現在能用嗎？**
 
 還不能。取用入口目前只是平台程式內部的函式，沒有網路入口，呼叫者身分是一個字串、沒有驗證。要先決定用一般網路 API 還是 agent 專用協定（MCP），並接上公司的登入憑證。
 
-依據：A1 第 7 節開頭的實作現況與 7.2；`docs/interface-agent-team.md` 第 7 節第 1、2 項。
+依據：A1 第 7 節開頭的實作現況與 7.2；`docs/interfaces/interface-agent-team.md` 第 7 節第 1、2 項。
 
 **8. 現在到底做好了什麼？**
 
 只有檢索索引一種格式：發佈、版本與「目前版」、查詢時檢查許可、每次留紀錄（舊的位置、欄位較少）。表格、檔案目錄、關係圖、四種格式一起發佈、依出處撤回、新的取用紀錄，都是設計完成、尚未實作。
 
-依據：`packages/kmp-platform/src/kmp_platform/artifact.py`、`access.py`；`docs/artifact-management.md` 第 6 節。
+依據：`packages/kmp-platform/src/kmp_platform/artifact.py`、`access.py`；`docs/artifact/artifact-management.md` 第 6 節。
 
 **9. 四種格式都做要多久？**
 
@@ -69,7 +69,7 @@
 
 不會：「目前版」的指標在最後才移動，取用方仍看上一版。但已經寫進儲存的半成品會留下來，而且沒有紀錄指向它們，現在沒有清理機制；現行程式也有這個問題。建議寫入前先登記位置、失敗時依登記清除。
 
-依據：define-artifact-formats design 8；`artifact.py` 的 `publish`（先建 collection 再寫 PostgreSQL）；`docs/artifact-management.md` 4.6。
+依據：define-artifact-formats design 8；`artifact.py` 的 `publish`（先建 collection 再寫 PostgreSQL）；`docs/artifact/artifact-management.md` 4.6。
 
 **12. 取用紀錄記了查詢內容，會不會有隱私問題？誰能看？**
 
@@ -93,4 +93,4 @@
 
 契約原本寫「來源撤回時，沿加工流程往下傳」；但最後一步以整個專案為輸入，照這條規則，撤回一份文件會讓整份成品被撤回。已發佈的成品改成「依每筆資料的出處」，加工流程內部要不要也改，沒有決定。不決定的話，下一次發佈的成品可能整份是空的。
 
-依據：A1 1.6 第 2 點與其後的說明；D163；`docs/artifact-management.md` 7.6、8 第 1 點。
+依據：A1 1.6 第 2 點與其後的說明；D163；`docs/artifact/artifact-management.md` 7.6、8 第 1 點。

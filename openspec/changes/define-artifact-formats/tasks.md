@@ -41,6 +41,6 @@
 ## 7. 文件
 
 - [ ] 7.1 `spec/A1-contract-and-interfaces.md`：第 2 節加五個容器 type；第 6 節加格式、宣告、一起發佈、`location`；註明撤回的判斷依發佈時的 lineage 而非 `inputs`（與 1.6 第 2 點的關係）
-- [ ] 7.2 `docs/data-model.md`：第 1、9、10 節與第 13 節第 10 點
+- [ ] 7.2 `docs/data-model/data-model.md`：第 1、9、10 節與第 13 節第 10 點
 - [ ] 7.3 `design-notes.html`：D162–D167 的狀態，與 2.1、6.2 量到的結果
 - [ ] 7.4 全部單元測試通過；`openspec validate --all --strict` 通過

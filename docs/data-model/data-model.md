@@ -299,12 +299,12 @@ Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動
 
 | 頁 | 內容 | 圖檔 |
 |---|---|---|
-| 1 總覽 | 23 個實體、33 條關係，只列名稱 | [`er-1-overview.png`](er-1-overview.png) |
-| 2 資料管理 project 內 | schema `dp_<key>` 與 bucket `dp-<key>` | [`er-2-data-project.png`](er-2-data-project.png) |
-| 3 Control plane | schema `control` | [`er-3-control-plane.png`](er-3-control-plane.png) |
-| 4 Artifact 的四種格式 | 每個 artifact version 的位置 | [`er-4-artifact-formats.png`](er-4-artifact-formats.png) |
+| 1 總覽 | 23 個實體、33 條關係，只列名稱 | [`er-1-overview.png`](er/er-1-overview.png) |
+| 2 資料管理 project 內 | schema `dp_<key>` 與 bucket `dp-<key>` | [`er-2-data-project.png`](er/er-2-data-project.png) |
+| 3 Control plane | schema `control` | [`er-3-control-plane.png`](er/er-3-control-plane.png) |
+| 4 Artifact 的四種格式 | 每個 artifact version 的位置 | [`er-4-artifact-formats.png`](er/er-4-artifact-formats.png) |
 
-![總覽](er-1-overview.png)
+![總覽](er/er-1-overview.png)
 
 **畫法**（全專案統一的三種標示，架構圖用同一套）：藍底實線框為已實作；綠底綠色虛線框（`#2E7D32`）為已確認、尚未實作（D162–D166 四種格式、D174／D175 (1)–(5) 取用紀錄、D156／D157 服務的註冊與呼叫）；橘底橘色虛線框為提案、待需求方確認（D158、D159、D161、D167、D168–D172、D175 (6)）。表上另外新增、狀態與表不同的欄位以該狀態的顏色加「＋」標出（例如已實作的 `artifact_versions` 上，`snapshot` 為綠色、`purged_at` 為橘色）；未實作的關係依狀態畫成綠色或橘色虛線。灰框是其他頁的實體，只為畫出跨頁的關係。線端為 crow's foot：恰一筆、零或一筆、零或多筆、一或多筆。
 
@@ -581,34 +581,34 @@ erDiagram
 
 ### 11.5 依 C4 元件分頁
 
-圖檔：[`er-by-component.drawio`](er-by-component.drawio)（15 頁）。以 `architecture/architecture.drawio` 第 2、4、6 頁的容器與元件為單位，一個元件一頁，讓 C4 圖上的方塊能對到它的資料。「擁有」是程式中負責寫入的元件，畫出全部欄位（含上面各圖省略的 `at`、`stage`、`seq` 等）；別人擁有、它只讀或經他人寫入的實體畫成灰底的參照框，只列鍵與它對該實體做什麼。三種標示同上：藍色實線＝已實作、綠色虛線＝已確認未實作、橘色虛線＝提案。Dagster 只畫 asset、分割、執行三個概念並標「Dagster 自管」。
+圖檔：[`er-by-component.drawio`](er-by-component.drawio)（15 頁）。以 `../architecture/architecture.drawio` 第 2、4、6 頁的容器與元件為單位，一個元件一頁，讓 C4 圖上的方塊能對到它的資料。「擁有」是程式中負責寫入的元件，畫出全部欄位（含上面各圖省略的 `at`、`stage`、`seq` 等）；別人擁有、它只讀或經他人寫入的實體畫成灰底的參照框，只列鍵與它對該實體做什麼。三種標示同上：藍色實線＝已實作、綠色虛線＝已確認未實作、橘色虛線＝提案。Dagster 只畫 asset、分割、執行三個概念並標「Dagster 自管」。
 
 | 頁 | 元件（C4 頁） | 擁有 | 圖檔 |
 |---|---|---|---|
-| 1 對照表 | 全部元件與儲存方塊的對照 | — | [`er-c-01-index.png`](er-c-01-index.png) |
-| 2 Control plane | 容器（第 2 頁） | `users`、`data_projects`、`access_projects`、`members`、`grants`（`audit` 表在 schema `control`，但只有 access layer 寫，見第 4 頁） | [`er-c-02-control-plane.png`](er-c-02-control-plane.png) |
-| 3 Model gateway | 容器（第 2 頁） | `gateway_log` | [`er-c-03-gateway.png`](er-c-03-gateway.png) |
-| 4 Access layer | 容器（第 2 頁） | `audit`（經 `control.audit` 函式寫入；D174 後不再寫） | [`er-c-04-access-layer.png`](er-c-04-access-layer.png) |
-| 5 取用紀錄 | 第 2 頁的取用紀錄（已確認、未實作；access layer 直接寫入的資料儲存，不是獨立行程） | `access_log.records`（欄位見 `record-access-usage` design 2） | [`er-c-05-access-log.png`](er-c-05-access-log.png) |
-| 6 Dagster | 容器（第 2 頁；以 Dagster 排程已確認 D112–D115，本頁的 asset 粒度為提案 D159） | asset、分割、執行（Dagster 自管） | [`er-c-06-dagster.png`](er-c-06-dagster.png) |
-| 7 上傳入口 | Pipeline 服務（第 4 頁） | 無 | [`er-c-07-upload.png`](er-c-07-upload.png) |
-| 8 Stage runtime | Pipeline 服務（第 4 頁） | 無 | [`er-c-08-stage-runtime.png`](er-c-08-stage-runtime.png) |
-| 9 Handle 服務 | Pipeline 服務（第 4 頁） | 無 | [`er-c-09-handle.png`](er-c-09-handle.png) |
-| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity；提案的 `snapshots` 與三種新格式 | [`er-c-10-publish.png`](er-c-10-publish.png) |
-| 11 儲存介面 | Pipeline 服務（第 4 頁） | `records`、`runs`、`call_cache`、bucket 的物件 | [`er-c-11-storage.png`](er-c-11-storage.png) |
-| 12 服務註冊與健康檢查 | Pipeline 服務（第 4 頁；已確認 D156、未實作） | `services` | [`er-c-12-service-registry.png`](er-c-12-service-registry.png) |
-| 13 服務代理 | Pipeline 服務（第 4 頁；已確認 D156、未實作，協定為提案 D161） | 無 | [`er-c-13-service-proxy.png`](er-c-13-service-proxy.png) |
-| 14 Project 的設定 | 第 4 頁沒有這個元件；第 6 頁標為 [Control plane] | `profiles` | [`er-c-14-profile.png`](er-c-14-profile.png) |
-| 15 Extract 階段 | 第 6 頁的 plugin | 無 | [`er-c-15-extract.png`](er-c-15-extract.png) |
+| 1 對照表 | 全部元件與儲存方塊的對照 | — | [`er-c-01-index.png`](er/er-c-01-index.png) |
+| 2 Control plane | 容器（第 2 頁） | `users`、`data_projects`、`access_projects`、`members`、`grants`（`audit` 表在 schema `control`，但只有 access layer 寫，見第 4 頁） | [`er-c-02-control-plane.png`](er/er-c-02-control-plane.png) |
+| 3 Model gateway | 容器（第 2 頁） | `gateway_log` | [`er-c-03-gateway.png`](er/er-c-03-gateway.png) |
+| 4 Access layer | 容器（第 2 頁） | `audit`（經 `control.audit` 函式寫入；D174 後不再寫） | [`er-c-04-access-layer.png`](er/er-c-04-access-layer.png) |
+| 5 取用紀錄 | 第 2 頁的取用紀錄（已確認、未實作；access layer 直接寫入的資料儲存，不是獨立行程） | `access_log.records`（欄位見 `record-access-usage` design 2） | [`er-c-05-access-log.png`](er/er-c-05-access-log.png) |
+| 6 Dagster | 容器（第 2 頁；以 Dagster 排程已確認 D112–D115，本頁的 asset 粒度為提案 D159） | asset、分割、執行（Dagster 自管） | [`er-c-06-dagster.png`](er/er-c-06-dagster.png) |
+| 7 上傳入口 | Pipeline 服務（第 4 頁） | 無 | [`er-c-07-upload.png`](er/er-c-07-upload.png) |
+| 8 Stage runtime | Pipeline 服務（第 4 頁） | 無 | [`er-c-08-stage-runtime.png`](er/er-c-08-stage-runtime.png) |
+| 9 Handle 服務 | Pipeline 服務（第 4 頁） | 無 | [`er-c-09-handle.png`](er/er-c-09-handle.png) |
+| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity；提案的 `snapshots` 與三種新格式 | [`er-c-10-publish.png`](er/er-c-10-publish.png) |
+| 11 儲存介面 | Pipeline 服務（第 4 頁） | `records`、`runs`、`call_cache`、bucket 的物件 | [`er-c-11-storage.png`](er/er-c-11-storage.png) |
+| 12 服務註冊與健康檢查 | Pipeline 服務（第 4 頁；已確認 D156、未實作） | `services` | [`er-c-12-service-registry.png`](er/er-c-12-service-registry.png) |
+| 13 服務代理 | Pipeline 服務（第 4 頁；已確認 D156、未實作，協定為提案 D161） | 無 | [`er-c-13-service-proxy.png`](er/er-c-13-service-proxy.png) |
+| 14 Project 的設定 | 第 4 頁沒有這個元件；第 6 頁標為 [Control plane] | `profiles` | [`er-c-14-profile.png`](er/er-c-14-profile.png) |
+| 15 Extract 階段 | 第 6 頁的 plugin | 無 | [`er-c-15-extract.png`](er/er-c-15-extract.png) |
 
 沒有持久資料、不另立一頁的元件：契約與不變量（只計算，結果存進 `records.doc`）、審核疊加層（未實作）、撤回傳播（未實作）、內建 plugin（只經 `ctx`）。
 
 **重新產生**：兩個 drawio 檔與 11.1–11.4 的 Mermaid 出自 `gen_er_diagram.py` 的同一份實體定義；欄位帶第六個值 `D` 的只畫在本檔的擁有者頁。
 
 ```sh
-python3 docs/gen_er_diagram.py docs/er-diagram.drawio <Mermaid 暫存檔> docs/er-by-component.drawio
+python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mermaid 暫存檔> docs/data-model/er-by-component.drawio
 # 匯出第 N 頁（從 0 起算），與 er-*.png 相同方式
-/Applications/draw.io.app/Contents/MacOS/draw.io -x -f png -s 2 -p N -o docs/er-c-NN-<簡稱>.png docs/er-by-component.drawio
+/Applications/draw.io.app/Contents/MacOS/draw.io -x -f png -s 2 -p N -o docs/data-model/er/er-c-NN-<簡稱>.png docs/data-model/er-by-component.drawio
 ```
 
 ## 12. 已確認或提案中、尚未實作

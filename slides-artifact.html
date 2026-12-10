@@ -678,7 +678,7 @@
 <section data-n="19">
   <div class="map"><span>方法論</span><span>系統規劃</span><span>細節</span><span class="on">附錄</span></div>
   <h2>附錄 1　成品管理系統在平台的哪裡、邊界在哪？</h2>
-  <a class="shot" href="docs/architecture/artifact-1-overview.png" target="_blank" rel="noopener"><img src="docs/architecture/artifact-1-overview.png" alt="附錄 1　成品管理系統在平台的哪裡、邊界在哪？"></a>
+  <a class="shot" href="docs/architecture/diagrams/artifact/artifact-1-overview.png" target="_blank" rel="noopener"><img src="docs/architecture/diagrams/artifact/artifact-1-overview.png" alt="附錄 1　成品管理系統在平台的哪裡、邊界在哪？"></a>
   <p class="lg">工程原圖：系統架構總覽。　點圖可開原尺寸。實線＝已做、綠色虛線＝設計完成未實作、紫色虛線＝提案；粗紅虛線內才有儲存帳號。</p>
   <aside class="notes">這張看整體位置：中間紫色虛線框是成品管理系統，左邊是交付入口、右邊是取用入口；粗紅虛線內的程式才拿得到三個儲存的帳號，資料負責人的服務與取用方都在線外。被問到「這套系統放在哪、誰碰得到資料庫」時翻出來。</aside>
 </section>
@@ -687,7 +687,7 @@
 <section data-n="20">
   <div class="map"><span>方法論</span><span>系統規劃</span><span>細節</span><span class="on">附錄</span></div>
   <h2>附錄 2　交付端與取用端各由哪些元件組成？</h2>
-  <a class="shot" href="docs/architecture/artifact-2-components.png" target="_blank" rel="noopener"><img src="docs/architecture/artifact-2-components.png" alt="附錄 2　交付端與取用端各由哪些元件組成？"></a>
+  <a class="shot" href="docs/architecture/diagrams/artifact/artifact-2-components.png" target="_blank" rel="noopener"><img src="docs/architecture/diagrams/artifact/artifact-2-components.png" alt="附錄 2　交付端與取用端各由哪些元件組成？"></a>
   <p class="lg">工程原圖：元件。　點圖可開原尺寸。藍色實線框＝已做、綠色虛線框＝設計完成未實作、紫色虛線框＝提案。</p>
   <aside class="notes">左邊由上往下是一次發佈依序經過的步驟，右邊由上往下是一次取用的把關順序，中間是兩端共用的規則與儲存。被問到「某一步做了沒、由誰負責」時翻出來，看框的顏色。</aside>
 </section>
@@ -696,7 +696,7 @@
 <section data-n="21">
   <div class="map"><span>方法論</span><span>系統規劃</span><span>細節</span><span class="on">附錄</span></div>
   <h2>附錄 3　團隊、成員、許可、成品在管理表裡怎麼連？</h2>
-  <a class="shot" href="docs/er-c-02-control-plane.png" target="_blank" rel="noopener"><img src="docs/er-c-02-control-plane.png" alt="附錄 3　團隊、成員、許可、成品在管理表裡怎麼連？"></a>
+  <a class="shot" href="docs/data-model/er/er-c-02-control-plane.png" target="_blank" rel="noopener"><img src="docs/data-model/er/er-c-02-control-plane.png" alt="附錄 3　團隊、成員、許可、成品在管理表裡怎麼連？"></a>
   <p class="lg">工程原圖：管理表。　點圖可開原尺寸。藍色實線框＝已做、綠色虛線框＝設計完成未實作、橘色虛線框＝提案。</p>
   <aside class="notes">左半是取用方團隊、成員、許可與舊紀錄，右半是成品與資料專案；表之間只靠名稱相連，資料庫裡沒有強制的關聯。被問到「許可記在哪、哪個團隊能拿哪份成品」時翻出來。</aside>
 </section>
@@ -705,7 +705,7 @@
 <section data-n="22">
   <div class="map"><span>方法論</span><span>系統規劃</span><span>細節</span><span class="on">附錄</span></div>
   <h2>附錄 4　發佈時寫哪些表？四種格式各存在哪？</h2>
-  <a class="shot" href="docs/er-c-10-publish.png" target="_blank" rel="noopener"><img src="docs/er-c-10-publish.png" alt="附錄 4　發佈時寫哪些表？四種格式各存在哪？"></a>
+  <a class="shot" href="docs/data-model/er/er-c-10-publish.png" target="_blank" rel="noopener"><img src="docs/data-model/er/er-c-10-publish.png" alt="附錄 4　發佈時寫哪些表？四種格式各存在哪？"></a>
   <p class="lg">工程原圖：發佈。原圖中與機密等級有關的欄位，平台已不使用。　點圖可開原尺寸。藍色實線框＝已做、綠色虛線框＝設計完成未實作、橘色虛線框＝提案。</p>
   <aside class="notes">上方是成品、版本與目前版，下方三塊分別是檢索索引、表格與關係圖、檔案目錄各自寫在哪。被問到「發佈時動到哪些表」或「四種格式存在哪」時翻出來。</aside>
 </section>
@@ -714,7 +714,7 @@
 <section data-n="23">
   <div class="map"><span>方法論</span><span>系統規劃</span><span>細節</span><span class="on">附錄</span></div>
   <h2>附錄 5　取用時讀哪些表？</h2>
-  <a class="shot" href="docs/er-c-04-access-layer.png" target="_blank" rel="noopener"><img src="docs/er-c-04-access-layer.png" alt="附錄 5　取用時讀哪些表？"></a>
+  <a class="shot" href="docs/data-model/er/er-c-04-access-layer.png" target="_blank" rel="noopener"><img src="docs/data-model/er/er-c-04-access-layer.png" alt="附錄 5　取用時讀哪些表？"></a>
   <p class="lg">工程原圖：取用入口。原圖中與機密等級有關的欄位，平台已不使用。　點圖可開原尺寸。藍色實線框＝已做、綠色虛線框＝設計完成未實作、橘色虛線框＝提案。</p>
   <aside class="notes">上半是取用時讀的管理表與檢索索引，下半是另三種格式設計中要讀的地方。被問到「取用會不會改到資料」時翻出來：除了寫一筆取用紀錄，取用只讀。</aside>
 </section>
@@ -723,7 +723,7 @@
 <section data-n="24">
   <div class="map"><span>方法論</span><span>系統規劃</span><span>細節</span><span class="on">附錄</span></div>
   <h2>附錄 6　取用紀錄記了哪些欄位？</h2>
-  <a class="shot" href="docs/er-c-05-access-log.png" target="_blank" rel="noopener"><img src="docs/er-c-05-access-log.png" alt="附錄 6　取用紀錄記了哪些欄位？"></a>
+  <a class="shot" href="docs/data-model/er/er-c-05-access-log.png" target="_blank" rel="noopener"><img src="docs/data-model/er/er-c-05-access-log.png" alt="附錄 6　取用紀錄記了哪些欄位？"></a>
   <p class="lg">工程原圖：取用紀錄。原圖中與機密等級有關的欄位，平台已不使用。　點圖可開原尺寸。藍色實線框＝已做、綠色虛線框＝設計完成未實作、橘色虛線框＝提案。</p>
   <aside class="notes">取用紀錄每次取用一筆，記誰、問了什麼、回了哪幾筆的編號，不記回傳的內容。被問到「紀錄會不會變成另一份資料副本」時翻出來。</aside>
 </section>

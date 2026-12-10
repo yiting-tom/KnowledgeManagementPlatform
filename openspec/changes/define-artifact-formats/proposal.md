@@ -4,7 +4,7 @@
 
 同日的另外兩個決定：消費端「一律經過存取層」（D163）；內容由 data owner 自己的 Compose 決定，平台準備好讓它能存：「data owner會定義自己的pipeline 裡面的compose會轉成graph 所以我們要準備好讓他們可以存」，並確認四種格式都是如此（D164）。
 
-目前只有一種格式：`core.compose.chunks` 的切塊集，由 `artifact.publish` 載入每個版本一個 Milvus collection。第 5 節對所有格式的要求（可追溯、可重建、帶 acl 與審核狀態、有版本、可撤回、單向）只在這一種上部分做到；control plane 沒有記 A1 第 6 節的 `snapshot`、`composer`、`cfg`（`docs/data-model.md` 第 13 節第 10 點）；撤回還沒有實作。
+目前只有一種格式：`core.compose.chunks` 的切塊集，由 `artifact.publish` 載入每個版本一個 Milvus collection。第 5 節對所有格式的要求（可追溯、可重建、帶 acl 與審核狀態、有版本、可撤回、單向）只在這一種上部分做到；control plane 沒有記 A1 第 6 節的 `snapshot`、`composer`、`cfg`（`docs/data-model/data-model.md` 第 13 節第 10 點）；撤回還沒有實作。
 
 ## What Changes
 
@@ -34,6 +34,6 @@
 - `packages/kmp-platform`：`artifact.py`（宣告、快照、發佈、清除、安全性刪除）、`control.py`（欄位）、`storage.py`（`snapshots` 表），新增 `formats.py`（四種容器的寫入與驗證）。`access.py` 只改既有的檢索：讀 `location`、套用撤回過濾。
 - `packages/kmp-sdk/src/kmp/types.py`：五個容器 type 的 schema（`core/chunk@0` 原本沒有 schema）。
 - 沒有新的內建 plugin；驗收用 `tests/plugins/` 下的小 plugin 產生 RDB、檔案系統、graph 的內容。
-- `spec/A1-contract-and-interfaces.md` 第 2、6 節；`docs/data-model.md`；`design-notes.html`：D162–D167。
+- `spec/A1-contract-and-interfaces.md` 第 2、6 節；`docs/data-model/data-model.md`；`design-notes.html`：D162–D167。
 - 相依：`withdraw` 寫入 `tombstoned` 屬 M3；`review-before-publish` 會在 `artifact_versions` 加狀態，欄位不衝突。
 - 不在範圍內：access layer 的 RDB、檔案系統、graph 查詢操作與 Discover 的實作（D166 已確認，另立 change）；保留期限的自動清除與鎖定者通知；handling rules（D101；D177 之後不再有依等級的處理規則）。

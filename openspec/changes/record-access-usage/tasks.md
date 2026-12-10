@@ -9,5 +9,5 @@
 
 ## 2. 規格與紀錄
 
-- [ ] 2.1 `spec/A1-contract-and-interfaces.md` 7.3 第 6 點、`docs/data-model.md` 第 9 節依本 change 更新；`design-notes.html` D174、D175 的狀態
+- [ ] 2.1 `spec/A1-contract-and-interfaces.md` 7.3 第 6 點、`docs/data-model/data-model.md` 第 9 節依本 change 更新；`design-notes.html` D174、D175 的狀態
 - [ ] 2.2 全部單元測試通過；`openspec validate --all --strict` 通過

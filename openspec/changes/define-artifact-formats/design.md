@@ -2,7 +2,7 @@
 
 第 5 節定義了 artifact 的意義：`artifact = f(知識快照, 格式)`，格式 = 消費端如何取用；不論格式都須可追溯、可重建、帶 acl 與審核狀態、有版本、可撤回、單向。5.1 規定 `artifact version = (knowledge snapshot, composer@version, cfg)`、發佈即移動 `current`、收緊立即及於所有版本（D79、D83）。6.1 規定 Compose 止於格式化輸出，載入 serving store 屬 access layer（D46）。
 
-現況（`docs/data-model.md`）：
+現況（`docs/data-model/data-model.md`）：
 
 - 只有一種格式。`core.compose.chunks`（`unit_of_work: project`）把每個 Densify 單元變成一筆 `core/chunk@0`（`{text, unit}`，沒有 schema），`artifact.publish` 讀 Compose 的現行、`active` 的 chunk，建一個 Milvus collection `dp_<key>_<sha1(name@version) 前 10 碼>`：`id`、`text`（`chinese` analyzer，BM25 函式產生 `sparse`）、選填的 `dense`、`meta`（envelope 與 lineage）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`。
 - Compose 的輸入只有上一個有 plugin 的階段的輸出（`pipeline._inputs`），目前是 Densify 的 `core/unit.page@0` 與 `core/unit.fact@0`。內建 plugin 沒有任何一個產生表、檔案或圖的內容；Cluster、Synthesize 沒有 plugin。
@@ -179,7 +179,7 @@ Graph 放 PostgreSQL：Milvus 與 MinIO 都不能表達節點與邊並遍歷。�
 | `control.artifact_versions` | `collection` 改名 `location`；加 `snapshot`、`composer`（`{plugin, plugin_version}`）、`cfg`（發佈時該 composer 生效的設定）、`purged_at` |
 | `dp_<key>.snapshots` | 新表：`snapshot`、`id`、`rev`，主鍵 `(snapshot, id)` |
 
-補上 `docs/data-model.md` 第 13 節第 10 點。`embed_model` 保留，只對 `retrieval` 有值。
+補上 `docs/data-model/data-model.md` 第 13 節第 10 點。`embed_model` 保留，只對 `retrieval` 有值。
 
 ### 11. 舊版的保留與清除
 

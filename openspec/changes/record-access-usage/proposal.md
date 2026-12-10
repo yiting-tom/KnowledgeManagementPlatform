@@ -29,7 +29,7 @@
 - `deploy/compose.yaml`：不變（同一個 PostgreSQL）。另立帳號屬部署設定，這一版不做。
 - `tests/acceptance/`：測試 1 以 `access_audit()` 找 agent 讀過的項目、測試 2 檢查被拒的紀錄，兩者讀的欄位都保留，斷言不需改。`fake.py` 的 `access_audit` 不變。
 - `spec/A1-contract-and-interfaces.md` 7.3 第 6 點「每次呼叫都寫入 audit」改為寫取用紀錄並列出欄位。實作時另行修改，本 change 不動。
-- `docs/data-model.md` 第 9 節：`audit` 一列註明 access layer 不再寫入；新增 `access_log.records`。實作時另行修改，本 change 不動。
+- `docs/data-model/data-model.md` 第 9 節：`audit` 一列註明 access layer 不再寫入；新增 `access_log.records`。實作時另行修改，本 change 不動。
 - `docs/architecture/`：容器圖加上取用紀錄容器。由負責架構圖者修改，本 change 不動。
 - `access-four-formats`：把關第 10 步與 Audit requirement 已加註改寫取用紀錄；它的 `query.<op>`、`discover` 落地時沿用本 change 的 `record()`。
 - `design-notes.html`：D174、D175。

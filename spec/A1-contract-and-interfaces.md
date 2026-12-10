@@ -24,9 +24,9 @@
 | 2026-12-09 | 0.11-draft | 5.2「Plugin 不得／可」兩段與末段的隔離行程；10.2 第 11 項、10.5 第 5 項標為已取代 | D176、D160 |
 | 2026-12-09 | 0.11-draft | 加註已確認決策對既有條文的影響，條文本身未改寫：1.5 第 3 點、5.1、5.2（服務型 plugin 不經 gateway）；1.6 第 2 點（artifact 撤回依發佈時的 lineage）；第 7 節開頭（access layer 內仍成立的保證） | D156、D157、D163、D173 |
 | 2026-12-09 | 0.11-draft | 加「提案中」註記：1.4 第 5 點、1.5 第 3 點、1.6 第 2 點、第 2 節、5.2、5.4、第 6 節、7.1、7.3 | 未確認的 D158、D159、D161、D167–D172、D175 (6)；見各註記 |
-| 2026-12-09 | 0.11-draft | 加「實作現況」註記：1.1、1.3、1.4、1.5、1.6、第 2 節、3.2–3.5、第 4 節、5.2–5.4、第 6 節、7.1–7.3 | 對照程式；`docs/data-model.md` 第 13 節、`docs/testing-strategy.md` |
+| 2026-12-09 | 0.11-draft | 加「實作現況」註記：1.1、1.3、1.4、1.5、1.6、第 2 節、3.2–3.5、第 4 節、5.2–5.4、第 6 節、7.1–7.3 | 對照程式；`docs/data-model/data-model.md` 第 13 節、`docs/testing/testing-strategy.md` |
 | 2026-12-09 | 0.11-draft | 標題由「三個介面」改為「兩個介面」（plugin 介面與 access layer 介面；agent template 介面已隨第 8 節移除）；第 8 節實作現況改為需求方的決定（既有 agent 程式先保留不動） | D173；需求方 2026-12-09 回覆「都沒問題」 |
-| 2026-12-09 | 0.11-draft | Type 的版本格式統一為 `@<major>`：第 2 節第 1 點原為 `@<major>.<minor>`、第 1 節範例原為 `core/unit.fact@0.1`，與第 2 節的表、程式與所有 manifest（只用 `@0`、`@1`）不一致，以表與程式為準。同一個 major 內只允許 additive 變更（第 4 點），相容的變更不需要在 type 上區分，所以不需要 minor | `docs/data-model.md` 第 13 節第 1 點 |
+| 2026-12-09 | 0.11-draft | Type 的版本格式統一為 `@<major>`：第 2 節第 1 點原為 `@<major>.<minor>`、第 1 節範例原為 `core/unit.fact@0.1`，與第 2 節的表、程式與所有 manifest（只用 `@0`、`@1`）不一致，以表與程式為準。同一個 major 內只允許 additive 變更（第 4 點），相容的變更不需要在 type 上區分，所以不需要 minor | `docs/data-model/data-model.md` 第 13 節第 1 點 |
 | 2026-12-09 | 0.11-draft | 7.3 第 6 點加「本版範圍」：這一版與其他 schema 同一個資料庫帳號；1.6、第 6 節、7.1–7.3 補「實作現況」（架構審查發現的實作落差） | `record-access-usage` design 3、Risks；`design-notes.html` 第 12 節「架構審查（2026-12-09）」 |
 
 **本文哪些部分難以回頭**：第 1、2、3 節（契約、id、不變量）、第 5.2 節（context 的 handle 清單）、第 7.1 節（envelope 欄位）。這幾處請優先審。
@@ -237,7 +237,7 @@ Extract 例外：它的輸入是來源檔案的位元組，沒有可比對的文
 
 各階段自己的 invariant（例如 Densify 的 self-contained）不由框架檢查，而是 conformance test 的准入標準 [D31, D35]。
 
-> **實作現況**：error 時該筆不提交，plugin 丟出例外時整個單位記為失敗；檢查結果存在 `dp_<key>.runs.checks`。warning 不會使 record 成為 `flagged`：沒有審核疊加層，發佈時每筆一律標 `auto-passed`（`artifact.publish`）。「未通過時附上問題讓 plugin 重試一次」沒有實作（`pipeline._execute` 的註記）；部分 plugin 自己重問一次（`docs/testing-strategy.md` 第 6 節第 1 點）。
+> **實作現況**：error 時該筆不提交，plugin 丟出例外時整個單位記為失敗；檢查結果存在 `dp_<key>.runs.checks`。warning 不會使 record 成為 `flagged`：沒有審核疊加層，發佈時每筆一律標 `auto-passed`（`artifact.publish`）。「未通過時附上問題讓 plugin 重試一次」沒有實作（`pipeline._execute` 的註記）；部分 plugin 自己重問一次（`docs/testing/testing-strategy.md` 第 6 節第 1 點）。
 
 ---
 

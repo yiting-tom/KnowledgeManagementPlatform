@@ -24,7 +24,7 @@
 
 ## 1. 系統情境（C4 第 1 層）
 
-![系統情境](c4-1-context.png)
+![系統情境](diagrams/c4/c4-1-context.png)
 
 | 對象 | 與平台的關係 | Skeleton 的狀態 |
 |---|---|---|
@@ -45,7 +45,7 @@
 
 ## 2. 容器（C4 第 2 層）
 
-![容器](c4-2-container.png)
+![容器](diagrams/c4/c4-2-container.png)
 
 舊版圖上有兩個橘色容器（Plugin 隔離行程、Agent 程式碼），規則是「執行其他團隊的程式碼，沒有任何憑證，也沒有網路」。2026-12-09 兩者都拿掉了：Agent 程式碼隨 agent 劃出範圍；Plugin 隔離行程從設計移除（理由見開頭）。內建 plugin（`plugins/` 下）由平台團隊撰寫與審核，在 Pipeline 服務的行程內執行，與現行程式相同；它們的 model 與 OCR 只經 gateway，這是 `ctx` 介面的行為，不靠環境強制，而是靠平台團隊審核內建 plugin 的程式。
 
@@ -85,7 +85,7 @@
 
 ## 3. 資料流與信任邊界
 
-![資料流與信任邊界](dfd-trust-boundaries.png)
+![資料流與信任邊界](diagrams/c4/dfd-trust-boundaries.png)
 
 紅色實線是帶知識內容的流，灰色虛線是控制與授權的流，紅色虛線框是信任邊界。綠色虛線框與標「（已確認、未實作）」的流是已確認、尚未實作；紫色虛線框與標「（提案）」的流是提案；`S` 開頭的流中 S5 已確認，其餘為提案。
 
@@ -129,7 +129,7 @@
 
 ### 4.1 Pipeline 服務
 
-![Pipeline 服務的元件](c4-3-component-pipeline.png)
+![Pipeline 服務的元件](diagrams/c4/c4-3-component-pipeline.png)
 
 這個容器由三個組共同負責，組與組之間的介面就是下表各元件之間的箭頭。
 
@@ -158,7 +158,7 @@ Plugin 的兩種執行方式（服務型 plugin 已確認，D156、D157；協定
 
 > **此部分改由另一個團隊開發，不在本平台範圍（2026-12-09 需求方決定），本節與第 5 頁停止維護。** 以下內容保留原樣，未加入存取層的新操作。
 
-![Agent 邊界代理的元件](c4-3-component-agent-proxy.png)
+![Agent 邊界代理的元件](diagrams/c4/c4-3-component-agent-proxy.png)
 
 這是 D105 新增的容器。五種邊界各對應一個元件，另有一個元件管理「一次執行」。
 
@@ -175,7 +175,7 @@ Plugin 的兩種執行方式（服務型 plugin 已確認，D156、D157；協定
 
 ### 4.3 Extract 階段
 
-![Extract 階段的元件](c4-3-component-extract.png)
+![Extract 階段的元件](diagrams/c4/c4-3-component-extract.png)
 
 變更 `extract-components` 起陸續實作的設計，依據 D117–D125、D128–D145、D153。原始檔為 `architecture.drawio` 的第 6 頁，2026-12-09 已對照 `plugins/extract_*` 的 manifest 重畫。各 plugin 讀寫的 type 與設定方式見根目錄 `README.md` 的「Extract 的部件」。
 
@@ -252,38 +252,50 @@ Plugin 的兩種執行方式（服務型 plugin 已確認，D156、D157；協定
 
 ## 6. 圖的索引（六種圖）
 
-需求方要求的六種圖各在哪裡。頁碼為 draw.io 檔內的頁序（從 1 起算）；PNG 皆以 draw.io 桌面版 CLI 2× 匯出。所有圖的狀態表示法相同（見開頭「狀態的表示法」）：實線＝已實作；綠色虛線＝已確認、尚未實作；紫色虛線＝提案、待需求方確認。行為圖由 `gen_behavior/` 的 Python 腳本產生：修改圖時改腳本，再執行 `python3 gen_behavior/build.py`（寫出 `behavior.drawio` 並匯出全部 PNG；可加頁序只匯出指定頁，draw.io CLI 位置以環境變數 `DRAWIO` 指定），不要直接在 draw.io 編輯 `behavior.drawio`。
+需求方要求的六種圖各在哪裡。頁碼為 draw.io 檔內的頁序（從 1 起算）；PNG 皆以 draw.io 桌面版 CLI 2× 匯出。所有圖的狀態表示法相同（見開頭「狀態的表示法」）：實線＝已實作；綠色虛線＝已確認、尚未實作；紫色虛線＝提案、待需求方確認。行為圖由 `gen_behavior/` 的 Python 腳本產生：修改圖時改腳本，再執行 `python3 gen_behavior/build.py`（寫出 `behavior.drawio` 並匯出全部 PNG 到 `diagrams/behavior/`；可加頁序只匯出指定頁，draw.io CLI 位置以環境變數 `DRAWIO` 指定），不要直接在 draw.io 編輯 `behavior.drawio`。
+
+`architecture.drawio` 沒有產圖腳本：在 draw.io 修改後，於 `docs/architecture/` 下逐頁匯出到 `diagrams/c4/`（每頁寫一行；不要用 `for pair in "0 c4-1-context" …; do set -- $pair` 這類迴圈拆變數，zsh 不會對未加引號的變數分詞，`$2` 會是空的而寫出檔名只有 `.png` 的檔案）：
+
+```sh
+D=${DRAWIO:-/Applications/draw.io.app/Contents/MacOS/draw.io}
+$D -x -f png -s 2 -b 20 -p 0 -o diagrams/c4/c4-1-context.png architecture.drawio
+$D -x -f png -s 2 -b 20 -p 1 -o diagrams/c4/c4-2-container.png architecture.drawio
+$D -x -f png -s 2 -b 20 -p 2 -o diagrams/c4/dfd-trust-boundaries.png architecture.drawio
+$D -x -f png -s 2 -b 20 -p 3 -o diagrams/c4/c4-3-component-pipeline.png architecture.drawio
+$D -x -f png -s 2 -b 20 -p 5 -o diagrams/c4/c4-3-component-extract.png architecture.drawio
+# 第 5 頁（-p 4，Agent 邊界代理）已停止維護，不再匯出
+```
 
 | 種類 | 原始檔與頁 | PNG |
 |---|---|---|
-| System Architecture | `architecture.drawio` 第 1、2 頁（C4 系統情境、容器），第 4、6 頁（元件：Pipeline 服務、Extract）；第 5 頁（Agent 邊界代理）已停止維護 | `c4-1-context.png`、`c4-2-container.png`、`c4-3-component-pipeline.png`、`c4-3-component-extract.png` |
-| DFD | `architecture.drawio` 第 3 頁（資料流與信任邊界） | `dfd-trust-boundaries.png` |
-| ER-diagram | `../er-diagram.drawio`（4 頁）；依元件拆分的版本 `../er-by-component.drawio`（15 頁：索引與 14 個元件） | `../er-1-overview.png` 至 `../er-4-artifact-formats.png`；`../er-c-01-index.png` 至 `../er-c-15-extract.png` |
-| Swimlane | `behavior.drawio` 第 1–4 頁 | `swimlane-1-upload-to-access.png`（文件從上傳到可被取用）、`swimlane-2-plugin-service.png`（Plugin 服務的接入、健康檢查與執行；服務與 Dagster 已確認，協定為提案）、`swimlane-3-grant.png`（取用授權）、`swimlane-4-withdraw.png`（撤回來源文件，已確認、未實作） |
-| Sequence | `behavior.drawio` 第 5–9 頁 | `sequence-1-query.png`（一次查詢）、`sequence-2-run-unit.png`（執行一個處理單位）、`sequence-3-plugin-service-call.png`（呼叫 plugin 服務；協定為提案）、`sequence-4-publish-current.png`（發佈，現行）、`sequence-5-publish-formats.png`（同一快照發佈四種格式，已確認、未實作；發佈時驗證為提案） |
-| State | `behavior.drawio` 第 10–15 頁 | `state-1-processing-unit.png`（處理單位）、`state-2-record.png`（record 的 live 與 state）、`state-3-review.png`（審核狀態）、`state-4-artifact-version.png`（artifact 版本）、`state-5-grant.png`（grant）、`state-6-plugin-service.png`（plugin 服務，提案） |
-| 成品管理系統（見下一段） | `artifact-system.drawio` 第 1–5 頁 | `artifact-1-overview.png` 至 `artifact-5-publish-failure.png` |
+| System Architecture | `architecture.drawio` 第 1、2 頁（C4 系統情境、容器），第 4、6 頁（元件：Pipeline 服務、Extract）；第 5 頁（Agent 邊界代理）已停止維護 | `diagrams/c4/c4-1-context.png`、`diagrams/c4/c4-2-container.png`、`diagrams/c4/c4-3-component-pipeline.png`、`diagrams/c4/c4-3-component-extract.png` |
+| DFD | `architecture.drawio` 第 3 頁（資料流與信任邊界） | `diagrams/c4/dfd-trust-boundaries.png` |
+| ER-diagram | `../data-model/er-diagram.drawio`（4 頁）；依元件拆分的版本 `../data-model/er-by-component.drawio`（15 頁：索引與 14 個元件） | `../data-model/er/er-1-overview.png` 至 `../data-model/er/er-4-artifact-formats.png`；`../data-model/er/er-c-01-index.png` 至 `../data-model/er/er-c-15-extract.png` |
+| Swimlane | `behavior.drawio` 第 1–4 頁 | `diagrams/behavior/swimlane-1-upload-to-access.png`（文件從上傳到可被取用）、`diagrams/behavior/swimlane-2-plugin-service.png`（Plugin 服務的接入、健康檢查與執行；服務與 Dagster 已確認，協定為提案）、`diagrams/behavior/swimlane-3-grant.png`（取用授權）、`diagrams/behavior/swimlane-4-withdraw.png`（撤回來源文件，已確認、未實作） |
+| Sequence | `behavior.drawio` 第 5–9 頁 | `diagrams/behavior/sequence-1-query.png`（一次查詢）、`diagrams/behavior/sequence-2-run-unit.png`（執行一個處理單位）、`diagrams/behavior/sequence-3-plugin-service-call.png`（呼叫 plugin 服務；協定為提案）、`diagrams/behavior/sequence-4-publish-current.png`（發佈，現行）、`diagrams/behavior/sequence-5-publish-formats.png`（同一快照發佈四種格式，已確認、未實作；發佈時驗證為提案） |
+| State | `behavior.drawio` 第 10–15 頁 | `diagrams/behavior/state-1-processing-unit.png`（處理單位）、`diagrams/behavior/state-2-record.png`（record 的 live 與 state）、`diagrams/behavior/state-3-review.png`（審核狀態）、`diagrams/behavior/state-4-artifact-version.png`（artifact 版本）、`diagrams/behavior/state-5-grant.png`（grant）、`diagrams/behavior/state-6-plugin-service.png`（plugin 服務，提案） |
+| 成品管理系統（見下一段） | `artifact-system.drawio` 第 1–5 頁 | `diagrams/artifact/artifact-1-overview.png` 至 `diagrams/artifact/artifact-5-publish-failure.png` |
 | 互動式總覽 | `explorer.html`（單一 HTML，離線可開；不是原始檔，內容依本文件與上列圖整理） | 從全圖逐層放大到元件細節，附四條導覽路線，細節處可開啟上列 PNG：[explorer.html](explorer.html) |
 
 ### 成品管理系統
 
-成品（artifact）的交付、存放、取用這一套的圖，設計說明見 [../artifact-management.md](../artifact-management.md)。原始檔 `artifact-system.drawio` 由 `gen_behavior/artifact_system.py` 產生（`python3 gen_behavior/artifact_system.py [頁索引…]`，寫出 drawio 並匯出 PNG），不要直接在 draw.io 編輯。是否合稱一個子系統（暫名「成品管理系統」）待需求方確認，所以圖上的系統外框是紫色虛線；內部元件仍照現況標示。
+成品（artifact）的交付、存放、取用這一套的圖，設計說明見 [../artifact/artifact-management.md](../artifact/artifact-management.md)。原始檔 `artifact-system.drawio` 由 `gen_behavior/artifact_system.py` 產生（`python3 gen_behavior/artifact_system.py [頁索引…]`，寫出 drawio 並匯出 PNG 到 `diagrams/artifact/`），不要直接在 draw.io 編輯。是否合稱一個子系統（暫名「成品管理系統」）待需求方確認，所以圖上的系統外框是紫色虛線；內部元件仍照現況標示。
 
 | 頁 | PNG | 內容 |
 |---|---|---|
-| 1 | [artifact-1-overview.png](artifact-1-overview.png) | 系統架構總覽：資料負責人的加工流程（內建 plugin、自架 plugin 服務、提交到工作區）→ 交付介面 → 三個儲存 ← 取用介面 ← 取用方；依賴的控制資料庫與模型閘道；取用紀錄；儲存帳號的界線 |
-| 2 | [artifact-2-components.png](artifact-2-components.png) | 元件：交付端（前置檢查、快照、補必備欄位、跨筆檢查、四個寫入器、版本登記、清除、抹除、寫入中登記）、取用端（身分與許可、解析版本、驗證、排除已撤回、四種查法、上限、取用紀錄、目錄與描述、追溯、合成項目）、兩端共用的規則；每個元件附程式位置或出處 |
-| 3 | [artifact-3-dataflow.png](artifact-3-dataflow.png) | 資料流與信任邊界（資料負責人的環境、平台、取用方、Model 服務），跨界流的檢查點表；編號沿用第 3 節，新增的以 M 開頭 |
-| 4 | [artifact-4-interfaces.png](artifact-4-interfaces.png) | 交付介面與取用介面的操作一覽：誰呼叫、輸入、輸出、現況 |
-| 5 | [artifact-5-publish-failure.png](artifact-5-publish-failure.png) | 發佈在哪一步失敗、留下什麼；跨三個儲存不是原子操作的缺口與建議的補法（待決） |
+| 1 | [artifact-1-overview.png](diagrams/artifact/artifact-1-overview.png) | 系統架構總覽：資料負責人的加工流程（內建 plugin、自架 plugin 服務、提交到工作區）→ 交付介面 → 三個儲存 ← 取用介面 ← 取用方；依賴的控制資料庫與模型閘道；取用紀錄；儲存帳號的界線 |
+| 2 | [artifact-2-components.png](diagrams/artifact/artifact-2-components.png) | 元件：交付端（前置檢查、快照、補必備欄位、跨筆檢查、四個寫入器、版本登記、清除、抹除、寫入中登記）、取用端（身分與許可、解析版本、驗證、排除已撤回、四種查法、上限、取用紀錄、目錄與描述、追溯、合成項目）、兩端共用的規則；每個元件附程式位置或出處 |
+| 3 | [artifact-3-dataflow.png](diagrams/artifact/artifact-3-dataflow.png) | 資料流與信任邊界（資料負責人的環境、平台、取用方、Model 服務），跨界流的檢查點表；編號沿用第 3 節，新增的以 M 開頭 |
+| 4 | [artifact-4-interfaces.png](diagrams/artifact/artifact-4-interfaces.png) | 交付介面與取用介面的操作一覽：誰呼叫、輸入、輸出、現況 |
+| 5 | [artifact-5-publish-failure.png](diagrams/artifact/artifact-5-publish-failure.png) | 發佈在哪一步失敗、留下什麼；跨三個儲存不是原子操作的缺口與建議的補法（待決） |
 
 相關的既有圖（不重畫）：
 
-- 發佈：[sequence-4-publish-current.png](sequence-4-publish-current.png)（現行）、[sequence-5-publish-formats.png](sequence-5-publish-formats.png)（同一快照發佈四種格式）、[state-4-artifact-version.png](state-4-artifact-version.png)（版本的狀態）
-- 取用：[sequence-1-query.png](sequence-1-query.png)（一次查詢與把關順序）、[state-5-grant.png](state-5-grant.png)（grant）、[swimlane-3-grant.png](swimlane-3-grant.png)（取用授權）
-- 撤回：[swimlane-4-withdraw.png](swimlane-4-withdraw.png)
-- 從上傳到取用：[swimlane-1-upload-to-access.png](swimlane-1-upload-to-access.png)
-- 容器與資料流的全平台版本：[c4-2-container.png](c4-2-container.png)、[dfd-trust-boundaries.png](dfd-trust-boundaries.png)、[c4-3-component-pipeline.png](c4-3-component-pipeline.png)（「發佈」元件）
-- ER：[../er-3-control-plane.png](../er-3-control-plane.png)（artifacts、artifact_versions、grants）、[../er-4-artifact-formats.png](../er-4-artifact-formats.png)（四種格式的容器）、[../er-c-04-access-layer.png](../er-c-04-access-layer.png)、[../er-c-05-access-log.png](../er-c-05-access-log.png)、[../er-c-10-publish.png](../er-c-10-publish.png)
+- 發佈：[sequence-4-publish-current.png](diagrams/behavior/sequence-4-publish-current.png)（現行）、[sequence-5-publish-formats.png](diagrams/behavior/sequence-5-publish-formats.png)（同一快照發佈四種格式）、[state-4-artifact-version.png](diagrams/behavior/state-4-artifact-version.png)（版本的狀態）
+- 取用：[sequence-1-query.png](diagrams/behavior/sequence-1-query.png)（一次查詢與把關順序）、[state-5-grant.png](diagrams/behavior/state-5-grant.png)（grant）、[swimlane-3-grant.png](diagrams/behavior/swimlane-3-grant.png)（取用授權）
+- 撤回：[swimlane-4-withdraw.png](diagrams/behavior/swimlane-4-withdraw.png)
+- 從上傳到取用：[swimlane-1-upload-to-access.png](diagrams/behavior/swimlane-1-upload-to-access.png)
+- 容器與資料流的全平台版本：[c4-2-container.png](diagrams/c4/c4-2-container.png)、[dfd-trust-boundaries.png](diagrams/c4/dfd-trust-boundaries.png)、[c4-3-component-pipeline.png](diagrams/c4/c4-3-component-pipeline.png)（「發佈」元件）
+- ER：[../data-model/er/er-3-control-plane.png](../data-model/er/er-3-control-plane.png)（artifacts、artifact_versions、grants）、[../data-model/er/er-4-artifact-formats.png](../data-model/er/er-4-artifact-formats.png)（四種格式的容器）、[../data-model/er/er-c-04-access-layer.png](../data-model/er/er-c-04-access-layer.png)、[../data-model/er/er-c-05-access-log.png](../data-model/er/er-c-05-access-log.png)、[../data-model/er/er-c-10-publish.png](../data-model/er/er-c-10-publish.png)
 
-與既有圖的出入：[swimlane-4-withdraw.png](swimlane-4-withdraw.png) 照 A1 1.6 畫成「沿 `lineage.inputs` 把後代標為 tombstoned」，而發佈端已改為依出處（`lineage_ids`）排除，pipeline 內部要不要也改為依出處尚未決定（[../artifact-management.md](../artifact-management.md) 7.6）；[sequence-5-publish-formats.png](sequence-5-publish-formats.png) 畫的是成功與「快照變了」兩種路徑，沒有畫寫到一半當掉的缺口，第 5 頁補上。
+與既有圖的出入：[swimlane-4-withdraw.png](diagrams/behavior/swimlane-4-withdraw.png) 照 A1 1.6 畫成「沿 `lineage.inputs` 把後代標為 tombstoned」，而發佈端已改為依出處（`lineage_ids`）排除，pipeline 內部要不要也改為依出處尚未決定（[../artifact/artifact-management.md](../artifact/artifact-management.md) 7.6）；[sequence-5-publish-formats.png](diagrams/behavior/sequence-5-publish-formats.png) 畫的是成功與「快照變了」兩種路徑，沒有畫寫到一半當掉的缺口，第 5 頁補上。

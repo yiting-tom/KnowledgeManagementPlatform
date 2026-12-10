@@ -104,29 +104,29 @@ flowchart LR
 
 系統架構總覽（實線＝已實作；綠色虛線＝已確認、未實作；紫色虛線＝提案、待確認；粗紅虛線＝儲存帳號的界線）：
 
-![成品管理系統：系統架構總覽](architecture/artifact-1-overview.png)
+![成品管理系統：系統架構總覽](../architecture/diagrams/artifact/artifact-1-overview.png)
 
 元件（交付端、取用端、兩端共用；每個元件附程式位置或出處）：
 
-![成品管理系統：元件](architecture/artifact-2-components.png)
+![成品管理系統：元件](../architecture/diagrams/artifact/artifact-2-components.png)
 
 ### 這套系統的圖
 
-原始檔 `architecture/artifact-system.drawio`，由 `architecture/gen_behavior/artifact_system.py` 產生。
+原始檔 `../architecture/artifact-system.drawio`，由 `../architecture/gen_behavior/artifact_system.py` 產生。
 
 | 圖 | 內容 |
 |---|---|
-| [artifact-1-overview.png](architecture/artifact-1-overview.png) | 系統架構總覽：在平台中的位置、兩個介面、三個儲存、取用紀錄、依賴的控制資料庫與模型閘道、儲存帳號的界線 |
-| [artifact-2-components.png](architecture/artifact-2-components.png) | 元件與彼此的呼叫 |
-| [artifact-3-dataflow.png](architecture/artifact-3-dataflow.png) | 資料流與信任邊界，跨界流的檢查點 |
-| [artifact-4-interfaces.png](architecture/artifact-4-interfaces.png) | 交付介面與取用介面的操作一覽 |
-| [artifact-5-publish-failure.png](architecture/artifact-5-publish-failure.png) | 發佈在哪一步失敗、留下什麼（4.6 的圖） |
-| [sequence-4-publish-current.png](architecture/sequence-4-publish-current.png)、[sequence-5-publish-formats.png](architecture/sequence-5-publish-formats.png) | 發佈的順序：現行、同一快照發佈四種格式 |
-| [sequence-1-query.png](architecture/sequence-1-query.png) | 一次取用與把關順序 |
-| [state-4-artifact-version.png](architecture/state-4-artifact-version.png) | 成品版本的狀態 |
-| [swimlane-4-withdraw.png](architecture/swimlane-4-withdraw.png) | 撤回一份來源文件 |
-| [er-3-control-plane.png](er-3-control-plane.png)、[er-4-artifact-formats.png](er-4-artifact-formats.png)、[er-c-10-publish.png](er-c-10-publish.png)、[er-c-04-access-layer.png](er-c-04-access-layer.png)、[er-c-05-access-log.png](er-c-05-access-log.png) | 版本表、四種格式的容器、發佈與取用讀寫的資料、取用紀錄 |
-| [architecture/explorer.html](architecture/explorer.html)（「成品 CRUD」） | 第 10 節的互動版 |
+| [artifact-1-overview.png](../architecture/diagrams/artifact/artifact-1-overview.png) | 系統架構總覽：在平台中的位置、兩個介面、三個儲存、取用紀錄、依賴的控制資料庫與模型閘道、儲存帳號的界線 |
+| [artifact-2-components.png](../architecture/diagrams/artifact/artifact-2-components.png) | 元件與彼此的呼叫 |
+| [artifact-3-dataflow.png](../architecture/diagrams/artifact/artifact-3-dataflow.png) | 資料流與信任邊界，跨界流的檢查點 |
+| [artifact-4-interfaces.png](../architecture/diagrams/artifact/artifact-4-interfaces.png) | 交付介面與取用介面的操作一覽 |
+| [artifact-5-publish-failure.png](../architecture/diagrams/artifact/artifact-5-publish-failure.png) | 發佈在哪一步失敗、留下什麼（4.6 的圖） |
+| [sequence-4-publish-current.png](../architecture/diagrams/behavior/sequence-4-publish-current.png)、[sequence-5-publish-formats.png](../architecture/diagrams/behavior/sequence-5-publish-formats.png) | 發佈的順序：現行、同一快照發佈四種格式 |
+| [sequence-1-query.png](../architecture/diagrams/behavior/sequence-1-query.png) | 一次取用與把關順序 |
+| [state-4-artifact-version.png](../architecture/diagrams/behavior/state-4-artifact-version.png) | 成品版本的狀態 |
+| [swimlane-4-withdraw.png](../architecture/diagrams/behavior/swimlane-4-withdraw.png) | 撤回一份來源文件 |
+| [er-3-control-plane.png](../data-model/er/er-3-control-plane.png)、[er-4-artifact-formats.png](../data-model/er/er-4-artifact-formats.png)、[er-c-10-publish.png](../data-model/er/er-c-10-publish.png)、[er-c-04-access-layer.png](../data-model/er/er-c-04-access-layer.png)、[er-c-05-access-log.png](../data-model/er/er-c-05-access-log.png) | 版本表、四種格式的容器、發佈與取用讀寫的資料、取用紀錄 |
+| [../architecture/explorer.html](../architecture/explorer.html)（「成品 CRUD」） | 第 10 節的互動版 |
 
 ### 2.1 在現有架構中對應哪些元件
 
@@ -523,7 +523,7 @@ Control plane 記下每個版本的完整位置；取用介面只經這個紀錄
 
 ## 10. 四種成品怎麼新增、讀取、更新、刪除（CRUD 對照）
 
-互動版在 `architecture/explorer.html#crud`（工具列「成品 CRUD」），內容與本節相同。
+互動版在 `../architecture/explorer.html#crud`（工具列「成品 CRUD」），內容與本節相同。
 
 ### 10.1 共同規則（先讀這段，這不是一般資料庫的 CRUD）
 
@@ -584,12 +584,12 @@ Control plane 記下每個版本的完整位置；取用介面只經這個紀錄
 | `discover` 與 `describe` 的分工 | access-four-formats design 8；D169 |
 | 合成項目 | access-four-formats design 4；D170 |
 | 把關順序、上限 | access-four-formats design 5、7；D172 |
-| 工具定義、網路形式 | access-four-formats design 6；D171、D173；`docs/interface-agent-team.md` 第 7 節 |
+| 工具定義、網路形式 | access-four-formats design 6；D171、D173；`docs/interfaces/interface-agent-team.md` 第 7 節 |
 | 取用紀錄 | `openspec/changes/record-access-usage/`；D174、D175；A1 7.3 第 6 點 |
 | 平台不處理機密等級 | 需求方 2026-12-09 決定（本文前提） |
 | 隔離行程拿掉 | D176 |
 | 發佈屬存取層的原則 | `design-notes.html` 第 6.1 節 |
 | Grant 的簽核、用途、到期日 | `design-notes.html` 第 2 節；`packages/kmp-platform/src/kmp_platform/control.py`（`control.grants` 只有兩欄） |
-| 審核提案的候選版本 | `openspec/changes/review-before-publish/proposal.md`；`docs/architecture/state-4-artifact-version.png` |
+| 審核提案的候選版本 | `openspec/changes/review-before-publish/proposal.md`；`docs/architecture/diagrams/behavior/state-4-artifact-version.png` |
 | 現行程式 | `packages/kmp-platform/src/kmp_platform/artifact.py`、`access.py` |
-| 圖 | `docs/architecture/c4-2-container.png`、`sequence-5-publish-formats.png`、`state-4-artifact-version.png` |
+| 圖 | `docs/architecture/diagrams/c4/c4-2-container.png`、`docs/architecture/diagrams/behavior/sequence-5-publish-formats.png`、`docs/architecture/diagrams/behavior/state-4-artifact-version.png` |

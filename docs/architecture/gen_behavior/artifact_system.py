@@ -1,8 +1,8 @@
-"""產生 ../artifact-system.drawio（成品管理系統的工程圖），並以 draw.io 桌面版 CLI 2× 匯出各頁 PNG 到 ../。
+"""產生 ../artifact-system.drawio（成品管理系統的工程圖），並以 draw.io 桌面版 CLI 2× 匯出各頁 PNG 到 ../diagrams/artifact/。
 
 用法：python3 artifact_system.py [頁索引 ...]   # 不給頁索引時匯出全部頁
 draw.io 執行檔可用環境變數 DRAWIO 覆寫。
-依據：docs/artifact-management.md；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；
+依據：docs/artifact/artifact-management.md；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；
 A1 第 6、7 節；design-notes D162–D177；packages/kmp-platform/src/kmp_platform/artifact.py、access.py、control.py、pipeline.py。
 """
 import os
@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import *  # noqa: E402,F403
 
 OUT = Path(__file__).resolve().parent.parent
+PNG = OUT / "diagrams" / "artifact"
 DRAWIO = os.environ.get("DRAWIO", "/Applications/draw.io.app/Contents/MacOS/draw.io")
 
 # ---------- 樣式：沿用 architecture.drawio 第 2、3、4 頁 ----------
@@ -106,8 +107,8 @@ def page1():
     p = Page("1 系統架構（總覽）")
     y0 = title(p, LX, 20, 2200, "成品管理系統 1：系統架構總覽（在平台中的位置與邊界）",
                "成品（artifact）＝資料負責人的加工流程最後一步 Compose 產出、發佈給別人取用的資料。這套系統對資料負責人提供交付介面、對取用方提供取用介面，"
-               "只有它（平台內的程式）持有三個儲存的帳號。是否合稱一個子系統（暫名「成品管理系統」）待需求方確認（docs/artifact-management.md 2.2、7.1），所以外框畫成紫色虛線。"
-               "依據：docs/artifact-management.md 第 1–6 節；D162–D166、D173–D177；artifact.py、access.py、control.py、pipeline.py。")
+               "只有它（平台內的程式）持有三個儲存的帳號。是否合稱一個子系統（暫名「成品管理系統」）待需求方確認（docs/artifact/artifact-management.md 2.2、7.1），所以外框畫成紫色虛線。"
+               "依據：docs/artifact/artifact-management.md 第 1–6 節；D162–D166、D173–D177；artifact.py、access.py、control.py、pipeline.py。")
     T = y0 + 30
     # 儲存帳號的界線
     V(p, 340, T, 1580, 1040, "儲存帳號只在這條線內：資料負責人的 plugin 服務與取用方都拿不到", KEYLINE)
@@ -495,6 +496,6 @@ if __name__ == "__main__":
     xml = '<mxfile host="drawio" type="device">' + "".join(f().xml() for f, _ in pages) + '</mxfile>'
     (OUT / "artifact-system.drawio").write_text(xml, encoding="utf-8")
     for i in [int(a) for a in sys.argv[1:]] or range(len(pages)):
-        subprocess.run([DRAWIO, "-x", "-f", "png", "-s", "2", "-b", "20", "-p", str(i), "-o", str(OUT / f"{pages[i][1]}.png"),
+        subprocess.run([DRAWIO, "-x", "-f", "png", "-s", "2", "-b", "20", "-p", str(i), "-o", str(PNG / f"{pages[i][1]}.png"),
                         str(OUT / "artifact-system.drawio")], check=True, capture_output=True)
         print(pages[i][1])

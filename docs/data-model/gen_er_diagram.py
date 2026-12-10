@@ -1,7 +1,7 @@
-"""產生 docs/er-diagram.drawio 與第 11 節的 Mermaid；給第三個參數時另產生 docs/er-by-component.drawio（依 C4 元件分頁）。
+"""產生 docs/data-model/er-diagram.drawio 與第 11 節的 Mermaid；給第三個參數時另產生 docs/data-model/er-by-component.drawio（依 C4 元件分頁）。
 三者出自同一份實體定義。
 
-用法：python3 docs/gen_er_diagram.py docs/er-diagram.drawio <Mermaid 輸出檔> [docs/er-by-component.drawio]
+用法：python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mermaid 輸出檔> [docs/data-model/er-by-component.drawio]
 """
 import html
 import sys
@@ -449,7 +449,7 @@ with open(OUT_MD, "w") as f:
 print("pages", [(p[0], sum(1 for c in p[3] if 'edge="1"' in c)) for p in pages])
 
 # =====================================================================================
-# 依 C4 元件分頁：docs/er-by-component.drawio。實體沿用上面的 E 與 R，另加這個檔才有的實體與關係。
+# 依 C4 元件分頁：docs/data-model/er-by-component.drawio。實體沿用上面的 E 與 R，另加這個檔才有的實體與關係。
 # 擁有＝負責寫入（程式中執行寫入的元件），畫完整欄位；參照＝只讀或經他人寫入，只畫鍵與「它對這個實體做什麼」。
 # =====================================================================================
 if OUT_COMP:
