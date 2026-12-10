@@ -16,6 +16,8 @@
 - `control.gateway_log` 是另一份紀錄（每次 model 呼叫一筆：project、model、cached，不記內容），與本 change 無關，不動。
 - `trace` 只讀發佈的 lineage，不讀 audit（D109），不受影響。
 
+D178（2026-12-10，已確認方向）之後，一個 artifact 由若干成品部件組成，一次 `search` 可查多個部件，同一筆紀錄可以出現在兩個部件或兩個 artifact（Q7，提案）。下表的 `resolved` 與 `items` 依此改寫（提案，待需求方確認）；原本記「格式」，現在記部件名與型別。
+
 「未來分析」的內容需求方沒說；本 change 只記欄位，不為分析加任何機制。
 
 ## Goals / Non-Goals
@@ -51,10 +53,10 @@
 | `on_behalf_of` | `text` | 被代表的人，沒有時為 null | 原 audit 欄位（D103） |
 | `operation` | `text` | `query`（日後 `query.<op>`）、`discover`、`trace` | 用量依操作 |
 | `artifacts` | `jsonb` | 請求的 artifact 參照，原樣（含 `@version`） | 用量依 artifact |
-| `resolved` | `jsonb` | 解析到的 `{name, version, format}`；未通過 grant 時為空 | 版本會移動，當下不記就查不回；格式供依格式統計 |
+| `resolved` | `jsonb` | 解析到的 `[{name, version, part, type}…]`，每個實際查到的成品部件一項（原為 `{name, version, format}`，D178 之後改寫，提案）；未通過 grant 時為空 | 版本會移動，當下不記就查不回；部件與型別供依部件、依型別統計 |
 | `request` | `jsonb` | 請求本身，原樣：查詢文字、條件值、`top_k` 等；`trace` 為 `{"item_id": …}` | 需求方要求記錄查詢內容 |
 | `status` | `text` | `ok`、`no_grant`、`not_found`，日後 `access-four-formats` 的其他值 | 原 audit 欄位 |
-| `items` | `jsonb` | 回傳項目的 `item_id` 陣列 | 原 audit 欄位；事後以 `trace` 追回內容 |
+| `items` | `jsonb` | 回傳項目的 `item_id` 陣列；`resolved` 不只一項時（例如 `search` 一次查多個部件）改記 `[{artifact, part, item_id}…]`（D178 之後，提案，Q7） | 原 audit 欄位；事後以 `trace` 追回內容。同一個 `item_id` 可在兩個部件或兩個 artifact，只記 id 分不出來源 |
 | `item_count` | `int` | 回傳筆數 | 用量；查無結果的次數 |
 | `bytes` | `int` | 回應序列化後的位元組數 | 用量 |
 | `duration_ms` | `int` | 耗時 | 用量 |
@@ -109,5 +111,6 @@
 - 保留多久（只列為待確認，不設計）。
 - 記錄查詢內容是否視同 D73 的混放。
 - 本版是否就分離資料庫帳號（Risks 的加註；`design-notes.html` 第 12 節）。
+- `resolved` 記部件名與型別、`items` 在多部件時帶部件（D178 之後的提案，依 Q7；`docs/artifact/composite-artifact-impact.md` 第 5 節）。
 - 保留期限與分區方式（Risks；與 D175 (6) 一起定）。
 - ~~2.3「不可關閉」在第 4 點的選擇下是否仍成立~~：第 4 點已確認為 (a)，仍成立。

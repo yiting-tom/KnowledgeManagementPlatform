@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿，待全團隊審閱。審閱通過即為里程碑 M0 |
-| 版本 | 0.12-draft（2026-12-09） |
+| 版本 | 0.13-draft（2026-12-10） |
 | 依據 | `design-notes.html`。本文每條規範後面的 `[Dn]` 指該文件的決策編號 |
 | 範圍 | 共用契約、id 與指紋、type registry、框架層不變量、plugin 介面、access envelope |
 | 不在範圍 | 各階段的 payload schema 細節（alpha，由 B 組在實作中定）、審核介面、各協定 binding 的細節、儲存與部署；agent（含 agent context，改由另一個團隊開發 [D173]） |
@@ -18,6 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-10 | 0.13-draft | Artifact 改為若干**成品部件**（`part`）的組合，四種（檢索索引、表格、檔案目錄、關係圖）是部件的型別。被取代的條文標「已由 D178 取代」並寫現行規則，條號不變：第 2 節「提案中」註記（容器 type 改為部件型別；保留鍵 `part`、`refs`，`core/chunk@0`、`core/row@0` 的選填 `key`）；第 6 節的範例（版本含 `parts`，逐部件記型別、位置、composer、`cfg`）、第 3 點、「提案中」與「實作現況」註記，新增第 5 點（部件間引用在發佈時檢查）；7.1 envelope 的 `artifact` 加 `part`、`content` 依部件型別；7.3 第 2、5、6 點與「提案中」「實作現況」註記（請求指定部件、`follow`、取用紀錄記部件名與型別）；第 9 節加一句（`artifact.part` 屬 additive）。狀態分三種：方向與 D178 第 (1)–(4) 點為已確認、未實作；依 Q5–Q19 寫出的細節為提案，待需求方確認；其餘條文的既有狀態不變。實作現況：程式仍是一個 artifact 一個檢索索引 | D178（已確認：方向與第 (1)–(4) 點）；`docs/artifact/composite-artifact-impact.md` 第 2 節（草案）與第 5 節 Q5–Q19（待確認）；`openspec/changes/define-artifact-formats`、`access-four-formats`、`record-access-usage`（提案） |
 | 2026-12-09 | 0.12-draft | 平台不再處理機密等級，存取只靠 grant。以等級為前提的條文標「已由 D177 取代」並寫現行規則，條號不變：第 1 節範例、1.1 第 5 點、1.4 第 2–5 點與 D158 的提案註記、5.2 `ctx.model.call`、第 7 節開頭、7.1 `classification`、7.3 第 4、6 點、8 節的對照表、8.4 第 1、6 項、10.1 處理規則一列。`classification` 欄位暫定保留為資料負責人自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）；實作現況：程式仍計算，待後續移除或改為純標籤 | D177（規劃者的解讀，待確認；`design-notes.html` 第 12 節「D177 的解讀」） |
 | 2026-12-09 | 0.11-draft | 開頭（範圍、語言）；第 8 節整節標為不在範圍，新增 8.4「移交給消費端的義務」；1.4 第 1 點（agent memory）；7.2、7.3 的 agent 相關敘述；第 9 節 agent 列；第 11 節測試 1、4、7、8；第 10 節中涉及第 8 節的列加註 | D173 |
 | 2026-12-09 | 0.11-draft | 7.3 第 6 點：寫入 audit 改為寫入取用紀錄，列出欄位、不記內容、寫不進去即失敗 | D174、D175 (1)–(5) |
@@ -173,6 +174,8 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 | `core/chunk@0` | Compose | alpha | Chunk set composer 的輸出項目 |
 
 > **提案中**：四種 artifact 格式的容器 type `core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0`（D164 已確認以 record type 寫入；type 的細節依 D167，待確認）；見 `openspec/changes/define-artifact-formats`，未實作。
+>
+> **已由 D178 取代（2026-12-10）**：上段的「artifact 格式」。現行規則（已確認、未實作）：四種是**成品部件**（`part`）的型別（`retrieval`、`rdb`、`files`、`graph`），一個 artifact 由若干部件組成，同一型別可有多個部件、各有名稱；上列 type 是各型別的紀錄類型，`core/chunk@0` 屬 `retrieval`。以下為**提案，待需求方確認**（D178 的待確認點 Q6、Q8）：payload 最上層的 `part`（字串，對到宣告了同一標籤的部件）與 `refs`（`[{"part": <部件名>, "key": <鍵>}…]`，部件間引用，`core/graph.edge@0` 不帶）是平台保留鍵；`core/chunk@0` 與 `core/row@0` 加選填的 `key`（被引用時的鍵）。保留這三個鍵會改變「`core/chunk@0` 中 `text` 以外的鍵自訂」的範圍；目前唯一的輸出 `{text, unit}` 不受影響。見 `openspec/changes/define-artifact-formats`。
 >
 > **實作現況**：第 1 點：程式與所有 manifest 只用 major（`@0`、`@1`），與本文一致（原本的 `@<major>.<minor>` 與範例 `core/unit.fact@0.1` 已於 2026-12-09 統一為 `@<major>`）。第 2 點：type registry 沒有實作，沒有註冊、穩定度、負責人的紀錄。第 3 點：`kmp.types.SCHEMAS` 沒有 `core/source@1`、`core/unit.page@0`、`core/chunk@0` 的 schema，框架不驗證這三種；`core/relation@1`、`core/knowledge.*@0` 目前沒有 plugin 產出。本表 `core/source@1` 的「與前一版的關係（取代／延續）」：payload 只有 `supersedes`，沒有「延續」。第 3a 點：已實作（`pipeline._check_internal`、`_inputs`）。
 
@@ -388,21 +391,30 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`�
 ## 6. Artifact 與發佈
 
 ```jsonc
-{ "artifact": "dp_fab12_yield/chunks",       // 名稱在 project 內唯一；grant 的對象 [D52, D83]
-  "version":  "2026-12-06.1",                // 不可變
-  "snapshot": "<reviewed view 的一致切面 id>",
-  "composer": { "plugin": "core.compose.chunks", "plugin_version": "0.2.0" },
-  "cfg":      { … } }
+{ "artifact": "dp_fab12_yield/chunks",       // 名稱在 project 內唯一；grant 的對象，涵蓋全部部件 [D52, D83, D178]
+  "version":  "2026-12-06.1",                // 不可變；一個版本含全部部件 [D178]
+  "snapshot": "<reviewed view 的一致切面 id>", // 全部部件同一個快照
+  "parts": [                                  // 這個版本實際有的成品部件（提案中，見下）
+    { "part":     "chunks",                   // 部件名，artifact 內唯一
+      "type":     "retrieval",                // retrieval | rdb | files | graph
+      "location": "dp_<key>_<h>",             // 該部件版本的位置
+      "composer": { "plugin": "core.compose.chunks", "plugin_version": "0.2.0" },
+      "cfg":      { … } } ] }
 ```
+
+**已由 D178 取代（2026-12-10）**：原範例一個版本只有一個 `composer` 與 `cfg`（一個 artifact 一種格式，D83 的 `artifact version = (snapshot, composer@version, cfg)`）。現行規則（已確認、未實作）：一個 artifact 由若干成品部件組成；一個版本包含全部部件，全部取同一個快照、一起換版。以下為**提案，待需求方確認**：每個部件記型別、位置、composer 與 `cfg`，版本身分改為 `(snapshot, {部件: (composer@version, cfg)})`（Q15：部件可來自不同 composer）；每個版本記自己的部件清單，宣告的變更自下次發佈生效（Q13）；每個部件一個位置，`<h>` 為 `sha1(<artifact 名稱>@<版本>/<部件名>)` 前 10 碼（Q17）。
 
 1. 發佈是資料管理 project 的明確動作，產生一個不可變的 artifact version，並移動 `current` 指標 [D78, D83]。
 2. 審核政策為 `all` 的階段，snapshot 只含 `human-reviewed` 的 record [D44]。
-3. Chunk set 的 artifact 名稱固定為 `<資料管理 project>/chunks` [D111]。
+3. Chunk set 的 artifact 名稱固定為 `<資料管理 project>/chunks` [D111]。（提案中，D178 的待確認點 Q18：視為已宣告、只含一個檢索索引部件 `chunks`（composer 為 `core.compose.chunks`）的 artifact，既有版本不重寫。）
 4. Artifact version 連同快照當下的 lineage 一起發佈：每個輸出項目的上游 record（`id`、`type`、`rev`）與來源位置。上游 record 的 `payload` 不隨之發佈 [D109]。
+5. （2026-12-10 新增）成品部件之間可以互相引用；發佈時平台必須檢查每個引用的目標存在於同一個 artifact 這次要發佈的部件中，任一個不存在時整次發佈不上架，並列出違反的引用 [D178]。（已確認、未實作。）引用的表示法（payload 的 `refs`）、「存在」的判斷（目標部件本次要發佈的紀錄中至少一筆是該鍵）、不得跨 artifact 引用（Q10）為提案，待需求方確認；見 `openspec/changes/define-artifact-formats`。
 
 > **提案中**：四種格式（檢索索引、RDB、檔案系統、graph）落在 Milvus、PostgreSQL、MinIO（D162），內容由 data owner 的 Compose 決定（D164），一次發佈把同一 project 宣告的全部 artifact 從同一快照一起發佈（D165）；D162、D164、D165 在決策紀錄已確認，容器、寫入與發佈的細節（D167）待確認。見 `openspec/changes/define-artifact-formats`，未實作。
 >
-> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection，lineage 存在每筆的 `meta` 中（第 4 點已實作）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。
+> **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，資料負責人直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
+>
+> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection，lineage 存在每筆的 `meta` 中（第 4 點已實作）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178（2026-12-10）之後：現行程式仍是**一個 artifact 一個檢索索引**（一個 collection），沒有部件的宣告、部件版本表與引用檢查；第 5 點沒有實作。
 
 ---
 
@@ -420,8 +432,9 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`�
 
 ```jsonc
 { "item_id":        "…/a-51d0c3e2",
-  "artifact":       { "name": "dp_fab12_yield/chunks", "version": "2026-12-06.1" },
-  "content":        { /* 依 artifact 格式 */ },
+  "artifact":       { "name": "dp_fab12_yield/chunks", "version": "2026-12-06.1",
+                      "part": "chunks" },    // 成品部件名（提案中，見下）[D178]
+  "content":        { /* 依成品部件的型別 */ },
   "classification": "B",
   "source_project": "dp_fab12_yield",
   "review":         "human-reviewed | auto-passed",
@@ -437,6 +450,8 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`�
 `classification`：**已由 D177 取代（2026-12-09）**。原為框架計算、供消費端與 handling rules 判斷的等級；現在暫定保留為資料負責人自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）。欄位暫留在 envelope 中，消費端不得以它作為取用權的依據，取用權只由 grant 決定。**實作現況**：程式仍計算，待後續移除或改為純標籤。
 
 > **提案中**：聚合結果、目錄、`describe` 以「合成項目」回傳，envelope 加選填的 `based_on`（D170）；見 `openspec/changes/access-four-formats`，未實作。
+>
+> **已由 D178 取代（2026-12-10）**：原 `content`「依 artifact 格式」。一個 artifact 有多個成品部件後（已確認、未實作），每筆項目來自其中一個部件，`content` 依該部件的型別。以下為**提案，待需求方確認**：`artifact` 加 `part`（部件名），為 additive 變更（第 9 節）；`item_id` 仍為該筆的 `rid`，同一筆紀錄可出現在兩個部件（Q7），所以項目以 `artifact.name`、`version`、`part` 與 `item_id` 一起識別。見 `openspec/changes/access-four-formats`。
 >
 > **實作現況**：envelope 在發佈時整份寫進 Milvus，查詢時只補上 `artifact` 的名稱與版本（`artifact.publish`、`access.query`）。所以 `classification`、`state` 是發佈當下的值，不反映之後的撤回（classification 的上調已由 D177 取代）；`review` 一律為 `auto-passed`（沒有審核）。`access.query` 不依 `state` 或 `review` 過濾：目前發佈只取 `active` 且沒有 `flagged`，所以回應中不會出現這兩種，但撤回實作之後，已撤回的項目仍會被回傳，直到查詢加上過濾（D163）。
 
@@ -469,11 +484,11 @@ report(item_id: str, kind: str, note: str) -> ReportId
 ```
 
 1. `ArtifactRef` 為 `name`（跟隨 `current`）或 `name@version`（鎖定）[D83]。
-2. `request` 的內容依 artifact 格式而定。Chunk set 為 `{"text": <查詢文字>, "top_k": <筆數>}` [D111]。
+2. ~~`request` 的內容依 artifact 格式而定。~~ **已由 D178 取代（2026-12-10）**：`request` 的內容依所指定成品部件的型別而定（一個 artifact 不再只有一種格式；已確認、未實作）。Chunk set 為 `{"text": <查詢文字>, "top_k": <筆數>}` [D111]。（提案中：`request.part` 指定部件；`search` 可省略，省略時查全部檢索索引部件，只在恰好指定一個 artifact 時可帶；其他操作在該 artifact 只有一個該型別的部件時可省略，否則必填（`describe` 一律可省略，`follow` 只在 artifact 只有一個部件時可省略）；`op` 與部件型別不符回 `bad_request`。）
 3. **不洩漏存在性** [D14, D104]：artifact 未上 catalog 時，對沒有 grant 的呼叫者，回應必須與「不存在」無法區分。已上 catalog 的 artifact 則明確回覆「沒有 grant」，使呼叫者知道可以申請。
 4. **收緊立即生效**：tombstone、<s>classification 上調、</s>grant 撤銷，對所有 artifact version 立即生效，含被鎖定的舊版 [D79]。（「classification 上調」已由 D177 取代：不再是一種收緊。）
-5. `trace` 只讀取隨 artifact version 發佈的 lineage，且只回傳呼叫者有 grant 的範圍 [D109]。`Lineage` 的形狀為 `{"records": [{"id", "type", "rev"}…], "sources": [{"source": <來源版本 id>, "locator": {…}}…]}`。
-6. ~~每次呼叫都寫入 audit：principal、access_project、操作、涉及的 item_id。~~ **已取代（依 D174、D175 (1)–(5)，2026-12-09）**：每次呼叫（含被拒、錯誤、逾時）都寫入一筆**取用紀錄**，access layer 不再寫 audit。取用紀錄存於 PostgreSQL 中另立的 schema `access_log`，只追加，access layer 以只能 insert 的帳號直接寫入。每筆記：時間、principal、access_project、on_behalf_of、操作、請求的 artifact 與解析到的版本、格式、請求本身（含查詢文字與條件值，原樣）、status、回傳項目的 item_id、筆數、回應大小、耗時<s>、回傳項目的機密等級分布</s>（等級分布已由 D177 取代）。不記：回傳的內容本身、回應的錯誤文字、憑證與 token。寫不進去時，該次取用失敗、不回傳。
+5. `trace` 只讀取隨 artifact version 發佈的 lineage，且只回傳呼叫者有 grant 的範圍 [D109]。（提案中，D178：在呼叫者有 grant 的 artifact 的全部成品部件中找；`Lineage` 的形狀不變。）`Lineage` 的形狀為 `{"records": [{"id", "type", "rev"}…], "sources": [{"source": <來源版本 id>, "locator": {…}}…]}`。
+6. ~~每次呼叫都寫入 audit：principal、access_project、操作、涉及的 item_id。~~ **已取代（依 D174、D175 (1)–(5)，2026-12-09）**：每次呼叫（含被拒、錯誤、逾時）都寫入一筆**取用紀錄**，access layer 不再寫 audit。取用紀錄存於 PostgreSQL 中另立的 schema `access_log`，只追加，access layer 以只能 insert 的帳號直接寫入。每筆記：時間、principal、access_project、on_behalf_of、操作、請求的 artifact 與解析到的版本、<s>格式</s>（已由 D178 取代：提案中為每個實際查到的成品部件一項 `{name, version, part, type}`；解析到的部件不只一個時（例如一次 `search` 查多個部件），回傳項目記成 `{artifact, part, item_id}`，見 `openspec/changes/record-access-usage`）、請求本身（含查詢文字與條件值，原樣）、status、回傳項目的 item_id、筆數、回應大小、耗時<s>、回傳項目的機密等級分布</s>（等級分布已由 D177 取代）。不記：回傳的內容本身、回應的錯誤文字、憑證與 token。寫不進去時，該次取用失敗、不回傳。
    - **本版範圍**（`record-access-usage` design 3、Risks）：這一版**不另立帳號**，`access_log` 與其他 schema 用同一個資料庫帳號，所以「以只能 insert 的帳號寫入」在這一版不成立；D175 (2) 以另立 schema 隔開讀者的理由（control plane 與 pipeline 服務讀不到查詢內容）在帳號分離之前也不成立。是否本版就分離帳號，列為待決（`design-notes.html` 第 12 節）。
    - **未決**：取用紀錄誰能讀、保留多久；查詢條件值可能抄自內容，是否視同 D73 的混放（D175 (6)，`design-notes.html` 第 12 節）。
    - **實作現況**：仍寫 `control.audit`（`access.query`、`access.trace` 呼叫 `control.audit`），欄位只有 `at`、principal、access_project、on_behalf_of、操作、status、item_id；沒有 artifact 與版本、格式、請求內容、筆數、大小、耗時。`trace` 的紀錄 on_behalf_of 一律為空。寫入是同步 insert，失敗時例外往上丟、查詢不回傳，與「寫不進去即失敗」相同。`access_log` 的定義見 `openspec/changes/record-access-usage`（提案中，未實作）。
@@ -481,7 +496,9 @@ report(item_id: str, kind: str, note: str) -> ReportId
 
 > **提案中**：RDB、檔案系統、graph 的取用操作沿用 `query`、以 `request.op` 區分（D168）；`discover` 只回 catalog 資訊、形狀由 `describe` 回傳（D169）；把關順序、分頁與各項上限（D172）。見 `openspec/changes/access-four-formats`，未實作。
 >
-> **實作現況**：`query` 的簽名多了 `principal`、`access_project`、`on_behalf_of` 三個參數（7.2 的欄位），沒有 `review` 參數，回傳 `{"status": "ok" | "no_grant" | "not_found", "items": [envelope…]}` 而不是 envelope 的清單。`artifacts` 為空時查詢該調取 project 有 grant 的全部 artifact（本文未定義，暫定，見 `design-notes.html` 第 12 節）；呼叫者不是成員且 `artifacts` 為空時，回傳 `ok` 與空結果，而不是拒絕，audit 也記為 `ok`。`discover`、`request_grant`、`report` 沒有實作（與本節「其餘三個只定義簽名」相同）。第 3 點：已實作，依 `control.data_projects.catalog_listed` 回 `no_grant` 或 `not_found`。第 4 點：grant 每次即時查，但程式沒有撤銷 grant、tombstone 的操作（driver 的 `revoke` 標為 M2、`withdraw` 標為 M3）；上調 classification 的操作也沒有，D177 之後不再需要。第 5 點：已實作，在呼叫者有 grant 的 artifact 的所有版本中找該 item_id。
+> **D178 之後（2026-12-10，提案，待需求方確認）**：`op` 依成品部件的型別而定，請求以 `request.part` 指定部件（規則見第 2 點）；把關第 3 步改為「`op` 須屬指定部件的型別」；`describe` 沒有 `part` 時回部件清單與各部件的形狀，有 `part` 時只回該部件；`discover` 每筆回 `{artifact, parts: [{name, type}], source_project, granted}`（Q12）；新增固定查法 `follow`，沿 `refs` 或以 `{part, key}` 取同一個 artifact 中目標部件的項目，走完整的把關（Q11）；引用的目標看不到時從回傳的 `refs` 中拿掉（Q9）。Grant 只到 artifact（已確認）：有 grant 即可讀全部部件。
+>
+> **實作現況**：`query` 的簽名多了 `principal`、`access_project`、`on_behalf_of` 三個參數（7.2 的欄位），沒有 `review` 參數，回傳 `{"status": "ok" | "no_grant" | "not_found", "items": [envelope…]}` 而不是 envelope 的清單。`artifacts` 為空時查詢該調取 project 有 grant 的全部 artifact（本文未定義，暫定，見 `design-notes.html` 第 12 節）；呼叫者不是成員且 `artifacts` 為空時，回傳 `ok` 與空結果，而不是拒絕，audit 也記為 `ok`。`discover`、`request_grant`、`report` 沒有實作（與本節「其餘三個只定義簽名」相同）。第 3 點：已實作，依 `control.data_projects.catalog_listed` 回 `no_grant` 或 `not_found`。第 4 點：grant 每次即時查，但程式沒有撤銷 grant、tombstone 的操作（driver 的 `revoke` 標為 M2、`withdraw` 標為 M3）；上調 classification 的操作也沒有，D177 之後不再需要。第 5 點：已實作，在呼叫者有 grant 的 artifact 的所有版本中找該 item_id。D178 之後（2026-12-10）：程式沒有部件，請求不帶 `part`，envelope 沒有 `artifact.part`；每個 artifact 只有一個檢索索引（一個 collection）。
 
 ---
 
@@ -549,7 +566,7 @@ report(item_id: str, kind: str, note: str) -> ReportId
 | ~~Agent manifest 與 `AgentContext`~~ 已移除（依 D173） | — | 8 |
 | `core/node.*`、`core/unit.*`、`core/knowledge.*`、`core/chunk` 的 payload | alpha | 2 |
 
-Stable 的項目在 M0 之後變更，須附 migration。
+Stable 的項目在 M0 之後變更，須附 migration。Envelope 的 `artifact` 加 `part`（D178，提案中，7.1）是 additive 變更，不須升版。
 
 ---
 

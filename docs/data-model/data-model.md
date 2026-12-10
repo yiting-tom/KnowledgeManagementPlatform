@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿（2026-12-09），整理已實作的程式，不新增規則 |
-| 依據 | `packages/kmp-sdk/src/kmp/`（`contract.py`、`types.py`、`plugin.py`）、`packages/kmp-platform/src/kmp_platform/`（`control.py`、`storage.py`、`pipeline.py`、`gateway.py`、`artifact.py`、`access.py`、`profile.py`、`agent_runtime.py`）、`plugins/*/manifest.yaml`、`spec/A1-contract-and-interfaces.md` 0.12-draft、`design-notes.html`（決策編號 Dn） |
+| 依據 | `packages/kmp-sdk/src/kmp/`（`contract.py`、`types.py`、`plugin.py`）、`packages/kmp-platform/src/kmp_platform/`（`control.py`、`storage.py`、`pipeline.py`、`gateway.py`、`artifact.py`、`access.py`、`profile.py`、`agent_runtime.py`）、`plugins/*/manifest.yaml`、`spec/A1-contract-and-interfaces.md` 0.13-draft、`design-notes.html`（決策編號 Dn） |
 | 範圍 | 系統裡存了哪些東西、長什麼樣、彼此怎麼關聯。只描述 M1 已實作的；提案中的集中在第 12 節 |
 
 ## 1. 存放位置
@@ -299,14 +299,14 @@ Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動
 
 | 頁 | 內容 | 圖檔 |
 |---|---|---|
-| 1 總覽 | 23 個實體、33 條關係，只列名稱 | [`er-1-overview.png`](er/er-1-overview.png) |
+| 1 總覽 | 25 個實體、37 條關係，只列名稱 | [`er-1-overview.png`](er/er-1-overview.png) |
 | 2 資料管理 project 內 | schema `dp_<key>` 與 bucket `dp-<key>` | [`er-2-data-project.png`](er/er-2-data-project.png) |
 | 3 Control plane | schema `control` | [`er-3-control-plane.png`](er/er-3-control-plane.png) |
-| 4 Artifact 的四種格式 | 每個 artifact version 的位置 | [`er-4-artifact-formats.png`](er/er-4-artifact-formats.png) |
+| 4 Artifact 的部件型別 | 每個部件版本的位置（D178：artifact 是部件的組合） | [`er-4-artifact-formats.png`](er/er-4-artifact-formats.png) |
 
 ![總覽](er/er-1-overview.png)
 
-**畫法**（全專案統一的三種標示，架構圖用同一套）：藍底實線框為已實作；綠底綠色虛線框（`#2E7D32`）為已確認、尚未實作（D162–D166 四種格式、D174／D175 (1)–(5) 取用紀錄、D156／D157 服務的註冊與呼叫）；橘底橘色虛線框為提案、待需求方確認（D158、D159、D161、D167、D168–D172、D175 (6)）。表上另外新增、狀態與表不同的欄位以該狀態的顏色加「＋」標出（例如已實作的 `artifact_versions` 上，`snapshot` 為綠色、`purged_at` 為橘色）；未實作的關係依狀態畫成綠色或橘色虛線。灰框是其他頁的實體，只為畫出跨頁的關係。線端為 crow's foot：恰一筆、零或一筆、零或多筆、一或多筆。
+**畫法**（全專案統一的三種標示，架構圖用同一套）：藍底實線框為已實作；綠底綠色虛線框（`#2E7D32`）為已確認、尚未實作（D162–D166 四種型別與落點、D178 artifact 是部件的組合、D174／D175 (1)–(5) 取用紀錄、D156／D157 服務的註冊與呼叫）；橘底橘色虛線框為提案、待需求方確認（D158、D159、D161、D167、D168–D172、D175 (6)，以及 D178 的修訂草案：`artifact_parts`、`artifact_part_versions`、`refs`、`key`，見 [`composite-artifact-impact.md`](../artifact/composite-artifact-impact.md) 第 2 節與 Q5–Q19）。表上另外新增、狀態與表不同的欄位以該狀態的顏色加「＋」標出（例如已實作的 `artifact_versions` 上，`snapshot` 為綠色、`purged_at` 為橘色）；未實作的關係依狀態畫成綠色或橘色虛線。灰框是其他頁的實體，只為畫出跨頁的關係。線端為 crow's foot：恰一筆、零或一筆、零或多筆、一或多筆。
 
 **照實畫、不硬畫成關係的地方**：
 
@@ -314,6 +314,8 @@ Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動
 - `control.gateway_log.project` 是呼叫方的 project 名稱，可能是資料管理 project，也可能是調取 project（agent 查詢時），所以不畫成對任一種 project 的關係。
 - `grants.artifact` 寫入時不檢查 artifact 是否存在，所以 grant 對 artifact 是零或一筆；`audit.access_project` 是呼叫方給的值，所以 audit 對調取 project 也是零或一筆。
 - 只以 id 相連的關係（Milvus entity 的 `id`、提案中的 `items.rid`、`index.json` 的 `rid`）對到該 id 在 `records` 中的每個 rev，所以 `records` 那端畫成一或多筆。
+- 現行程式的 `artifact_versions.collection` → Milvus entity 照實畫成已實作的關係；新模型下它改由部件版本表的 `location` 指到（提案），兩條都畫。
+- 部件間的引用（提案的 `refs: [{part, key}]`）指向同一個 artifact 中另一個部件的鍵，目標可以是四種型別中的任一種，只在第 4 頁的圖說中說明，不畫線。
 - `lineage_ids`（提案）含 `rid`、全部上游 record id 與來源版本 id，是多對多的引用，只在圖說中說明，不畫線。
 
 下列 Mermaid 與 drawio 出自同一份定義，實體與關係相同；Mermaid 只有實線與虛線兩種，以 `..`（虛線）表示尚未實作的關係（已確認或提案），實體名稱帶「（已確認、未實作）」或「（提案）」，欄位說明前加同樣的字樣。
@@ -330,7 +332,7 @@ erDiagram
     DATA_PROJECT ||--o{ ARTIFACT : "artifacts.project"
     ARTIFACT ||--|{ ARTIFACT_VERSION : "name"
     ARTIFACT |o--|| ARTIFACT_VERSION : "current"
-    ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection"
+    ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection（現行程式）"
     PUBLISHED_ITEM }o--|{ RECORD : "id = chunk 的 id"
     RECORD }o--o{ RECORD : "lineage.support、inputs"
     RECORD }o--o| BLOB : "payload.blob、asset"
@@ -345,16 +347,20 @@ erDiagram
     DATA_PROJECT ||..o{ SNAPSHOT : "schema dp_#lt;key#gt;"
     SNAPSHOT }o..|| RECORD : "id、rev"
     ARTIFACT_VERSION }o..o{ SNAPSHOT : "snapshot"
-    ARTIFACT_VERSION ||..o{ ITEMS : "location = schema"
+    ARTIFACT_PART_VERSION ||..o{ ITEMS : "location = schema"
     ITEMS ||..o| T_ROW : "rid"
     ITEMS ||..o| NODES : "rid"
     ITEMS ||..o| EDGES : "rid"
     EDGES }o..|{ NODES : "from = key"
     EDGES }o..|{ NODES : "to = key"
     ITEMS }o..|{ RECORD : "rid = record id"
-    ARTIFACT_VERSION ||..o{ INDEX_ENTRY : "location = 前綴"
+    ARTIFACT_PART_VERSION ||..o{ INDEX_ENTRY : "location = 前綴"
     INDEX_ENTRY ||..|| FILE_OBJECT : "path"
     INDEX_ENTRY }o..|{ RECORD : "rid = record id"
+    ARTIFACT ||..|{ ARTIFACT_PART : "artifact"
+    ARTIFACT_VERSION ||..|{ ARTIFACT_PART_VERSION : "name、version"
+    ARTIFACT_PART |o..o{ ARTIFACT_PART_VERSION : "artifact、part"
+    ARTIFACT_PART_VERSION ||..o{ PUBLISHED_ITEM : "location = collection"
     DATA_PROJECT["control.data_projects"]
     ACCESS_PROJECT["control.access_projects"]
     USER["control.users"]
@@ -365,6 +371,8 @@ erDiagram
     PROFILE["control.profiles"]
     ARTIFACT["control.artifacts"]
     ARTIFACT_VERSION["control.artifact_versions"]
+    ARTIFACT_PART["control.artifact_parts（提案）"]
+    ARTIFACT_PART_VERSION["control.artifact_part_versions（提案）"]
     SERVICE["control.services（已確認、未實作）"]
     RECORD["dp_#lt;key#gt;.records"]
     RUN["dp_#lt;key#gt;.runs"]
@@ -443,6 +451,9 @@ erDiagram
     ACCESS_PROJECT |o--o{ AUDIT : "audit.access_project"
     DATA_PROJECT ||..o{ SERVICE : "services.project（註冊者）"
     PROFILE }o..o{ SERVICE : "overrides 的 enabled"
+    ARTIFACT ||..|{ ARTIFACT_PART : "artifact"
+    ARTIFACT_VERSION ||..|{ ARTIFACT_PART_VERSION : "name、version"
+    ARTIFACT_PART |o..o{ ARTIFACT_PART_VERSION : "artifact、part"
     USER["control.users"] {
         text name PK
     }
@@ -485,62 +496,87 @@ erDiagram
         text name PK
         text project "資料管理 project"
         text current "目前的 version"
-        text format "已確認、未實作：retrieval、rdb、files、graph（D165）"
-        text composer "已確認、未實作：D164"
     }
     ARTIFACT_VERSION["control.artifact_versions"] {
         text name PK
         text version PK
-        text collection "提案改名 location（D167）"
-        text embed_model
-        text snapshot "已確認、未實作：A1 第 6 節、D165"
-        jsonb composer "已確認、未實作：plugin、plugin_version"
-        jsonb cfg "已確認、未實作：A1 第 6 節"
+        text collection "提案：移到部件版本表"
+        text embed_model "提案：移到部件版本表"
+        text snapshot "已確認、未實作：全部部件同一快照（D178）"
         timestamptz purged_at "提案：舊版清除（D167）"
+    }
+    ARTIFACT_PART["control.artifact_parts（提案）"] {
+        text artifact PK "artifact 名稱"
+        text part PK "部件名（Q17）"
+        text type "retrieval、rdb、files、graph"
+        text composer "Compose plugin（Q15）"
+        text label "選填，對到紀錄的 part（Q6）"
+    }
+    ARTIFACT_PART_VERSION["control.artifact_part_versions（提案）"] {
+        text name PK
+        text version PK
+        text part PK
+        text type
+        text location "collection、schema 或前綴"
+        jsonb composer "plugin、plugin_version"
+        jsonb cfg "A1 第 6 節，逐部件"
+        text embed_model "只有 retrieval"
     }
     SERVICE["control.services（已確認、未實作）"] {
         text name PK "全平台唯一"
         text url
         text project "註冊它的資料管理 project"
-        text max_classification "提案：D177 取消（原 D158）"
         text build "提案：D161"
         text status "健康狀態"
         timestamptz up_since
     }
 ```
 
-### 11.4 Artifact 的四種格式
+### 11.4 Artifact 的部件型別
 
 ```mermaid
 erDiagram
-    ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection"
+    ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection（現行程式）"
+    ARTIFACT_VERSION ||..|{ ARTIFACT_PART_VERSION : "name、version"
+    ARTIFACT_PART |o..o{ ARTIFACT_PART_VERSION : "artifact、part"
+    ARTIFACT_PART_VERSION ||..o{ PUBLISHED_ITEM : "location = collection"
     PUBLISHED_ITEM }o--|{ RECORD : "id = chunk 的 id"
     ARTIFACT_VERSION }o..o{ SNAPSHOT : "snapshot"
-    ARTIFACT_VERSION ||..o{ ITEMS : "location = schema"
+    ARTIFACT_PART_VERSION ||..o{ ITEMS : "location = schema"
     ITEMS ||..o| T_ROW : "rid"
     ITEMS ||..o| NODES : "rid"
     ITEMS ||..o| EDGES : "rid"
     EDGES }o..|{ NODES : "from = key"
     EDGES }o..|{ NODES : "to = key"
     ITEMS }o..|{ RECORD : "rid = record id"
-    ARTIFACT_VERSION ||..o{ INDEX_ENTRY : "location = 前綴"
+    ARTIFACT_PART_VERSION ||..o{ INDEX_ENTRY : "location = 前綴"
     INDEX_ENTRY ||..|| FILE_OBJECT : "path"
     INDEX_ENTRY }o..|{ RECORD : "rid = record id"
     ARTIFACT_VERSION["control.artifact_versions"] {
         text name PK
         text version PK
-        text collection "提案改名 location（D167）"
-        text embed_model
-        text snapshot "已確認、未實作：A1 第 6 節、D165"
-        jsonb composer "已確認、未實作：plugin、plugin_version"
-        jsonb cfg "已確認、未實作：A1 第 6 節"
+        text collection "提案：移到部件版本表"
+        text embed_model "提案：移到部件版本表"
+        text snapshot "已確認、未實作：全部部件同一快照（D178）"
         timestamptz purged_at "提案：舊版清除（D167）"
+    }
+    ARTIFACT_PART_VERSION["control.artifact_part_versions（提案）"] {
+        text name PK
+        text version PK
+        text part PK
+        text type
+        text location "collection、schema 或前綴"
+        jsonb composer "plugin、plugin_version"
+        jsonb cfg "A1 第 6 節，逐部件"
+        text embed_model "只有 retrieval"
     }
     PUBLISHED_ITEM["Milvus dp_#lt;key#gt;_#lt;h#gt; entity"] {
         varchar id PK "chunk 的 record id"
         varchar text
         json meta "envelope 與 lineage"
         array lineage_ids "已確認、未實作：D163"
+        varchar key "提案：選填，依鍵查（Q8）"
+        json meta.refs "提案：引用（Q8）"
     }
     ITEMS["schema dp_#lt;key#gt;_#lt;h#gt;.items（已確認、未實作）"] {
         text rid "主鍵提案未寫"
@@ -549,6 +585,8 @@ erDiagram
         text state
         jsonb lineage "另有 locators、retained"
         array lineage_ids
+        text key "提案：表格列的鍵（Q8）"
+        jsonb refs "提案：引用（Q8）"
     }
     T_ROW["schema dp_#lt;key#gt;_#lt;h#gt;.t_#lt;表名#gt; 的列（已確認、未實作）"] {
         text rid
@@ -571,10 +609,12 @@ erDiagram
         text path
         text rid
         text classification "標籤（D177）；餘同 items"
+        jsonb refs "提案：選填，引用（Q8）"
     }
     FILE_OBJECT["artifacts/#lt;h#gt;/ 檔案物件（已確認、未實作）"] {
         text path "text 或複製來的 asset"
     }
+    ARTIFACT_PART["control.artifact_parts（提案）"]
     RECORD["dp_#lt;key#gt;.records"]
     SNAPSHOT["dp_#lt;key#gt;.snapshots（已確認、未實作）"]
 ```
@@ -594,7 +634,7 @@ erDiagram
 | 7 上傳入口 | Pipeline 服務（第 4 頁） | 無 | [`er-c-07-upload.png`](er/er-c-07-upload.png) |
 | 8 Stage runtime | Pipeline 服務（第 4 頁） | 無 | [`er-c-08-stage-runtime.png`](er/er-c-08-stage-runtime.png) |
 | 9 Handle 服務 | Pipeline 服務（第 4 頁） | 無 | [`er-c-09-handle.png`](er/er-c-09-handle.png) |
-| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity；提案的 `snapshots` 與三種新格式 | [`er-c-10-publish.png`](er/er-c-10-publish.png) |
+| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity；已確認、未實作的 `snapshots` 與三種新型別的容器；提案的 `artifact_parts`、`artifact_part_versions` 與引用檢查 | [`er-c-10-publish.png`](er/er-c-10-publish.png) |
 | 11 儲存介面 | Pipeline 服務（第 4 頁） | `records`、`runs`、`call_cache`、bucket 的物件 | [`er-c-11-storage.png`](er/er-c-11-storage.png) |
 | 12 服務註冊與健康檢查 | Pipeline 服務（第 4 頁；已確認 D156、未實作） | `services` | [`er-c-12-service-registry.png`](er/er-c-12-service-registry.png) |
 | 13 服務代理 | Pipeline 服務（第 4 頁；已確認 D156、未實作，協定為提案 D161） | 無 | [`er-c-13-service-proxy.png`](er/er-c-13-service-proxy.png) |
@@ -607,22 +647,25 @@ erDiagram
 
 ```sh
 python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mermaid 暫存檔> docs/data-model/er-by-component.drawio
-# 匯出第 N 頁（從 0 起算），與 er-*.png 相同方式
-/Applications/draw.io.app/Contents/MacOS/draw.io -x -f png -s 2 -p N -o docs/data-model/er/er-c-NN-<簡稱>.png docs/data-model/er-by-component.drawio
+# 匯出第 N 頁（從 0 起算），與 er-*.png 相同方式；DRAWIO 為 draw.io 執行檔（macOS 通常在 draw.io.app 的 Contents/MacOS/draw.io）
+"$DRAWIO" -x -f png -s 2 -p N -o docs/data-model/er/er-c-NN-<簡稱>.png docs/data-model/er-by-component.drawio
 ```
 
 ## 12. 已確認或提案中、尚未實作
 
-下列變更會改變資料模型，程式中還沒有。狀態分兩種（與第 11 節的圖相同）：**已確認、未實作**（需求方已決定，等實作）；**提案**（設計者的建議，待需求方確認）。同一個變更裡兩種都有時分開寫。前三項已畫進第 11 節的圖。
+下列變更會改變資料模型，程式中還沒有。狀態分兩種（與第 11 節的圖相同）：**已確認、未實作**（需求方已決定，等實作）；**提案**（設計者的建議，待需求方確認）。同一個變更裡兩種都有時分開寫。前四項已畫進第 11 節的圖。
 
 - **`openspec/changes/define-artifact-formats`**（D162–D167）。
-  - **已確認、未實作**（D162–D166）：四種 artifact 格式，各有一個容器：`retrieval`（Milvus collection `dp_<key>_<h>`，即現有的）、`rdb` 與 `graph`（PostgreSQL schema `dp_<key>_<h>`）、`files`（bucket `dp-<key>` 的前綴 `artifacts/<h>/`）（D162）；消費端一律經 access layer，查詢時依發佈時記下的 lineage（`lineage_ids`）排除已撤回的資料（D163）；內容由 Compose 以 `core/chunk@0`、`core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0` 交出，平台發佈時寫入（D164）；一個 artifact 一種格式，一次發佈把同一 project 宣告的全部 artifact 從同一個快照一起發佈（D165，所以 `artifacts` 加 `format`、`composer`，`artifact_versions` 加 `snapshot`、`composer`、`cfg`，後三者本來就在 A1 第 6 節）；只開固定的查詢操作（D166）。
-  - **提案**（D167，設計者決定，待確認）：容器內的切法與命名——`rdb` 的 `items` 與 `t_<table>`、`graph` 的 `items`、`nodes`、`edges`，`files` 的 `index.json`；`<h>` 為 `sha1(<artifact 名稱>@<version>)` 前 10 碼；每筆資料的必備欄位 `rid`、`classification`（D177 之後為自填標籤，平台不解讀，待確認）、`review`、`state`、`locators`、`lineage`、`lineage_ids`、`retained`（選填）；`artifact_versions` 的 `collection` 改名 `location`、加 `purged_at`（舊版清除）；每個資料管理 project 加 `snapshots(snapshot, id, rev)`，主鍵 `(snapshot, id)`，發佈後比對快照（該變更的 `design.md` 第 4、8、9、10 節）。補上第 13 節第 10 點。
+  - **已確認、未實作**（D162–D166；「一個 artifact 一種格式」已被 D178 取代，見下一項）：四種型別，各有一個容器：`retrieval`（Milvus collection `dp_<key>_<h>`，即現有的）、`rdb` 與 `graph`（PostgreSQL schema `dp_<key>_<h>`）、`files`（bucket `dp-<key>` 的前綴 `artifacts/<h>/`）（D162）；消費端一律經 access layer，查詢時依發佈時記下的 lineage（`lineage_ids`）排除已撤回的資料（D163）；內容由 Compose 以 `core/chunk@0`、`core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0` 交出，平台發佈時寫入（D164）；一次發佈從同一個快照取材（D165，所以 `artifact_versions` 加 `snapshot`；`composer`、`cfg` 本來就在 A1 第 6 節，D178 之後改為逐部件記，見下一項）；只開固定的查詢操作（D166）。原本 D165 的「`artifacts` 加 `format`、`composer`」由 D178 取代，圖上已拿掉。
+  - **提案**（D167，設計者決定，待確認）：容器內的切法與命名——`rdb` 的 `items` 與 `t_<table>`、`graph` 的 `items`、`nodes`、`edges`，`files` 的 `index.json`；`<h>` 為 `sha1(<artifact 名稱>@<version>)` 前 10 碼（D178 草案改為加上部件名，見下一項）；每筆資料的必備欄位 `rid`、`classification`（D177 之後為自填標籤，平台不解讀，待確認）、`review`、`state`、`locators`、`lineage`、`lineage_ids`、`retained`（選填）；`artifact_versions` 加 `purged_at`（舊版清除；原本「`collection` 改名 `location`」由 D178 草案改為移到部件版本表）；每個資料管理 project 加 `snapshots(snapshot, id, rev)`，主鍵 `(snapshot, id)`，發佈後比對快照（該變更的 `design.md` 第 4、8、9、10 節）。補上第 13 節第 10 點。
+- **成品改為部件的組合**（D178，2026-12-10；修訂草案在 [`composite-artifact-impact.md`](../artifact/composite-artifact-impact.md) 第 2 節，提案與契約尚未改寫）。
+  - **已確認、未實作**：四種是部件的基本型別，一個 artifact 由若干部件組成，同一型別可有多個部件、各有名稱；grant 只到 artifact；部件之間可以互相引用，發佈時由平台檢查引用存在，不合格整次不上架；不做成品樣板。
+  - **提案**（D178 草案，待需求方確認 Q5–Q19）：`control.artifact_parts(artifact, part, type, composer, label)`，主鍵 `(artifact, part)`，現行的宣告；`control.artifact_part_versions(name, version, part, type, location, composer, cfg, embed_model)`，主鍵 `(name, version, part)`，每個版本實際有哪些部件；`artifact_versions` 只留 `name`、`version`、`snapshot`、`at`、`purged_at`（`collection`、`embed_model` 搬到部件版本表）；每個部件版本一個位置，`<h>` 改為 `sha1(<artifact 名稱>@<version>/<部件名>)` 前 10 碼；`items` 加 `refs`（`jsonb`）與 `key`（`text`，表格列的鍵），`index.json` 每項加選填的 `refs`，Milvus entity 加 `key` 與 `meta.refs`；紀錄以平台保留鍵 `part` 對到部件（Q6）。既有的 `<project>/chunks` 視為只有一個部件 `chunks` 的 artifact（Q18）。已畫進第 11 節的圖。
 - **`openspec/changes/host-plugin-services`**（D156–D161）。
   - **已確認、未實作**（D156、D157）：服務註冊到平台、由平台呼叫與監控，所以有服務註冊表 `control.services`（`name` 全平台唯一、`url`、`project` 註冊它的資料管理 project、`manifest`、`defaults`、`status`、`up_since`、`by`、`at`）；服務內用什麼 model 平台不管。
-  - **提案**（D158、D161）：`max_classification`（D158 的等級上限；已由 D177 取消，圖上標「D177 取消」）、`build` 與 `<version>+<build>`、`timeout`；其他 project 的啟用寫在該 project 的設定 `profiles.overrides` 的 `{<name>: {enabled: true}}`（D158）；`runs.status` 加 `unavailable`，並累計以同一指紋連不上的次數（提案沒有寫欄位名）（D161）。服務型 plugin 的 `producer.plugin_version` 記為 `<version>+<build>`，不是新欄位（`design.md` 第 3、8、9 節）。
-- **`openspec/changes/record-access-usage`**（D174、D175）——**已確認、未實作**（D175 (1)–(5)）：新增 PostgreSQL schema `access_log`、一張只追加的表 `access_log.records`：`seq`（主鍵）、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`artifacts`、`resolved`（`{name, version, format}`）、`request`（原樣，含查詢文字與條件值）、`status`、`items`（回傳的 item_id）、`item_count`、`bytes`、`duration_ms`、`classifications`（等級分布；已由 D177 取消，圖上標「D177 取消」）。不記回傳的內容、錯誤文字、憑證。Access layer 每次呼叫直接同步寫入一筆（不是獨立行程），寫不進去時該次取用失敗；之後不再寫 `control.audit`（該表保留，留給 control plane 自己的管理操作）。這一版與其他 schema 同一個資料庫帳號（該變更的 `design.md` 第 3 節）。**提案／待決**（D175 (6)）：誰能讀、保留多久。畫在 `er-by-component.drawio` 第 5 頁，未畫進 `er-diagram.drawio`。
-- **`openspec/changes/access-four-formats`**（D168–D172）——**提案**：存取層對四種格式的操作（`query` 以 `request.op` 區分、`discover`、`describe`、合成項目的 `based_on`、分頁的 cursor）。只有回應的形狀，沒有新的儲存；它讀的是 `define-artifact-formats` 的容器與 `access_log`。未畫進圖。
+  - **提案**（D158、D161）：`max_classification`（D158 的等級上限；已由 D177 取消，圖上不再畫）、`build` 與 `<version>+<build>`、`timeout`；其他 project 的啟用寫在該 project 的設定 `profiles.overrides` 的 `{<name>: {enabled: true}}`（D158）；`runs.status` 加 `unavailable`，並累計以同一指紋連不上的次數（提案沒有寫欄位名）（D161）。服務型 plugin 的 `producer.plugin_version` 記為 `<version>+<build>`，不是新欄位（`design.md` 第 3、8、9 節）。
+- **`openspec/changes/record-access-usage`**（D174、D175）——**已確認、未實作**（D175 (1)–(5)）：新增 PostgreSQL schema `access_log`、一張只追加的表 `access_log.records`：`seq`（主鍵）、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`artifacts`、`resolved`（`{name, version, format}`；D178 之後提案改為陣列 `[{name, version, part, type}…]`，每個實際查到的部件一項；不只一項時 `items` 記成 `[{artifact, part, item_id}…]`）、`request`（原樣，含查詢文字與條件值）、`status`、`items`（回傳的 item_id）、`item_count`、`bytes`、`duration_ms`。原有的 `classifications`（等級分布）已由 D177 取消，圖上不再畫。不記回傳的內容、錯誤文字、憑證。Access layer 每次呼叫直接同步寫入一筆（不是獨立行程），寫不進去時該次取用失敗；之後不再寫 `control.audit`（該表保留，留給 control plane 自己的管理操作）。這一版與其他 schema 同一個資料庫帳號（該變更的 `design.md` 第 3 節）。**提案／待決**（D175 (6)）：誰能讀、保留多久。畫在 `er-by-component.drawio` 第 5 頁，未畫進 `er-diagram.drawio`。
+- **`openspec/changes/access-four-formats`**（D168–D172）——**提案**：存取層對四種型別的操作（`query` 以 `request.op` 區分、`discover`、`describe`、合成項目的 `based_on`、分頁的 cursor）；D178 草案再加 `request.part`、固定查法 `follow`，`discover` 回部件清單。只有回應的形狀，沒有新的儲存；它讀的是 `define-artifact-formats` 的容器、部件版本表與 `access_log`。未畫進圖（第 4 頁的 Access layer 頁畫了它讀的表）。
 - **`openspec/changes/review-before-publish`**（D146）——**提案**：新增審核紀錄表、`control.members.role`、`control.grants.purpose` 與 artifact version 的狀態（該變更的 `design.md`）。A1 第 4 節的審核紀錄與 reviewed view 目前也還沒有實作。這個提案與已確認的 D174、D109 衝突（見該變更 proposal 開頭的註記與 `design-notes.html` 第 12 節），未畫進圖。
 - **`openspec/changes/cluster-semantic-groups`**——**提案**：Cluster 產出 `core/relation@1`（`kind: related`，帶 `members`、`label`、`note`），chunk 加 `topic`（D144）。是 payload 的類型，不是新的儲存，未畫進圖。
 
@@ -641,7 +684,7 @@ python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mer
 7. **`ctx.blob.read` 的參數。** A1 5.2 寫 `ctx.blob.read(record_id)` 讀「來源副本或 asset」；程式中 asset 以 payload 裡的 asset 名稱（`assets/<sha256>`）讀取，不是 record id，而且任何 asset 都可讀，不限本次輸入。
 8. **`ctx.log`、`ctx.metric`。** A1 5.2 列為「記錄與指標」；程式中是不做任何事的函式。
 9. **Gateway 的內容紀錄。** A1 5.2 寫 gateway 記錄送出的內容並依呼叫方的 project 分開存放（D69、D107）；`control.gateway_log` 只有 `project`、`model`、`cached`。`gateway.py` 開頭註明這屬於 M2。
-10. **Artifact version 的欄位。** A1 第 6 節的 artifact version 有 `snapshot`、`composer`、`cfg`；`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`。
+10. **Artifact version 的欄位。** A1 第 6 節的 artifact version 有 `snapshot`、`composer`、`cfg`；`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`。D178 之後 `composer`、`cfg` 改為逐部件記在部件版本表（草案），`artifact_versions` 只缺 `snapshot`。
 11. **`README.md` 的 warning 清單**（「跨格式共用的輸出」一節）沒有列出 `extract_pptx` 也會發出的 `unsupported_graphic` 與 `group_rotated`。（2026-12-09 已照程式修正）
 12. **Extract 的 plugin 數。** `README.md` 的目錄結構寫 `extract_*（九個）`，`docs/architecture/README.md` 4.3 寫「十個 plugin」；`plugins/` 下實際有 11 個 `extract_*`，`README.md`「Extract 的部件」也寫十一個。（2026-12-09 已照程式修正）
 13. **`gateway.py` 的重試註解。** 第 35 行寫「各再試一次」；`RETRY_WAITS` 有兩個值，暫時性失敗最多重試兩次（共三次嘗試），與 `README.md` 的「重試兩次」一致。（2026-12-09 已照程式修正）

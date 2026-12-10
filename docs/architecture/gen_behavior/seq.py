@@ -10,11 +10,12 @@ def xs(n, start=140, step=230):
 def seq1():
     p = Page("序列 1 一次查詢")
     y = title(p, LX, 20, 1700, "序列圖 1：一次查詢（access.query）",
-              "灰色是現行程式的順序；綠色是已確認未實作的撤回過濾（D163）與取用紀錄（D174、D175）；紫色是提案 access-four-formats 的把關順序（第 1–10 步，D168–D172）。依據：access.py、control.py、artifact.resolve、gateway.embed；A1 7.1–7.3。")
+              "灰色是現行程式的順序；綠色是已確認未實作的撤回過濾（D163）與取用紀錄（D174、D175）；紫色是提案 access-four-formats 的把關順序（第 1–10 步，D168–D172）與成品改為部件組合後的指定部件（D178 草案 2.5：request 加 part、envelope 加部件名）。依據：access.py、control.py、artifact.resolve、gateway.embed；A1 7.1–7.3。")
     s = Seq(p, y + 10, [("消費端（Agent 系統、其他團隊的應用）", False), ("Access layer", False), ("控制資料庫（Control plane）", False),
                         ("Model gateway（embedding）", False), ("Serving store（Milvus；提案另有 PostgreSQL、MinIO）", False),
                         ("衍生資料（撤回狀態）", C), ("取用紀錄（access_log schema）", C)], xs(7, 160, 240), headw=200)
     s.msg(0, 1, "query(principal, access_project, artifacts, {text, top_k}, on_behalf_of)")
+    s.self_(1, "提案（D178 草案 2.5）：request 加 part 指定部件；search 省略時查該成品全部檢索索引部件；其他操作在成品有多個同型別部件時必填", prop=True, width=420)
     s.msg(1, 2, "is_member(principal)；有 on_behalf_of 時它也須是成員")
     s.msg(1, 2, "grants(access_project)")
     s.frame(0, 5, "loop", "每個 artifact 參照（artifacts 為空時：全部有 grant 的）", pad=110)
@@ -24,7 +25,7 @@ def seq1():
     s.self_(1, "status = no_grant（已上 catalog）或 not_found；清空結果，跳出 loop", width=270)
     s.else_("有 grant")
     s.self_(1, "提案 (2)：已清除的版本回 purged", prop=True, width=270)
-    s.self_(1, "提案 (3)：驗證 op 與參數，不符回 bad_request（在 grant 檢查之後）", prop=True, width=270)
+    s.self_(1, "提案 (3)：驗證 part 在該成品中、op 屬於該部件的型別、參數；不符回 bad_request（在 grant 檢查之後；grant 涵蓋全部部件）", prop=True, width=260)
     s.end()
     s.frame(1, 4, "opt", "request 有 text 且版本有 embed_model", pad=80)
     s.msg(1, 3, "embed(access_project, embed_model, [text])")
@@ -35,7 +36,7 @@ def seq1():
     s.msg(1, 4, "提案 (4)(5)：同一個容器查詢中排除已撤回、flagged、不符 review 參數者，再套呼叫者的條件", prop=True)
     s.msg(4, 1, "hits（meta.envelope）", ret=True)
     s.end()
-    s.self_(1, "合併、依分數排序、取 top_k；補上 artifact 名稱與版本", width=330)
+    s.self_(1, "合併、依分數排序、取 top_k；補上 artifact 名稱與版本（提案另補部件名 artifact.part）", width=330)
     s.self_(1, "提案 (6)–(9)：分組與聚合、分頁（提案原有的 classification 取最高者與 handling rules 檢查點依 D177 取消，解讀待確認）", prop=True, width=380)
     s.frame(1, 6, "alt", "現行", pad=80)
     s.msg(1, 2, "audit(principal, access_project, on_behalf_of, \"query\", status, item_ids)；寫入失敗時丟出例外，不回傳")
@@ -174,37 +175,45 @@ def seq4():
 
 
 def seq5():
-    p = Page("序列 5 發佈 四種格式")
-    y = title(p, LX, 20, 1800, "序列圖 5：同一快照發佈四種格式（define-artifact-formats）",
-              "四種格式、必備欄位、同一快照（D162–D166）已確認、尚未實作；發佈時驗證的規則與命名（D167）為提案。依據：提案 define-artifact-formats 的 spec（同一快照的一起發佈、容器的發佈時驗證、必備欄位、命名與隔離）。另一個提案 review-before-publish 把發佈分成候選與定稿，兩者尚未整合，這裡沒有畫。")
+    p = Page("序列 5 發佈一份成品的全部部件")
+    y = title(p, LX, 20, 1800, "序列圖 5：發佈一份成品的全部部件（define-artifact-formats，依 D178 修訂）",
+              "一份成品是若干部件的組合，每個部件屬於四種型別之一（D178，已確認）。成品內全部部件取同一快照、一起換版，發佈時檢查部件間引用、不合格整次不上架（已確認、尚未實作）；"
+              "同一 project 的多份成品是否也同一快照一起發佈待確認（Q5，圖中依規劃者建議畫成一起）。紀錄怎麼對到部件（label，Q6）、引用的表示法（refs，Q8）、位置命名（Q17）、發佈時驗證的規則（D167）為提案。"
+              "依據：提案 define-artifact-formats 的 spec；docs/artifact/composite-artifact-impact.md 2.1–2.4。另一個提案 review-before-publish 把發佈分成候選與定稿，兩者尚未整合，這裡沒有畫。")
     s = Seq(p, y + 10, [("資料管理者", False), ("Pipeline 服務（artifact.publish）", False), ("衍生資料（含 dp_<key>.snapshots）", False),
-                        ("控制資料庫", False), ("Milvus（retrieval）", False), ("PostgreSQL（rdb、graph）", False), ("MinIO（files）", False)],
+                        ("控制資料庫", False), ("Milvus（檢索索引部件）", False), ("PostgreSQL（表格、關係圖部件）", False), ("MinIO（檔案目錄部件）", False)],
             xs(7, 160, 230), headw=200)
     P = C
-    s.msg(0, 1, "publish(project)：該 project 宣告的全部 artifact", P)
+    s.msg(0, 1, "publish(project)：該 project 宣告的全部成品（跨成品同一快照：Q5 待確認）", P)
     s.msg(1, 2, "有待處理的（plugin, 單位）？", P)
     s.frame(0, 2, "alt", "有", prop=P, pad=60)
     s.msg(1, 0, "拒絕，列出待處理單位；不建立任何位置", P, ret=True)
     s.end()
     s.msg(1, 2, "取快照：寫 snapshots(id, rev)", P)
-    s.msg(1, 3, "讀宣告的 artifact（format、composer）", P)
-    s.self_(1, "每筆加必備欄位：rid、review、state、locators、lineage、lineage_ids（classification 依 D177 不再是平台的必備欄位，待確認）", P, width=380)
-    s.self_(1, "發佈時驗證（D167，提案）：rdb 同欄型別一致；files 的 path 不重複、asset 存在；graph 的邊兩端都有節點", True, width=380)
-    s.frame(0, 3, "alt", "驗證不通過", prop=True, pad=60)
-    s.msg(1, 0, "拒絕整次發佈，列出違反者；各 current 不變", True, ret=True)
+    s.msg(1, 3, "讀各成品的部件清單（每個部件：名稱、型別、composer、選填 label）", P)
+    s.self_(1, "對到部件（Q6，提案）：每個部件取該 composer 現行、active、屬於該型別的紀錄；有 label 時只取 payload.part 等於標籤者", True, width=420)
+    s.self_(1, "每筆加必備欄位：rid、review、state、locators、lineage、lineage_ids（classification 依 D177 不再是平台的必備欄位，待確認）", P, width=420)
+    s.self_(1, "部件內的發佈時驗證（D167，提案）：rdb 同欄型別一致；files 的 path 不重複、asset 存在；graph 的邊兩端都有節點", True, width=420)
+    s.self_(1, "部件間引用檢查（D178 第 (3) 點，已確認）：每個 refs 指到的部件在同一成品的本次宣告中，且有這個鍵（refs 的表示法：Q8 提案）", P, width=420)
+    s.frame(0, 3, "alt", "驗證或引用檢查不通過", prop=P, pad=60)
+    s.msg(1, 0, "拒絕整次發佈，列出違反者；不建任何位置；各 current 不變", P, ret=True)
     s.end()
-    s.frame(1, 6, "par", "寫入各格式的位置（名稱都以 project 的 key 開頭）", prop=P, pad=90)
+    s.frame(1, 6, "loop", "每份成品的每個部件，寫到自己的位置（<h> 由「成品@版本/部件」算：Q17 提案）", prop=P, pad=90)
+    s.frame(1, 6, "alt", "檢索索引部件", prop=P, pad=70)
     s.msg(1, 4, "collection dp_<key>_<h>", P)
-    s.msg(1, 5, "schema dp_<key>_<h>：items、資料表；graph 為 nodes、edges", P)
+    s.else_("表格或關係圖部件")
+    s.msg(1, 5, "schema dp_<key>_<h>：items、t_<表名>；graph 為 items、nodes、edges", P)
+    s.else_("檔案目錄部件")
     s.msg(1, 6, "dp-<key>/artifacts/<h>/…、index.json", P)
+    s.end()
     s.end()
     s.msg(1, 2, "快照與開始時相同？", P)
     s.frame(1, 6, "alt", "不同（期間有提交）", prop=P, pad=90)
-    s.msg(1, 6, "刪除這次建立的全部位置（三種儲存），作廢", P)
+    s.msg(1, 6, "刪除這次建立的全部部件位置（三種儲存），作廢", P)
     s.else_("相同")
-    s.msg(1, 3, "同一交易：每個 artifact_version 記 location、snapshot、composer、cfg；移動各 current", P)
+    s.msg(1, 3, "同一交易：每個成品版本記 snapshot，每個部件記位置、composer、cfg；移動各 current", P)
     s.end()
-    s.msg(1, 0, "各 artifact 的新版本（共用同一 snapshot）", P, ret=True)
+    s.msg(1, 0, "各成品的新版本（含全部部件；共用同一 snapshot）", P, ret=True)
     bottom = s.finish()
     legend(p, LX, bottom + 20, 600, ["實心箭頭：呼叫；開口箭頭：回傳（現行的回傳為灰色虛線；未實作的呼叫與回傳依狀態為綠色或紫色虛線）"])
     return p

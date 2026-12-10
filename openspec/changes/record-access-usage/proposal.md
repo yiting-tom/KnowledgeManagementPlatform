@@ -4,12 +4,14 @@
 
 現況：access layer 每次 `query`、`trace` 同步寫一筆 `control.audit`（principal、access_project、on_behalf_of、操作、status、回傳的 item_id）。`control.audit` 目前只有 access layer 寫；control plane 的管理操作（grant、成員異動）程式中沒有寫 audit。沒有回傳筆數、大小、耗時，也沒有查詢內容。
 
+> 2026-12-10（D178）：artifact 改為若干成品部件（`part`）的組合（已確認、未實作）。取用紀錄原本記「格式」，改記解析到的部件名與型別；一次查多個部件時，回傳項目的 id 帶 artifact 與部件。這兩點是依 D178 的待確認點 Q7 寫成的**提案，待需求方確認**（`docs/artifact/composite-artifact-impact.md` 第 2.5 節）；D174、D175 第（1）–（5）項的既有狀態不變。
+
 規劃者對「那不用了」的解讀（需求方 2026-12-09 回覆「都沒問題」，已確認）：不要兩套並行的紀錄。取用只記一份，記在新容器；access layer 不再寫 `control.audit`。這一版只做記錄，不做統計或分析功能。
 
 ## What Changes
 
 - 新增**取用紀錄**容器，與 access layer 並列：PostgreSQL 中另立的 schema `access_log`，一張只追加的表 `access_log.records`（D175 第（1）（2）項，已確認）。
-- Access layer 每次呼叫（`query`，日後 `access-four-formats` 的 `query.<op>`、`discover`；`trace`）寫一筆取用紀錄，含被拒、錯誤、逾時。欄位見 design 2：誰、代表誰、哪個調取 project、哪個 artifact 與版本、格式與操作、請求本身（查詢文字與條件值）、結果狀態、回傳項目的 id、筆數、大小、耗時（原列的機密等級分布已移除，D177）。
+- Access layer 每次呼叫（`query`，日後 `access-four-formats` 的 `query.<op>`、`discover`；`trace`）寫一筆取用紀錄，含被拒、錯誤、逾時。欄位見 design 2：誰、代表誰、哪個調取 project、哪個 artifact 與版本、成品部件與其型別（原為「格式」，D178）與操作、請求本身（查詢文字與條件值）、結果狀態、回傳項目的 id、筆數、大小、耗時（原列的機密等級分布已移除，D177）。
 - **不記錄回傳的內容本身**（D175 第（5）項，已確認）。
 - Access layer 不再寫 `control.audit`；`control.audit` 表保留，留給 control plane 自身的管理操作（D18）。
 - 紀錄寫不進去時，該次取用失敗、不回傳（與現在的 audit 相同；D175 第（4）項，已確認）。

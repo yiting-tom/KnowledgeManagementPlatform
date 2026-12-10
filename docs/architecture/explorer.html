@@ -200,7 +200,7 @@ a{color:var(--done)}
     <span id="tourbtns" class="row"></span>
     <span class="sp"></span>
     <button id="libbtn" type="button" aria-pressed="false" title="所有文件與 drawio 原始檔，可從這裡走回地圖">文件與圖</button>
-    <button id="crudbtn" type="button" aria-pressed="false" title="四種成品怎麼新增、讀取、更新、刪除">成品 CRUD</button>
+    <button id="crudbtn" type="button" aria-pressed="false" title="一份成品（多個部件）怎麼新增、讀取、更新、刪除">成品 CRUD</button>
     <label class="tg"><input type="checkbox" id="only"> 只看已實作</label>
     <button id="theme" type="button">深色</button>
     <button id="glbtn" type="button">名詞</button>
@@ -226,7 +226,7 @@ a{color:var(--done)}
   <aside id="side" aria-live="polite"></aside>
 </main>
 </div>
-<section id="crudv" hidden aria-label="四種成品怎麼新增、讀取、更新、刪除"></section>
+<section id="crudv" hidden aria-label="一份成品（多個部件）怎麼新增、讀取、更新、刪除"></section>
 <section id="docv" hidden aria-label="文件閱讀器">
   <div class="vtop"><h2 id="doct"></h2><span id="docc" class="badge"></span><span class="sp"></span>
     <a id="docraw" target="_blank" rel="noopener">原始檔（Markdown）</a>
@@ -260,8 +260,8 @@ const NODES=[
  i:{what:'公司級的平台：把各單位的文件加工成「可以追溯出處的知識」，整理成成品（發佈給別人取用的資料），再依取用許可交給其他團隊的應用與 agent。',
  does:['收文件、保存原件','用加工程式把文件拆解、整理成一筆筆紀錄，每筆記下出自哪份文件哪一頁','把整理好的內容發佈成成品，管理版本與撤回','每次取用檢查取用許可，並記一筆取用紀錄'],
  not:['Agent 本身：由另一個團隊開發，在平台之外','成品裡放什麼內容：由資料負責人決定','機密等級：平台不處理，誰能拿只看取用許可','生成答案：只回傳帶出處的資料'],
- now:'已可上傳、加工、發佈檢索索引、查詢與追溯。四種格式、撤回、審核、取用許可的申請與簽核、自架加工服務、排程器都還沒實作。',
- eng:'Knowledge Management Platform（C4 第 1 層的 Software System）',basis:'architecture/README.md 第 1、2 節；D173、D176、D177',
+ now:'已可上傳、加工、發佈檢索索引、查詢與追溯。成品由四種型別的部件組合（D178）、撤回、審核、取用許可的申請與簽核、自架加工服務、排程器都還沒實作。',
+ eng:'Knowledge Management Platform（C4 第 1 層的 Software System）',basis:'architecture/README.md 第 1、2 節；D173、D176、D177、D178',
  png:['diagrams/c4/c4-1-context.png','diagrams/c4/c4-2-container.png','diagrams/c4/dfd-trust-boundaries.png',U+'er-1-overview.png',U+'er-c-01-index.png']}},
 {id:'source',p:null,r:[30,20,220,120],k:'ext',st:'done',t:'來源系統',s:'文件原本所在的系統',
  i:{what:'文件原本放的地方。',does:['提供文件'],not:['不直接連平台的儲存'],now:'自動接入（連接器）已確認、未實作；目前由資料負責人手動上傳代替。',eng:'來源系統（External System）；A1 connector',basis:'architecture/README.md 第 1 節',png:['diagrams/c4/c4-1-context.png','diagrams/behavior/swimlane-1-upload-to-access.png']}},
@@ -315,12 +315,12 @@ const NODES=[
  i:{what:'平台自己的程式（內建加工程式、發佈、查詢）呼叫模型與文字辨識都經過這裡。',does:['轉送模型、OCR、向量呼叫','依 project 計量','以 project 為界快取呼叫結果'],not:['自架加工服務的模型呼叫不經過它'],now:'已實作。',eng:'Model gateway（Container）',basis:'architecture/README.md 第 2 節；D157',png:['diagrams/c4/c4-2-container.png',U+'er-c-03-gateway.png']}},
 {id:'access',p:'platform',r:[690,225,260,145],k:'ctr',st:'done',t:'存取層',
  i:{what:'取用方唯一的入口。每次取用都在這裡檢查許可、排除已撤回的資料、記一筆取用紀錄。這一塊沒有元件圖，裡面畫的是每次取用依序經過的關卡。',does:['固定的取用操作','每次即時檢查成員與取用許可','不透露沒上目錄的成品是否存在','直接寫入取用紀錄'],not:['不生成答案','不寫成品（對成品儲存只讀）'],
- now:'檢索與追溯已實作。排除已撤回、寫取用紀錄已確認未實作；其他七種操作是提案。網路介面與身分驗證未做。',eng:'Access layer（access.query、access.trace）',basis:'architecture/README.md 第 2 節；docs/artifact/artifact-management.md 第 5 節',png:['diagrams/behavior/sequence-1-query.png',U+'er-c-04-access-layer.png','diagrams/c4/dfd-trust-boundaries.png','diagrams/artifact/artifact-1-overview.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-3-dataflow.png','diagrams/artifact/artifact-4-interfaces.png']}},
+ now:'檢索與追溯已實作。排除已撤回、寫取用紀錄已確認未實作；其他七種操作、請求指定部件、沿部件間引用走（follow）是提案。網路介面與身分驗證未做。',eng:'Access layer（access.query、access.trace）',basis:'architecture/README.md 第 2 節；docs/artifact/artifact-management.md 第 5 節',png:['diagrams/behavior/sequence-1-query.png',U+'er-c-04-access-layer.png','diagrams/c4/dfd-trust-boundaries.png','diagrams/artifact/artifact-1-overview.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-3-dataflow.png','diagrams/artifact/artifact-4-interfaces.png']}},
 {id:'workspace',p:'platform',r:[150,450,340,225],k:'ctr',st:'done',t:'資料工作區',
  i:{what:'每個資料管理 project 自己的一組儲存：原件、加工產生的檔案與紀錄。不同 project 不共用。',does:['存原件與每一步的加工結果'],not:['取用方讀不到；成品要發佈後才看得到'],now:'已實作（MinIO 一個 bucket、PostgreSQL 一個 schema）。',eng:'來源副本、Assets、衍生資料（MinIO dp-<key>、PostgreSQL dp_<key>）',basis:'architecture/README.md 第 2 節儲存表；docs/data-model/data-model.md',png:[U+'er-2-data-project.png',U+'er-c-11-storage.png']}},
 {id:'serving',p:'platform',r:[520,450,330,225],k:'ctr',st:'done',t:'成品儲存',
- i:{what:'發佈出去的成品放在這裡。四種格式，每種對應一種取用方式，只用三個儲存服務（Milvus、PostgreSQL、MinIO）。',does:['每個成品版本一組自己的位置','每筆資料帶平台填的必備欄位：編號、審核狀態、出處等'],not:['裝什麼內容由資料負責人的組裝程式決定','取用方不能直接連進來'],
- now:'目前只有檢索索引。另外三種已確認、未實作。',eng:'Serving store',basis:'D162–D166；docs/artifact/artifact-management.md 第 1、4 節',png:[U+'er-4-artifact-formats.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png','diagrams/artifact/artifact-1-overview.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-4-interfaces.png']}},
+ i:{what:'發佈出去的成品放在這裡。一份成品是若干成品部件的組合，每個部件屬於四種型別之一（檢索索引、表格、檔案目錄、關係圖），每種型別對應一種取用方式；例如 GraphRAG ＝ 關係圖＋表格＋檢索索引。四種型別只用三個儲存服務（Milvus、PostgreSQL、MinIO）。',does:['每個部件的每個版本一個自己的位置','一份成品的全部部件取同一份快照、一起換版','部件之間可以互相引用，發佈時由平台檢查','每筆資料帶平台填的必備欄位：編號、審核狀態、出處等'],not:['裝什麼內容、分成哪些部件由資料負責人決定（不做成品樣板）','取用許可只到整份成品，不到部件','取用方不能直接連進來'],
+ now:'成品是部件的組合已確認、未實作（D178）。目前一份成品只有一個檢索索引部件；另外三種型別已確認、未實作。部件的標籤、引用的表示法、位置命名是草案，待需求方確認。',eng:'Serving store；成品部件（part）',basis:'D162–D166、D178；docs/artifact/artifact-management.md 第 1、4 節；docs/artifact/composite-artifact-impact.md',png:['diagrams/artifact/artifact-6-composition.png',U+'er-4-artifact-formats.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png','diagrams/artifact/artifact-1-overview.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-4-interfaces.png']}},
 {id:'accessLog',p:'platform',r:[880,450,170,160],k:'store',st:'conf',t:'取用紀錄',s:'每次取用一筆；存取層直接寫入',
  i:{what:'記錄每一次取用，供用量統計與日後分析。它是一個資料儲存，不是另外跑的程式。',does:['記：時間、誰、哪個調取 project、代表誰、操作、成品與解析到的版本、查詢內容本身、結果、回傳項目的編號、筆數、大小、耗時','被拒、出錯、逾時也記','寫不進去時，該次取用失敗'],not:['不記回傳的內容（記了就成為不受撤回影響的副本）','不另起服務'],
  now:'已確認、未實作。現在存取層寫在舊的 audit 表，欄位較少。誰可以讀、保留多久待決；這一版是否另立只能寫入的資料庫帳號也待決。',eng:'取用紀錄（PostgreSQL 的 access_log schema）',basis:'D174、D175；A1 7.3 第 6 點',png:[U+'er-c-05-access-log.png','diagrams/behavior/sequence-1-query.png']}},
@@ -331,8 +331,8 @@ const NODES=[
 {id:'review',p:'pipeline',r:[320,10,250,140],k:'box',st:'conf',t:'審核疊加層',s:'人核准、退回、修正；原紀錄不改',
  i:{what:'人的判斷疊在加工結果上，而不是改掉它。下游讀到的是「原紀錄加上審核」的樣子。',does:['記錄核准、退回、修正、裁決（只追加）','標出每筆的審核狀態：人工審過、自動通過、有問題'],not:['不改原紀錄'],now:'已確認、未實作；目前所有資料一律「自動通過」。',eng:'審核疊加層（reviewed view）',basis:'A1 第 4 節',png:['diagrams/behavior/state-3-review.png']}},
 {id:'publish',p:'pipeline',r:[620,10,250,140],k:'ctr',st:'done',t:'發佈',
- i:{what:'把加工結果寫成一個新的成品版本，再移動「目前版本」的指標。成品由平台自己的程式寫入，資料負責人的程式不碰儲存。',does:['一次把同一個 project 宣告的全部成品一起換版，取材自同一份快照（快照＝某一時點所有現行紀錄的清單）','每個版本內容不可變'],not:['不決定成品的內容'],
- now:'現在只寫檢索索引，沒有快照；版本與目前版本的指標已實作。發佈跨三個儲存不是一次完成的：中途失敗會留下沒人知道的位置（缺口，未設計）。',eng:'發佈（artifact.publish）',basis:'D165、D167；docs/artifact/artifact-management.md 第 3、4 節',png:['diagrams/behavior/sequence-4-publish-current.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png',U+'er-c-10-publish.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-5-publish-failure.png','diagrams/artifact/artifact-4-interfaces.png']}},
+ i:{what:'把加工結果寫成一個新的成品版本，再移動「目前版本」的指標。成品由平台自己的程式寫入，資料負責人的程式不碰儲存。',does:['一份成品的全部部件取同一份快照、一起換版（快照＝某一時點所有現行紀錄的清單）；同一 project 的多份成品是否也一起，待確認','寫入前檢查部件間引用：被引用的鍵不存在就整次不上架','逐部件寫進各自的位置','每個版本內容不可變'],not:['不決定成品的內容與部件清單'],
+ now:'現在只寫一個檢索索引，沒有快照；版本與目前版本的指標已實作。部件、引用檢查已確認、未實作。發佈跨部件、跨三個儲存不是一次完成的：中途失敗會留下沒人知道的位置（缺口，未設計）。',eng:'發佈（artifact.publish）',basis:'D165、D167、D178；docs/artifact/artifact-management.md 第 3、4 節',png:['diagrams/behavior/sequence-4-publish-current.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png',U+'er-c-10-publish.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-5-publish-failure.png','diagrams/artifact/artifact-4-interfaces.png']}},
 {id:'withdraw',p:'pipeline',r:[920,10,250,140],k:'box',st:'conf',t:'撤回',s:'文件不再可用：查詢時排除，必要時實際刪除',
  i:{what:'某份來源文件不再可用。平台用每筆資料的出處判斷哪些已發佈的資料受影響。',does:['一般撤回：查詢時排除，不改任何已發佈的版本，所以立即生效，鎖定的舊版也一樣','安全性撤回：另外從每個還沒清除的版本實際刪掉'],not:['收不回已經交給取用方或送進外部服務的內容'],
  now:'已確認、未實作；撤回這個操作本身也還不存在。加工過程內部的紀錄是否同樣依出處撤回，待決（建議改為依出處）。',eng:'撤回傳播（tombstone）',basis:'A1 1.6；D163；docs/artifact/artifact-management.md 4.5、7.6',png:['diagrams/behavior/swimlane-4-withdraw.png','diagrams/behavior/state-2-record.png']}},
@@ -362,50 +362,55 @@ const NODES=[
  i:{what:'把相關的內容分群。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Cluster',basis:'swimlane-1',png:['diagrams/behavior/swimlane-1-upload-to-access.png']}},
 {id:'synth',p:'builtin',r:[830,250,340,180],k:'box',st:'done',t:'綜合',s:'目前沒有程式，原樣通過',
  i:{what:'跨文件綜合整理。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Synthesize',basis:'swimlane-1',png:['diagrams/behavior/swimlane-1-upload-to-access.png']}},
-{id:'compose',p:'builtin',r:[430,250,340,180],k:'box',st:'done',t:'組裝',s:'把知識排成成品的格式；現在只產生切塊',
- i:{what:'最後一個階段：把整理好的知識排成某種成品格式。內容由資料負責人自己的組裝程式決定（內建的，或自架服務）。',does:['回傳紀錄，不寫入任何儲存','五種紀錄類型：切塊、表格的一列、檔案、關係圖的節點、關係圖的邊','每筆都要附依據，沒有依據不提交'],not:['不連任何儲存；寫入由平台在發佈時做'],
- now:'內建的只產生檢索用的切塊；其他類型已確認、未實作。',eng:'Compose（core.compose.chunks；core/chunk@0、core/row@0、core/file@0、core/graph.node@0、core/graph.edge@0）',basis:'D164；docs/artifact/artifact-management.md 3.2、3.3',png:['diagrams/behavior/sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
+{id:'compose',p:'builtin',r:[430,250,340,180],k:'box',st:'done',t:'組裝',s:'把知識排成成品的部件；現在只產生切塊',
+ i:{what:'最後一個階段：把整理好的知識排成成品的部件。內容由資料負責人自己的組裝程式決定（內建的，或自架服務）；一份成品的部件可以來自不同的組裝程式。',does:['回傳紀錄，不寫入任何儲存','五種紀錄類型：切塊、表格的一列、檔案、關係圖的節點、關係圖的邊','（草案）同一個組裝程式要餵兩個同型別的部件時，以標籤 part 區分；部件間的引用寫在 refs','每筆都要附依據，沒有依據不提交'],not:['不連任何儲存；寫入由平台在發佈時做'],
+ now:'內建的只產生檢索用的切塊；其他類型已確認、未實作。',eng:'Compose（core.compose.chunks；core/chunk@0、core/row@0、core/file@0、core/graph.node@0、core/graph.edge@0）',basis:'D164、D178；docs/artifact/artifact-management.md 3.2、3.3；composite-artifact-impact 2.1',png:['diagrams/behavior/sequence-5-publish-formats.png','diagrams/artifact/artifact-6-composition.png',U+'er-4-artifact-formats.png']}},
 
 /* 第 4 層：發佈 */
 {id:'p1',p:'publish',r:[20,20,260,180],k:'box',st:'conf',t:'檢查待處理',s:'還有沒跑完的單位就拒絕',
  i:{what:'發佈前先確認加工都跑完了。',does:['有待處理的單位時拒絕發佈'],not:[],now:'已確認、未實作。已知疑點：「失敗」的單位不算待處理，可能讓與快照不一致的內容被發佈（從設計文字推論，未驗證）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact/artifact-management.md 3.5、8 第 4 點',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
 {id:'p2',p:'publish',r:[320,20,260,180],k:'box',st:'conf',t:'取同一份快照',s:'記下此刻所有現行紀錄',
- i:{what:'快照＝某一時點所有現行紀錄（編號與版本）的清單。四種格式都從這一份取材。',does:['讓同時看兩種格式的取用方不會看到一邊新、一邊舊'],not:['不保證四種格式在語意上一致（內容由資料負責人負責）'],now:'已確認、未實作；現在發佈當下直接讀，同時進行的加工可能混入。',eng:'snapshot',basis:'D165；G8',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
-{id:'p3',p:'publish',r:[620,20,260,180],k:'box',st:'done',t:'寫檢索索引',s:'每個版本一個新的集合',
- i:{what:'把切塊寫進 Milvus，每個成品版本一個新的集合（collection）。',does:['文字、關鍵字索引、選填的語意向量','出處隨版本一起保存'],not:[],now:'已實作，是目前唯一的格式。',eng:'artifact.publish → Milvus collection dp_<key>_<h>',basis:'A1 第 6 節實作現況',png:['diagrams/behavior/sequence-4-publish-current.png']}},
-{id:'p4',p:'publish',r:[920,20,260,180],k:'box',st:'conf',t:'寫表格、檔案、關係圖',s:'同一份快照，各寫一個新位置',
- i:{what:'另外三種格式各寫進自己的位置。',does:['表格與關係圖：PostgreSQL 每版一個 schema','檔案目錄：MinIO 每版一個前綴，含 index.json','跨筆檢查：同欄型別一致、路徑不重複、邊的兩端都有節點；不合格整次拒絕'],not:[],now:'已確認、未實作；跨筆檢查的細節是提案。',eng:'define-artifact-formats design 3、9',basis:'D162、D167',png:['diagrams/behavior/sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
-{id:'p5',p:'publish',r:[920,250,260,180],k:'box',st:'conf',t:'再比對快照',s:'期間有新資料就整次作廢',
- i:{what:'寫完後再算一次快照，和開始時不同（期間有新資料提交）就整次作廢。',does:['任一格式失敗，整次都不生效'],not:[],now:'已確認、未實作。作廢或當掉時留下的位置沒有登記、不會被清掉（缺口；建議寫入前先登記，失敗時依登記清除）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact/artifact-management.md 4.6、7.7',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
-{id:'p6',p:'publish',r:[620,250,260,180],k:'box',st:'done',t:'記版本、移動目前版本',s:'一個交易內完成；版本不可變',
- i:{what:'每個成品有一個「目前版本」指標。取用方預設跟著它；要能重現時用「名稱@版本」鎖定某一版。',does:['記下版本的位置','移動目前版本','舊版可清除，但不能清除目前版本'],not:[],now:'版本與目前版本已實作。版本記下取材的快照、組裝程式與設定是提案；兩次發佈同時進行會撞號（已知）。',eng:'control.artifacts、artifact_versions；current；artifact.resolve',basis:'A1 第 6 節；D83',png:['diagrams/behavior/state-4-artifact-version.png','diagrams/behavior/sequence-4-publish-current.png']}},
-{id:'p7',p:'publish',r:[320,250,260,180],k:'box',st:'prop',t:'候選版本先審',s:'審核者看過才定稿',
- i:{what:'提案：發佈先產生候選版本，審核者看過才移動目前版本。',does:[],not:[],now:'提案。和「四種格式同一快照」都改同一個發佈函式，兩者怎麼合併還沒設計；誰審核也待決。',eng:'review-before-publish',basis:'D146；design-notes 第 12 節「審核者與發佈流程」',png:['diagrams/behavior/state-4-artifact-version.png','diagrams/behavior/swimlane-1-upload-to-access.png']}},
+ i:{what:'快照＝某一時點所有現行紀錄（編號與版本）的清單。一份成品的全部部件都從這一份取材；同一 project 的多份成品是否也共用一份，待確認。',does:['讓同時看兩個部件的取用方不會看到一邊新、一邊舊','部件間引用的檢查對象一致'],not:['不保證各部件在語意上一致（內容由資料負責人負責；平台只多保證被引用的鍵存在）'],now:'已確認、未實作；現在發佈當下直接讀，同時進行的加工可能混入。',eng:'snapshot',basis:'D165；G8',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
+{id:'pRef',p:'publish',r:[620,20,260,180],k:'box',st:'conf',t:'檢查部件間引用',s:'被引用的鍵不存在就整次不上架',
+ i:{what:'一份成品的部件之間可以互相引用，例如摘要指到關係圖的節點、節點指到表格的列。寫入任何位置之前，平台在紀錄上檢查每個引用。',does:['被引用的部件在這份成品的本次宣告中','該部件本次要發佈的紀錄裡有這個鍵','不合格：整次發佈被拒，列出違反的引用，不建任何位置'],not:['不檢查引用的內容是否合理（由資料負責人負責）','不允許跨成品引用（草案）'],now:'已確認、未實作（D178 第 (3) 點）。引用的寫法（紀錄裡的 refs）與各型別的鍵是草案，待確認。',eng:'引用檢查；payload.refs: [{part, key}]（草案 Q8、Q10）',basis:'D178；composite-artifact-impact 2.4',png:['diagrams/artifact/artifact-6-composition.png','diagrams/artifact/artifact-5-publish-failure.png','diagrams/behavior/sequence-5-publish-formats.png']}},
+{id:'p3',p:'publish',r:[920,20,260,180],k:'box',st:'done',t:'逐部件寫入：檢索索引',s:'每個檢索索引部件一個新的集合',
+ i:{what:'把切塊寫進 Milvus，每個檢索索引部件的每個版本一個新的集合（collection）。',does:['文字、關鍵字索引、選填的語意向量','出處隨版本一起保存'],not:[],now:'已實作；目前一份成品只有一個檢索索引部件。逐部件寫入已確認、未實作。',eng:'artifact.publish → Milvus collection dp_<key>_<h>',basis:'A1 第 6 節實作現況',png:['diagrams/behavior/sequence-4-publish-current.png']}},
+{id:'p4',p:'publish',r:[920,250,260,180],k:'box',st:'conf',t:'逐部件寫入：表格、檔案、關係圖',s:'同一份快照，每個部件寫一個新位置',
+ i:{what:'另外三種型別的部件各寫進自己的位置。',does:['表格與關係圖部件：PostgreSQL 每個部件版本一個 schema','檔案目錄部件：MinIO 每個部件版本一個前綴，含 index.json','跨筆檢查：同欄型別一致、路徑不重複、邊的兩端都有節點；不合格整次拒絕'],not:[],now:'已確認、未實作；跨筆檢查的細節是提案。',eng:'define-artifact-formats design 3、9',basis:'D162、D167、D178',png:['diagrams/behavior/sequence-5-publish-formats.png',U+'er-4-artifact-formats.png']}},
+{id:'p5',p:'publish',r:[620,250,260,180],k:'box',st:'conf',t:'再比對快照',s:'期間有新資料就整次作廢',
+ i:{what:'寫完後再算一次快照，和開始時不同（期間有新資料提交）就整次作廢。',does:['任一個部件失敗，整次都不生效'],not:[],now:'已確認、未實作。作廢或當掉時留下的位置（部件越多越多）沒有登記、不會被清掉（缺口；建議寫入前先登記，失敗時依登記清除）。',eng:'define-artifact-formats design 7',basis:'D165；docs/artifact/artifact-management.md 4.6、7.7',png:['diagrams/behavior/sequence-5-publish-formats.png']}},
+{id:'p6',p:'publish',r:[320,250,260,180],k:'box',st:'done',t:'記版本、移動目前版本',s:'一個交易內完成；版本不可變',
+ i:{what:'每個成品有一個「目前版本」指標。取用方預設跟著它；要能重現時用「名稱@版本」鎖定某一版。',does:['記下版本裡每個部件的位置','移動目前版本','舊版可清除，但不能清除目前版本'],not:[],now:'版本與目前版本已實作。版本記下取材的快照、組裝程式與設定是提案；兩次發佈同時進行會撞號（已知）。',eng:'control.artifacts、artifact_versions；current；artifact.resolve',basis:'A1 第 6 節；D83',png:['diagrams/behavior/state-4-artifact-version.png','diagrams/behavior/sequence-4-publish-current.png']}},
+{id:'p7',p:'publish',r:[20,250,200,180],k:'box',st:'prop',t:'候選版本先審',s:'審核者看過才定稿',
+ i:{what:'提案：發佈先產生候選版本，審核者看過才移動目前版本。',does:[],not:[],now:'提案。候選版本以整份成品（全部部件）為單位。和「成品內全部部件同一快照」都改同一個發佈函式，兩者怎麼合併還沒設計；誰審核也待決。',eng:'review-before-publish',basis:'D146；design-notes 第 12 節「審核者與發佈流程」',png:['diagrams/behavior/state-4-artifact-version.png','diagrams/behavior/swimlane-1-upload-to-access.png']}},
 
 /* 第 3 層：成品儲存 */
-{id:'fIndex',p:'serving',r:[30,30,550,285],k:'store',st:'done',t:'檢索索引',s:'用一句話找最相關的段落（語意加關鍵字）\n例：上次講到良率下降的原因是什麼？\n存在 Milvus',
- i:{what:'像搜尋引擎：給一句話，找出最相關的幾段文字。',does:['組裝交來的切塊：必填文字，其他鍵原樣附在結果上','取用操作：檢索'],not:['檢索的排序品質暫不處理'],now:'已實作，現行唯一的格式。',eng:'檢索索引（retrieval；core/chunk@0；Milvus）',basis:'D162；docs/artifact/artifact-management.md 1.1、3.3',png:[U+'er-4-artifact-formats.png','diagrams/behavior/sequence-1-query.png']}},
-{id:'fTable',p:'serving',r:[620,30,550,285],k:'store',st:'conf',t:'表格',s:'下條件篩選、分組、統計\n例：列出缺陷數大於 10 的批次，依機台計數\n存在 PostgreSQL',
- i:{what:'像試算表：一列一列有欄位的資料。',does:['組裝交來一列：表名與欄值；欄型別由值推得','取用操作：篩選、分組、統計、排序；沒有跨表合併'],not:['不開放任意 SQL'],now:'已確認、未實作。',eng:'RDB（core/row@0；PostgreSQL schema dp_<key>_<h>）',basis:'D162、D166；docs/artifact/artifact-management.md 3.3、5.1',png:[U+'er-4-artifact-formats.png']}},
-{id:'fFiles',p:'serving',r:[30,345,550,285],k:'store',st:'conf',t:'檔案目錄',s:'像翻資料夾一樣逐層瀏覽、打開閱讀\n例：這個專案的 SOP 目錄有哪些文件？\n存在 MinIO',
- i:{what:'像資料夾：一層一層的目錄與檔案。',does:['組裝交來一個檔案：路徑、類型、文字或已存在的檔案','取用操作：列目錄、讀檔（大檔分段讀）'],not:['不發可直接下載的網址（那樣撤回與撤銷就管不到）'],now:'已確認、未實作。',eng:'檔案系統（core/file@0；MinIO artifacts/<h>/ 與 index.json）',basis:'D162、D166',png:[U+'er-4-artifact-formats.png']}},
-{id:'fGraph',p:'serving',r:[620,345,550,285],k:'store',st:'conf',t:'關係圖',s:'從一個點沿著關係走\n例：機台 A 用到哪些零件？\n存在 PostgreSQL（一般的表）',
- i:{what:'點與線：東西是點，關係是線。',does:['組裝交來節點（自訂 key、種類）與邊（從哪個 key 到哪個 key）','取用操作：依種類與屬性找點、沿關係走 1–5 步'],not:['不另起圖資料庫；多步查詢較慢，用步數上限控制'],now:'已確認、未實作。',eng:'Graph（core/graph.node@0、core/graph.edge@0；nodes、edges 表）',basis:'D162、D167',png:[U+'er-4-artifact-formats.png']}},
+{id:'fIndex',p:'serving',r:[30,30,550,190],k:'store',st:'done',t:'檢索索引',s:'部件型別：用一句話找最相關的段落\n例：上次講到良率下降的原因是什麼？\n存在 Milvus',
+ i:{what:'一種部件型別。像搜尋引擎：給一句話，找出最相關的幾段文字。一份成品可以有多個檢索索引部件（例如原文段落、群組摘要），各有名稱。',does:['組裝交來的切塊：必填文字，其他鍵原樣附在結果上','取用操作：檢索'],not:['檢索的排序品質暫不處理'],now:'已實作，現行唯一的部件型別；目前一份成品只有一個。',eng:'檢索索引（retrieval；core/chunk@0；Milvus）',basis:'D162；docs/artifact/artifact-management.md 1.1、3.3',png:[U+'er-4-artifact-formats.png','diagrams/behavior/sequence-1-query.png']}},
+{id:'fTable',p:'serving',r:[620,30,550,190],k:'store',st:'conf',t:'表格',s:'部件型別：下條件篩選、分組、統計\n例：列出缺陷數大於 10 的批次，依機台計數\n存在 PostgreSQL',
+ i:{what:'一種部件型別。像試算表：一列一列有欄位的資料。',does:['組裝交來一列：表名與欄值；欄型別由值推得','取用操作：篩選、分組、統計、排序；沒有跨表合併'],not:['不開放任意 SQL'],now:'已確認、未實作。',eng:'RDB（core/row@0；PostgreSQL schema dp_<key>_<h>）',basis:'D162、D166；docs/artifact/artifact-management.md 3.3、5.1',png:[U+'er-4-artifact-formats.png']}},
+{id:'fFiles',p:'serving',r:[30,240,550,190],k:'store',st:'conf',t:'檔案目錄',s:'部件型別：逐層瀏覽、打開閱讀\n例：這個專案的 SOP 目錄有哪些文件？\n存在 MinIO',
+ i:{what:'一種部件型別。像資料夾：一層一層的目錄與檔案。',does:['組裝交來一個檔案：路徑、類型、文字或已存在的檔案','取用操作：列目錄、讀檔（大檔分段讀）'],not:['不發可直接下載的網址（那樣撤回與撤銷就管不到）'],now:'已確認、未實作。',eng:'檔案系統（core/file@0；MinIO artifacts/<h>/ 與 index.json）',basis:'D162、D166',png:[U+'er-4-artifact-formats.png']}},
+{id:'fGraph',p:'serving',r:[620,240,550,190],k:'store',st:'conf',t:'關係圖',s:'部件型別：從一個點沿著關係走\n例：機台 A 用到哪些零件？\n存在 PostgreSQL（一般的表）',
+ i:{what:'一種部件型別。點與線：東西是點，關係是線。',does:['組裝交來節點（自訂 key、種類）與邊（從哪個 key 到哪個 key）','取用操作：依種類與屬性找點、沿關係走 1–5 步'],not:['不另起圖資料庫；多步查詢較慢，用步數上限控制'],now:'已確認、未實作。',eng:'Graph（core/graph.node@0、core/graph.edge@0；nodes、edges 表）',basis:'D162、D167',png:[U+'er-4-artifact-formats.png']}},
+{id:'fCompose',p:'serving',r:[30,450,1140,190],k:'box',st:'conf',t:'一份成品的組成（GraphRAG 例子）',s:'成品 demo-fab/graphrag ＝ 關係圖 entities ＋ 表格 attributes ＋ 檢索索引 passages、communities\n部件之間互相引用；取用許可、版本都以整份成品為單位',
+ i:{what:'一份成品由若干部件組成。例（內容虛構）：GraphRAG 成品有四個部件：entities（關係圖：機台、零件等實體與關係）、attributes（表格：機台的屬性）、passages（檢索索引：原文段落，由內建組裝程式產生）、communities（檢索索引：每個實體群組的摘要）。摘要引用關係圖的節點，節點引用表格的列；原文段落由內建組裝程式產生，不帶引用（Q20）。',does:['資料負責人直接宣告部件清單：每個部件有名稱、型別、由哪個組裝程式產生；同型別可有多個','每個部件存在自己的位置：兩個檢索索引部件各一個 Milvus 集合，關係圖與表格各一個 PostgreSQL schema','發佈時檢查引用：被引用的鍵不存在就整次不上架','有這份成品的取用許可，四個部件都讀得到；沒有就一個都讀不到','典型的取用：檢索 communities → 沿引用到 entities（提案）→ 沿關係走 → 讀 attributes 的屬性；每一步各記一筆取用紀錄'],not:['平台不認識「GraphRAG」這個名稱（不做成品樣板）','不能只給某一個部件的取用許可：要給不同範圍就拆成不同成品','不能跨成品引用（草案）'],
+ now:'方向與四點已確認、未實作（D178，需求方 2026-12-10）：同型別可多個部件、取用許可只到成品、部件間引用在發佈時檢查、不做樣板。紀錄怎麼對到部件、引用的寫法、位置命名、新的資料表、沿引用走的查法都是草案，待確認（Q5–Q23）。現行程式一份成品只有一個檢索索引部件。',eng:'artifact（成品）＝ parts（成品部件）；artifact.define(project, name, parts=[{name, type, composer, label}])；refs: [{part, key}]',basis:'D178；docs/artifact/composite-artifact-impact.md 1.1、第 2 節',png:['diagrams/artifact/artifact-6-composition.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/artifact/artifact-2-components.png']}},
 
 /* 第 3 層：存取層 */
-{id:'aOps',p:'access',r:[15,20,210,180],k:'box',st:'done',t:'固定操作',s:'九種；檢索、追溯已有',
- i:{what:'取用方不能送任意查詢，只能用固定的操作，所有操作回傳同一種形狀，每筆帶編號、成品與版本、來源 project、審核狀態、原文位置。',does:['查目錄、看成品裡有什麼','檢索（檢索索引）','篩選統計（表格）','列目錄、讀檔（檔案目錄）','找點、沿關係走（關係圖）','追溯：由一筆結果追回原文位置'],not:['不生成答案'],
- now:'固定操作的原則已確認；檢索與追溯已實作，其他七種的形狀是提案。給 agent 用的工具定義由誰維護待確認（傾向交給 agent 團隊）。',eng:'query 的 op：describe、search、select、list、read、match、traverse；discover、trace',basis:'D166、D168–D171；docs/artifact/artifact-management.md 5.1',png:['diagrams/behavior/sequence-1-query.png']}},
+{id:'aOps',p:'access',r:[15,20,210,180],k:'box',st:'done',t:'固定操作',s:'依部件型別；檢索、追溯已有',
+ i:{what:'取用方不能送任意查詢，只能用固定的操作，所有操作回傳同一種形狀，每筆帶編號、成品與版本、來源 project、審核狀態、原文位置。操作依部件的型別而定。',does:['查目錄、看成品有哪些部件與各部件裡有什麼','檢索（檢索索引部件）','篩選統計（表格部件）','列目錄、讀檔（檔案目錄部件）','找點、沿關係走（關係圖部件）','（提案）指定部件：請求帶 part；成品有多個同型別部件時必填','（提案）沿引用走 follow：沿一筆的引用到另一個部件，或以鍵直接查','追溯：由一筆結果追回原文位置'],not:['不生成答案'],
+ now:'固定操作的原則已確認；檢索與追溯已實作，其他七種的形狀、指定部件、follow 是提案。給 agent 用的工具定義由誰維護待確認（傾向交給 agent 團隊）。',eng:'query 的 op：describe、search、select、list、read、match、traverse、follow（提案）；request.part（提案）；discover、trace',basis:'D166、D168–D171、D178；docs/artifact/artifact-management.md 5.1；composite-artifact-impact 2.4、2.5',png:['diagrams/behavior/sequence-1-query.png']}},
 {id:'a1',p:'access',r:[252,20,210,180],k:'box',st:'done',t:'① 身分與許可',s:'是成員、有許可才往下；每次即時查',
- i:{what:'第一道關卡。',does:['呼叫者（與被代表的人）必須是調取 project 的成員','該 project 對這個成品要有取用許可','沒上目錄又沒許可的成品，回應與「不存在」無法區分','撤銷許可立即生效'],not:['不看 token 裡夾帶的授權'],now:'已實作。但呼叫者身分目前是傳入的字串，還沒驗證；被代表的人由對方自填，只能檢查是否為成員。',eng:'access.query：members、grants；D94、D104',basis:'A1 7.2、7.3 第 3 點',png:['diagrams/behavior/sequence-1-query.png','diagrams/behavior/swimlane-3-grant.png']}},
+ i:{what:'第一道關卡。',does:['呼叫者（與被代表的人）必須是調取 project 的成員','該 project 對這個成品要有取用許可（涵蓋成品的全部部件與全部版本）','沒上目錄又沒許可的成品，回應與「不存在」無法區分','撤銷許可立即生效'],not:['不看 token 裡夾帶的授權'],now:'已實作。但呼叫者身分目前是傳入的字串，還沒驗證；被代表的人由對方自填，只能檢查是否為成員。',eng:'access.query：members、grants；D94、D104',basis:'A1 7.2、7.3 第 3 點',png:['diagrams/behavior/sequence-1-query.png','diagrams/behavior/swimlane-3-grant.png']}},
 {id:'a2',p:'access',r:[489,20,210,180],k:'box',st:'done',t:'② 解析版本',s:'跟隨目前版本，或鎖定某一版',
  i:{what:'決定這次讀哪一版。',does:['跟隨目前版本、鎖定的版本，或翻頁時記下的版本','已清除的版本回「已清除」'],not:[],now:'跟隨與鎖定已實作；翻頁與「已清除」是提案。',eng:'artifact.resolve',basis:'D83、D172',png:['diagrams/behavior/state-4-artifact-version.png']}},
 {id:'a3',p:'access',r:[726,20,210,180],k:'box',st:'prop',t:'③ 檢查請求',s:'放在許可之後，錯誤訊息才不洩漏內容',
- i:{what:'檢查操作和參數合不合規。',does:['操作是否屬於這種格式、名稱與參數是否合規'],not:[],now:'提案。',eng:'access-four-formats design 5',basis:'D172',png:['diagrams/artifact/artifact-2-components.png']}},
+ i:{what:'檢查操作和參數合不合規。',does:['指定的部件是否在這份成品裡（只有一個該型別的部件時可省略）','操作是否屬於該部件的型別','名稱與參數是否合規'],not:[],now:'提案（指定部件為 D178 的草案）。',eng:'access-four-formats design 5；request.part',basis:'D172、D178',png:['diagrams/artifact/artifact-2-components.png']}},
 {id:'a4',p:'access',r:[963,20,210,180],k:'box',st:'conf',t:'④ 排除已撤回',s:'依每筆出處排除；鎖定的舊版也生效',
- i:{what:'在儲存的查詢裡就把已撤回、被審核標為有問題的資料排除。',does:['取該 project 已撤回的編號，排除出處與它有交集的資料','不改寫已發佈的版本，所以立即生效'],not:[],now:'已確認、未實作；現在查詢不排除已撤回的來源。存取層要多一項「讀撤回狀態」的權限，帳號設計待定。',eng:'lineage_ids；D163',basis:'docs/artifact/artifact-management.md 4.5；architecture/README.md 第 5 節第 10 項',png:['diagrams/behavior/swimlane-4-withdraw.png']}},
+ i:{what:'在儲存的查詢裡就把已撤回、被審核標為有問題的資料排除。',does:['取該 project 已撤回的編號，排除出處與它有交集的資料','不改寫已發佈的版本，所以立即生效','（草案）引用的目標全部看不到時，從回傳的引用拿掉，不透露被撤回的鍵'],not:[],now:'已確認、未實作；現在查詢不排除已撤回的來源。存取層要多一項「讀撤回狀態」的權限，帳號設計待定。',eng:'lineage_ids；D163',basis:'docs/artifact/artifact-management.md 4.5；architecture/README.md 第 5 節第 10 項',png:['diagrams/behavior/swimlane-4-withdraw.png']}},
 {id:'a5',p:'access',r:[963,250,210,180],k:'box',st:'done',t:'⑤ 套用條件',s:'查詢文字、篩選條件',
- i:{what:'套用呼叫者給的條件。',does:['查詢文字、篩選條件、目錄、節點種類'],not:[],now:'檢索的查詢文字已實作；其他格式的條件是提案。',eng:'request',basis:'D172',png:['diagrams/behavior/sequence-1-query.png']}},
+ i:{what:'套用呼叫者給的條件。',does:['查詢文字、篩選條件、目錄、節點種類'],not:[],now:'檢索的查詢文字已實作；其他型別的條件是提案。',eng:'request',basis:'D172',png:['diagrams/behavior/sequence-1-query.png']}},
 {id:'a6',p:'access',r:[726,250,210,180],k:'box',st:'prop',t:'⑥ 分組與統計',s:'只算第 4、5 步留下的資料',
  i:{what:'表格的分組、統計，以及目錄、成品概要的計算。',does:['只作用在已排除撤回後的資料上，已撤回的列不會被計數透露'],not:[],now:'提案。',eng:'合成項目（based_on）',basis:'D166、D170',png:['diagrams/artifact/artifact-2-components.png']}},
 {id:'a7',p:'access',r:[489,250,210,180],k:'box',st:'prop',t:'⑦ 排序、分頁、上限',s:'每頁最多 100 筆；單次 10 秒',
@@ -417,7 +422,7 @@ const NODES=[
 {id:'cMembers',p:'control',r:[20,20,370,190],k:'box',st:'done',t:'專案與成員',s:'資料管理 project、調取 project、成員名單',
  i:{what:'兩種 project：資料管理 project（擁有文件）與調取 project（取用方）。',does:['成員名單','部門預設的調取 project（成員由 HR 自動同步）'],not:['沒有「負責人」欄位'],now:'project 與成員已實作；與 HR 同步未實作。',eng:'control.data_projects、members',basis:'design-notes 2.1',png:[U+'er-c-02-control-plane.png']}},
 {id:'cGrant',p:'control',r:[415,20,370,190],k:'ctr',st:'done',t:'取用許可',
- i:{what:'「某個調取 project 可以取用某個成品」的授權，涵蓋該成品所有版本。由成品所屬資料管理 project 的簽核人員核准，帶用途與到期日。平台不處理機密等級，誰能拿只看它。',does:['申請、簽核、寫入','每次取用即時檢查','撤銷、到期'],not:['不是複本：撤銷後取用方就拿不到，平台這邊不留殘留副本'],
+ i:{what:'「某個調取 project 可以取用某個成品」的授權，涵蓋該成品所有版本與全部部件（不能只給一個部件）。由成品所屬資料管理 project 的簽核人員核准，帶用途與到期日。平台不處理機密等級，誰能拿只看它。',does:['申請、簽核、寫入','每次取用即時檢查','撤銷、到期'],not:['不是複本：撤銷後取用方就拿不到，平台這邊不留殘留副本'],
  now:'現在只有（調取 project, 成品）兩欄，由平台直接寫入；申請、簽核、用途、到期、撤銷都未實作。',eng:'Grant（control.grants）',basis:'design-notes 2.1–2.5；D177',png:['diagrams/behavior/swimlane-3-grant.png','diagrams/behavior/state-5-grant.png']}},
 {id:'cCatalog',p:'control',r:[810,20,370,190],k:'box',st:'done',t:'目錄',s:'看得到有哪些成品；看不到內容；可不上目錄',
  i:{what:'全公司可見的成品清單，讓取用方知道可以申請什麼。',does:['名稱、負責的 project','資料負責人可選擇不上目錄'],not:['不透露內容，也不透露表名、欄名等形狀（要有許可才看得到）'],now:'「是否上目錄」已實作；查目錄的操作是提案。目錄的「描述」欄位還沒有。',eng:'catalog；catalog_listed；discover',basis:'design-notes 2.3；D104、D169',png:['diagrams/behavior/swimlane-3-grant.png']}},
@@ -517,7 +522,7 @@ const EDGES=[
 {f:'extract',t:'densify',l:'',st:'done'},{f:'densify',t:'cluster',l:'',st:'done'},{f:'cluster',t:'synth',l:'',st:'done'},{f:'synth',t:'compose',l:'',st:'done'},
 {f:'compose',t:'x-pub',l:'',st:'done'},
 /* 發佈裡 */
-{f:'p1',t:'p2',l:'',st:'conf'},{f:'p2',t:'p3',l:'',st:'conf'},{f:'p3',t:'p4',l:'',st:'conf'},{f:'p4',t:'p5',l:'',st:'conf'},{f:'p5',t:'p6',l:'',st:'conf'},
+{f:'p1',t:'p2',l:'',st:'conf'},{f:'p2',t:'pRef',l:'',st:'conf'},{f:'pRef',t:'p3',l:'',st:'conf'},{f:'p3',t:'p4',l:'',st:'conf'},{f:'p4',t:'p5',l:'',st:'conf'},{f:'p5',t:'p6',l:'',st:'conf'},
 {f:'p7',t:'p6',l:'定稿才移動',st:'prop'},
 /* 存取層裡 */
 {f:'aOps',t:'a1',l:'',st:'done'},{f:'a1',t:'a2',l:'',st:'done'},{f:'a2',t:'a3',l:'',st:'prop'},{f:'a3',t:'a4',l:'',st:'prop'},{f:'a4',t:'a5',l:'',st:'conf'},
@@ -536,35 +541,37 @@ const TOURS=[
  ['upload','存原件','上傳入口先存一份不可變的原件，記下負責人與文件版本。之後每一筆加工結果都追得回這份原件。'],
  ['runtime','切成處理單位','執行器把工作切成處理單位（例如一份文件），依序交給各階段的加工程式；每個單位做完就提交，輸入沒變就略過。'],
  ['extract','抽取','11 個內建加工程式把頁面、表格、圖片、標記拆成一筆筆紀錄，每筆記下在原文哪一頁、哪個位置。這些程式由平台團隊撰寫與審核。'],
- ['compose','組裝','經過精煉（再經過目前原樣通過的歸類、綜合），組裝把知識排成成品的格式。現在只產生檢索用的切塊。'],
+ ['compose','組裝','經過精煉（再經過目前原樣通過的歸類、綜合），組裝把知識排成成品的部件。現在只產生檢索用的切塊。'],
  ['invariants','提交前檢查','每一筆結果提交前都要過規則檢查：有沒有依據、每個輸入有沒有被交代、格式對不對。不合格的不提交。'],
  ['wRecords','存進自己的工作區','合格的紀錄存在這個資料管理 project 自己的工作區，不和別的 project 混放。取用方讀不到這裡。'],
  ['publish','發佈','資料負責人決定發佈。平台把組裝的結果寫成一個新的成品版本，再移動「目前版本」。'],
- ['fIndex','成品：檢索索引','現在的成品是檢索索引。另外三種格式見導覽路線 ②。'],
+ ['fIndex','成品：檢索索引','現在的成品只有一個檢索索引部件。成品是四種型別部件的組合（例如 GraphRAG），見導覽路線 ②。'],
  ['a1','有人來取用','取用方的系統來查詢。存取層先確認呼叫者是調取 project 的成員、而且有這個成品的取用許可，每次都即時查。'],
  ['accessLog','記一筆取用紀錄','每次取用記一筆：誰、查了什麼、拿到哪些項目。寫不進去，這次取用就失敗。（設計已確認；現在記在舊的 audit 表。）'],
  ['agent','交到取用方手上','結果交回 Agent 系統或其他應用，每筆帶出處：哪份文件、哪一頁。之後怎麼用，是對方團隊的事。']]},
 {t:'成品怎麼存、怎麼給',s:[
- ['serving','成品是什麼','成品＝資料負責人發佈給別人取用的資料。需求方從「agent 會怎麼用資料」反推出四種格式，每種對應一種取用方式；四種只落在三個儲存服務上，不另加新服務。'],
- ['fIndex','① 檢索索引','用一句話找最相關的幾段文字。存在 Milvus。這是目前唯一已實作的格式。'],
+ ['serving','成品是部件的組合','成品＝資料負責人發佈給別人取用的資料。需求方從「agent 會怎麼用資料」反推出四種基本型別：檢索索引、表格、檔案目錄、關係圖，每種對應一種取用方式。一份成品由若干「成品部件」組成，每個部件屬於其中一種型別，同型別可以有多個。四種型別只落在三個儲存服務上，不另加新服務。（2026-12-10 需求方確認方向，尚未實作；現在一份成品只有一個檢索索引。）'],
+ ['fCompose','例子：一份 GraphRAG 成品','GraphRAG 成品有四個部件：entities（關係圖）、attributes（表格）、passages 與 communities（兩個檢索索引）。摘要引用關係圖的節點，節點引用表格的列。取用許可、版本、目錄都以整份成品為單位：有許可四個部件都讀得到，沒有就一個都讀不到；要給不同對象不同範圍，就拆成不同成品。平台不認識「GraphRAG」這個名稱，資料負責人直接宣告部件清單。'],
+ ['fIndex','① 檢索索引','用一句話找最相關的幾段文字。存在 Milvus，每個部件一個集合。這是目前唯一已實作的型別。'],
  ['fTable','② 表格','下條件篩選、分組、統計。存在 PostgreSQL。表名、欄名由資料負責人決定，欄型別由值推得。'],
- ['fFiles','③ 檔案目錄','像翻資料夾一樣逐層瀏覽、打開閱讀。存在 MinIO，每個版本一個前綴與一份清單。'],
+ ['fFiles','③ 檔案目錄','像翻資料夾一樣逐層瀏覽、打開閱讀。存在 MinIO，每個部件版本一個前綴與一份清單。'],
  ['fGraph','④ 關係圖','從一個點沿著關係走。也放在 PostgreSQL（一般的表），不另起圖資料庫；代價是多步查詢較慢，以步數上限控制。'],
- ['compose','內容由誰決定','成品裡裝什麼，由資料負責人自己的組裝程式決定。它只「回傳」紀錄，不「寫入」任何儲存，也拿不到儲存帳號。平台收到後補上必備欄位（編號、審核狀態、出處等），程式自己設定不了。'],
- ['publish','由平台寫入','發佈由平台自己的程式寫進三個儲存。一次發佈把同一個 project 宣告的全部成品一起換版。'],
+ ['compose','內容由誰決定','成品裡裝什麼、分成哪些部件，由資料負責人決定；部件可以來自不同的組裝程式。組裝程式只「回傳」紀錄，不「寫入」任何儲存，也拿不到儲存帳號。平台收到後補上必備欄位（編號、審核狀態、出處等），程式自己設定不了。（草案：同一個組裝程式餵兩個同型別部件時，紀錄帶標籤區分；引用寫在紀錄的 refs。）'],
+ ['publish','由平台寫入','發佈由平台自己的程式逐部件寫進三個儲存。一份成品的全部部件一起換版；同一 project 的多份成品是否也一起換版，待需求方確認。'],
  ['p1','發佈第 1 步','還有沒跑完的處理單位，就拒絕發佈。'],
- ['p2','發佈第 2 步：同一份快照','記下此刻所有現行紀錄。四種格式都從這一份取材，同時看兩種格式的取用方不會看到一邊新一邊舊。平台只保證「取材自同一快照」，語意上是否一致由資料負責人負責。'],
- ['p4','發佈第 3 步：寫入','每種格式各寫進一個新位置。跨筆的檢查（同欄型別一致、路徑不重複、邊的兩端都有節點）不合格，整次發佈被拒，所有目前版本都不動。'],
- ['p5','發佈第 4 步：再比對','寫完再算一次快照，期間有新資料就整次作廢。缺口：三個儲存的寫入不是一次完成的，中途當掉會留下沒人知道的位置（建議先登記再寫，失敗時依登記清除，待決定）。'],
- ['p6','發佈第 5 步：換版','在一個資料庫交易內記下版本、移動目前版本。版本內容不可變。取用方預設跟隨目前版本；要能重現時用「名稱@版本」鎖定。舊版可清除，但不能清除目前版本；保留多久先不做。'],
- ['p7','（提案）先審再定稿','另有提案：先產生候選版本，審核者看過才移動目前版本。它和四種格式的發佈改的是同一個函式，還沒整合；誰審核待決。'],
- ['withdraw','撤回','文件不再可用時，平台依每筆資料記下的出處判斷受影響的資料。一般撤回：查詢時排除，不改已發佈的版本，所以立即生效，鎖定的舊版也一樣。安全性撤回：另外實際刪除。'],
- ['a4','撤回在取用時生效','存取層在每次查詢裡就把出處碰到已撤回文件的資料排除。這是取用時的第 4 道關卡。'],
- ['aOps','只開固定操作','取用方不能送任意 SQL 或圖查詢，只能用固定操作：查目錄、看概要、檢索、篩選統計、列目錄、讀檔、找點、沿關係走、追溯。這樣「排除撤回、先過濾再統計、每次記錄」才能由平台保證。代價：表格沒有跨表合併，需要時請資料負責人在組裝時做好寬表。'],
- ['a1','每次檢查取用許可','每一個操作都走同一條關卡，第一道就是：是成員、有許可。沒上目錄又沒許可的成品，回應與「不存在」一樣。'],
+ ['p2','發佈第 2 步：同一份快照','記下此刻所有現行紀錄。一份成品的全部部件都從這一份取材，同時看兩個部件的取用方不會看到一邊新一邊舊。平台只保證「取材自同一快照」與「被引用的鍵存在」，語意上是否一致由資料負責人負責。'],
+ ['pRef','發佈第 3 步：檢查部件間引用','寫入任何位置之前，平台在紀錄上檢查每個引用：被引用的部件在這份成品裡、而且有這個鍵。任一不合格，整次發佈被拒，列出違反的引用，所有目前版本都不動。（已確認、未實作；引用的寫法是草案。）'],
+ ['p4','發佈第 4 步：逐部件寫入','每個部件各寫進一個新位置。部件內的跨筆檢查（同欄型別一致、路徑不重複、邊的兩端都有節點）不合格，整次發佈被拒。'],
+ ['p5','發佈第 5 步：再比對','寫完再算一次快照，期間有新資料就整次作廢。缺口：跨部件、跨三個儲存的寫入不是一次完成的，中途當掉會留下沒人知道的位置，部件越多越多（建議先登記再寫，失敗時依登記清除，待決定）。'],
+ ['p6','發佈第 6 步：換版','在一個資料庫交易內記下版本（含每個部件的位置）、移動目前版本。版本內容不可變。取用方預設跟隨目前版本；要能重現時用「名稱@版本」鎖定。舊版可清除（刪掉全部部件的位置），但不能清除目前版本；保留多久先不做。'],
+ ['p7','（提案）先審再定稿','另有提案：先產生候選版本（含全部部件），審核者看過才移動目前版本。它和部件的發佈改的是同一個函式，還沒整合；誰審核待決。'],
+ ['withdraw','撤回','文件不再可用時，平台依每筆資料記下的出處判斷受影響的資料，及於每個部件。一般撤回：查詢時排除，不改已發佈的版本，所以立即生效，鎖定的舊版也一樣。安全性撤回：另外實際刪除。'],
+ ['a4','撤回在取用時生效','存取層在每次查詢裡就把出處碰到已撤回文件的資料排除。這是取用時的第 4 道關卡。草案：引用的目標全部看不到時，從回傳的引用拿掉，不透露被撤回的鍵。'],
+ ['aOps','只開固定操作','取用方不能送任意 SQL 或圖查詢，只能用依部件型別的固定操作：查目錄、看概要、檢索、篩選統計、列目錄、讀檔、找點、沿關係走、追溯；提案另有「指定部件」與「沿引用走」。這樣「排除撤回、先過濾再統計、每次記錄」才能由平台保證。代價：表格沒有跨表合併；GraphRAG 式的取用要連續呼叫幾次。'],
+ ['a1','每次檢查取用許可','每一個操作都走同一條關卡，第一道就是：是成員、有許可。許可涵蓋整份成品的全部部件。沒上目錄又沒許可的成品，回應與「不存在」一樣。'],
  ['a8','最後：記一筆','第 8 道關卡寫取用紀錄，被拒、出錯、逾時也記，寫不進去就失敗。'],
- ['accessLog','取用紀錄記什麼','記查詢內容本身與回傳項目的編號、筆數、耗時；不記回傳內容（記了就成為不受撤回影響的副本）。它是存取層直接寫入的資料儲存，不是另外的程式。誰能讀、保留多久，待決。'],
- ['serving','待確認的題目','要請需求方決定的：這套成品系統要不要合稱一個子系統；本期先做檢索索引加共通部分，還是四種全做；取用介面的網路形式（REST 或 MCP）與身分驗證；固定操作夠不夠；撤回規則是否在加工過程內也改為依出處；發佈中途失敗怎麼清理；同一 project 內給不同對象不同範圍時要拆成品還是拆 project。']]},
+ ['accessLog','取用紀錄記什麼','記查詢內容本身與回傳項目的編號、筆數、耗時；草案另記部件名與型別。不記回傳內容（記了就成為不受撤回影響的副本）。它是存取層直接寫入的資料儲存，不是另外的程式。誰能讀、保留多久，待決。'],
+ ['serving','待確認的題目','要請需求方決定的：同一 project 的多份成品是否同一快照一起發佈；紀錄怎麼對到部件、引用的寫法、要不要「沿引用走」的查法、本期先做哪幾種型別（見成品部件的影響盤點第 5 節 Q5–Q23）；這套成品系統要不要合稱一個子系統；取用介面的網路形式（REST 或 MCP）與身分驗證；固定操作夠不夠；撤回規則是否在加工過程內也改為依出處；發佈中途失敗怎麼清理。']]},
 {t:'資料負責人自架的加工服務怎麼接進來',s:[
  ['svcOwner','誰來架','某個資料管理 project 的負責人（服務擁有者）想用自己的方法加工自己的文件。他用平台提供的範本，把加工程式包成一個網路服務，架在自己的主機上。'],
  ['pluginSvc','服務在平台之外','服務在平台之外，自己持有模型的金鑰。平台只呼叫它、監控它，不管它內部用哪個模型、什麼方法（需求方已確認）。它不拿平台的儲存帳號，也不回頭呼叫平台。'],
@@ -599,7 +606,8 @@ const GLOSS=[
 ['出處','每筆資料記下它由哪些上游紀錄、哪份文件哪一頁產生。工程名稱 lineage。'],
 ['撤回','某份文件不再可用。平台依出處排除受影響的資料。'],
 ['目前版本','每個成品指向最新版本的指標。工程名稱 current。'],
-['快照','某一時點所有現行紀錄的清單；一次發佈的四種格式都從同一份取材。']
+['快照','某一時點所有現行紀錄的清單；一份成品的全部部件都從同一份取材。'],
+['成品部件','成品的組成部分，工程名稱 part。每個部件屬於四種型別之一（檢索索引、表格、檔案目錄、關係圖）；一份成品由若干部件組成，取用許可只到整份成品。（Extract 階段的「部件」是另一回事：加工程式拆開的子步驟。）']
 ];
 
 /* ---------- 建立索引與座標 ---------- */
@@ -770,19 +778,19 @@ const ER={
  dagster:{d:'排程器的紀錄存在它自己的資料庫，平台只用到三個概念：每個加工程式一個排程節點（提案）、每個處理單位一個分割、每次觸發一筆執行。它讀平台的 project 清單、各 project 的執行紀錄與服務註冊表，不存任何知識內容。',er:['er-c-06-dagster.png']},
  gatewayLog:{d:'每次呼叫模型記一筆：哪個 project、哪個模型、有沒有用到快取、什麼時候；不記送出的內容。呼叫結果的快取另外放在各資料管理 project 自己的工作區。',er:['er-c-03-gateway.png']},
  gateway:{d:'模型閘道自己寫閘道紀錄（全平台一張）；呼叫結果的快取經儲存介面寫在呼叫方那個資料管理 project 的工作區，呼叫方不是資料管理 project 時不讀也不寫快取。',er:['er-c-03-gateway.png']},
- controlDb:{d:'全平台一個的管理資料庫：使用者、兩種 project、成員、取用許可、成品與成品版本、專案設定、閘道紀錄；服務註冊表已確認、未實作。表之間只靠名稱相連，資料庫裡沒有外鍵。',er:['er-3-control-plane.png','er-c-02-control-plane.png']},
+ controlDb:{d:'全平台一個的管理資料庫：使用者、兩種 project、成員、取用許可、成品與成品版本、專案設定、閘道紀錄；服務註冊表已確認、未實作；成品的部件清單與部件版本兩張表是提案（每份成品有多個部件，每個版本的每個部件一列，記它的位置），取用許可仍只對到成品。表之間只靠名稱相連，資料庫裡沒有外鍵。',er:['er-3-control-plane.png','er-c-02-control-plane.png']},
  control:{d:'管理中心寫入使用者、資料管理 project、調取 project、成員與取用許可。一個調取 project 有多位成員、多筆取用許可；每筆許可只記一個成品名稱，寫入時不檢查成品是否存在。成員名稱是自由文字，不對到使用者表。',er:['er-c-02-control-plane.png','er-3-control-plane.png']},
  pipeline:{d:'這一塊裡只有發佈、儲存介面、專案設定、服務註冊四個元件擁有資料，其他元件都經儲存介面讀寫。各元件的 ER 圖請點進去看；下面兩張是這一塊用到的資料總圖與對照表。',er:['er-2-data-project.png','er-c-01-index.png']},
- access:{d:'存取層讀成員、取用許可、成品版本與四種格式的內容；撤回只讀紀錄的撤回狀態、不讀內容。每次取用直接寫一筆取用紀錄（已確認、未實作；現在寫在舊的 audit 表）。',er:['er-c-04-access-layer.png','er-c-05-access-log.png']},
+ access:{d:'存取層讀成員、取用許可、成品版本與各部件（四種型別）的內容；撤回只讀紀錄的撤回狀態、不讀內容。每次取用直接寫一筆取用紀錄（已確認、未實作；現在寫在舊的 audit 表）。',er:['er-c-04-access-layer.png','er-c-05-access-log.png']},
  workspace:{d:'每個資料管理 project 一個 PostgreSQL schema 加一個 MinIO bucket：紀錄（每個編號保留全部修訂版，並記下由哪些上游紀錄而來）、執行紀錄（每個加工程式×處理單位一列）、模型呼叫快取，以及原件與衍生檔案。一筆紀錄最多指向一個檔案。',er:['er-2-data-project.png','er-c-11-storage.png']},
- serving:{d:'每個成品版本在三個儲存服務各有一個位置：檢索索引在 Milvus，表格與關係圖在 PostgreSQL，檔案目錄在 MinIO。每一筆都帶來源紀錄的編號與出處，可對回工作區的紀錄。四種格式只有檢索索引已實作。',er:['er-4-artifact-formats.png','er-c-10-publish.png']},
+ serving:{d:'一份成品的每個部件、每個版本各有一個位置：檢索索引部件在 Milvus，表格與關係圖部件在 PostgreSQL，檔案目錄部件在 MinIO。每一筆都帶來源紀錄的編號與出處，可對回工作區的紀錄；另帶部件間引用（refs）與被引用時的鍵（key），是提案。四種型別只有檢索索引已實作。ER 圖上方是管理資料庫的三張表：成品版本（每個版本記取材的快照，全部部件同一快照，已確認、未實作）底下多一張部件版本表（提案），每個部件一列，記型別、位置、由哪個組裝程式與設定產生；部件清單（現行宣告）另一張表（提案）。下方是部件版本指向的四種位置。',er:['er-4-artifact-formats.png','er-c-10-publish.png']},
  accessLog:{d:'一張只追加的表，每次呼叫一筆：時間、誰、哪個調取 project、代表誰、什麼操作、請求的成品與解析到的版本、查詢內容、結果狀態、回傳項目的編號與筆數、大小、耗時。回傳項目的編號可對回成品裡的項目；不記回傳內容。',er:['er-c-05-access-log.png']},
  extract:{none:1,d:'11 個抽取程式都沒有自己的儲存：輸出經框架提交成工作區的紀錄，頁面影像與圖片存成衍生檔案；它們讀專案設定，模型與 OCR 的結果經閘道快取。',ref:['storage','profile'],er:['er-c-15-extract.png']},
- compose:{none:1,d:'組裝只回傳紀錄、不寫任何儲存；它回傳的紀錄類型決定落到四種格式的哪一種（切塊→檢索索引、列→表格、節點與邊→關係圖、檔案→檔案目錄）。',ref:['publish','serving'],er:['er-4-artifact-formats.png']},
- p4:{none:1,d:'這一步把同一份快照寫進四種格式各自的新位置，位置記在成品版本上。',ref:['serving'],er:['er-4-artifact-formats.png','er-c-10-publish.png']},
+ compose:{none:1,d:'組裝只回傳紀錄、不寫任何儲存；它回傳的紀錄類型決定落到哪一種型別的部件（切塊→檢索索引、列→表格、節點與邊→關係圖、檔案→檔案目錄），再依部件宣告（草案：加上標籤）對到成品的某個部件。',ref:['publish','serving'],er:['er-4-artifact-formats.png']},
+ p4:{none:1,d:'這一步把同一份快照逐部件寫進各自的新位置，位置記在部件版本表（提案；現行程式記在成品版本上）。',ref:['serving'],er:['er-4-artifact-formats.png','er-c-10-publish.png']},
  upload:{none:1,d:'它沒有自己的表，經儲存介面寫三樣東西：原件檔案（版本編號上傳時隨機產生）、一筆來源紀錄、一列執行紀錄。',ref:['storage','wSrc'],er:['er-c-07-upload.png']},
  review:{none:1,d:'尚未實作。審核紀錄屬「先審再發佈」提案，資料模型文件沒有畫它的 ER 圖。',ref:['wReview']},
- publish:{d:'發佈擁有成品與成品版本兩張表：一個成品有多個版本，「目前版本」指向其中一個。每個版本記下它在各儲存服務的位置；另寫一份快照，記下取材的紀錄編號與修訂版（已確認、未實作）。',er:['er-c-10-publish.png','er-4-artifact-formats.png']},
+ publish:{d:'發佈擁有成品與成品版本兩張表：一個成品有多個版本，「目前版本」指向其中一個。現行程式在版本上記一個檢索索引的位置；提案改為另兩張表：部件清單（每份成品宣告了哪些部件、各是什麼型別、由哪個組裝程式產生）與部件版本（每個版本的每個部件一列，記它在儲存服務的位置）。另寫一份快照，記下取材的紀錄編號與修訂版，同一個版本的全部部件用同一份（已確認、未實作）。',er:['er-c-10-publish.png','er-4-artifact-formats.png']},
  withdraw:{none:1,d:'尚未實作，沒有自己的資料，也沒有 ER 圖。已確認：已發佈的成品改由存取層在查詢時排除撤回的資料。',ref:['a4','wRecords']},
  builtin:{none:1,d:'內建加工程式只經 ctx 讀寫，輸出由框架提交成工作區的紀錄與檔案。抽取階段有一張圖說明讀寫對象。',ref:['storage'],er:['er-c-15-extract.png']},
  runtime:{none:1,d:'切處理單位、逐單位提交：讀寫紀錄與執行紀錄（同一個交易內提交），讀專案設定。待處理清單不存，每次由紀錄與執行紀錄算出。',ref:['storage','profile'],er:['er-c-08-stage-runtime.png']},
@@ -792,16 +800,16 @@ const ER={
  storage:{d:'容器內唯一讀寫各 project 工作區的模組：紀錄（編號＋修訂版）、執行紀錄（每個加工程式×處理單位最近一次）、模型呼叫快取（每個 project 最多 5 萬筆）、檔案物件。一筆紀錄最多指向一個檔案，檔案可被多筆紀錄共用。',er:['er-c-11-storage.png','er-2-data-project.png']},
  profile:{d:'每個資料管理 project 的設定，每次修改存成新版本，記下改了哪些項目與當時的預設值。關閉某個加工程式時，把它的輸出改為非現行、刪掉它的執行紀錄。',er:['er-c-14-profile.png']},
  svcreg:{d:'服務註冊表（已確認、未實作）：每個服務一列，名稱全平台唯一，記網址、註冊它的 project、健康狀態與在線起始時間。服務型加工程式的執行紀錄以名稱對回這一列；別的 project 要用，寫在自己的專案設定（提案）。',er:['er-c-12-service-registry.png']},
- fIndex:{d:'Milvus 裡每個版本一個 collection，每段文字一筆：編號就是來源紀錄的編號，另存文字、出處與上游編號。',er:['er-4-artifact-formats.png']},
- fTable:{d:'每個版本一個 PostgreSQL schema：項目清單的每一列對到一張資料表的一列，欄位由值推得。',er:['er-4-artifact-formats.png']},
- fFiles:{d:'MinIO 裡每個版本一個前綴：一份 index.json 清單，清單上每個路徑對到一個檔案物件。',er:['er-4-artifact-formats.png']},
+ fIndex:{d:'Milvus 裡每個檢索索引部件的每個版本一個 collection（現行：每個版本一個），每段文字一筆：編號就是來源紀錄的編號，另存文字、出處與上游編號。',er:['er-4-artifact-formats.png']},
+ fTable:{d:'每個表格部件的每個版本一個 PostgreSQL schema：項目清單的每一列對到一張資料表的一列，欄位由值推得。',er:['er-4-artifact-formats.png']},
+ fFiles:{d:'MinIO 裡每個檔案目錄部件的每個版本一個前綴：一份 index.json 清單，清單上每個路徑對到一個檔案物件。',er:['er-4-artifact-formats.png']},
  fGraph:{d:'和表格同一種 schema：節點與邊兩張表，邊的兩端以節點的 key 相連；同一個 key 可有多個節點。',er:['er-4-artifact-formats.png']},
- aOps:{none:1,d:'固定操作是存取層的規則，本身不存資料；它讀的是四種格式的內容。',ref:['serving'],er:['er-c-04-access-layer.png']},
+ aOps:{none:1,d:'固定操作是存取層的規則，本身不存資料；它讀的是各部件（四種型別）的內容。',ref:['serving'],er:['er-c-04-access-layer.png']},
  a1:{none:1,d:'這一步只讀：每次即時查成員表與取用許可表。',ref:['cMembers','cGrant'],er:['er-c-02-control-plane.png']},
  a2:{none:1,d:'這一步只讀成品的目前版本與指定版本。',ref:['publish'],er:['er-c-04-access-layer.png']},
  a3:{none:1,d:'這一步只檢查請求，不讀寫資料，所以沒有 ER 圖。',ref:['access']},
  a4:{none:1,d:'這一步只讀工作區紀錄的撤回狀態，不讀內容。',ref:['wRecords'],er:['er-c-04-access-layer.png']},
- a5:{none:1,d:'這一步讀四種格式的內容。',ref:['serving'],er:['er-c-04-access-layer.png']},
+ a5:{none:1,d:'這一步讀指定部件的內容。',ref:['serving'],er:['er-c-04-access-layer.png']},
  a6:{none:1,d:'這一步只計算，不另存資料，所以沒有 ER 圖。',ref:['serving']},
  a7:{none:1,d:'這一步只整理回應，不另存資料，所以沒有 ER 圖。',ref:['serving']},
  a8:{none:1,d:'這一步不自己存資料，而是把一筆寫進取用紀錄。',ref:['accessLog'],er:['er-c-05-access-log.png']},
@@ -812,14 +820,16 @@ const ER={
  wSrc:{d:'原件放在 bucket 的 sources/ 下，每個來源版本一個物件；一筆來源紀錄指向它。',er:['er-c-07-upload.png','er-2-data-project.png']},
  wAssets:{d:'加工產生的檔案放在 assets/ 下，依內容雜湊命名，可被多筆紀錄共用。',er:['er-c-09-handle.png','er-2-data-project.png']},
  wRecords:{d:'紀錄以（編號，修訂版）為主鍵，保留全部修訂版；每筆記下它由哪些上游紀錄而來。執行紀錄記每個加工程式×處理單位最近一次的狀態。',er:['er-2-data-project.png','er-c-11-storage.png']},
- wReview:{none:1,d:'尚未實作。審核紀錄屬「先審再發佈」提案，資料模型文件沒有畫它的 ER 圖。',ref:['review']}
+ wReview:{none:1,d:'尚未實作。審核紀錄屬「先審再發佈」提案，資料模型文件沒有畫它的 ER 圖。',ref:['review']},
+ fCompose:{none:1,d:'部件的位置與現有四種型別相同（每個部件一個位置）。部件清單與部件版本兩張新表（提案）已畫在 ER 圖上：部件清單記每份成品宣告的部件（名稱、型別、組裝程式、選填的標籤）；部件版本記每個版本的每個部件存在哪。',ref:['serving','publish'],er:['er-4-artifact-formats.png']},
+ pRef:{none:1,d:'這一步只在要發佈的紀錄上檢查引用，不另存資料，所以沒有 ER 圖。',ref:['wRecords']}
 };
 const ER_ALL=['er-1-overview.png','er-c-01-index.png'];
-/* 導覽 ②（索引 1）：第 1 步開成品管理系統全圖，講完四種格式之後的一步開成品 CRUD */
-const TBTN={1:{0:[['lb','diagrams/artifact/artifact-1-overview.png','看成品管理系統全圖']],5:[['crud','','看四種成品怎麼新增、讀取、更新、刪除']]}};
-/* 導覽 ②（索引 1）裡講版本、四種格式、取用紀錄的步驟 → ER 圖 */
-const TER={1:{0:['er-4-artifact-formats.png'],1:['er-4-artifact-formats.png'],2:['er-4-artifact-formats.png'],3:['er-4-artifact-formats.png'],4:['er-4-artifact-formats.png'],
-  6:['er-c-10-publish.png'],8:['er-c-10-publish.png'],11:['er-c-10-publish.png','er-3-control-plane.png'],17:['er-c-05-access-log.png'],18:['er-c-05-access-log.png']}};
+/* 導覽 ②（索引 1）：第 1 步開成品管理系統全圖，第 2 步開成品組成圖，講完四種型別之後的一步開成品 CRUD */
+const TBTN={1:{0:[['lb','diagrams/artifact/artifact-1-overview.png','看成品管理系統全圖']],1:[['lb','diagrams/artifact/artifact-6-composition.png','看一份成品的組成（GraphRAG 例子）']],6:[['crud','','看一份成品（多個部件）怎麼新增、讀取、更新、刪除']]}};
+/* 導覽 ②（索引 1）裡講版本、四種型別、取用紀錄的步驟 → ER 圖 */
+const TER={1:{0:['er-4-artifact-formats.png'],2:['er-4-artifact-formats.png'],3:['er-4-artifact-formats.png'],4:['er-4-artifact-formats.png'],5:['er-4-artifact-formats.png'],
+  7:['er-c-10-publish.png'],9:['er-c-10-publish.png'],13:['er-c-10-publish.png','er-3-control-plane.png'],19:['er-c-05-access-log.png'],20:['er-c-05-access-log.png']}};
 const erBtn=(f,l)=>`<button type="button" data-er="${f}">${esc(l||f.replace('.png',''))}</button>`;
 function erSection(id){ const e=ER[id]; if(!e)return'';
   let h=`<h3>資料長什麼樣（ER 圖）</h3>`+(e.none?`<p><b>這一塊不存資料。</b>${esc(e.d)}</p>`:`<p>${esc(e.d)}</p>`);
@@ -851,8 +861,8 @@ function renderSide(){
     h+=`<h2>從這裡開始</h2><p>這是知識管理平台的全圖：中間是平台，周圍是和它往來的人與系統。點任何一塊就會放大進去；平台這一塊裡面還有幾大塊，有些塊裡面還能再往下看。</p>
     <p>上方的路徑顯示你在哪裡，可點回任一層；按 Esc 或「上一層」退回。框線的樣式表示現況：實線是已實作，綠色虛線是已確認但還沒做，紫色虛線是提案、等需求方確認。</p>
     <h3>或跟著一條導覽路線走</h3><div class="tours">${TOURS.map((T,i)=>`<button type="button" data-tour="${i}">${i+1}. ${esc(T.t)}（${T.s.length} 步）</button>`).join('')}</div>
-    <h3>三件已定的事</h3><ul><li>Agent 由另一個團隊開發，在平台之外，和其他應用一樣經存取層取用。</li><li>平台不處理機密等級；誰能拿，只看資料負責人簽核的取用許可。</li><li>加工程式分兩種：平台團隊寫的內建加工程式（在平台內執行），與資料負責人自架的加工服務（平台只呼叫與監控）。</li></ul>
-    <p class="basis">依據：docs/architecture/README.md、docs/artifact/artifact-management.md、spec/A1-contract-and-interfaces.md（0.12-draft）、design-notes.html D156–D177 與第 12 節。內容以 2026-12-09 的文件為準。</p>`;
+    <h3>四件已定的事</h3><ul><li>成品是部件的組合：四種型別（檢索索引、表格、檔案目錄、關係圖）是部件的基本型別，一份成品由若干部件組成，例如 GraphRAG ＝ 關係圖＋表格＋檢索索引；取用許可只到整份成品（2026-12-10 確認，尚未實作）。</li><li>Agent 由另一個團隊開發，在平台之外，和其他應用一樣經存取層取用。</li><li>平台不處理機密等級；誰能拿，只看資料負責人簽核的取用許可。</li><li>加工程式分兩種：平台團隊寫的內建加工程式（在平台內執行），與資料負責人自架的加工服務（平台只呼叫與監控）。</li></ul>
+    <p class="basis">依據：docs/architecture/README.md、docs/artifact/artifact-management.md、docs/artifact/composite-artifact-impact.md、spec/A1-contract-and-interfaces.md（0.13-draft）、design-notes.html D156–D178 與第 12 節。內容以 2026-12-10 的文件為準。</p>`;
   } else {
     const n=N[focusId],i=n.i;
     h+=`<span class="badge ${n.st}">${SN[n.st]}</span><h2>${esc(n.t)}</h2>
@@ -862,7 +872,7 @@ function renderSide(){
     h+=`<h3>和誰往來</h3>`+(rel.length?`<ul>${rel.map(r=>`<li>${r[1]} <button type="button" class="lnk" data-go="${r[0]}">${esc(N[r[0]].t)}</button>${r[2]?'：'+esc(r[2]):''}${r[3]!=='done'?`<span class="eng">（${SN[r[3]]}）</span>`:''}</li>`).join('')}</ul>`:'<p class="eng">（見所在那一塊）</p>');
     h+=`<h3>現況</h3><p>${esc(i.now)}</p>`;
     h+=erSection(focusId);
-    if(focusId in CRUD_NODE)h+=`<h3>新增、讀取、更新、刪除</h3><p><button type="button" data-crud="${CRUD_NODE[focusId]}">看${focusId==='serving'?'四種成品':esc(n.t)}怎麼新增、讀取、更新、刪除</button></p>`;
+    if(focusId in CRUD_NODE)h+=`<h3>新增、讀取、更新、刪除</h3><p><button type="button" data-crud="${CRUD_NODE[focusId]}">看${focusId==='serving'?'一份成品（多個部件）':focusId==='fCompose'?'部件間引用':esc(n.t)+'部件'}怎麼新增、讀取、更新、刪除</button></p>`;
     if(focusId==='platform')h+=`<h3>整體資料模型</h3><p>全平台有哪些資料、彼此怎麼相連，以及每個元件擁有哪些資料的對照表。</p><div class="pngs">${ER_ALL.map(f=>erBtn(f)).join('')}</div>`;
     const eng=(i.png||[]).map((p,k)=>[p,k]).filter(x=>!/(^|\/)er-/.test(x[0]));
     if(eng.length)h+=`<h3>看工程圖</h3><div class="pngs">${eng.map(([p,k])=>`<button type="button" data-png="${k}">${esc(p.split('/').pop())}</button>`).join('')}</div>`;
@@ -884,73 +894,91 @@ side.addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b)r
 });
 
 /* ---------- 成品 CRUD（文字依據：docs/artifact/artifact-management.md 第 10 節） ---------- */
-const GATE='把關（每次都走）：即時查成員與 grant → 解析版本 → 排除已撤回 → 查詢 → 寫一筆取用紀錄。';
-const P_PUB=['diagrams/artifact/artifact-5-publish-failure.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png',U+'er-4-artifact-formats.png',U+'er-c-10-publish.png'];
+const GATE='把關（每次都走）：即時查成員與 grant（涵蓋成品的全部部件）→ 解析版本 → 檢查請求（指定部件、操作屬於該部件的型別：提案）→ 排除已撤回 → 查詢 → 寫一筆取用紀錄。';
+const P_PUB=['diagrams/artifact/artifact-6-composition.png','diagrams/artifact/artifact-5-publish-failure.png','diagrams/behavior/sequence-5-publish-formats.png','diagrams/behavior/state-4-artifact-version.png',U+'er-4-artifact-formats.png',U+'er-c-10-publish.png'];
 const P_READ=['diagrams/behavior/sequence-1-query.png','diagrams/artifact/artifact-2-components.png','diagrams/artifact/artifact-4-interfaces.png',U+'er-c-04-access-layer.png',U+'er-c-05-access-log.png'];
 const P_DEL=['diagrams/behavior/swimlane-4-withdraw.png','diagrams/behavior/state-4-artifact-version.png','diagrams/artifact/artifact-2-components.png',U+'er-4-artifact-formats.png'];
-const B_PUB='artifact-management 3.3–3.6、4.1–4.3、4.6；define-artifact-formats design 2、7、8、9；D162、D164、D165、D167';
-const B_READ='artifact-management 5.1–5.4；access-four-formats design 2、5、7；record-access-usage design 2、4；D163、D166、D168–D172；A1 7.3';
-const B_DEL='artifact-management 4.4、4.5；define-artifact-formats design 5、11；A1 1.6；D163、D167';
-const crudU=(store)=>({st:['conf'],who:'資料負責人的加工流程，經交付介面',op:'重新發佈一版',eng:'artifact.publish(project)',act:'建一個新的'+store+'、移動目前版；舊版的'+store+'不動。',now:'已確認、未實作（依版本規則推得，D165）',
-  steps:['來源文件或加工結果改了 → 加工流程重跑 → 資料負責人再發佈一次','新版本放在新的'+store+'；目前版指標改指向它','鎖定「名稱@版本」的取用方照樣讀舊版'],
+const B_PUB='artifact-management 3.3–3.6、4.1–4.3、4.6；define-artifact-formats design 2、7、8、9；D162、D164、D165、D167、D178；composite-artifact-impact 2.1–2.4';
+const B_READ='artifact-management 5.1–5.4；access-four-formats design 2、5、7；record-access-usage design 2、4；D163、D166、D168–D172、D178；composite-artifact-impact 2.5；A1 7.3';
+const B_DEL='artifact-management 4.4、4.5；define-artifact-formats design 5、11；A1 1.6；D163、D167；composite-artifact-impact 2.3';
+const crudU=(store)=>({st:['conf'],who:'資料負責人的加工流程，經交付介面',op:'重新發佈一版',eng:'artifact.publish(project)',act:'這個部件建一個新的'+store+'（同一份成品的其他部件也各建一個）、移動目前版；舊版的'+store+'不動。',now:'已確認、未實作（依版本規則推得，D165、D178）',
+  steps:['來源文件或加工結果改了 → 加工流程重跑 → 資料負責人再發佈一次（整份成品的全部部件一起）','新版本的每個部件放在新的位置；目前版指標改指向它','鎖定「名稱@版本」的取用方照樣讀舊版'],
   lim:['沒有就地修改；只改幾筆的增量寫入沒有設計，建議本期不做（artifact-management 7.2）','成品大時每次都要整份重寫成新版本'],
-  fail:['同「新增」：任一種格式寫入失敗，整次不生效，目前版不動'],png:P_PUB,basis:'artifact-management 4.1、7.2；A1 6 第 1 點'});
+  fail:['同「新增」：任一個部件寫入失敗或引用檢查不過，整次不生效，目前版不動'],png:P_PUB,basis:'artifact-management 4.1、7.2；A1 6 第 1 點'});
 const crudD=(act,eng,lim)=>({st:['conf','prop'],who:'平台（撤回、抹除）；清除舊版由誰執行未定',op:'撤回／清除舊版／抹除',eng,act,now:'撤回、抹除：已確認、未實作；清除舊版：提案。撤回這個動作本身也還沒實作',
-  steps:['撤回：文件不再可用 → 每次查詢時排除出處（lineage_ids）碰到它的資料；不改任何版本，所以立即生效，鎖定的舊版也一樣','清除舊版：移除某個舊版本在儲存的位置，記下清除時間；之後查這版回「已清除」','抹除（安全性撤回）：除了查詢時排除，再從每個還沒清除的版本實際刪掉受影響的資料'],
+  steps:['撤回：文件不再可用 → 每次查詢時排除出處（lineage_ids）碰到它的資料；不改任何版本，所以立即生效，鎖定的舊版也一樣','清除舊版：移除某個舊版本全部部件在儲存的位置，記下清除時間；之後查這版回「已清除」','抹除（安全性撤回）：除了查詢時排除，再從每個還沒清除的版本、每個部件實際刪掉受影響的資料'],
   lim:['不能清除目前版','舊版保留多久、清除前要不要通知鎖定的人：尚未設計','撤回到不了已經交給取用方的副本'].concat(lim),
   fail:['抹除或清除途中失敗會怎樣：文件沒有寫（尚未設計）'],png:P_DEL,basis:B_DEL});
 const CRUD=[
-{id:'index',t:'檢索索引',store:'Milvus（向量搜尋引擎）：每個版本一個集合 dp_<key>_<h>',
- diff:'存在 Milvus，每個版本一個集合。新增時只檢查每段要有文字與依據；現行每段只索引前約 6 萬位元組，內容完整保存。讀取只有檢索與追溯；top_k 現行預設 5，上限 50 是提案；可一次查多個檢索索引，但不同版本的分數尺度不一定可比。Milvus 的刪除要等背景整理才真的清掉，時間未量測；撤回用的過濾條件能否用在混合檢索待查證。',
- c:{C:{st:['done','conf'],who:'資料負責人的加工流程，經交付介面',op:'發佈（整批換成新版本）',eng:'artifact.publish(project, "<project>/chunks")；Compose 回傳 core/chunk@0',act:'在 Milvus 新建一個集合，每段一筆：文字、關鍵字索引、選填的語意向量、必備欄位。',now:'已實作；同一快照一起換版：已確認、未實作',
+{id:'index',t:'檢索索引',store:'Milvus（向量搜尋引擎）：每個部件版本一個集合 dp_<key>_<h>（現行：每個版本一個）',
+ diff:'存在 Milvus，每個部件版本一個集合；一份成品可有多個檢索索引部件，各自可用不同的向量模型（草案）。新增時只檢查每段要有文字與依據；現行每段只索引前約 6 萬位元組，內容完整保存。讀取只有檢索與追溯；top_k 現行預設 5，上限 50 是提案；可一次查多個檢索索引，但不同版本的分數尺度不一定可比。Milvus 的刪除要等背景整理才真的清掉，時間未量測；撤回用的過濾條件能否用在混合檢索待查證。',
+ c:{C:{st:['done','conf','prop'],who:'資料負責人的加工流程，經交付介面',op:'發佈（整批換成新版本）',eng:'artifact.publish(project, "<project>/chunks")；Compose 回傳 core/chunk@0（同一個 Compose 餵兩個檢索索引部件時以 part 分開，提案）',act:'每個檢索索引部件在 Milvus 新建一個集合，每段一筆：文字、關鍵字索引、選填的語意向量、必備欄位；另帶 key、refs（提案）。',now:'已實作（現行只有一個部件，即 <project>/chunks）；全部部件同一快照一起換版：已確認、未實作；集合名稱依部件算：提案',
    steps:['加工流程最後一步 Compose 回傳切塊紀錄（每筆要有 text 與依據），平台提交到工作區','資料負責人發佈：平台讀 Compose 現行的切塊、沿依據算出處、補必備欄位','有設定時經模型閘道取語意向量，建集合並寫入','一個資料庫交易內記版本、移動目前版'],
-   lim:['名稱固定為 <project>/chunks','每段只索引前約 6 萬位元組，內容完整保存','現行沒有快照、不檢查待處理單位、不檢查誰發佈（誰可以發佈待決）'],
+   lim:['名稱固定為 <project>/chunks，只有一個部件（草案：視為只有一個檢索索引部件 chunks 的成品）','每段只索引前約 6 萬位元組，內容完整保存','現行沒有快照、不檢查待處理單位、不檢查誰發佈（誰可以發佈待決）'],
    fail:['寫到一半出錯或當掉：已建的集合留下，沒有紀錄指向它（缺口，建議先登記再寫，待決）','兩次發佈同時進行會撞版本號','取用方不會讀到寫一半的版本：目前版最後才動'],png:P_PUB,basis:'artifact.py publish；'+B_PUB},
-  R:{st:['done','conf','prop'],who:'取用方，經取用介面',op:'檢索、追溯；看概要（提案）',eng:'access.query(…, {text, top_k})、access.trace(item_id)；describe',act:'只讀：在該版本的集合做關鍵字檢索，有語意向量時再合併向量檢索。',now:'檢索、追溯已實作；排除已撤回：已確認、未實作；上限與 describe：提案',
+  R:{st:['done','conf','prop'],who:'取用方，經取用介面',op:'檢索、追溯；看概要（提案）',eng:'access.query(…, {text, top_k})、access.trace(item_id)；describe、follow（提案）；request.part（提案：省略時查全部檢索索引部件）',act:'只讀：在該部件版本的集合做關鍵字檢索，有語意向量時再合併向量檢索。',now:'檢索、追溯已實作；排除已撤回：已確認、未實作；上限 50、part、describe、follow：提案',
    steps:[GATE,'解析版本：跟隨目前版，或用「名稱@版本」鎖定','檢索、依分數合併、取前 top_k 筆；每筆帶出處（哪份文件、哪一頁）','追溯：由一筆回傳的資料追回上游紀錄與原文位置'],
    lim:['只開固定查法','top_k 現行預設 5；上限 50 是提案','追溯現行只在 Milvus 找，而且不排除已撤回','現行寫在舊的 audit 表；改寫取用紀錄已確認、未實作'],
    fail:['沒有 grant：已上目錄的回「沒有 grant」，沒上目錄的回「不存在」','取用紀錄寫不進去：這次取用失敗、不回傳'],png:P_READ,basis:'access.py query、trace；'+B_READ},
-  U:Object.assign(crudU('集合'),{st:['done'],now:'已實作（每次發佈都是新版本）',basis:'artifact.py publish、resolve；artifact-management 4.1、7.2'}),
+  U:Object.assign(crudU('集合'),{st:['done','conf'],now:'已實作：每次發佈都是新版本、建一個新集合（現行一份成品只有一個集合）；逐部件重建、與同一成品的其他部件一起換版：已確認、未實作（D165、D178）',basis:'artifact.py publish、resolve；artifact-management 4.1、7.2'}),
   D:crudD('撤回：查詢時用 Milvus 的過濾條件排除，不改集合。清除舊版：刪掉整個集合。抹除：依條件刪掉受影響的資料。','Milvus 過濾式；artifact.purge；artifact.erase',['Milvus 的刪除要等背景整理才真的從磁碟清掉，時間未量測','撤回用的過濾條件能否用在混合檢索待查證'])}},
-{id:'table',t:'表格',store:'PostgreSQL（關聯式資料庫）：每個版本一個 schema，每張表 t_<表名>，必備欄位在 items 表',
- diff:'存在 PostgreSQL，每個版本一個 schema。新增時，表名、欄名只能是小寫英文、數字、底線，開頭為字母，最長 48 字；表不能叫 items、欄不能叫 rid；同一表同一欄的值型別要一致，否則整次發佈被拒（不靜默轉型）。讀取只有 select：選欄、條件、分組、聚合（count、sum、avg、min、max）、排序；不支援 join、子查詢、運算式；每頁預設 20、上限 100。',
- c:{C:{st:['conf','prop'],who:'資料負責人的加工流程，經交付介面',op:'發佈（整批換成新版本）',eng:'Compose 回傳 core/row@0 {table, values}；artifact.publish(project)',act:'建新的版本 schema：每張表一個資料表，欄型別由值推得；必備欄位放 items 表。',now:'已確認、未實作；名稱規則與跨筆檢查：提案',
-   steps:['先宣告成品：名稱、格式「表格」、由哪個 Compose plugin 產生（已確認、未實作）','Compose 回傳一列列資料：表名、欄與值，每列帶依據','提交時逐筆檢查名稱；不合格的那一列不提交','發佈時跨筆檢查：同一表同一欄的值型別要一致','與其他格式取同一份快照寫入，一起移動目前版'],
+{id:'table',t:'表格',store:'PostgreSQL（關聯式資料庫）：每個部件版本一個 schema，每張表 t_<表名>，必備欄位在 items 表',
+ diff:'存在 PostgreSQL，每個部件版本一個 schema。新增時，表名、欄名只能是小寫英文、數字、底線，開頭為字母，最長 48 字；表不能叫 items、欄不能叫 rid；同一表同一欄的值型別要一致，否則整次發佈被拒（不靜默轉型）。讀取只有 select：選欄、條件、分組、聚合（count、sum、avg、min、max）、排序；不支援 join、子查詢、運算式；每頁預設 20、上限 100。',
+ c:{C:{st:['conf','prop'],who:'資料負責人的加工流程，經交付介面',op:'發佈（整批換成新版本）',eng:'Compose 回傳 core/row@0 {table, values}；artifact.publish(project)',act:'建新的部件版本 schema：每張表一個資料表，欄型別由值推得；必備欄位放 items 表。',now:'已確認、未實作；名稱規則與跨筆檢查：提案',
+   steps:['先宣告成品的部件清單：其中一個部件的型別是「表格」，由哪個 Compose plugin 產生（已確認、未實作）','Compose 回傳一列列資料：表名、欄與值，每列帶依據（草案：列可帶 key 供其他部件引用）','提交時逐筆檢查名稱；不合格的那一列不提交','發佈時跨筆檢查：同一表同一欄的值型別要一致；部件間引用檢查','與同一成品的其他部件取同一份快照寫入，一起移動目前版'],
    lim:['表名、欄名只能是小寫英文、數字、底線，開頭為字母，最長 48 字；表不能叫 items，欄不能叫 rid（提案）','表結構不另外宣告，由值推得'],
    fail:['型別不一致：整次拒絕，列出表、欄與兩種型別，所有目前版不動','寫到一半當掉會留下沒人知道的 schema（缺口，同檢索索引）'],png:P_PUB,basis:B_PUB},
-  R:{st:['prop'],who:'取用方，經取用介面',op:'篩選、分組、統計；看概要',eng:'select、describe（形狀 D168，提案；只開固定查法 D166 已確認）',act:'只讀：在版本 schema 的子查詢裡先排除已撤回，再套條件、分組、聚合。',now:'提案（操作形狀待需求方確認）；固定查法的原則已確認',
+  R:{st:['prop'],who:'取用方，經取用介面',op:'篩選、分組、統計；看概要；依鍵查',eng:'select、describe、follow（形狀 D168、D178，提案；只開固定查法 D166 已確認）',act:'只讀：在版本 schema 的子查詢裡先排除已撤回，再套條件、分組、聚合。',now:'提案（操作形狀待需求方確認）；固定查法的原則已確認',
    steps:[GATE,'describe：先看有哪些表與欄（只算看得到的資料）','select：選欄、條件（= != < <= > >= in contains is_null）、分組、聚合、排序；值一律以參數帶入','分組的結果是「合成項目」，附參與資料的 id（based_on）'],
    lim:['不支援 join、子查詢、運算式；需要時請資料負責人在 Compose 做好寬表','每頁預設 20、上限 100；回應 1 MB；單次 10 秒（提案）','追溯：表格怎麼追溯尚未設計'],
    fail:['名稱或參數不合規：回 bad_request（在檢查 grant 之後才驗證，不讓沒有 grant 的人探出內容）','超過時限回 timeout；太大回 too_large'],png:P_READ,basis:B_READ},
   U:Object.assign(crudU('schema'),{lim:['沒有就地修改；增量寫入沒有設計，建議本期不做（artifact-management 7.2）','換了某欄值的型別會讓發佈失敗（刻意，比靜默轉型安全）']}),
   D:crudD('撤回：查詢時以 items 的 lineage_ids 排除。清除舊版：刪掉整個版本 schema。抹除：刪 items 與資料表中受影響的列。','items.lineage_ids；artifact.purge；artifact.erase',[])}},
-{id:'files',t:'檔案目錄',store:'MinIO（物件儲存）：bucket dp-<key> 下每個版本一個前綴 artifacts/<h>/，加一份 index.json',
- diff:'存在 MinIO，每個版本一個前綴，一份 index.json 列出每個檔與它的必備欄位。新增時，路徑是相對路徑，不以 / 開頭，不能有空段、.、..，總長不超過 512；同一版本內路徑不能重複；index.json 保留給平台；引用既有檔案時該檔必須已存在於該 project，發佈時複製到版本前綴下。讀取有 list（一層）與 read（一次最多 10 萬字元，二進位檔只回中繼資料）；不發預簽名網址。',
+{id:'files',t:'檔案目錄',store:'MinIO（物件儲存）：bucket dp-<key> 下每個部件版本一個前綴 artifacts/<h>/，加一份 index.json',
+ diff:'存在 MinIO，每個部件版本一個前綴，一份 index.json 列出每個檔與它的必備欄位。新增時，路徑是相對路徑，不以 / 開頭，不能有空段、.、..，總長不超過 512；同一版本內路徑不能重複；index.json 保留給平台；引用既有檔案時該檔必須已存在於該 project，發佈時複製到版本前綴下。讀取有 list（一層）與 read（一次最多 10 萬字元，二進位檔只回中繼資料）；不發預簽名網址。',
  c:{C:{st:['conf','prop'],who:'資料負責人的加工流程，經交付介面',op:'發佈（整批換成新版本）',eng:'Compose 回傳 core/file@0 {path, media_type, text 或 asset}；artifact.publish(project)',act:'在版本前綴下寫各檔與一份 index.json；引用的既有檔案複製到版本前綴下。',now:'已確認、未實作；路徑規則與不重複檢查：提案',
-   steps:['先宣告成品（格式「檔案目錄」）','Compose 回傳每個檔：路徑、媒體類型、文字或一個已存在的檔案，每筆帶依據','提交時檢查路徑；發佈時檢查同一版本內路徑不重複','與其他格式取同一份快照寫入，一起移動目前版'],
+   steps:['先宣告成品的部件清單（其中一個部件的型別是「檔案目錄」）','Compose 回傳每個檔：路徑、媒體類型、文字或一個已存在的檔案，每筆帶依據','提交時檢查路徑；發佈時檢查同一部件版本內路徑不重複；部件間引用檢查（檔案以路徑為鍵）','與同一成品的其他部件取同一份快照寫入，一起移動目前版'],
    lim:['路徑：相對路徑，不以 / 開頭，不能有空段、.、..，總長不超過 512；index.json 保留給平台（提案）','引用的檔案必須已存在於該 project'],
    fail:['路徑重複：整次拒絕，所有目前版不動','寫到一半當掉會留下沒人知道的物件（缺口）'],png:P_PUB,basis:B_PUB},
-  R:{st:['prop'],who:'取用方，經取用介面',op:'列目錄、讀檔；看概要',eng:'list、read、describe（形狀 D168，提案；原則 D166 已確認）',act:'只讀：讀 index.json，在程式中排除已撤回，再列出一層或讀出一個檔。',now:'提案；固定查法的原則已確認',
+  R:{st:['prop'],who:'取用方，經取用介面',op:'列目錄、讀檔；看概要；依路徑查',eng:'list、read、describe、follow（形狀 D168、D178，提案；原則 D166 已確認）',act:'只讀：讀 index.json，在程式中排除已撤回，再列出一層或讀出一個檔。',now:'提案；固定查法的原則已確認',
    steps:[GATE,'list：列出一層；子目錄以合成項目回傳','read：讀一個檔，大檔用 offset 分段讀'],
    lim:['看不到的檔案連路徑、連所在目錄都不出現；讀看不到的檔與讀不存在的檔回應相同','每頁預設 20、上限 100；read 一次最多 10 萬字元；二進位檔只回中繼資料','不發預簽名網址（網址到期前不受撤回與 grant 撤銷影響）','追溯：檔案目錄怎麼追溯尚未設計'],
    fail:['路徑不合規：回 bad_request','超過時限回 timeout；太大回 too_large'],png:P_READ,basis:B_READ},
   U:crudU('前綴'),
   D:crudD('撤回：讀 index.json 後在程式中排除。清除舊版：刪掉前綴下全部物件。抹除：刪物件並改寫 index.json。','index.json；artifact.purge；artifact.erase',['檔案內容裡提到被撤回檔案的名稱，平台無法得知'])}},
-{id:'graph',t:'關係圖',store:'PostgreSQL：與表格同一種版本 schema，點表 nodes、邊表 edges，必備欄位在 items 表',
+{id:'graph',t:'關係圖',store:'PostgreSQL：與表格同一種部件版本 schema，點表 nodes、邊表 edges，必備欄位在 items 表',
  diff:'存在 PostgreSQL，點表與邊表。新增時點要有 key 與 kind；每條邊兩端都要有同 key 的點；同一個 key 可以有多個點（例如兩份文件都提到同一台機台），各自一列、各自可撤回，平台不合併屬性。讀取有 match（依種類與屬性找點）與 traverse（深度 1–5，走到的點加邊最多 200 個，超過回「已截斷」）；沒有路徑搜尋與模式比對。',
  c:{C:{st:['conf','prop'],who:'資料負責人的加工流程，經交付介面',op:'發佈（整批換成新版本）',eng:'Compose 回傳 core/graph.node@0 {key, kind, props}、core/graph.edge@0 {from, to, kind, props}',act:'在版本 schema 寫點表、邊表與 items；邊用資料負責人自訂的 key 連到點。',now:'已確認、未實作；邊兩端的檢查：提案',
-   steps:['先宣告成品（格式「關係圖」）','Compose 回傳點與邊，每筆帶依據；點要有 key 與 kind','發佈時檢查每條邊的兩端都有同 key 的點','與其他格式取同一份快照寫入，一起移動目前版'],
+   steps:['先宣告成品的部件清單（其中一個部件的型別是「關係圖」）','Compose 回傳點與邊，每筆帶依據；點要有 key 與 kind（點可帶 refs 指到其他部件，草案）','發佈時檢查每條邊的兩端都有同 key 的點；部件間引用檢查','與同一成品的其他部件取同一份快照寫入，一起移動目前版'],
    lim:['同一個 key 可以有多個點，各自一列、各自可撤回；平台不合併屬性','邊用 key 而不用平台編號：編號要提交時才產生'],
    fail:['有邊找不到端點：整次拒絕，所有目前版不動','寫到一半當掉會留下沒人知道的 schema（缺口）'],png:P_PUB,basis:B_PUB},
-  R:{st:['prop'],who:'取用方，經取用介面',op:'找點、沿關係走；看概要',eng:'match、traverse、describe（形狀 D168，提案；原則 D166 已確認）',act:'只讀：用遞迴查詢在點表、邊表上走，每一步只經過看得到的點與邊。',now:'提案；固定查法的原則已確認',
+  R:{st:['prop'],who:'取用方，經取用介面',op:'找點、沿關係走；看概要；依節點 key 查',eng:'match、traverse、describe、follow（形狀 D168、D178，提案；原則 D166 已確認）',act:'只讀：用遞迴查詢在點表、邊表上走，每一步只經過看得到的點與邊。',now:'提案；固定查法的原則已確認',
    steps:[GATE,'match：依種類與屬性找點','traverse：從一個點出發，指定方向、邊與點的種類、深度'],
    lim:['深度 1–5；走到的點加邊最多 200 個，超過回「已截斷」；不分頁','一條邊只在它本身看得到、另一端也有看得到的點時才回傳','沒有路徑搜尋、模式比對、圖查詢語言','match 每頁預設 20、上限 100','追溯：關係圖怎麼追溯尚未設計'],
    fail:['參數不合規：回 bad_request','超過時限回 timeout；太大回 too_large'],png:P_READ,basis:B_READ},
   U:crudU('schema'),
-  D:crudD('撤回：遞迴的每一步排除。清除舊版：刪掉整個版本 schema。抹除：刪受影響的點與邊。','items.lineage_ids；artifact.purge；artifact.erase',['撤回一份文件只隱藏由它產生的那一列點，同 key 的其他點仍在'])}}
+  D:crudD('撤回：遞迴的每一步排除。清除舊版：刪掉整個部件版本 schema。抹除：刪受影響的點與邊。','items.lineage_ids；artifact.purge；artifact.erase',['撤回一份文件只隱藏由它產生的那一列點，同 key 的其他點仍在'])}},
+{id:'refs',t:'部件間引用',store:'不另外存：引用寫在各部件的項目裡（草案：items.refs、index.json 的 refs、Milvus 的 meta）',
+ diff:'一份成品的部件之間可以互相引用，例如摘要指到關係圖的節點、節點指到表格的列（已確認）。草案的寫法是紀錄裡平台保留的 refs: [{part, key}]；各型別的鍵：關係圖是節點的 key，表格是列的 key，檔案目錄是路徑，檢索索引是段落的 key。只在同一份成品內（草案）。發佈時平台檢查被引用的鍵存在，不檢查內容是否合理。',
+ c:{C:{st:['conf','prop'],who:'資料負責人的加工流程，經交付介面',op:'發佈時檢查',eng:'payload.refs: [{part, key}]（草案 Q8）；發佈時的引用檢查（D178 第 (3) 點）',act:'寫入任何位置之前，在紀錄上檢查每個引用：被引用的部件在本次宣告中、而且有這個鍵。',now:'檢查已確認、未實作；refs 的寫法與各型別的鍵：草案',
+   steps:['Compose 在紀錄的 refs 寫下要引用的部件與鍵','發佈：取快照、選出各部件的紀錄後，逐一檢查引用','任一不合格：整次發佈被拒、列出違反的引用，不建任何位置','都合格：才逐部件寫入；引用隨項目寫進各自的位置'],
+   lim:['只在同一份成品內，不能跨成品引用（草案 Q10）','只檢查鍵存在；同一個鍵可有多筆','引用的內容是否合理由資料負責人負責'],
+   fail:['懸空的引用：整次發佈被拒，所有目前版不動','若同一 project 的多份成品仍同一快照一起發佈（待確認 Q5），一份成品的懸空引用會讓整個 project 這次都不換版'],png:P_PUB,basis:'D178；composite-artifact-impact 1.1、2.4'},
+  R:{st:['prop'],who:'取用方，經取用介面',op:'回傳項目帶引用；沿引用走',eng:'follow {part, item_id, to} 或 {part, key}（提案 Q11）',act:'只讀：到目標部件找該鍵看得到的項目；每一步走完整的把關。',now:'提案（Q11）；引用的過濾：草案（Q9）',
+   steps:[GATE,'沿一筆的 refs 到目標部件，或直接以鍵查','回傳目標部件中該鍵看得到的項目，每筆一個 envelope','目標全部看不到的引用從回傳的 refs 拿掉（草案 Q9）'],
+   lim:['只在請求的那一份成品內','每一步各記一筆取用紀錄、各受 10 秒時限；GraphRAG 式的取用要連續呼叫幾次','現有的查法拼不出「依鍵查」，所以提案新增 follow'],
+   fail:['目標看不到與不存在回應相同，不透露存在','沒有這份成品的 grant：同其他操作'],png:['diagrams/artifact/artifact-6-composition.png','diagrams/artifact/artifact-4-interfaces.png','diagrams/behavior/sequence-1-query.png'],basis:B_READ},
+  U:{st:['conf'],who:'資料負責人的加工流程，經交付介面',op:'重新發佈一版',eng:'artifact.publish(project)',act:'引用隨各部件一起換成新版本；新版本重新做引用檢查。',now:'已確認、未實作（D178）',
+   steps:['改了引用或被引用的內容 → 加工流程重跑 → 再發佈','新版本的引用檢查只看新版本的紀錄','鎖定「名稱@版本」的取用方照樣讀舊版的引用'],
+   lim:['部件清單可在版本之間改變，自下次發佈生效（草案 Q13）；移除被引用的部件會讓引用檢查不過'],
+   fail:['同「新增」：懸空的引用整次不生效'],png:P_PUB,basis:'D178；composite-artifact-impact 2.1、2.3'},
+  D:{st:['conf','prop'],who:'平台（撤回、抹除）；清除舊版由誰執行未定',op:'撤回／清除舊版／抹除',eng:'refs 的過濾（草案 Q9）；artifact.purge；artifact.erase',act:'撤回：引用方不動；目標全部看不到的引用在取用時拿掉。清除舊版：隨部件的位置一起刪。抹除：指向被刪資料的引用在取用時過濾，不改寫引用方。',now:'撤回、抹除：已確認、未實作；引用的過濾：草案；清除舊版：提案',
+   steps:['撤回目標的來源 → 目標依出處被排除','引用方的來源沒撤回，仍看得到；它的 refs 在取用時拿掉看不到的目標（草案）','抹除：同上，引用方的內容不改寫'],
+   lim:['引用方的文字若直接寫著被撤回項目的內容，過濾 refs 擋不到（由資料負責人負責，threat-model T25）'],
+   fail:['照原樣回傳引用會透露被撤回的鍵曾經存在（threat-model T25，草案以過濾處理）'],png:P_DEL,basis:'D163、D178；composite-artifact-impact 2.3、2.4；threat-model T25'}}}
 ];
 const CRUD_OPS=[['C','新增'],['R','讀取'],['U','更新'],['D','刪除']];
-const CRUD_NODE={serving:'',fIndex:'index',fTable:'table',fFiles:'files',fGraph:'graph'};
+const CRUD_NODE={serving:'',fIndex:'index',fTable:'table',fFiles:'files',fGraph:'graph',fCompose:'refs'};
 const crudv=document.getElementById('crudv');let crudOpen=false,crudSel='';
 const bdg=st=>st.map(s=>`<span class="badge ${s}">${SN[s]}</span>`).join('');
 function crudCell(f,o){ const c=f.c[o[0]], key=f.id+'.'+o[0], on=crudSel===key;
@@ -964,20 +992,22 @@ function crudDetail(){ const [fid,op]=crudSel.split('.'), f=CRUD.find(x=>x.id===
   <h3>相關工程圖</h3><div class="pngs">${c.png.map(p=>`<button type="button" data-lb="${p}">${esc(p.split('/').pop())}</button>`).join('')}</div>
   <p><small>依據：${esc(c.basis)}</small></p><p><button type="button" data-cell="${crudSel}">收合</button></p>`;}
 function renderCrud(){ const fsel=crudSel.split('.')[0];
-  crudv.innerHTML=`<div class="in"><div class="top"><h2>四種成品怎麼新增、讀取、更新、刪除</h2><span class="sp"></span><button type="button" data-close="1">回到地圖（Esc）</button></div>
+  crudv.innerHTML=`<div class="in"><div class="top"><h2>一份成品（多個部件）怎麼新增、讀取、更新、刪除</h2><span class="sp"></span><button type="button" data-close="1">回到地圖（Esc）</button></div>
   <div class="rules"><p><b>先讀這段：這不是一般資料庫的 CRUD。</b></p><ul>
-  <li><b>新增</b>＝整批發佈成一個新版本。資料負責人的加工流程交出紀錄、資料負責人按發佈，平台寫進儲存；同一個 project 的全部成品取同一份快照，一起換版。</li>
-  <li><b>讀取</b>＝只能用固定查法。每次即時檢查取用許可、排除已撤回的資料、留一筆取用紀錄。</li>
-  <li><b>更新</b>＝沒有就地修改。改內容就是重新發佈一版；舊版不動，鎖定舊版的人照樣讀舊版。</li>
-  <li><b>刪除</b>分三種：撤回（查詢時依出處過濾，不改版本）、清除舊版（平台移除舊版本的存放位置，不能清目前版）、抹除（必須實際刪掉的內容）。</li>
-  <li><b>取用方對四種格式都只有讀</b>，沒有新增、更新、刪除。資料負責人也不直接連儲存。</li></ul>
+  <li><b>一份成品＝若干部件。</b>每個部件屬於四種型別之一（檢索索引、表格、檔案目錄、關係圖），同型別可以有多個、各有名稱；資料負責人直接宣告部件清單，不做樣板（例：GraphRAG ＝ 關係圖＋表格＋兩個檢索索引）。<b>新增、更新、刪除都作用在整份成品的全部部件</b>，取用許可也只到整份成品。（2026-12-10 確認，尚未實作；現在一份成品只有一個檢索索引。）</li>
+  <li><b>新增</b>＝整批發佈成一個新版本。資料負責人的加工流程交出紀錄、資料負責人按發佈，平台逐部件寫進儲存；一份成品的全部部件取同一份快照，一起換版。寫入前檢查部件間引用，不合格整次不上架。同一 project 的多份成品是否也一起換版，待確認。</li>
+  <li><b>讀取</b>＝只能用依部件型別的固定查法；請求指定部件、沿引用走是提案。每次即時檢查取用許可、排除已撤回的資料、留一筆取用紀錄。</li>
+  <li><b>更新</b>＝沒有就地修改，也沒有只換一個部件。改內容就是重新發佈一版（全部部件一起）；舊版不動，鎖定舊版的人照樣讀舊版。增減部件也自下次發佈生效（提案）。</li>
+  <li><b>刪除</b>分三種：撤回（查詢時依出處過濾，不改版本，及於每個部件）、清除舊版（平台移除舊版本全部部件的存放位置，不能清目前版）、抹除（必須實際刪掉的內容，及於每個部件）。</li>
+  <li><b>取用方對每個部件都只有讀</b>，沒有新增、更新、刪除。資料負責人也不直接連儲存。</li></ul>
   <p class="eng">點任一格看步驟、限制、失敗時會怎樣與相關工程圖。框線：實線＝已實作；綠色虛線＝已確認、未實作；紫色虛線＝提案、待確認（一格含多種時以第一個標籤畫框，其餘列在格內）。</p></div>
-  <table class="crud"><thead><tr><th scope="col">格式（存在哪）</th>${CRUD_OPS.map(o=>`<th scope="col">${o[1]} ${o[0]}</th>`).join('')}</tr></thead>
+  <h3>依部件型別的對照（四種型別各一列；最後一列是部件間引用）</h3>
+  <table class="crud"><thead><tr><th scope="col">部件型別（存在哪）</th>${CRUD_OPS.map(o=>`<th scope="col">${o[1]} ${o[0]}</th>`).join('')}</tr></thead>
   <tbody>${CRUD.map(f=>`<tr id="crud-${f.id}"${fsel===f.id?' class="hl"':''}><th scope="row">${esc(f.t)}<small class="eng" style="display:block;font-weight:400">${esc(f.store)}</small></th>${CRUD_OPS.map(o=>crudCell(f,o)).join('')}</tr>`).join('')}</tbody></table>
   <div id="crudd" ${crudSel.includes('.')?'':'hidden'}>${crudDetail()}</div>
-  <h3>每種格式的差異</h3><div class="fmtd">${CRUD.map(f=>`<p><b>${esc(f.t)}。</b>${esc(f.diff)}</p>`).join('')}
-  <p><b>四種共通。</b>讀取的單一回應最多 1 MB、單次 10 秒（提案）。誰可以觸發發佈、清除舊版由誰執行與保留多久、抹除由誰觸發：未定或尚未設計。取用介面的網路形式（REST 或 MCP）與身分驗證待確認。</p></div>
-  <p class="basis">依據：docs/artifact/artifact-management.md 第 10 節（本頁的文字版）、第 3–5 節；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；A1 第 6、7 節；artifact.py、access.py。平台不處理機密等級，誰能拿只看取用許可。</p></div>`;}
+  <h3>每種部件型別的差異，與部件間引用</h3><div class="fmtd">${CRUD.map(f=>`<p><b>${esc(f.t)}。</b>${esc(f.diff)}</p>`).join('')}
+  <p><b>四種型別共通。</b>讀取的單一回應最多 1 MB、單次 10 秒（提案）。誰可以觸發發佈、清除舊版由誰執行與保留多久、抹除由誰觸發：未定或尚未設計。取用介面的網路形式（REST 或 MCP）與身分驗證待確認。</p></div>
+  <p class="basis">依據：docs/artifact/artifact-management.md 第 10 節（本頁的文字版）、第 3–5 節；docs/artifact/composite-artifact-impact.md（D178 的修訂草案）；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；A1 第 6、7 節；artifact.py、access.py。平台不處理機密等級，誰能拿只看取用許可。</p></div>`;}
 function openCrud(sel,opt={}){ crudSel=sel||''; crudOpen=true; closeDoc({noHash:true,noFocus:true}); closeLib({noHash:true,noFocus:true});
   crudv.style.setProperty('--crudtop',document.querySelector('header').getBoundingClientRect().bottom+'px');
   renderCrud(); crudv.hidden=false; document.getElementById('crudbtn').setAttribute('aria-pressed','true');
@@ -996,10 +1026,10 @@ window.addEventListener('resize',()=>{ if(crudOpen)crudv.style.setProperty('--cr
 
 /* ---------- 文件與原始檔（文字由 explorer-docs.js 提供；那個檔不存在時退回一般相對連結） ---------- */
 const KD=window.KMP_DOCS||null, KW=window.KMP_DRAWIO||null, EXP='docs/architecture/explorer.html';
-const DP={AR:'docs/architecture/README.md',RS:'docs/architecture/responsibilities.md',TM:'docs/architecture/threat-model.md',AM:'docs/artifact/artifact-management.md',QA:'docs/artifact/artifact-management-qa.md',
+const DP={AR:'docs/architecture/README.md',RS:'docs/architecture/responsibilities.md',TM:'docs/architecture/threat-model.md',AM:'docs/artifact/artifact-management.md',QA:'docs/artifact/artifact-management-qa.md',CA:'docs/artifact/composite-artifact-impact.md',
  DM:'docs/data-model/data-model.md',IA:'docs/interfaces/interface-agent-team.md',PO:'docs/interfaces/plugin-service-onboarding.md',RB:'docs/operations/runbook-ocr.md',TS:'docs/testing/testing-strategy.md',
  A1:'spec/A1-contract-and-interfaces.md',IX:'docs/README.md'};
-const DNAME={AR:'架構說明',RS:'責任分界',TM:'威脅模型',AM:'成品管理系統設計說明',QA:'成品管理系統主管問答',DM:'資料模型',IA:'與 Agent 團隊的介面',PO:'自架加工服務接入指南',RB:'OCR 服務營運手冊',TS:'測試策略',A1:'共用契約與介面規範（A1）',IX:'文件索引'};
+const DNAME={AR:'架構說明',RS:'責任分界',TM:'威脅模型',AM:'成品管理系統設計說明',QA:'成品管理系統主管問答',CA:'成品改為部件組合的影響盤點',DM:'資料模型',IA:'與 Agent 團隊的介面',PO:'自架加工服務接入指南',RB:'OCR 服務營運手冊',TS:'測試策略',A1:'共用契約與介面規範（A1）',IX:'文件索引'};
 const DN={}; for(const a in DP)DN[DP[a]]=DNAME[a];
 /* docs/README.md 的六個分類，加上 docs 之外的共用契約與索引本身 */
 const CATS=[['architecture','架構','架構圖、威脅模型、責任分界'],['data-model','資料模型','資料模型與 ER 圖'],['artifact','成品','成品的交付、存放、取用'],['interfaces','給其他團隊的介面','依讀者選一份'],
@@ -1028,13 +1058,13 @@ const DREF={
  control:[['AR','2-容器c4-第-2-層'],['DM','9-control-plane-的表schema-control']],
  pipeline:[['AR','2-容器c4-第-2-層'],['AR','41-pipeline-服務'],['A1','5-pipeline-plugin-介面'],['DM','6-處理單位輸入指紋與狀態']],
  gateway:[['AR','2-容器c4-第-2-層'],['AR','3-資料流與信任邊界'],['DM','63-呼叫快取']],
- access:[['AM','5-取用介面讀取側'],['A1','7-access-layer-介面'],['IA','4-可用的操作'],['TM','23-artifact-的四種格式與-access-layer'],['AR','2-容器c4-第-2-層']],
+ access:[['AM','5-取用介面讀取側'],['A1','7-access-layer-介面'],['IA','4-可用的操作'],['TM','23-artifact-的部件與-access-layer'],['AR','2-容器c4-第-2-層']],
  workspace:[['DM','1-存放位置'],['DM','4-資料管理-project-的儲存dp_key'],['DM','112-資料管理-project-內'],['AR','2-容器c4-第-2-層']],
- serving:[['AM','11-四種格式三個儲存'],['AM','43-三個儲存各放什麼怎麼命名'],['AM','10-四種成品怎麼新增讀取更新刪除crud-對照'],['DM','10-發佈後的資料'],['DM','114-artifact-的四種格式']],
+ serving:[['CA','1-新舊模型對照'],['CA','11-例子一個-graphrag-成品內容全為虛構'],['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','43-三個儲存各放什麼怎麼命名'],['AM','10-一份成品多個部件怎麼新增讀取更新刪除crud-對照'],['DM','10-發佈後的資料'],['DM','114-artifact-的部件型別']],
  accessLog:[['AM','54-取用紀錄'],['AM','79-取用紀錄誰能讀保留多久'],['IA','54-每次取用都會被記錄'],['AR','2-容器c4-第-2-層']],
  upload:[['AR','41-pipeline-服務'],['AR','已知落差現行程式與設計原則不一致之處']],
  review:[['A1','4-審核疊加層'],['AR','41-pipeline-服務']],
- publish:[['AM','3-交付介面寫入側'],['AM','4-系統內部的資料管理'],['A1','6-artifact-與發佈'],['AR','41-pipeline-服務']],
+ publish:[['AM','3-交付介面寫入側'],['AM','4-系統內部的資料管理'],['CA','23-版本current快照清除撤回抹除'],['A1','6-artifact-與發佈'],['AR','41-pipeline-服務']],
  withdraw:[['AM','45-撤回如何生效'],['AM','76-撤回的傳播方式'],['A1','16-state']],
  builtin:[['AR','43-extract-階段'],['A1','5-pipeline-plugin-介面'],['TS','6-新增或修改一個-plugin-時要加的檢查']],
  runtime:[['AR','41-pipeline-服務'],['A1','54-處理單位與執行'],['DM','61-處理單位'],['DM','64-待處理完成失敗']],
@@ -1048,29 +1078,31 @@ const DREF={
  densify:[['AR','43-extract-階段'],['A1','55-各階段的補充'],['A1','108-原子事實08-draft']],
  cluster:[['A1','55-各階段的補充'],['A1','2-type-registry']],
  synth:[['A1','55-各階段的補充'],['A1','2-type-registry']],
- compose:[['AM','33-四種格式各交什麼'],['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位'],['AM','36-宣告成品']],
+ compose:[['AM','33-四種型別的部件各交什麼'],['CA','21-宣告'],['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位'],['AM','36-宣告成品']],
  p1:[['AM','35-發佈前檢查什麼不合格會怎樣']],
  p2:[['AM','42-同一份快照']],
  p3:[['A1','6-artifact-與發佈'],['AM','43-三個儲存各放什麼怎麼命名']],
- p4:[['AM','43-三個儲存各放什麼怎麼命名'],['AM','35-發佈前檢查什麼不合格會怎樣']],
+ p4:[['AM','43-三個儲存各放什麼怎麼命名'],['CA','22-儲存與命名'],['AM','35-發佈前檢查什麼不合格會怎樣']],
+ pRef:[['CA','24-部件間引用'],['AM','104-部件間引用在新增讀取更新刪除時的行為'],['AM','35-發佈前檢查什麼不合格會怎樣'],['TM','t25-部件間引用透露已撤回項目的存在']],
  p5:[['AM','46-發佈中途失敗'],['AM','77-發佈跨三個儲存不是原子操作']],
  p6:[['AM','41-版本與-current'],['AM','44-舊版保留與清除'],['A1','6-artifact-與發佈']],
  p7:[['AM','8-設計中不合理或不連貫的地方'],['AM','710-其他建議納入的題目']],
- fIndex:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異']],
- fTable:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異'],['AM','74-固定操作夠不夠用']],
- fFiles:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異']],
- fGraph:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異']],
- aOps:[['AM','51-固定操作'],['IA','42-現在已實作的操作'],['IA','43-提案中的操作提案待確認'],['A1','73-操作']],
+ fIndex:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異']],
+ fTable:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異'],['AM','74-固定操作夠不夠用']],
+ fFiles:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異']],
+ fGraph:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異']],
+ fCompose:[['CA','11-例子一個-graphrag-成品內容全為虛構'],['CA','2-修訂後的模型草案'],['CA','24-部件間引用'],['CA','5-待需求方確認的問題'],['AM','104-部件間引用在新增讀取更新刪除時的行為'],['AM','10-一份成品多個部件怎麼新增讀取更新刪除crud-對照']],
+ aOps:[['AM','51-固定操作'],['CA','25-取用介面'],['IA','42-現在已實作的操作'],['IA','43-提案中的操作提案待確認'],['A1','73-操作']],
  a1:[['AM','52-把關順序'],['IA','3-身分與授權'],['IA','52-不洩漏項目是否存在已實作'],['A1','72-請求']],
  a2:[['IA','53-版本'],['AM','41-版本與-current']],
- a3:[['AM','52-把關順序']],
- a4:[['AM','45-撤回如何生效'],['AM','52-把關順序'],['TM','t20-撤回的過濾在混合檢索中失效']],
+ a3:[['AM','52-把關順序'],['CA','25-取用介面']],
+ a4:[['AM','45-撤回如何生效'],['AM','52-把關順序'],['TM','t20-撤回的過濾在混合檢索中失效'],['TM','t25-部件間引用透露已撤回項目的存在']],
  a5:[['AM','52-把關順序']],
  a6:[['AM','52-把關順序']],
  a7:[['AM','53-上限']],
  a8:[['AM','54-取用紀錄'],['AM','52-把關順序']],
  cMembers:[['DM','9-control-plane-的表schema-control'],['IA','31-要成為可取用的對象需要三件事']],
- cGrant:[['IA','31-要成為可取用的對象需要三件事'],['AM','9-拿掉機密等級後受影響的機制'],['DM','9-control-plane-的表schema-control']],
+ cGrant:[['IA','31-要成為可取用的對象需要三件事'],['CA','26-grant-與-catalog'],['AM','9-拿掉機密等級後受影響的機制'],['DM','9-control-plane-的表schema-control']],
  cCatalog:[['IA','52-不洩漏項目是否存在已實作'],['IA','43-提案中的操作提案待確認'],['A1','73-操作']],
  cInteg:[['AR','2-容器c4-第-2-層'],['AR','需要確認的事實與已知的限制']],
  g1:[['A1','73-操作'],['IA','第-3-項開通流程']],
@@ -1087,13 +1119,13 @@ const DREF={
  wReview:[['A1','4-審核疊加層']]
 };
 /* 導覽 ②（索引 1）每一步讀哪一段；其他導覽用該步所在方塊的第一份文件 */
-const TDOC={1:{0:[['AM','11-四種格式三個儲存']],1:[['AM','103-每種格式的差異']],2:[['AM','103-每種格式的差異']],3:[['AM','103-每種格式的差異']],4:[['AM','103-每種格式的差異']],
- 5:[['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位']],6:[['AM','3-交付介面寫入側']],7:[['AM','35-發佈前檢查什麼不合格會怎樣']],8:[['AM','42-同一份快照']],
- 9:[['AM','43-三個儲存各放什麼怎麼命名']],10:[['AM','46-發佈中途失敗']],11:[['AM','41-版本與-current'],['AM','44-舊版保留與清除']],12:[['AM','8-設計中不合理或不連貫的地方']],
- 13:[['AM','45-撤回如何生效']],14:[['AM','45-撤回如何生效']],15:[['AM','51-固定操作'],['AM','74-固定操作夠不夠用']],16:[['AM','52-把關順序']],17:[['AM','54-取用紀錄']],
- 18:[['AM','54-取用紀錄'],['AM','79-取用紀錄誰能讀保留多久']],19:[['AM','7-明天要討論與決定的題目']]}};
+const TDOC={1:{0:[['CA','1-新舊模型對照'],['AM','11-四種基本型別三個儲存成品是它們的組合']],1:[['CA','11-例子一個-graphrag-成品內容全為虛構']],2:[['AM','103-每種型別的部件的差異']],3:[['AM','103-每種型別的部件的差異']],4:[['AM','103-每種型別的部件的差異']],5:[['AM','103-每種型別的部件的差異']],
+ 6:[['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位'],['CA','21-宣告']],7:[['AM','3-交付介面寫入側'],['CA','23-版本current快照清除撤回抹除']],8:[['AM','35-發佈前檢查什麼不合格會怎樣']],9:[['AM','42-同一份快照']],
+ 10:[['CA','24-部件間引用']],11:[['AM','43-三個儲存各放什麼怎麼命名'],['CA','22-儲存與命名']],12:[['AM','46-發佈中途失敗']],13:[['AM','41-版本與-current'],['AM','44-舊版保留與清除']],14:[['AM','8-設計中不合理或不連貫的地方']],
+ 15:[['AM','45-撤回如何生效']],16:[['AM','45-撤回如何生效']],17:[['AM','51-固定操作'],['CA','25-取用介面'],['AM','74-固定操作夠不夠用']],18:[['AM','52-把關順序']],19:[['AM','54-取用紀錄']],
+ 20:[['AM','54-取用紀錄'],['AM','79-取用紀錄誰能讀保留多久']],21:[['CA','5-待需求方確認的問題'],['AM','7-明天要討論與決定的題目']]}};
 /* Mermaid 區塊（依所在章節）的匯出版 */
-const MER={[DP.DM]:{'111-總覽':U+'er-1-overview.png','112-資料管理-project-內':U+'er-2-data-project.png','113-control-plane':U+'er-3-control-plane.png','114-artifact-的四種格式':U+'er-4-artifact-formats.png'},
+const MER={[DP.DM]:{'111-總覽':U+'er-1-overview.png','112-資料管理-project-內':U+'er-2-data-project.png','113-control-plane':U+'er-3-control-plane.png','114-artifact-的部件型別':U+'er-4-artifact-formats.png'},
  [DP.AM]:{'2-全貌':'diagrams/artifact/artifact-1-overview.png'},[DP.TM]:{'2-信任邊界':'diagrams/c4/dfd-trust-boundaries.png'}};
 
 /* 路徑：資料裡一律用 repo 根目錄起算的路徑；連結時換成相對於本頁 */

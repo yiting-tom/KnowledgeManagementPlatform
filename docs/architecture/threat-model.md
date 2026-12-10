@@ -1,10 +1,10 @@
-# 威脅模型與信任邊界：服務型 plugin 與 artifact 的四種格式
+# 威脅模型與信任邊界：服務型 plugin 與 artifact 的部件
 
 | | |
 |---|---|
-| 狀態 | 初稿（2026-12-09），待團隊審閱；同日依提案修訂後的內容更新 T9–T18，補上第 2.3 節與 T20–T24；同日依 D177 改寫以機密等級為前提的緩解（T17 整節改寫） |
-| 依據 | 變更 `host-plugin-services`、`run-on-dagster`、`define-artifact-formats`（皆未實作）；`design-notes.html` D156–D167、D177；`spec/A1-contract-and-interfaces.md` 0.12-draft；`packages/kmp-platform/src/kmp_platform/`、`deploy/ocr/server.py` 的現行程式 |
-| 範圍 | 由 data project 負責人 host、註冊到平台、由 Dagster 呼叫的 plugin 服務；Compose 之後四種 artifact 格式的寫入、查詢與撤回（第 2.3 節）。內建 plugin、agent 一側沿用 [架構圖第 3、5 節](README.md#3-資料流與信任邊界) |
+| 狀態 | 初稿（2026-12-09），待團隊審閱；同日依提案修訂後的內容更新 T9–T18，補上第 2.3 節與 T20–T24；同日依 D177 改寫以機密等級為前提的緩解（T17 整節改寫）；2026-12-10 依 D178（成品是部件的組合）改寫第 2.3 節、新增 T25、T26 |
+| 依據 | 變更 `host-plugin-services`、`run-on-dagster`、`define-artifact-formats`（皆未實作）；`design-notes.html` D156–D167、D177、D178；`docs/artifact/composite-artifact-impact.md`（D178 的修訂草案）；`spec/A1-contract-and-interfaces.md` 0.13-draft；`packages/kmp-platform/src/kmp_platform/`、`deploy/ocr/server.py` 的現行程式 |
+| 範圍 | 由 data project 負責人 host、註冊到平台、由 Dagster 呼叫的 plugin 服務；Compose 之後成品各部件（四種型別）的寫入、查詢與撤回，以及部件間的引用（第 2.3 節）。內建 plugin、agent 一側沿用 [架構圖第 3、5 節](README.md#3-資料流與信任邊界) |
 | 相關文件 | 各事項由誰負責見 [responsibilities.md](responsibilities.md) |
 
 D158（服務可以收哪些 project 的內容）、D159（每個 plugin 一個 Dagster 節點）待需求方確認；D160（內建 plugin 留在行程內）已確認（需求方 2026-12-09 回覆，原話：「都沒問題」）。本文把它們當作會被採用來分析；不採用 D158 時，服務一註冊就收得到所有 project 的內容，T17 的緩解全部不存在。
@@ -91,17 +91,18 @@ D177 之後平台不依機密等級管控，本表原有的「機密等級」欄
 
 表中「平台端的檢查」全部是提案的內容，都還沒有實作；現行程式只有內建 plugin 也走的那幾項（出處、`core/` type 的 schema、`origin`）。
 
-### 2.3 Artifact 的四種格式與 access layer
+### 2.3 Artifact 的部件與 access layer
 
-依據變更 `define-artifact-formats`（D162–D167）。這些流都在平台的信任邊界內，或沿用架構圖的資料流 8 離開平台，沒有新的信任邊界；新的是平台內的讀寫路徑與它們依賴的條件。
+依據變更 `define-artifact-formats`（D162–D167）與 D178。2026-12-10 起一份成品是若干成品部件（part）的組合，每個部件屬於四種型別之一，各有自己的存放位置；grant 只到成品，部件之間可以互相引用、發佈時由平台檢查（D178，已確認、未實作）。部件的 `label`、引用的表示法 `refs`、`follow` 查法、位置命名是草案（`composite-artifact-impact.md` 第 2 節，Q6–Q17 待確認）。這些流都在平台的信任邊界內，或沿用架構圖的資料流 8 離開平台，沒有新的信任邊界；新的是平台內的讀寫路徑與它們依賴的條件。
 
 | # | 內容 | 是否含知識內容 | 方向 | 平台端的檢查（提案） |
 |---|---|---|---|---|
-| F1 | Compose 輸出的容器 record（`core/chunk@0`、`core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0`） | 含；`unit_of_work: project` 時一次是整個 project | Compose plugin → Pipeline 服務（服務型 composer 經 S3、S4） | 照常配發 id、lineage、acl；各容器的驗證（識別字、型別一致、路徑、邊的端點）；payload 頂層不得有位置鍵，自訂部分不檢查 |
-| F2 | 每筆資料連同必備欄位（`rid`、`review`、`state`、`lineage`、`lineage_ids`；原列的 `classification` 依 D177 不再由平台計算） | 含 | Pipeline 服務 → Milvus collection、PostgreSQL 版本 schema、MinIO 版本前綴 | 有待處理的單位時拒絕發佈；寫完重算快照，不同即整次作廢；所有位置以 project 的 key 開頭（D73） |
+| F1 | Compose 輸出的容器 record（`core/chunk@0`、`core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0`） | 含；`unit_of_work: project` 時一次是整個 project | Compose plugin → Pipeline 服務（服務型 composer 經 S3、S4） | 照常配發 id、lineage、acl；各容器的驗證（識別字、型別一致、路徑、邊的端點）；payload 頂層不得有位置鍵，自訂部分不檢查。D178 草案：payload 頂層另有平台保留鍵 `part`（對到部件的標籤）、`refs`（部件間引用）、`key` |
+| F2 | 每筆資料連同必備欄位（`rid`、`review`、`state`、`lineage`、`lineage_ids`；原列的 `classification` 依 D177 不再由平台計算） | 含 | Pipeline 服務 → Milvus collection、PostgreSQL 版本 schema、MinIO 版本前綴（D178：每個部件版本各一個位置） | 有待處理的單位時拒絕發佈；部件間引用指到的鍵不存在時整次拒絕（D178，已確認）；寫完重算快照，不同即整次作廢；所有位置以 project 的 key 開頭（D73） |
 | F3 | 已撤回的 id | 不含知識內容 | 衍生資料（`dp_<key>.records`）→ access layer，每次查詢 | 架構圖的資料流 15 |
 | F4 | 查詢結果 | 含 | 三個服務 → access layer → 消費端（資料流 7、8） | 排除 `lineage_ids` 與已撤回集合有交集者；只開固定操作（D166）；消費端不得直連儲存（D163） |
-| F5 | 安全性撤回的刪除 | — | Pipeline 服務（`artifact.erase`）→ 三個服務的每個未清除版本 | 刪除 `lineage_ids` 與指定 id 有交集的資料 |
+| F5 | 安全性撤回的刪除 | — | Pipeline 服務（`artifact.erase`）→ 三個服務的每個未清除版本（D178：每個部件） | 刪除 `lineage_ids` 與指定 id 有交集的資料 |
+| F6 | 部件間引用（`refs: [{part, key}]`，草案） | 鍵本身可能是內容（例如機台編號） | 隨 F4 的項目回傳；`follow`（提案，Q11）沿它讀另一個部件 | 只在同一份成品內（Q10，草案）；指向全部看不到的目標的引用從回傳拿掉（Q9，草案）；`follow` 走完整的把關、各記一筆取用紀錄 |
 
 ## 3. 威脅清單
 
@@ -140,8 +141,10 @@ D177 之後平台不依機密等級管控，本表原有的「機密等級」欄
 | T22 | Access layer 以過寬的資料庫帳號讀衍生資料 | 這版要做 |
 | T23 | Compose 回報的依據不完整，撤回排除不到 | 這版要做 |
 | T24 | 服務型 Compose 一次收到整個 project | 這版要做 |
+| T25 | 部件間引用透露已撤回項目的存在 | 這版要做 |
+| T26 | 引用跨到取用方沒有 grant 的內容 | 這版要做 |
 
-分類的數量：初稿為這版要做 10、可以延後 7、需求方已接受 2（共 19）；本版為提案已納入 7、這版要做 7、可以延後 8、需求方已接受 2（共 24）。變動：T9–T12、T15、T16 由「這版要做」改為「提案已納入」；新增 T20（提案已納入）、T21（可以延後）、T22–T24（這版要做）。
+分類的數量：初稿為這版要做 10、可以延後 7、需求方已接受 2（共 19）；本版為提案已納入 7、這版要做 7、可以延後 8、需求方已接受 2（共 24）。變動：T9–T12、T15、T16 由「這版要做」改為「提案已納入」；新增 T20（提案已納入）、T21（可以延後）、T22–T24（這版要做）。2026-12-10 依 D178 新增 T25、T26（這版要做），共 26。
 
 ### T1 假冒服務
 
@@ -358,6 +361,24 @@ D177 之後平台不依機密等級管控，本表原有的「機密等級」欄
 - **剩餘風險**：T5、T19 的暴露從一份文件擴大到整個 project；請求沒有大小上限。
 - **建議處置**：確認 D158 的啟用部分時一併說明：為 project 啟用一個服務型 Compose，等於把整個 project 交給它，由資料負責人決定（T17 的規劃者建議）。
 - **分類**：這版要做。依據：併入 D158 的確認，不需要新機制。
+
+### T25 部件間引用透露已撤回項目的存在
+
+- **情境**：一筆看得到的項目帶 `refs` 指向另一個部件的鍵（例如 `communities` 的摘要指向 `entities` 的節點 `tool:T-01`）。目標的來源被撤回後，目標本身依 `lineage_ids` 被排除（D163），但引用方的來源沒被撤回、仍看得到；若 `refs` 照原樣回傳，取用方從鍵就知道被撤回的項目曾經存在，鍵本身也可能就是內容。`follow` 沿這個引用查時若回「找不到」以外的訊息，也會透露。
+- **資產**：撤回「立即及於所有版本」的效力（D163）；被撤回項目的存在與它的鍵。
+- **現有緩解**：無（D178 尚未實作，草案未寫進提案）。發佈時的引用檢查只保證發佈當下目標存在，不處理之後的撤回。Graph 部件內的邊已有同樣的規則：一條邊只在另一端看得到時才回傳（D168，提案）。
+- **剩餘風險**：引用方的內容（例如摘要文字）若直接寫著被撤回項目的內容，過濾 `refs` 也擋不到，這與 T23 相同，由 data owner 的 Compose 負責。
+- **建議處置**：草案 Q9 (a)：取用時把目標全部看不到的引用從回傳的 `refs` 拿掉；`follow` 對看不到的目標回空結果，與不存在無法區分。在 `define-artifact-formats` 改寫時寫進 design 5 與 spec「撤回的套用條件」，並加一個檢驗（撤回目標後引用方的 `refs` 不含該鍵）。
+- **分類**：這版要做。依據：一實作引用就碰得到；處置是查詢時的一個過濾，待 Q9 確認。
+
+### T26 引用跨到取用方沒有 grant 的內容
+
+- **情境**：Grant 只到成品（D178 第 (2) 點，已確認）。若允許一份成品的部件引用另一份成品的部件，有 A 的 grant、沒有 B 的 grant 的取用方從 A 的 `refs` 看到 B 的鍵，`follow` 若不重新檢查 B 的 grant 就讀得到 B。兩份成品各自發佈時（Q5 選 (ii)），引用也可能指向另一個時點的內容。
+- **資產**：B 的內容與存在（「不透露未上目錄的成品存在」，A1 7.3 第 3 點）。
+- **現有緩解**：無（尚未實作）。草案 Q10 (a) 不允許跨成品引用，發佈時的引用檢查只在同一份成品的本次宣告中找目標，跨成品的引用會讓整次發佈被拒。
+- **剩餘風險**：同一批紀錄可被兩份成品的部件各自選到（Q7，草案）；這不是引用，各自依自己的 grant 讀取，不受影響。
+- **建議處置**：確認 Q10 (a)；`follow` 只在請求的那一份成品內解析，走完整的把關（`access-four-formats` design 5）。
+- **分類**：這版要做。依據：處置是發佈檢查的範圍與 `follow` 的範圍各一條規則，待 Q10 確認。
 
 ### D177 之後的緩解歸類
 

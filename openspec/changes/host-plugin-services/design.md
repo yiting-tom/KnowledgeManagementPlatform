@@ -167,7 +167,7 @@ POST /run       ← {"inputs": [Record…], "prev": [Record…], "cfg": {...}, "
 - [代理在 `_execute` 的執行緒池內同步等待，慢服務會佔住 `KMP_WORKERS` 的名額] → `driver.run_pipeline` 之下會拖慢同一輪。在 Dagster 之下每次執行只有一個處理單位，但每次服務型執行在等待期間（最長為註冊的 `timeout`，預設 600 秒）佔住全平台 `max_concurrent_runs` 的一格，影響所有 project（`run-on-dagster` design 第 9 點；是否另設上限待需求方確認）。
 - [`unit_of_work: project` 的服務型 plugin，請求大小與 project 成正比] → `define-artifact-formats` 的 Compose 是第一個這樣的情況（該 change design 第 12 節）；tasks 3.5 量測，太大時才改成分段或回呼。
 - [原列：等級上限以整個請求中最高者判斷，project 單位的服務只要 project 內有一份高於上限的文件，整個單位就不送出] → 因 D177 不再是問題（等級上限已移除）。
-- [啟用之後，該 project 的全部內容都會送到服務，平台不再依內容區分] → 同一個 project 內有不該送出的內容時，靠資料負責人不啟用該服務，或把那些內容拆到別的 project／artifact（規劃者建議，待確認，見 `design-notes.html` 第 12 節「D177 後續」兩項）。
+- [啟用之後，該 project 的全部內容都會送到服務，平台不再依內容區分] → 同一個 project 內有不該送出的內容時，靠資料負責人不啟用該服務，或把那些內容拆到別的 project／artifact（規劃者建議，待確認，見 `design-notes.html` 第 12 節「D177 後續」兩項）。（2026-12-10 加註：「拆成不同 artifact」作為給不同對象不同範圍的做法，已由 D178 第 (2) 點確認（需求方 2026-12-10，原話：「好 都按照你的建議」：grant 只到 artifact，不同範圍拆成不同 artifact）。但服務收到的是 project 的內容，不是 artifact；拆 artifact 只改變誰拿得到成品，不改變送到服務的範圍，要不送出仍須拆 project，這一半仍待確認。）
 - [服務改了 manifest 卻沒改建置（設了固定的 `KMP_SVC_BUILD`）] → 健康檢查比對整份 manifest，標為 `changed`；兩次檢查之間送出的呼叫無法察覺。
 - [換建置使下游全部重跑] → 與 plugin 升版相同；負責人只改註解也會觸發。可接受，等實際遇到再看要不要讓服務宣告「輸出不變」。
 

@@ -27,9 +27,12 @@ E = {
  "GATEWAY_LOG": ("gateway_log", "control", False, [("bigint", "seq", "PK", "", 0), ("text", "project", "", "資料管理或調取 project", 0), ("text", "model", "", "", 0), ("boolean", "cached", "", "", 0), ("timestamptz", "at", "", "", 0, D)]),
  "PROFILE": ("profiles", "control", False, [("text", "project", "PK", "資料管理 project", 0), ("int", "version", "PK", "", 0), ("jsonb", "overrides", "", "提案：服務的啟用也記在這裡", 0), ("text", "by", "", "", 0),
                                       ("jsonb", "base", "", "被覆蓋項目當時預設值的雜湊", 0, D), ("jsonb", "changed", "", "這次改了哪些路徑", 0, D), ("timestamptz", "at", "", "", 0, D)]),
- "ARTIFACT": ("artifacts", "control", False, [("text", "name", "PK", "", 0), ("text", "project", "", "資料管理 project", 0), ("text", "current", "", "目前的 version", 0), ("text", "format", "", "retrieval、rdb、files、graph（D165）", C), ("text", "composer", "", "D164", C)]),
- "ARTIFACT_VERSION": ("artifact_versions", "control", False, [("text", "name", "PK", "", 0), ("text", "version", "PK", "", 0), ("text", "collection", "", "提案改名 location（D167）", 0), ("text", "embed_model", "", "", 0), ("text", "snapshot", "", "A1 第 6 節、D165", C), ("jsonb", "composer", "", "plugin、plugin_version", C), ("jsonb", "cfg", "", "A1 第 6 節", C), ("timestamptz", "purged_at", "", "舊版清除（D167）", P), ("timestamptz", "at", "", "", 0, D)]),
- "SERVICE": ("services", "control", C, [("text", "name", "PK", "全平台唯一", 0), ("text", "url", "", "", 0), ("text", "project", "", "註冊它的資料管理 project", 0), ("text", "max_classification", "", "D177 取消（原 D158）", P), ("text", "build", "", "D161", P), ("text", "status", "", "健康狀態", 0), ("timestamptz", "up_since", "", "", 0),
+ "ARTIFACT": ("artifacts", "control", False, [("text", "name", "PK", "", 0), ("text", "project", "", "資料管理 project", 0), ("text", "current", "", "目前的 version", 0)]),
+ "ARTIFACT_VERSION": ("artifact_versions", "control", False, [("text", "name", "PK", "", 0), ("text", "version", "PK", "", 0), ("text", "collection", "", "提案：移到部件版本表", 0), ("text", "embed_model", "", "提案：移到部件版本表", 0), ("text", "snapshot", "", "全部部件同一快照（D178）", C), ("timestamptz", "purged_at", "", "舊版清除（D167）", P), ("timestamptz", "at", "", "", 0, D)]),
+ # D178（已確認：artifact 是部件的組合）；兩張表的形狀是 composite-artifact-impact.md 2.2 的草案（提案，待確認）
+ "ARTIFACT_PART": ("artifact_parts", "control", P, [("text", "artifact", "PK", "artifact 名稱", 0), ("text", "part", "PK", "部件名（Q17）", 0), ("text", "type", "", "retrieval、rdb、files、graph", 0), ("text", "composer", "", "Compose plugin（Q15）", 0), ("text", "label", "", "選填，對到紀錄的 part（Q6）", 0)]),
+ "ARTIFACT_PART_VERSION": ("artifact_part_versions", "control", P, [("text", "name", "PK", "", 0), ("text", "version", "PK", "", 0), ("text", "part", "PK", "", 0), ("text", "type", "", "", 0), ("text", "location", "", "collection、schema 或前綴", 0), ("jsonb", "composer", "", "plugin、plugin_version", 0), ("jsonb", "cfg", "", "A1 第 6 節，逐部件", 0), ("text", "embed_model", "", "只有 retrieval", 0)]),
+ "SERVICE": ("services", "control", C, [("text", "name", "PK", "全平台唯一", 0), ("text", "url", "", "", 0), ("text", "project", "", "註冊它的資料管理 project", 0), ("text", "build", "", "D161", P), ("text", "status", "", "健康狀態", 0), ("timestamptz", "up_since", "", "", 0),
                                       ("int", "timeout", "", "D161", P, D), ("jsonb", "manifest", "", "", 0, D), ("jsonb", "defaults", "", "", 0, D), ("text", "by", "", "", 0, D), ("timestamptz", "at", "", "", 0, D)]),
  "RECORD": ("records", "dp_<key>", False, [("text", "id", "PK", "", 0), ("int", "rev", "PK", "", 0), ("text", "plugin", "", "", 0), ("text", "unit", "", "處理單位", 0), ("boolean", "live", "", "現行輸出", 0), ("jsonb", "doc", "", "整筆 record", 0),
                                       ("bigint", "seq", "", "提交順序", 0, D), ("text", "stage", "", "", 0, D)]),
@@ -38,13 +41,13 @@ E = {
  "CALL_CACHE": ("call_cache", "dp_<key>", False, [("text", "key", "PK", "", 0), ("jsonb", "response", "", "", 0), ("timestamptz", "at", "", "清理時依它刪最舊的", 0, D)]),
  "SNAPSHOT": ("snapshots", "dp_<key>", C, [("text", "snapshot", "PK", "s_ 加雜湊", 0), ("text", "id", "PK", "", 0), ("int", "rev", "", "", 0)]),
  "BLOB": ("物件", "bucket dp-<key>", False, [("text", "name", "PK", "sources/id 或 assets/sha256", 0), ("text", "content_type", "", "物件屬性", 0, D)]),
- "PUBLISHED_ITEM": ("entity", "Milvus dp_<key>_<h>", False, [("varchar", "id", "PK", "chunk 的 record id", 0), ("varchar", "text", "", "", 0), ("json", "meta", "", "envelope 與 lineage", 0), ("array", "lineage_ids", "", "D163", C),
+ "PUBLISHED_ITEM": ("entity", "Milvus dp_<key>_<h>", False, [("varchar", "id", "PK", "chunk 的 record id", 0), ("varchar", "text", "", "", 0), ("json", "meta", "", "envelope 與 lineage", 0), ("array", "lineage_ids", "", "D163", C), ("varchar", "key", "", "選填，依鍵查（Q8）", P), ("json", "meta.refs", "", "引用（Q8）", P),
                                       ("sparse", "sparse", "", "BM25，由 text 算出", 0, D), ("float[]", "dense", "", "選填，有 embedding 時", 0, D)]),
- "ITEMS": ("items", "schema dp_<key>_<h>", C, [("text", "rid", "", "主鍵提案未寫", 0), ("text", "classification", "", "自填標籤（D177）", 0), ("text", "review", "", "", 0), ("text", "state", "", "", 0), ("jsonb", "lineage", "", "另有 locators、retained", 0), ("array", "lineage_ids", "", "", 0)]),
+ "ITEMS": ("items", "schema dp_<key>_<h>", C, [("text", "rid", "", "主鍵提案未寫", 0), ("text", "classification", "", "自填標籤（D177）", 0), ("text", "review", "", "", 0), ("text", "state", "", "", 0), ("jsonb", "lineage", "", "另有 locators、retained", 0), ("array", "lineage_ids", "", "", 0), ("text", "key", "", "表格列的鍵（Q8）", P), ("jsonb", "refs", "", "引用（Q8）", P)]),
  "T_ROW": ("t_<表名> 的列", "schema dp_<key>_<h>", C, [("text", "rid", "", "", 0), ("any", "自訂欄位", "", "由 values 推得", 0)]),
  "NODES": ("nodes", "schema dp_<key>_<h>", C, [("text", "rid", "", "", 0), ("text", "key", "", "可重複", 0), ("text", "kind", "", "", 0), ("jsonb", "props", "", "", 0)]),
  "EDGES": ("edges", "schema dp_<key>_<h>", C, [("text", "rid", "", "", 0), ("text", "from", "", "節點的 key", 0), ("text", "to", "", "節點的 key", 0), ("text", "kind", "", "", 0), ("jsonb", "props", "", "", 0)]),
- "INDEX_ENTRY": ("index.json 的項目", "artifacts/<h>/", C, [("text", "path", "", "", 0), ("text", "rid", "", "", 0), ("text", "classification", "", "標籤（D177）；餘同 items", 0)]),
+ "INDEX_ENTRY": ("index.json 的項目", "artifacts/<h>/", C, [("text", "path", "", "", 0), ("text", "rid", "", "", 0), ("text", "classification", "", "標籤（D177）；餘同 items", 0), ("jsonb", "refs", "", "選填，引用（Q8）", P)]),
  "FILE_OBJECT": ("檔案物件", "artifacts/<h>/", C, [("text", "path", "", "text 或複製來的 asset", 0)]),
 }
 
@@ -58,7 +61,7 @@ R = [
  ("R6", "DATA_PROJECT", "one", "ARTIFACT", "zm", "artifacts.project", 0),
  ("R7", "ARTIFACT", "one", "ARTIFACT_VERSION", "om", "name", 0),
  ("R8", "ARTIFACT", "zo", "ARTIFACT_VERSION", "one", "current", 0),
- ("R9", "ARTIFACT_VERSION", "one", "PUBLISHED_ITEM", "zm", "collection", 0),
+ ("R9", "ARTIFACT_VERSION", "one", "PUBLISHED_ITEM", "zm", "collection（現行程式）", 0),
  ("R10", "PUBLISHED_ITEM", "zm", "RECORD", "om", "id = chunk 的 id", 0),
  ("R11", "RECORD", "zm", "RECORD", "zm", "lineage.support、inputs", 0),
  ("R12", "RECORD", "zm", "BLOB", "zo", "payload.blob、asset", 0),
@@ -73,16 +76,20 @@ R = [
  ("P4", "DATA_PROJECT", "one", "SNAPSHOT", "zm", "schema dp_<key>", C),
  ("P5", "SNAPSHOT", "zm", "RECORD", "one", "id、rev", C),
  ("P6", "ARTIFACT_VERSION", "zm", "SNAPSHOT", "zm", "snapshot", C),
- ("P7", "ARTIFACT_VERSION", "one", "ITEMS", "zm", "location = schema", C),
+ ("P7", "ARTIFACT_PART_VERSION", "one", "ITEMS", "zm", "location = schema", P),
  ("P8", "ITEMS", "one", "T_ROW", "zo", "rid", C),
  ("P9", "ITEMS", "one", "NODES", "zo", "rid", C),
  ("P10", "ITEMS", "one", "EDGES", "zo", "rid", C),
  ("P11", "EDGES", "zm", "NODES", "om", "from = key", C),
  ("P12", "EDGES", "zm", "NODES", "om", "to = key", C),
  ("P13", "ITEMS", "zm", "RECORD", "om", "rid = record id", C),
- ("P14", "ARTIFACT_VERSION", "one", "INDEX_ENTRY", "zm", "location = 前綴", C),
+ ("P14", "ARTIFACT_PART_VERSION", "one", "INDEX_ENTRY", "zm", "location = 前綴", P),
  ("P15", "INDEX_ENTRY", "one", "FILE_OBJECT", "one", "path", C),
  ("P16", "INDEX_ENTRY", "zm", "RECORD", "om", "rid = record id", C),
+ ("PA1", "ARTIFACT", "one", "ARTIFACT_PART", "om", "artifact", P),
+ ("PA2", "ARTIFACT_VERSION", "one", "ARTIFACT_PART_VERSION", "om", "name、version", P),
+ ("PA3", "ARTIFACT_PART", "zo", "ARTIFACT_PART_VERSION", "zm", "artifact、part", P),
+ ("PA4", "ARTIFACT_PART_VERSION", "one", "PUBLISHED_ITEM", "zm", "location = collection", P),
 ]
 RD = {r[0]: r for r in R}
 
@@ -232,11 +239,11 @@ cx = lambda c: 40 + 240 * c
 ry = lambda r: 100 + 120 * r
 group(f"{pg}-g1", "PostgreSQL schema control（全平台一個）", 20, 60, 1890, 350)
 vertex(f"{pg}-g2", "PostgreSQL schema dp_&lt;key&gt;（每個資料管理 project 一個）", f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={BLUE_D};fontColor={BLUE_D};", 1220, 440, 450, 345)
-vertex(f"{pg}-g4", "每個 artifact version 一個位置（Milvus collection 已實作；PostgreSQL schema 與 MinIO 前綴已確認、未實作，D162）", f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={GREEN};fontColor={GREEN};", 30, 560, 1170, 345)
+vertex(f"{pg}-g4", "每個部件版本一個位置（提案，D178 草案）。Milvus collection 已實作（現行一個 artifact version 一個）；PostgreSQL schema 與 MinIO 前綴已確認、未實作（D162）", f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={GREEN};fontColor={GREEN};", 30, 560, 1170, 345)
 pos = {
- "USER": (0, 0), "MEMBER": (1, 0), "PROFILE": (5, 0),
+ "USER": (0, 0), "MEMBER": (1, 0), "ARTIFACT_PART": (3, 0), "PROFILE": (5, 0),
  "GATEWAY_LOG": (0, 1), "ACCESS_PROJECT": (1, 1), "GRANT": (2, 1), "ARTIFACT": (3, 1), "DATA_PROJECT": (5, 1), "SERVICE": (7, 1),
- "AUDIT": (1, 2), "ARTIFACT_VERSION": (3, 2),
+ "AUDIT": (1, 2), "ARTIFACT_PART_VERSION": (2, 2), "ARTIFACT_VERSION": (3, 2),
  "BLOB": (4, 3), "CALL_CACHE": (6, 3),
  "PUBLISHED_ITEM": (0, 4), "ITEMS": (3, 4), "RECORD": (5, 4), "RUN": (6, 4),
  "INDEX_ENTRY": (0, 5), "SNAPSHOT": (6, 5),
@@ -264,9 +271,13 @@ ov_edges = [
  ("P5", dict(ex=0, ey=0.3, nx=0.8, ny=1, pts=[(1376, 714)])),
  ("P4", dict(ex=1, ey=0.85, nx=1, ny=0.5, pts=[(1685, 259), (1685, 723)])),
  ("P6", dict(ex=1, ey=0.7, nx=0, ny=0.8, pts=[(1455, 372), (1455, 737)])),
- ("P7", dict(ex=0.5, ey=1, nx=0.5, ny=0)),
+ ("P7", dict(ex=0.8, ey=1, nx=0.5, ny=0, pts=[(656, 520), (845, 520)])),
  ("R9", dict(ex=0.1, ey=1, nx=0.5, ny=0, pts=[(777, 423), (125, 423)])),
- ("P14", dict(ex=0.2, ey=1, nx=0, ny=0.5, pts=[(794, 433), (20, 433), (20, 723)])),
+ ("P14", dict(ex=0.2, ey=1, nx=0, ny=0.5, pts=[(554, 433), (20, 433), (20, 723)])),
+ ("PA1", dict(ex=0.5, ey=0, nx=0.5, ny=1)),
+ ("PA2", dict(ex=0, ey=0.75, nx=1, ny=0.75)),
+ ("PA3", dict(ex=0, ey=0.5, nx=1, ny=0.25, pts=[(725, 123), (725, 351)])),
+ ("PA4", dict(ex=0.5, ey=1, nx=0.3, ny=0, pts=[(605, 500), (91, 500)])),
  ("P8", dict(ex=0.2, ey=1, nx=0.5, ny=0, pts=[(794, 783), (605, 783)])),
  ("P9", dict(ex=0.5, ey=1, nx=0.5, ny=0)),
  ("P10", dict(ex=0.8, ey=1, nx=0.5, ny=0, pts=[(896, 783), (1085, 783)])),
@@ -278,7 +289,7 @@ for rid, kw in ov_edges:
     edge(pg, rid, label=False, **kw)
 note(f"{pg}-n1", "users 沒有被其他表參照（members、audit 的 principal 都是自由文字）。<br>gateway_log.project 可以是資料管理 project 或調取 project 的名稱，所以不畫成關係。",
      30, 930, 600, 52)
-note(f"{pg}-n2", "&lt;key&gt; = 資料管理 project 名稱的 sha1 前 12 碼；&lt;h&gt; = sha1(artifact 名稱@version) 前 10 碼。<br>每個實體方塊的第二行是它的存放位置。",
+note(f"{pg}-n2", "&lt;key&gt; = 資料管理 project 名稱的 sha1 前 12 碼；&lt;h&gt; = sha1(artifact 名稱@version/部件名) 前 10 碼（提案；現行程式為 sha1(artifact 名稱@version)）。<br>每個實體方塊的第二行是它的存放位置。",
      650, 930, 600, 52)
 legend(pg, 1570, 800)
 page("1 總覽", 1930, 1150)
@@ -328,6 +339,8 @@ entity(pg, "AUDIT", 360, 520)
 entity(pg, "GRANT", 760, 330)
 entity(pg, "ARTIFACT", 1160, 300)
 entity(pg, "ARTIFACT_VERSION", 1160, 560)
+entity(pg, "ARTIFACT_PART", 760, 600)
+entity(pg, "ARTIFACT_PART_VERSION", 1160, 800)
 entity(pg, "PROFILE", 1560, 70)
 entity(pg, "DATA_PROJECT", 1560, 320)
 entity(pg, "SERVICE", 1560, 520)
@@ -341,6 +354,9 @@ edge(pg, "R8", ex=0.75, ey=1, nx=0.75, ny=0)
 edge(pg, "R5", ex=0.5, ey=0, nx=0.5, ny=1)
 edge(pg, "P1", ex=0.5, ey=1, nx=0.5, ny=0)
 edge(pg, "P2", ex=1, ey=0.5, nx=1, ny=0.3, pts=[(1870, 128), (1870, 570)])
+edge(pg, "PA1", ex=0, ey=0.9, nx=1, ny=0.37, pts=[(1100, 389), (1100, 649)], lx=0.35)
+edge(pg, "PA2", ex=0.5, ey=1, nx=0.5, ny=0)
+edge(pg, "PA3", ex=0.5, ey=1, nx=0, ny=0.43, pts=[(885, 879)])
 note(f"{pg}-n1", "users 只由 create_user 寫入，沒有被任何表參照：members.principal、audit.principal、profiles.by 都是自由文字。",
      40, 140, 250, 76)
 note(f"{pg}-n2", "gateway_log.project 是呼叫方的 project 名稱，可能是資料管理 project，也可能是調取 project（agent 查詢時），所以不畫成關係。不記送出的內容。",
@@ -350,53 +366,93 @@ note(f"{pg}-n3", "grants.artifact 寫入時不檢查 artifact 是否存在；aud
 note(f"{pg}-n4", "<b>已確認、未實作（D156）</b>：服務註冊表。<b>提案（D158、D161）</b>：服務在其他 project 的啟用不另立表，寫在該 project 的 profiles.overrides：{&lt;name&gt;: {enabled: true}}；"
      "健康狀態記在 services.status（up、down、changed）與 up_since。services 另有 timeout、manifest、defaults、by、at。",
      1560, 760, 330, 110)
-note(f"{pg}-n5", "<b>提案（define-artifact-formats，D167）</b>：artifact_versions.collection 改名 location，存 Milvus collection、PostgreSQL schema 或 MinIO 前綴。",
-     1160, 790, 330, 64)
+note(f"{pg}-n5", "<b>已確認、未實作（D178）</b>：artifact 是若干部件的組合，同型別可有多個部件；grant 只到 artifact。<br>"
+     "<b>提案（D178 草案，Q13、Q15、Q17）</b>：部件宣告 artifact_parts、部件版本 artifact_part_versions（每個版本記自己的部件清單）；"
+     "artifact_versions 的 collection、embed_model 移到部件版本表（collection 改為 location，存 Milvus collection、PostgreSQL schema 或 MinIO 前綴）；"
+     "composer、cfg 逐部件記（A1 第 6 節的修正）。<br><b>現行程式</b>：一個 artifact 一個 collection，記在 artifact_versions.collection。",
+     1460, 900, 480, 140)
 legend(pg, 40, 660)
-page("3 Control plane", 1960, 1010)
+page("3 Control plane", 1960, 1070)
 
-# ================= 4 Artifact 的四種格式 =================
+# ================= 4 Artifact 的部件型別 =================
+def parts_block(pg, put, dy, full, legend_x):
+    """第 4 頁與元件第 10 頁共用的版面：版本 → 部件版本 → 四種型別的位置。put(eid, x, y, role) 畫實體，role 為 main、ref 或 stub；回傳 (x, y, w, h)。"""
+    rec = put("RECORD", 30, 70 + dy, "ref")
+    av = put("ARTIFACT_VERSION", 620, 60 + dy, "main")
+    sn = put("SNAPSHOT", 1060, 70 + dy, "snap")
+    ay = av[1] + av[3] + 50
+    apv = put("ARTIFACT_PART_VERSION", 620, ay, "main")
+    pt = put("ARTIFACT_PART", 1060, ay + 20, "part")
+    ya = ay + apv[3]
+    yb = ya + 86
+    ye = yb + 50
+    pi = put("PUBLISHED_ITEM", 30, ye, "main")
+    it = put("ITEMS", 620, ye, "main")
+    ix = put("INDEX_ENTRY", 1295, ye, "main")
+    fo = put("FILE_OBJECT", 1295, ye + ix[3] + 104, "main")
+    yr = ye + it[3] + 66
+    tr = put("T_ROW", 350, yr, "main")
+    nd = put("NODES", 620, yr, "main")
+    ed = put("EDGES", 960, yr, "main")
+    b1 = ye + pi[3] + 60
+    b2 = yr + max(tr[3], nd[3], ed[3]) + 57
+    b3 = fo[1] + fo[3] + 60
+    gb = lambda cid, t, x, y, w, h, col: vertex(cid, t, f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={col};fontColor={col};", x, y, w, h)
+    gb(f"{pg}-g1", "retrieval：Milvus collection<br>dp_&lt;key&gt;_&lt;h&gt;（已實作）", 15, yb, 280, b1 - yb, BLUE_D)
+    gb(f"{pg}-g2", "rdb、graph：PostgreSQL schema dp_&lt;key&gt;_&lt;h&gt;（已確認、未實作，D162）", 330, yb, 910, b2 - yb, GREEN)
+    gb(f"{pg}-g3", "files：bucket dp-&lt;key&gt; 的<br>artifacts/&lt;h&gt;/（已確認、未實作）", 1270, yb, 300, b3 - yb, GREEN)
+    mid = lambda e: e[1] + e[3] / 2
+    edge(pg, "R9", ex=0.2, ey=1, nx=0.3, ny=0, pts=[(670, av[1] + av[3] + 20), (105, av[1] + av[3] + 20)], lx=0.6)
+    edge(pg, "PA2", ex=0.5, ey=1, nx=0.5, ny=0)
+    edge(pg, "PA4", ex=0, ey=0.5, nx=0.7, ny=0, pts=[(205, mid(apv))], lx=-0.3)
+    edge(pg, "PA3", ex=0, ey=0.5, nx=1, ny=round((mid(pt) - apv[1]) / apv[3], 3))
+    edge(pg, "P6", ex=1, ey=0.2, nx=0, ny=round((av[1] + 0.2 * av[3] - sn[1]) / sn[3], 3))
+    edge(pg, "R10", ex=0.5, ey=0, nx=0.5, ny=1, lx=0.3)
+    edge(pg, "P7", ex=0.5, ey=1, nx=0.5, ny=0)
+    edge(pg, "P14", ex=0.8, ey=1, nx=0.5, ny=0, pts=[(820, yb - 30), (1420, yb - 30)])
+    edge(pg, "P13", ex=0, ey=0.5, nx=1, ny=0.5, pts=[(310, mid(it)), (310, mid(rec))], lx=0.8)
+    edge(pg, "P16", ex=1, ey=0.5, nx=0.5, ny=0, pts=[(1600, mid(ix)), (1600, rec[1] - 20), (155, rec[1] - 20)], lx=0.3)
+    edge(pg, "P8", ex=0.2, ey=1, nx=0.5, ny=0, pts=[(670, yr - 40), (475, yr - 40)])
+    edge(pg, "P9", ex=0.5, ey=1, nx=0.5, ny=0)
+    edge(pg, "P10", ex=0.8, ey=1, nx=0.5, ny=0, pts=[(820, yr - 40), (1085, yr - 40)])
+    edge(pg, "P11", ex=0, ey=0.35, nx=1, ny=0.4)
+    edge(pg, "P12", ex=0, ey=0.7, nx=1, ny=0.8)
+    edge(pg, "P15", ex=0.5, ey=1, nx=0.5, ny=0)
+    yn = max(b2, b3) + 20
+    note(f"{pg}-n1", "<b>必備欄位</b>（每筆都有，平台填寫）：rid、classification、review、state、locators、lineage、lineage_ids、retained（選填）。"
+         "classification 依 D177 只是資料負責人自填的標籤，平台不解讀（待確認）。"
+         "位置：retrieval 在 entity 上（meta 加 lineage_ids 欄位）、rdb 與 graph 在 items、files 在 index.json。<br>"
+         "lineage_ids = rid、沿 support 追到的全部上游 record id、全部來源版本 id；撤回時以「與已撤回 id 有交集」排除。<br>"
+         "<b>部件間引用</b>：發佈時由平台檢查引用存在、不合格整次不上架（已確認，D178）。表示法為提案（Q8）：每筆可帶 refs [{part, key}]，"
+         "指向同一個 artifact 中某個部件的鍵——關係圖為 nodes.key、表格為 items.key、檔案為 path、檢索索引為 entity 的 key；不能跨 artifact（Q10）。"
+         "被引用者撤回後，取用時從 refs 拿掉（Q9）。圖的邊仍以 key 在同一個部件內相連。",
+         20, yn, 760, 124)
+    note(f"{pg}-n2", "內容來自 Compose 的 record type：core/chunk@0 → retrieval；core/row@0（table、values）→ t_&lt;table&gt;；"
+         "core/graph.node@0、core/graph.edge@0 → nodes、edges；core/file@0（path、media_type、text 或 asset）→ 檔案物件。<br>"
+         "<b>提案（Q6）</b>：一個部件取「宣告的 composer 現行、active、屬於該型別的紀錄」；部件有 label 時只取 payload 的 part 等於它的紀錄。<br>"
+         "一個表格或關係圖部件版本一個 schema，items 每列恰對應該 schema 中一張資料表的一列。同一個 key 可有多筆節點，邊連到每一筆。",
+         800, yn, 790, 124)
+    note(f"{pg}-n3", "四種型別與落點已確認（D162–D166）；artifact 是部件的組合、同型別可多個部件、部件間引用與發佈時檢查已確認（D178）。"
+         "部件宣告與部件版本兩張表、逐部件的位置與 &lt;h&gt;、refs、key 是提案（D178 草案）；表的切法、快照比對、舊版清除是提案（D167）。"
+         "提案沒有寫 items 的主鍵、index.json 的確切結構與複製後 asset 的物件名稱。<br>"
+         "&lt;h&gt; = sha1(artifact 名稱@version/部件名) 前 10 碼（提案）。",
+         legend_x, 470, 340, 150)
+    return yn + 124
+
+
 pg = "af"
-title(f"{pg}-t", "4 Artifact 的四種格式（每個 artifact version 一個位置）", 20, 10)
-entity(pg, "RECORD", 30, 70, stub=True)
-entity(pg, "ARTIFACT_VERSION", 620, 60)
-entity(pg, "SNAPSHOT", 1060, 70, stub=True)
-gb = lambda cid, t, x, y, w, h, col: vertex(cid, t, f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={col};fontColor={col};", x, y, w, h)
-gb(f"{pg}-g1", "retrieval：Milvus collection<br>dp_&lt;key&gt;_&lt;h&gt;（已實作）", 15, 300, 280, 230, BLUE_D)
-gb(f"{pg}-g2", "rdb、graph：PostgreSQL schema dp_&lt;key&gt;_&lt;h&gt;（已確認、未實作，D162）", 330, 300, 910, 480, GREEN)
-gb(f"{pg}-g3", "files：bucket dp-&lt;key&gt; 的<br>artifacts/&lt;h&gt;/（已確認、未實作）", 1270, 300, 300, 410, GREEN)
-entity(pg, "PUBLISHED_ITEM", 30, 350)
-entity(pg, "ITEMS", 620, 350)
-entity(pg, "T_ROW", 350, 600)
-entity(pg, "NODES", 620, 600)
-entity(pg, "EDGES", 960, 600)
-entity(pg, "INDEX_ENTRY", 1295, 350)
-entity(pg, "FILE_OBJECT", 1295, 580)
-edge(pg, "R9", ex=0.2, ey=1, nx=0.5, ny=0, pts=[(670, 270), (155, 270)])
-edge(pg, "P7", ex=0.5, ey=1, nx=0.5, ny=0)
-edge(pg, "P14", ex=0.8, ey=1, nx=0.5, ny=0, pts=[(820, 270), (1420, 270)])
-edge(pg, "P6", ex=1, ey=0.2, nx=0, ny=0.5)
-edge(pg, "R10", ex=0.5, ey=0, nx=0.5, ny=1)
-edge(pg, "P13", ex=0, ey=0.5, nx=1, ny=0.5, pts=[(310, 425), (310, 93)], lx=0.8)
-edge(pg, "P16", ex=1, ey=0.5, nx=0.5, ny=0, pts=[(1600, 399), (1600, 50), (155, 50)])
-edge(pg, "P8", ex=0.2, ey=1, nx=0.5, ny=0, pts=[(670, 560), (475, 560)])
-edge(pg, "P9", ex=0.5, ey=1, nx=0.5, ny=0)
-edge(pg, "P10", ex=0.8, ey=1, nx=0.5, ny=0, pts=[(820, 560), (1085, 560)])
-edge(pg, "P11", ex=0, ey=0.35, nx=1, ny=0.4)
-edge(pg, "P12", ex=0, ey=0.7, nx=1, ny=0.8)
-edge(pg, "P15", ex=0.5, ey=1, nx=0.5, ny=0)
-note(f"{pg}-n1", "<b>必備欄位</b>（每筆都有，平台填寫）：rid、classification、review、state、locators、lineage、lineage_ids、retained（選填）。"
-     "classification 依 D177 只是資料負責人自填的標籤，平台不解讀（待確認）。"
-     "位置：retrieval 在 entity 上（meta 加 lineage_ids 欄位）、rdb 與 graph 在 items、files 在 index.json。<br>"
-     "lineage_ids = rid、沿 support 追到的全部上游 record id、全部來源版本 id；撤回時以「與已撤回 id 有交集」排除。",
-     20, 800, 760, 70)
-note(f"{pg}-n2", "內容來自 Compose 的 record type：core/chunk@0 → retrieval；core/row@0（table、values）→ t_&lt;table&gt;；"
-     "core/graph.node@0、core/graph.edge@0 → nodes、edges；core/file@0（path、media_type、text 或 asset）→ 檔案物件。<br>"
-     "一個 rdb 或 graph 版本的 schema 只放一種格式，items 每列恰對應一張資料表的一列。同一個 key 可有多筆節點，邊連到每一筆。",
-     800, 800, 790, 70)
-note(f"{pg}-n3", "四種格式與落點已確認（D162–D166）；表的切法、命名、快照比對與舊版清除是設計者的提案（D167）。提案沒有寫 items 的主鍵、index.json 的確切結構與複製後 asset 的物件名稱。", 1270, 720, 300, 72)
+title(f"{pg}-t", "4 Artifact 的部件型別（每個部件版本一個位置）", 20, 10)
+
+
+def put_af(eid, x, y, role):
+    if role == "part":
+        return entity(pg, eid, x, y, stub=True)[1]
+    return entity(pg, eid, x, y, stub=role in ("ref", "snap"))[1]
+
+
+bottom = parts_block(pg, put_af, 0, False, 1640)
 legend(pg, 1640, 60)
-page("4 Artifact 格式", 1990, 900)
+page("4 Artifact 部件", 1990, bottom + 20)
 
 # ---------- 輸出 drawio ----------
 with open(OUT_DRAWIO, "w") as f:
@@ -440,10 +496,10 @@ md = []
 md.append("#### 11.1 總覽\n\n" + mermaid(list(E), all_rel, attrs=False))
 md.append("#### 11.2 資料管理 project 內\n\n" + mermaid(["DATA_PROJECT", "RECORD", "RUN", "CALL_CACHE", "SNAPSHOT", "BLOB", "SERVICE"],
                                                     ["R1", "R2", "R3", "R4", "R11", "R12", "R13", "P3", "P4", "P5"], stubs=("SERVICE",)))
-md.append("#### 11.3 Control plane\n\n" + mermaid(["USER", "GATEWAY_LOG", "ACCESS_PROJECT", "MEMBER", "GRANT", "AUDIT", "DATA_PROJECT", "PROFILE", "ARTIFACT", "ARTIFACT_VERSION", "SERVICE"],
-                                                ["R5", "R6", "R7", "R8", "R14", "R15", "R16", "R17", "P1", "P2"]))
-md.append("#### 11.4 Artifact 的四種格式\n\n" + mermaid(["ARTIFACT_VERSION", "PUBLISHED_ITEM", "ITEMS", "T_ROW", "NODES", "EDGES", "INDEX_ENTRY", "FILE_OBJECT", "RECORD", "SNAPSHOT"],
-                                                 ["R9", "R10", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16"], stubs=("RECORD", "SNAPSHOT")))
+md.append("#### 11.3 Control plane\n\n" + mermaid(["USER", "GATEWAY_LOG", "ACCESS_PROJECT", "MEMBER", "GRANT", "AUDIT", "DATA_PROJECT", "PROFILE", "ARTIFACT", "ARTIFACT_VERSION", "ARTIFACT_PART", "ARTIFACT_PART_VERSION", "SERVICE"],
+                                                ["R5", "R6", "R7", "R8", "R14", "R15", "R16", "R17", "P1", "P2", "PA1", "PA2", "PA3"]))
+md.append("#### 11.4 Artifact 的部件型別\n\n" + mermaid(["ARTIFACT_VERSION", "ARTIFACT_PART_VERSION", "PUBLISHED_ITEM", "ITEMS", "T_ROW", "NODES", "EDGES", "INDEX_ENTRY", "FILE_OBJECT", "ARTIFACT_PART", "RECORD", "SNAPSHOT"],
+                                                 ["R9", "PA2", "PA3", "PA4", "R10", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16"], stubs=("ARTIFACT_PART", "RECORD", "SNAPSHOT")))
 with open(OUT_MD, "w") as f:
     f.write(("\n\n".join(md) + "\n").replace("<", "#lt;").replace(">", "#gt;"))
 print("pages", [(p[0], sum(1 for c in p[3] if 'edge="1"' in c)) for p in pages])
@@ -459,10 +515,9 @@ if OUT_COMP:
          ("bigserial", "seq", "PK", "", 0), ("timestamptz", "at", "", "呼叫時間", 0), ("text", "principal", "", "人或 agent", 0),
          ("text", "access_project", "", "調取 project", 0), ("text", "on_behalf_of", "", "被代表的人，可為 null", 0),
          ("text", "operation", "", "query（日後 query.<op>）、discover、trace", 0), ("jsonb", "artifacts", "", "請求的參照，原樣", 0),
-         ("jsonb", "resolved", "", "解析到的 name、version、format", 0), ("jsonb", "request", "", "請求本身，含查詢文字與條件值", 0),
+         ("jsonb", "resolved", "", "name、version、format；提案改 part、type", 0), ("jsonb", "request", "", "請求本身，含查詢文字與條件值", 0),
          ("text", "status", "", "ok、no_grant、not_found…", 0), ("jsonb", "items", "", "回傳項目的 item_id，不記內容", 0),
-         ("int", "item_count", "", "", 0), ("int", "bytes", "", "回應大小", 0), ("int", "duration_ms", "", "", 0),
-         ("jsonb", "classifications", "", "等級分布：D177 取消", 0)]),
+         ("int", "item_count", "", "", 0), ("int", "bytes", "", "回應大小", 0), ("int", "duration_ms", "", "", 0)]),
      "DG_ASSET": ("asset", "Dagster 自管", P, [("list", "asset key", "", "[<階段>, <plugin 名稱的 . 換成 _>]", 0)]),
      "DG_PARTITION": ("分割（動態，全部 asset 共用）", "Dagster 自管", P, [("text", "分割鍵", "", "<project>/<處理單位>", 0)]),
      "DG_RUN": ("執行（run）", "Dagster 自管", P, [
@@ -529,14 +584,14 @@ if OUT_COMP:
     MAP = [
      ("第 2 頁容器", "Control plane", "users、data_projects、access_projects、members、grants", "PostgreSQL schema control", "讀 artifacts（grants.artifact 只存名稱）。audit 表在 control 但程式中只有 Access layer 寫（見下一列）；D174 後留給 control plane 自己的管理操作（未實作）", "2"),
      ("", "Model gateway", "gateway_log", "PostgreSQL schema control", "寫 call_cache（經儲存介面，schema dp_&lt;key&gt;）；讀 data_projects", "3"),
-     ("", "Access layer", "audit（呼叫 control.audit 函式寫入；D174 後不再寫）", "PostgreSQL schema control", "讀 members、grants、data_projects、artifacts、artifact_versions、Milvus entity。已確認、未實作：寫取用紀錄（D174）、讀撤回狀態與四種格式（D162–D166）", "4"),
+     ("", "Access layer", "audit（呼叫 control.audit 函式寫入；D174 後不再寫）", "PostgreSQL schema control", "讀 members、grants、data_projects、artifacts、artifact_versions、Milvus entity。已確認、未實作：寫取用紀錄（D174）、讀撤回狀態與四種型別的部件（D162–D166、D178）。提案：讀 artifact_parts、artifact_part_versions", "4"),
      ("", "取用紀錄（access_log，已確認、未實作）", "access_log.records（由 Access layer 直接寫入，不是獨立行程）", "PostgreSQL schema access_log（D175 (2)）", "誰能讀、保留多久待定（D175 (6)）", "5"),
      ("", "Dagster（D112–D115 已確認；asset 粒度為提案 D159）", "asset、分割、執行（Dagster 自管，不展開）", "Dagster 自己的資料庫（種類提案未寫）", "讀 data_projects、runs（經 pending_runs）、services", "6"),
      ("", "Pipeline 服務", "見第 4 頁各元件（下列）", "", "", "7–14"),
      ("第 4 頁 Pipeline 服務", "上傳入口", "—", "—", "經儲存介面寫 records（core/source）、runs、物件 sources/", "7"),
      ("", "Stage runtime", "—", "—", "經儲存介面讀寫 records、runs；讀 profiles", "8"),
      ("", "Handle 服務", "—", "—", "經儲存介面讀 sources/、讀寫 assets/", "9"),
-     ("", "發佈", "artifacts、artifact_versions、Milvus entity；已確認、未實作：snapshots、items、t_&lt;表名&gt;、nodes、edges、index.json 的項目、檔案物件",
+     ("", "發佈", "artifacts、artifact_versions、Milvus entity；已確認、未實作：snapshots、items、t_&lt;表名&gt;、nodes、edges、index.json 的項目、檔案物件；提案：artifact_parts、artifact_part_versions",
       "control；Milvus collection dp_&lt;key&gt;_&lt;h&gt;；已確認、未實作：dp_&lt;key&gt;.snapshots、schema dp_&lt;key&gt;_&lt;h&gt;、MinIO artifacts/&lt;h&gt;/", "讀 records、data_projects", "10"),
      ("", "儲存介面", "records、runs、call_cache、物件（sources/、assets/）", "PostgreSQL schema dp_&lt;key&gt;；MinIO bucket dp-&lt;key&gt;", "讀 data_projects（key）", "11"),
      ("", "服務註冊與健康檢查（已確認 D156、未實作）", "services", "PostgreSQL schema control", "讀 data_projects、profiles", "12"),
@@ -549,13 +604,13 @@ if OUT_COMP:
      ("第 6 頁 Extract", "11 個 extract plugin", "—（輸出是 records 的列與 assets/ 的物件）", "—", "Record 與 asset、Gateway 的快取、Project 的設定", "15"),
     ]
     STORES = [
-     ("控制資料庫", "control 的 users、data_projects、access_projects、members、grants、audit、gateway_log、profiles、artifacts、artifact_versions；已確認、未實作 services"),
+     ("控制資料庫", "control 的 users、data_projects、access_projects、members、grants、audit、gateway_log、profiles、artifacts、artifact_versions；已確認、未實作 services；提案 artifact_parts、artifact_part_versions"),
      ("Gateway 紀錄", "control.gateway_log（一張表，不依 project 分開）；快取在各 project 的 dp_&lt;key&gt;.call_cache"),
      ("來源副本（MinIO）", "bucket dp-&lt;key&gt; 的 sources/&lt;來源版本 id&gt;"),
      ("衍生資料（PostgreSQL）", "dp_&lt;key&gt; 的 records、runs、call_cache；已確認、未實作 snapshots。asset（bucket 的 assets/）在 C4 圖上沒有自己的方塊"),
-     ("檢索索引（Milvus）", "collection dp_&lt;key&gt;_&lt;h&gt; 的 entity"),
-     ("RDB、Graph（PostgreSQL，已確認、未實作）", "schema dp_&lt;key&gt;_&lt;h&gt; 的 items、t_&lt;表名&gt;、nodes、edges"),
-     ("檔案系統（MinIO，已確認、未實作）", "bucket dp-&lt;key&gt; 的 artifacts/&lt;h&gt;/：index.json 的項目、檔案物件"),
+     ("檢索索引部件（Milvus）", "collection dp_&lt;key&gt;_&lt;h&gt; 的 entity"),
+     ("表格、關係圖部件（PostgreSQL，已確認、未實作）", "schema dp_&lt;key&gt;_&lt;h&gt; 的 items、t_&lt;表名&gt;、nodes、edges"),
+     ("檔案目錄部件（MinIO，已確認、未實作）", "bucket dp-&lt;key&gt; 的 artifacts/&lt;h&gt;/：index.json 的項目、檔案物件"),
      ("服務註冊表（第 4 頁，已確認、未實作）", "control.services"),
      ("取用紀錄（已確認、未實作；C4 圖上的名稱以 docs/architecture/ 為準）", "access_log.records"),
     ]
@@ -615,34 +670,36 @@ if OUT_COMP:
     # ---------- 4 Access layer ----------
     pg = "c4"
     head(pg, "4 Access layer", "擁有 control.audit（每次請求寫一筆，經 control.audit 函式）；讀成員、grant、版本與 serving store（access.py）")
-    group(f"{pg}-g1", "PostgreSQL schema control", 20, 70, 920, 380)
+    group(f"{pg}-g1", "PostgreSQL schema control", 20, 70, 920, 410)
     ref(pg, "MEMBER", 40, 100, "讀：呼叫者是否為成員")
     ref(pg, "GRANT", 340, 100, "讀：有 grant 的 artifact")
     ref(pg, "DATA_PROJECT", 640, 100, "讀：catalog_listed")
     ref(pg, "ARTIFACT", 40, 230, "讀：current")
-    ref(pg, "ARTIFACT_VERSION", 340, 230, "讀：collection、embed_model")
+    ref(pg, "ARTIFACT_VERSION", 340, 230, "讀：collection、embed_model（現行）")
+    ref(pg, "ARTIFACT_PART", 40, 345, "提案：讀部件清單（describe、discover）")
+    ref(pg, "ARTIFACT_PART_VERSION", 340, 345, "提案：讀各部件的 location")
     own(pg, "AUDIT", 640, 230, 270)
     group(f"{pg}-g2", "Milvus", 960, 70, 290, 380)
     ref(pg, "PUBLISHED_ITEM", 980, 100, "讀：檢索、trace 讀 meta")
-    group(f"{pg}-g3", "已確認、未實作（D162–D166、D174）；操作的形狀為提案（access-four-formats，D168–D172）", 20, 470, 1230, 300, GREEN)
-    ref(pg, "ACCESS_LOG", 40, 510, "寫：每次呼叫一筆，直接寫入（D174）")
-    ref(pg, "RECORD", 340, 510, "讀：已撤回的 id")
-    ref(pg, "ITEMS", 640, 510, "讀：rdb、graph 的可見集合")
-    ref(pg, "T_ROW", 940, 510, "讀：select")
-    ref(pg, "NODES", 40, 640, "讀：match、traverse")
-    ref(pg, "EDGES", 340, 640, "讀：traverse")
-    ref(pg, "INDEX_ENTRY", 640, 640, "讀：list、過濾")
-    ref(pg, "FILE_OBJECT", 940, 640, "讀：read")
+    group(f"{pg}-g3", "已確認、未實作（D162–D166、D174、D178）；操作的形狀為提案（access-four-formats，D168–D172；依部件查與 follow 為 D178 草案）", 20, 500, 1230, 300, GREEN)
+    ref(pg, "ACCESS_LOG", 40, 540, "寫：每次呼叫一筆，直接寫入（D174）")
+    ref(pg, "RECORD", 340, 540, "讀：已撤回的 id")
+    ref(pg, "ITEMS", 640, 540, "讀：可見集合；提案：依 key、refs（follow）")
+    ref(pg, "T_ROW", 940, 540, "讀：select")
+    ref(pg, "NODES", 40, 670, "讀：match、traverse")
+    ref(pg, "EDGES", 340, 670, "讀：traverse")
+    ref(pg, "INDEX_ENTRY", 640, 670, "讀：list、過濾")
+    ref(pg, "FILE_OBJECT", 940, 670, "讀：read")
     note(f"{pg}-n1", "audit 以外都是參照：表與集合的擁有者見第 2、5、10、11 頁。查詢向量經 Model gateway 算（呼叫方記為調取 project）。", 1290, 480, 380, 60)
     note(f"{pg}-n2", "D163 下讀 dp_&lt;key&gt;.records 只為撤回狀態，不讀內容（原本另讀 classification 取較高者，已由 D177 取消）；但同一個資料庫帳號讀得到全部 schema（D116；C4 README 第 5 節第 10 項）。取用紀錄這一版也與其他 schema 同一個帳號（record-access-usage design 3）。", 1290, 555, 380, 92)
     legend_c(pg, 1290, 70)
-    page("4 Access layer", 1700, 800)
+    page("4 Access layer", 1700, 830)
 
     # ---------- 5 取用紀錄 ----------
     pg = "c5"
     head(pg, "5 取用紀錄（access_log，已確認、未實作）", "D174、D175 (1)–(5) 已確認：access layer 每次呼叫直接寫入一筆（同步 insert），不是獨立行程；記查詢內容與回傳項目的 id，不記回傳內容")
     own(pg, "ACCESS_LOG", 40, 80, 340)
-    ref(pg, "PUBLISHED_ITEM", 560, 80, "items 中的 item_id；四種格式的 rid 都可能", 270)
+    ref(pg, "PUBLISHED_ITEM", 560, 80, "items 中的 item_id；四種型別部件的 rid 都可能", 270)
     ref(pg, "AUDIT", 560, 240, "D174：access layer 不再寫（已確認）", 270)
     edge(pg, "X1", ex=1, ey=0.3, nx=0, ny=0.5)
     note(f"{pg}-n1", "<b>已確認</b>（record-access-usage design 1–4）：PostgreSQL 中另立的 schema access_log、一張只追加的表 records；"
@@ -699,49 +756,30 @@ if OUT_COMP:
 
     # ---------- 10 發佈 ----------
     pg = "c10"
-    head(pg, "10 發佈", "artifact.publish：建立 artifact version 並寫入 serving store；已確認、未實作（D162–D166）：另寫快照與三種新格式")
-    dy = 200
-    ref(pg, "RECORD", 30, 70 + dy, "讀：Compose 的現行輸出", 250)
+    head(pg, "10 發佈", "artifact.publish：建立 artifact version 並寫入 serving store；已確認、未實作（D162–D166、D178）：快照、部件、三種新型別與引用檢查")
     own(pg, "ARTIFACT", 620, 70)
-    ref(pg, "DATA_PROJECT", 1060, 87, "讀：key", 250)
-    own(pg, "ARTIFACT_VERSION", 620, 60 + dy)
-    own(pg, "SNAPSHOT", 1060, 70 + dy)
-    box(f"{pg}-g1", "retrieval：Milvus collection<br>dp_&lt;key&gt;_&lt;h&gt;（已實作）", 15, 300 + dy, 280, 290, BLUE_D)
-    box(f"{pg}-g2", "rdb、graph：PostgreSQL schema dp_&lt;key&gt;_&lt;h&gt;（已確認、未實作，D162）", 330, 300 + dy, 910, 480, GREEN)
-    box(f"{pg}-g3", "files：bucket dp-&lt;key&gt; 的<br>artifacts/&lt;h&gt;/（已確認、未實作）", 1270, 300 + dy, 300, 410, GREEN)
-    own(pg, "PUBLISHED_ITEM", 30, 350 + dy)
-    own(pg, "ITEMS", 620, 350 + dy)
-    own(pg, "T_ROW", 350, 600 + dy)
-    own(pg, "NODES", 620, 600 + dy)
-    own(pg, "EDGES", 960, 600 + dy)
-    own(pg, "INDEX_ENTRY", 1295, 350 + dy)
-    own(pg, "FILE_OBJECT", 1295, 580 + dy)
+    ref(pg, "DATA_PROJECT", 1060, 60, "讀：key", 250)
+
+    def put_c10(eid, x, y, role):
+        if role == "ref":
+            ref(pg, eid, x, y, "讀：Compose 的現行輸出", 250)
+            return (x, y, 250, HEAD + ROW * 2 + 8)
+        return own(pg, eid, x, y)[1]
+
+    bottom = parts_block(pg, put_c10, 200, True, 1640)
     edge(pg, "R6", ex=0, ey=0.5, nx=1, ny=0.5)
     edge(pg, "R7", ex=0.3, ey=1, nx=0.3, ny=0)
     edge(pg, "R8", ex=0.75, ey=1, nx=0.75, ny=0)
+    edge(pg, "PA1", ex=1, ey=0.9, nx=1, ny=0.4, pts=[(1340, 159)])
     edge(pg, "P4", ex=0.7, ey=1, nx=0.7, ny=0)
     edge(pg, "P5", ex=0.2, ey=0, nx=0.2, ny=0, pts=[(1110, 220), (80, 220)], lx=0.1)
-    edge(pg, "P6", ex=1, ey=0.2, nx=0, ny=0.3)
-    edge(pg, "R9", ex=0.2, ey=1, nx=0.5, ny=0, pts=[(670, 270 + dy), (155, 270 + dy)])
-    edge(pg, "P7", ex=0.5, ey=1, nx=0.5, ny=0)
-    edge(pg, "P14", ex=0.8, ey=1, nx=0.5, ny=0, pts=[(820, 270 + dy), (1420, 270 + dy)])
-    edge(pg, "R10", ex=0.5, ey=0, nx=0.5, ny=1)
-    edge(pg, "P13", ex=0, ey=0.5, nx=1, ny=0.5, pts=[(310, 425 + dy), (310, 319.5)], lx=0.8)
-    edge(pg, "P16", ex=1, ey=0.5, nx=0.5, ny=0, pts=[(1600, 399 + dy), (1600, 250), (155, 250)], lx=0.3)
-    edge(pg, "P8", ex=0.2, ey=1, nx=0.5, ny=0, pts=[(670, 760), (475, 760)])
-    edge(pg, "P9", ex=0.5, ey=1, nx=0.5, ny=0)
-    edge(pg, "P10", ex=0.8, ey=1, nx=0.5, ny=0, pts=[(820, 760), (1085, 760)])
-    edge(pg, "P11", ex=0, ey=0.35, nx=1, ny=0.4)
-    edge(pg, "P12", ex=0, ey=0.7, nx=1, ny=0.8)
-    edge(pg, "P15", ex=0.5, ey=1, nx=0.5, ny=0)
-    note(f"{pg}-n1", "Milvus collection 與 control 的兩張表由 artifact.py 直接寫入，不經儲存介面。collection 建好後，同一個交易內寫 artifact_versions 並移動 artifacts.current。<br>"
-         "<b>提案（D167）</b>：發佈前後各算一次快照（s_ 加雜湊），不同就刪掉這次建的全部位置；快照存在 dp_&lt;key&gt;.snapshots，提案沒有寫是否經儲存介面。",
-         20, 1000, 760, 76)
-    note(f"{pg}-n2", "<b>待定</b>：items 的主鍵、index.json 的確切結構、複製進版本前綴的 asset 的物件名稱（提案未寫）。<br>"
-         "必備欄位 rid、classification、review、state、locators、lineage、lineage_ids、retained 由平台填寫；retrieval 放在 entity 的 meta。",
-         800, 1000, 770, 76)
+    note(f"{pg}-n4", "Milvus collection 與 control 的兩張表由 artifact.py 直接寫入，不經儲存介面。collection 建好後，同一個交易內寫 artifact_versions 並移動 artifacts.current。<br>"
+         "<b>提案（D167、D178 草案）</b>：發佈前後各算一次快照（s_ 加雜湊），不同就刪掉這次建的全部位置；快照存在 dp_&lt;key&gt;.snapshots，提案沒有寫是否經儲存介面。"
+         "寫入前先在紀錄上做引用檢查（已確認要檢查），不合格就不建任何位置；再逐部件寫入，一個版本的全部部件同一快照。<br>"
+         "<b>待定</b>：items 的主鍵、index.json 的確切結構、複製進版本前綴的 asset 的物件名稱（提案未寫）。",
+         20, bottom + 20, 1570, 76)
     legend_c(pg, 1640, 60)
-    page("10 發佈", 2000, 1100)
+    page("10 發佈", 2000, bottom + 120)
 
     # ---------- 11 儲存介面 ----------
     pg = "c11"

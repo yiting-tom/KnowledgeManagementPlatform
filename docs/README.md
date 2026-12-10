@@ -53,6 +53,7 @@
 |---|---|
 | [artifact-management.md](artifact/artifact-management.md) | 成品資料管理系統的設計說明：一套系統、交付與取用兩個介面，待決事項 |
 | [artifact-management-qa.md](artifact/artifact-management-qa.md) | 搭配 `slides-artifact.html` 的主管問答，附查證依據 |
+| [composite-artifact-impact.md](artifact/composite-artifact-impact.md) | 2026-12-10 成品改為「部件的組合」（D178）：新舊模型對照、修訂草案、逐檔影響清單、待確認問題（工作文件） |
 
 ### interfaces/
 

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| 狀態 | 初稿（2026-12-09），待團隊審閱；同日依提案修訂後的內容更新；同日依 D177（平台不處理機密等級）移除等級上限的兩列 |
-| 依據 | 變更 `host-plugin-services`、`run-on-dagster`、`define-artifact-formats`（皆未實作）；`design-notes.html` D156–D167、D177 |
+| 狀態 | 初稿（2026-12-09），待團隊審閱；同日依提案修訂後的內容更新；同日依 D177（平台不處理機密等級）移除等級上限的兩列；2026-12-10 依 D178（成品是部件的組合）加「服務型 composer 輸出的部件標籤與引用」一列 |
+| 依據 | 變更 `host-plugin-services`、`run-on-dagster`、`define-artifact-formats`（皆未實作）；`design-notes.html` D156–D167、D177、D178；`docs/artifact/composite-artifact-impact.md`（D178 的修訂草案） |
 | 範圍 | 服務型 plugin。內建 plugin（`plugins/` 下的）由平台團隊負責，不在本表 |
 | 相關文件 | 各事項背後的風險見 [threat-model.md](threat-model.md)，表中以 T 編號指向 |
 
@@ -41,6 +41,7 @@ control plane 目前沒有「負責人」欄位，後兩個角色在系統裡都
 | 連不上而未提交的單位的重跑 | 負責 | 無 | 無 | 自動：連不上時代理把服務設為 `down`，下一次健康檢查連得上時 `up_since` 與 run key 改變，sensor 再觸發一次（host-plugin-services design 第 6 節；run-on-dagster design 第 4 點），所以服務被輸入弄垮後立刻重啟也接得起來。同一單位以同一指紋連不上滿 3 次記為失敗，改由下一列處理（T18） |
 | 失敗單位的重跑 | 負責 | 負責 | 被告知 | Plugin 的例外、逾時、服務有回應但回應無效（無法解析、超過大小上限、blob 名稱不符、其他非 200）、連不上滿 3 次記為失敗，同樣輸入不自動重跑（host-plugin-services design 第 6 節）；要等擁有者修好並換建置（輸入指紋改變後自動重跑），或由人在 Dagster 介面重跑。誰去按重跑只能靠約定 |
 | 服務型 composer 回報的依據是否完整 | 無 | 負責 | 被告知 | 平台只檢查 support 在輸入內、不為空（出處不變量，已實作），不檢查是否完整；每筆 artifact 資料的 `lineage_ids` 由 support 推得，撤回依它生效（define-artifact-formats design 第 4、5 節）。內建 plugin 由平台團隊負責。T23 |
+| 服務型 composer 輸出的部件標籤與引用 | 無 | 負責 | 被告知 | 一份成品由若干部件組成，部件之間可以引用；發佈時平台檢查每個引用指到的部件在同一份成品的本次宣告中、且有這個鍵，不合格整次不上架（D178 第 (3) 點，已確認、未實作）。紀錄怎麼對到部件（`part` 標籤）與引用的表示法（`refs`）是草案（composite-artifact-impact Q6、Q8）。平台只檢查鍵存在，不檢查引用是否正確；一筆懸空的引用會讓整份成品（若 Q5 保留跨成品同一快照，是整個 project）這次不換版，服務擁有者要依拒絕訊息修正後由資料負責人再發佈。T25、T26 |
 
 ## 3. 沒有人負責或無法指派的缺口
 

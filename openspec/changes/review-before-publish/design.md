@@ -3,7 +3,7 @@
 > **2026-12-09 加註：本提案（D146，仍是提案）與之後已確認的決定衝突，尚未整合，實作前須先由需求方決定**（`design-notes.html` 第 12 節「審核者與發佈流程」）：
 > 1. 本提案要 access layer「每次讀取與提交都寫 audit」；D174 已確認 access layer 不再寫 `control.audit`，取用只記在取用紀錄 `access_log`（`record-access-usage`）。
 > 2. 本提案讓審核者經 access layer 讀寫；D109（已確認）的理由寫明「審核者查看 record 屬於資料管理端的操作，不經 access layer」，`docs/architecture/` 的容器表也把審核疊加層放在 Pipeline 服務、access layer 對 serving store 唯讀。`review.submit` 是寫入，會讓 access layer 第一次有寫入資料管理端儲存的權限。
-> 3. 本提案與 `define-artifact-formats`（D165 已確認：一次發佈帶齊同一快照的全部 artifact）都改寫 `artifact.publish`：本提案拆成候選與定稿，該提案改成一次發佈多種格式並比對快照；兩者如何合併沒有設計（候選是一個 artifact 還是一次發佈的全部 artifact、候選版本的容器與清除、定稿時的快照比對）。
+> 3. 本提案與 `define-artifact-formats`（D165 已確認：一次發佈帶齊同一快照的全部 artifact）都改寫 `artifact.publish`：本提案拆成候選與定稿，該提案改成一次發佈多種格式並比對快照；兩者如何合併沒有設計（候選是一個 artifact 還是一次發佈的全部 artifact、候選版本的容器與清除、定稿時的快照比對）。（2026-12-10，D178：artifact 改為若干成品部件的組合（已確認）；候選以**整個 artifact**（全部部件）為單位，不能只候選其中一個部件，因為一個版本的全部部件同一快照、一起換版，grant（含審核用的 grant）也只到 artifact。同一 project 的多個 artifact 是否一起候選，跟隨 D178 的待確認點 Q5。）
 > 4. 審核者是誰：本提案是調取 project 的 `reviewer` 角色；design-notes 2.1 的資料管理 project 角色是「管理員、指定簽核人員」，另有文件用「負責人」「資料管理者」，對應未定（2.1 的名詞對照）。
 
 
@@ -40,7 +40,7 @@
 ### 2. 候選版本：審核的對象是「準備發佈的那一版」
 D52 規定未發佈的中間層不外露，而審核者必須在發佈前看到內容。作法是把發佈拆成兩步，沿用 D78：
 
-1. **候選**：產生一個不可變的 artifact version，與正式版本相同的形狀，但 `current` 不動、狀態為 `candidate`。
+1. **候選**：產生一個不可變的 artifact version，與正式版本相同的形狀（D178 之後含該 artifact 的全部成品部件，各部件一個位置），但 `current` 不動、狀態為 `candidate`。
 2. **定稿**：套用審核結果，檢查審核政策，產生最終的 version 並移動 `current`。
 
 候選版本只能經審核 grant 讀取：`control.grants` 加 `purpose`（`use` / `review`）。一般的 grant 永遠讀不到候選版本，審核 grant 也不能用來做一般的查詢。這樣審核者看到的就是將要對外的內容與格式，而不是內部的 record；D52 的邊界仍在，只是多了一種受控的對象。
@@ -48,7 +48,7 @@ D52 規定未發佈的中間層不外露，而審核者必須在發佈前看到�
 驗收框架既有的 `publish(data_project, artifact)` 維持一步完成（候選後立即定稿），所以現有測試的行為不變；兩步的介面另外提供。
 
 ### 3. 審核紀錄的對象是項目背後的單元
-審核者看到的是候選版本的項目（chunk），但紀錄的 `target_id` 是它依據的 Densify 單元（由隨版本發佈的 lineage 得到，D109）加上該單元的指紋，符合 A1 第 4 節。
+審核者看到的是候選版本的項目（chunk；D178 之後為候選版本任何部件的項目，檢索索引的段落、表格的列、檔案、關係圖的節點與邊），但紀錄的 `target_id` 是它依據的 Densify 單元（由隨版本發佈的 lineage 得到，D109）加上該單元的指紋，符合 A1 第 4 節。
 
 理由：chunk 可由上游完整重建（D46），改 chunk 會在下一次 Compose 被蓋掉；改單元，修正會經 Compose 流到所有格式的輸出。一個項目對應多個單元時（之後的 Synthesize），審核介面列出各個單元分別處理。
 
@@ -91,7 +91,7 @@ Access layer 新增三個操作，都要求呼叫者是有審核 grant 的調取
 ## Risks / Trade-offs
 
 - [`flagged` 預設排除會讓現有內容大量消失] → 目前許多 warning 是提醒性質（OCR 信心值低、未涵蓋）。這一項先不啟用：實作狀態的計算並量測比例，由需求方決定哪些 warning 代碼算 `flagged` 之後再開。見 Open Questions。
-- [候選版本佔用一份 serving store] → 定稿後刪除候選的 collection；同一個 artifact 同時只保留一個候選。
+- [候選版本佔用一份 serving store] → 定稿後刪除候選版本全部部件的位置（D178 之後一個版本可能有多個 collection、schema 或前綴）；同一個 artifact 同時只保留一個候選。
 - [審核紀錄以指紋對回，model 的輸出不穩定時對不回] → gateway 有快取，輸入沒變時輸出相同；對不回的列為待確認，不會遺失。
 - [調取 project 的審核者看不到沒有進入候選的內容（例如被 Extract 排除的）] → 這些已經以 `info` 記錄，屬於資料管理 project 自己的檢視；審核者審的是將要對外的內容。
 - [`correct` 可以寫入任何內容] → 以 schema 驗證、記錄審核者與理由、原 record 不被改動，可以回復。

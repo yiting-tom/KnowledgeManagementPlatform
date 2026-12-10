@@ -6,7 +6,7 @@ LX = 40  # 泳道左緣
 def swim1():
     p = Page("泳道 1 文件從上傳到可被取用")
     y = title(p, LX, 20, 2000, "泳道圖 1：文件從上傳到可被取用",
-              "一份文件由誰交給誰，直到消費端查得到。依據：pipeline.py、driver.py、artifact.py、access.py；已確認未實作：A1 connector、Dagster 排程（D114、D156）、四種格式（D162–D166）、取用紀錄（D174、D175）；提案：review-before-publish（D146）、每個 plugin 一個 Dagster asset（D159）。")
+              "一份文件由誰交給誰，直到消費端查得到。依據：pipeline.py、driver.py、artifact.py、access.py；已確認未實作：A1 connector、Dagster 排程（D114、D156）、四種部件型別、成品是部件的組合（D162–D166、D178）、取用紀錄（D174、D175）；提案：review-before-publish（D146）、每個 plugin 一個 Dagster asset（D159）。")
     lanes = [("來源系統", 110, False), ("資料管理者", 120, False), ("Pipeline 服務\n（Acquire 與各階段）", 130, False),
              ("Pipeline 服務\n（發佈）", 140, False), ("審核", 110, False), ("Serving store", 130, False),
              ("Access layer", 120, False), ("消費端\n（Agent 系統、其他團隊的應用）", 120, False),
@@ -24,7 +24,7 @@ def swim1():
     I = s.box(1, 7, "發佈：publish(project, <project>/chunks)")
     J = s.box(3, 7, "讀 Compose 的現行輸出、沿 support 算 lineage；review 一律寫 auto-passed")
     K = s.box(5, 8, "Milvus：每個版本一個 collection（BM25；有設定時加向量）")
-    K2 = s.box(5, 9, "RDB、graph（PostgreSQL）、檔案（MinIO）同一快照一起發佈（D162–D166）", prop=C)
+    K2 = s.box(5, 9, "表格、關係圖（PostgreSQL）、檔案目錄（MinIO）部件：逐部件寫入，成品內同一快照（D178）", prop=C)
     L = s.box(3, 9, "寫 artifact_versions，移動 current")
     R = s.box(4, 8, "提案：審核者審候選版本 approve／reject／correct", prop=True)
     Pre = s.box(7, 8, "前提：調取 project 已有 grant（見泳道圖 3）", note=True)
@@ -164,7 +164,7 @@ def swim3():
 
 def swim4():
     p = Page("泳道 4 撤回來源文件")
-    y = title(p, LX, 20, 1900, "泳道圖 4：撤回一份來源文件（全部已確認、尚未實作；現行程式沒有撤回）",
+    y = title(p, LX, 20, 1900, "泳道圖 4：撤回一份來源文件（除標「提案」者外全部已確認、尚未實作；現行程式沒有撤回）",
               "依據：A1 1.6、5.2（ctx.blob.put）、7.1、7.3 第 4 點；design-notes 2.3、3.6（D23、D79、D81）；D163（查詢時以 lineage_ids 排除、安全性撤回實際刪除）。driver.withdraw 標 M3、revoke 標 M2，皆未實作。")
     lanes = [("來源系統", 110, False), ("資料管理者", 120, False), ("Pipeline 服務\n（撤回傳播）", 130, False),
              ("衍生資料", 140, False), ("Serving store", 130, False), ("Access layer", 130, False),
@@ -177,8 +177,9 @@ def swim4():
     st = s.box(3, 2, "過期或被取代：後代標 stale，仍可見並帶標記（D23）", prop=C)
     t3 = s.box(3, 3, "撤回：來源版本與沿 lineage.inputs 的後代改 tombstoned；安全性撤回清除 payload（A1 1.6）", prop=C, w=180)
     a3 = s.box(3, 4, "衍生 asset 隨 record 一起撤回（A1 5.2）", prop=C)
-    e4 = s.box(4, 5, "安全性撤回：artifact.erase 刪除各版本中 lineage_ids 相交的資料", prop=C)
+    e4 = s.box(4, 5, "安全性撤回：artifact.erase 刪除各版本、各部件中 lineage_ids 相交的資料", prop=C)
     f5 = s.box(5, 6, "每次查詢排除 lineage_ids 與已撤回 id 相交者，含鎖定的舊版（D163）", prop=C)
+    r6 = s.box(5, 7, "提案（Q9）：目標全部看不到的部件間引用從回傳的 refs 拿掉，不透露被撤回的鍵", prop=True)
     c7 = s.box(6, 7, "之後查不到；已交付出去的內容平台收不回（README 第 5 節第 8 項）", note=True)
     P_ = E_CONF + ORTHO
     p.edge(s0, p1, "", P_, exit=(0.5, 1), entry=(0.5, 0))
@@ -189,6 +190,7 @@ def swim4():
     p.edge(t3, a3, "", P_, exit=(1, 0.5), entry=(0, 0.5))
     p.edge(a3, e4, "", P_, exit=(1, 0.5), entry=(0.5, 0))
     p.edge(t3, f5, "讀已撤回的 id（資料流 15）", P_, exit=(0.5, 1), entry=(0, 0.5))
-    p.edge(f5, c7, "", P_, exit=(1, 0.5), entry=(0.5, 0))
+    p.edge(f5, r6, "", E_PROP + ORTHO, exit=(1, 0.5), entry=(0, 0.5))
+    p.edge(r6, c7, "", P_, exit=(0.5, 1), entry=(0.5, 0))
     legend(p, LX, s.bottom + 20, 700, ["灰色便條：設計上的界線，不是步驟"])
     return p

@@ -127,12 +127,12 @@ def state3():
 def state4():
     p = Page("狀態 4 Artifact 版本")
     y0 = title(p, LX, 20, 1400, "狀態圖 4：一個 artifact 版本",
-               "依據：artifact.publish、resolve（現行）；A1 6、7.3 第 1 點；define-artifact-formats 的同一快照與作廢（D165，已確認未實作）、purge（D167，提案）；review-before-publish 的候選與定稿（D146，提案）。兩者都改 publish，尚未整合。")
+               "依據：artifact.publish、resolve（現行）；A1 6、7.3 第 1 點；define-artifact-formats 的同一快照與作廢（D165，已確認未實作）、purge（D167，提案）；review-before-publish 的候選與定稿（D146，提案）。兩者都改 publish，尚未整合。一個版本包含成品全部部件的位置（D178，已確認）；同一 project 的多份成品是否同一快照、一起移動 current 待確認（Q5）。")
     y = y0 + 40
     ic = dot(p, LX + 40, y + 50, prop=True)
     cand = st(p, LX + 260, y + 35, "candidate\n只對審核 grant 可見", prop=True)
     iw = dot(p, LX + 40, y + 360, prop=C)
-    wr = st(p, LX + 260, y + 345, "寫入中\n（三種儲存）", prop=C)
+    wr = st(p, LX + 260, y + 345, "寫入中\n（逐部件寫入三種儲存）", prop=C)
     vo = st(p, LX + 260, y + 540, "作廢\n位置已刪除", prop=C)
     vof = dot(p, LX + 333, y + 650, final=True, prop=C)
     ii = dot(p, LX + 40, y + 213)
@@ -143,7 +143,7 @@ def state4():
     p.edge(ii, cur, "publish（現行：一步完成）", SI, exit=(1, 0.5), entry=(0, 0.5), label_pos=-0.3)
     p.edge(ic, cand, "發佈候選版本", SP, exit=(1, 0.5), entry=(0, 0.5))
     p.edge(cand, cur, "定稿：套用審核結果、\n檢查 review_policy", SP, exit=(1, 0.5), entry=(0.3, 0))
-    p.edge(iw, wr, "publish(project)：沒有待處理單位、\n通過發佈時驗證（否則拒絕，不建立）", SC, exit=(1, 0.5), entry=(0, 0.5), label_pos=0, label_off=(10, -30))
+    p.edge(iw, wr, "publish(project)：沒有待處理單位、\n通過發佈時驗證與部件間引用檢查\n（否則拒絕，不建立）", SC, exit=(1, 0.5), entry=(0, 0.5), label_pos=0, label_off=(10, -30))
     p.edge(wr, cur, "快照未變：同一交易\n移動各 artifact 的 current", SC, exit=(1, 0.5), entry=(0.3, 1))
     p.edge(wr, vo, "寫入後快照已變", SC, exit=(0.5, 1), entry=(0.5, 0))
     p.edge(vo, vof, "", SC, exit=(0.5, 1), entry=(0.5, 0))
@@ -153,8 +153,9 @@ def state4():
     note(p, LX + 620, y + 340, 400,
          "• 現行的版本建立後永不刪除，沒有終止狀態。\n"
          "• 撤回作用在項目（查詢時過濾、erase 刪資料），不是版本的狀態；契約沒有「撤回整個版本」。\n"
-         "• 版本內容不可變（A1 6 第 1 點）。")
-    legend(p, LX + 620, y + 500, 480)
+         "• 版本內容不可變（A1 6 第 1 點）。\n"
+         "• 一個版本包含全部部件的位置；purge 刪除全部部件的位置。")
+    legend(p, LX + 620, y + 500, 440)
     return p
 
 

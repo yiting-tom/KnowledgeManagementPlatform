@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿（2026-12-09），整理既有的測試與紀錄，不新增規則 |
-| 依據 | `tests/`、`samples/`、`out/`、`README.md`、`design-notes.html`（決策編號 Dn）、`spec/A1-contract-and-interfaces.md` 0.12-draft |
+| 依據 | `tests/`、`samples/`、`out/`、`README.md`、`design-notes.html`（決策編號 Dn）、`spec/A1-contract-and-interfaces.md` 0.13-draft |
 | 範圍 | 這個專案怎麼知道一個部件是對的：測試的分層、合成樣本、基準、目前的數字、新增或修改 plugin 時的檢查 |
 
 文中的「實際系統」指以 `kmp_platform.driver:make` 連到真的 gateway、OCR 服務與 `deploy/compose.yaml` 的儲存；「假系統」指 `tests/acceptance/fake.py`。
