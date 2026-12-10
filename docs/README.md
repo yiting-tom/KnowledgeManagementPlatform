@@ -4,6 +4,8 @@
 
 第一次讀：先看 [architecture/README.md](architecture/README.md) 第 1、2 節（系統情境與容器），再開 [architecture/explorer.html](architecture/explorer.html) 從全圖逐層放大；要看資料怎麼存，讀 [data-model/data-model.md](data-model/data-model.md)。
 
+[architecture/explorer.html](architecture/explorer.html) 是所有文件與圖的入口（瀏覽器直接開啟，離線可用）：地圖上每一塊的說明欄列出相關文件（到章節）與 drawio 原始檔（到頁），文件在頁內閱讀，文件裡的連結與圖都點得開；工具列的「文件與圖」列出本目錄全部文件與 drawio，每一份都標出它在地圖上的位置。頁內閱讀用的是 `architecture/explorer-docs.js`，**文件或 drawio 改動後要重跑 `python3 docs/architecture/gen_explorer_docs.py`**（只用標準函式庫）；這個檔不存在時 explorer 仍可用，文件連結改為一般連結。
+
 ## 分類
 
 | 目錄 | 內容 | 從哪份讀起 |
@@ -24,7 +26,9 @@
 | [README.md](architecture/README.md) | 架構說明：C4 第 1–3 層、資料流與信任邊界、各容器的憑證、已知落差，第 6 節是全部圖的索引與重新匯出的指令 |
 | [threat-model.md](architecture/threat-model.md) | 服務型 plugin 與 artifact 四種格式的威脅模型（T 編號） |
 | [responsibilities.md](architecture/responsibilities.md) | 平台與服務負責人的責任分界 |
-| [explorer.html](architecture/explorer.html) | 互動式總覽（離線可開）：逐層放大、導覽路線、成品 CRUD，細節處可開啟各 PNG |
+| [explorer.html](architecture/explorer.html) | 互動式總覽與文件入口（離線可開）：逐層放大、導覽路線、成品 CRUD、頁內閱讀文件、文件與圖總覽，細節處可開啟各 PNG |
+| `gen_explorer_docs.py` | 讀 `docs/**/*.md`、`spec/A1-contract-and-interfaces.md` 與五個 drawio 的頁名，寫出 `explorer-docs.js`；文件或圖改動後重跑 |
+| `explorer-docs.js` | 由 `gen_explorer_docs.py` 產生，不要手改 |
 | `architecture.drawio` | C4 與資料流圖的原始檔（六頁），在 draw.io 編輯 |
 | `behavior.drawio` | 泳道、序列、狀態圖的原始檔，由 `gen_behavior/build.py` 產生，不要直接編輯 |
 | `artifact-system.drawio` | 成品管理系統圖的原始檔，由 `gen_behavior/artifact_system.py` 產生，不要直接編輯 |

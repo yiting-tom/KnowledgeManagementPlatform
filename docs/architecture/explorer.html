@@ -135,6 +135,60 @@ table.crud td{padding:0;vertical-align:top}
 #crudd .pngs button{display:inline-block;width:auto;margin:3px 6px 3px 0}
 .fmtd p{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;line-height:1.65;margin:6px 0}
 @media (max-width:900px){table.crud thead{display:none}table.crud,table.crud tbody,table.crud tr,table.crud th,table.crud td{display:block;width:100%!important}table.crud td{margin:4px 0}}
+/* 文件閱讀器、文件與圖總覽 */
+#docv,#libv{position:fixed;left:0;right:0;bottom:0;top:var(--crudtop,80px);background:var(--bg);z-index:9}
+#docv[hidden],#libv[hidden]{display:none}
+#docv{display:grid;grid-template-columns:280px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.vtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.vtop h2{font-size:18px;margin:0}
+#docv .vtop{grid-column:1/-1}
+#docv nav{overflow-y:auto;padding:8px 12px 30px;border-right:1px solid var(--line);background:var(--panel);font-size:13px}
+#docv nav h3{font-size:13px;color:var(--muted);margin:10px 0 4px}
+#docv nav ul{list-style:none;padding:0;margin:0}
+#docv nav li{margin:2px 0;line-height:1.45}
+#docv nav li.l3{padding-left:14px}
+#docv nav details{border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin:4px 0 6px}
+#docv nav summary{cursor:pointer;font-weight:600}
+#docart{overflow-y:auto;padding:12px 28px 60px;min-width:0}
+.md{max-width:940px;line-height:1.7;overflow-wrap:break-word}
+a{color:var(--done)}
+.md h1{font-size:22px;margin:6px 0 10px}.md h2{font-size:19px;border-bottom:1px solid var(--line);padding-bottom:3px;margin:28px 0 8px}
+.md h3{font-size:16px;margin:22px 0 6px}.md h4,.md h5,.md h6{font-size:14px;margin:16px 0 4px}
+.md p{margin:6px 0}.md ul,.md ol{padding-left:24px;margin:4px 0}.md li{margin:2px 0}
+.md a{color:var(--done)}
+.md .tw{overflow-x:auto;margin:8px 0}
+.md table{border-collapse:collapse;font-size:13px;line-height:1.5}
+.md th,.md td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;text-align:left}
+.md th{background:var(--panel)}
+.md pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;font-size:12.5px;line-height:1.5;overflow-wrap:normal}
+.md code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:color-mix(in srgb,var(--line) 50%,transparent);padding:0 3px;border-radius:3px}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:8px 0;padding:2px 12px;border-left:4px solid var(--line);color:var(--muted)}
+.md hr{border:none;border-top:1px solid var(--line);margin:16px 0}
+.md .img{display:block;padding:0;border:1px solid var(--line);background:#fff;max-width:100%;margin:8px 0;cursor:zoom-in}
+.md .img img{display:block;max-width:100%;height:auto}
+.md .mmd{font-size:13px;color:var(--muted)}
+.md .onmap{font-size:13px;color:var(--muted);margin:-4px 0 6px}
+.md .flash{outline:3px solid var(--hl);outline-offset:3px;border-radius:3px}
+#libv{overflow-y:auto;overflow-x:hidden;padding:0 0 40px}
+#libv .vtop{position:sticky;top:0;z-index:1}
+#libv .in{max-width:1240px;margin:0 auto;padding:4px 16px}
+#libv h3{font-size:16px;margin:18px 0 6px}
+#libq{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;width:260px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;line-height:1.55;min-width:0}
+.card.dw{grid-column:1/-1}
+.card.on{border:2px solid var(--hl)}
+.card p{margin:3px 0}
+.card .t{font-weight:600;font-size:15px}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px;list-style:none;padding:0;margin:6px 0 0}
+.pages li{display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--line);padding-top:6px;font-size:13px;min-width:0}
+.pages li>div{min-width:0}
+.thumb{padding:0;flex:none;width:96px;height:64px;overflow:hidden;background:#fff}
+.thumb img{width:96px;height:64px;object-fit:cover;object-position:left top;display:block}
+.src li{margin:3px 0}
+.pages li[hidden],.card[hidden],#libv section[hidden]{display:none}
+@media (max-width:900px){#docv{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr)}#docv nav{max-height:28vh;border-right:none;border-bottom:1px solid var(--line)}}
 </style>
 </head>
 <body>
@@ -145,6 +199,7 @@ table.crud td{padding:0;vertical-align:top}
     <span class="eng">導覽路線</span>
     <span id="tourbtns" class="row"></span>
     <span class="sp"></span>
+    <button id="libbtn" type="button" aria-pressed="false" title="所有文件與 drawio 原始檔，可從這裡走回地圖">文件與圖</button>
     <button id="crudbtn" type="button" aria-pressed="false" title="四種成品怎麼新增、讀取、更新、刪除">成品 CRUD</button>
     <label class="tg"><input type="checkbox" id="only"> 只看已實作</label>
     <button id="theme" type="button">深色</button>
@@ -172,6 +227,14 @@ table.crud td{padding:0;vertical-align:top}
 </main>
 </div>
 <section id="crudv" hidden aria-label="四種成品怎麼新增、讀取、更新、刪除"></section>
+<section id="docv" hidden aria-label="文件閱讀器">
+  <div class="vtop"><h2 id="doct"></h2><span id="docc" class="badge"></span><span class="sp"></span>
+    <a id="docraw" target="_blank" rel="noopener">原始檔（Markdown）</a>
+    <button type="button" data-lib="1">文件與圖總覽</button><button type="button" data-close="1">回到地圖（Esc）</button></div>
+  <nav id="docnav" aria-label="章節"></nav>
+  <article id="docart" class="md" tabindex="-1"></article>
+</section>
+<section id="libv" hidden aria-label="文件與圖總覽"></section>
 <div id="lb" role="dialog" aria-modal="true" aria-label="工程圖">
   <div class="tb"><strong id="lbt"></strong>
     <button type="button" id="lbm">縮小</button><button type="button" id="lbp">放大</button><button type="button" id="lbf">符合寬度</button><button type="button" id="lb1">原尺寸</button>
@@ -180,6 +243,7 @@ table.crud td{padding:0;vertical-align:top}
   <div id="lbs"><img id="lbi" alt=""></div>
 </div>
 <div id="errlog" hidden></div>
+<script src="explorer-docs.js"></script>
 <script>
 window.onerror=function(m,s,l,c){var e=document.getElementById('errlog');e.textContent+='ERR '+m+' @'+l+':'+c+'\n';e.hidden=false;};
 (function(){
@@ -337,15 +401,15 @@ const NODES=[
 {id:'a2',p:'access',r:[489,20,210,180],k:'box',st:'done',t:'② 解析版本',s:'跟隨目前版本，或鎖定某一版',
  i:{what:'決定這次讀哪一版。',does:['跟隨目前版本、鎖定的版本，或翻頁時記下的版本','已清除的版本回「已清除」'],not:[],now:'跟隨與鎖定已實作；翻頁與「已清除」是提案。',eng:'artifact.resolve',basis:'D83、D172',png:['diagrams/behavior/state-4-artifact-version.png']}},
 {id:'a3',p:'access',r:[726,20,210,180],k:'box',st:'prop',t:'③ 檢查請求',s:'放在許可之後，錯誤訊息才不洩漏內容',
- i:{what:'檢查操作和參數合不合規。',does:['操作是否屬於這種格式、名稱與參數是否合規'],not:[],now:'提案。',eng:'access-four-formats design 5',basis:'D172',png:[]}},
+ i:{what:'檢查操作和參數合不合規。',does:['操作是否屬於這種格式、名稱與參數是否合規'],not:[],now:'提案。',eng:'access-four-formats design 5',basis:'D172',png:['diagrams/artifact/artifact-2-components.png']}},
 {id:'a4',p:'access',r:[963,20,210,180],k:'box',st:'conf',t:'④ 排除已撤回',s:'依每筆出處排除；鎖定的舊版也生效',
  i:{what:'在儲存的查詢裡就把已撤回、被審核標為有問題的資料排除。',does:['取該 project 已撤回的編號，排除出處與它有交集的資料','不改寫已發佈的版本，所以立即生效'],not:[],now:'已確認、未實作；現在查詢不排除已撤回的來源。存取層要多一項「讀撤回狀態」的權限，帳號設計待定。',eng:'lineage_ids；D163',basis:'docs/artifact/artifact-management.md 4.5；architecture/README.md 第 5 節第 10 項',png:['diagrams/behavior/swimlane-4-withdraw.png']}},
 {id:'a5',p:'access',r:[963,250,210,180],k:'box',st:'done',t:'⑤ 套用條件',s:'查詢文字、篩選條件',
  i:{what:'套用呼叫者給的條件。',does:['查詢文字、篩選條件、目錄、節點種類'],not:[],now:'檢索的查詢文字已實作；其他格式的條件是提案。',eng:'request',basis:'D172',png:['diagrams/behavior/sequence-1-query.png']}},
 {id:'a6',p:'access',r:[726,250,210,180],k:'box',st:'prop',t:'⑥ 分組與統計',s:'只算第 4、5 步留下的資料',
- i:{what:'表格的分組、統計，以及目錄、成品概要的計算。',does:['只作用在已排除撤回後的資料上，已撤回的列不會被計數透露'],not:[],now:'提案。',eng:'合成項目（based_on）',basis:'D166、D170',png:[]}},
+ i:{what:'表格的分組、統計，以及目錄、成品概要的計算。',does:['只作用在已排除撤回後的資料上，已撤回的列不會被計數透露'],not:[],now:'提案。',eng:'合成項目（based_on）',basis:'D166、D170',png:['diagrams/artifact/artifact-2-components.png']}},
 {id:'a7',p:'access',r:[489,250,210,180],k:'box',st:'prop',t:'⑦ 排序、分頁、上限',s:'每頁最多 100 筆；單次 10 秒',
- i:{what:'控制每次回多少。',does:['每頁預設 20、上限 100；檢索最多 50','沿關係走最多 5 步、200 個元素','單一回應 1 MB'],not:[],now:'提案。',eng:'access-four-formats design 7',basis:'D172',png:[]}},
+ i:{what:'控制每次回多少。',does:['每頁預設 20、上限 100；檢索最多 50','沿關係走最多 5 步、200 個元素','單一回應 1 MB'],not:[],now:'提案。',eng:'access-four-formats design 7',basis:'D172',png:['diagrams/artifact/artifact-2-components.png']}},
 {id:'a8',p:'access',r:[252,250,210,180],k:'box',st:'conf',t:'⑧ 寫取用紀錄',s:'被拒、出錯也記；寫不進去就失敗',
  i:{what:'每次取用的最後一步。',does:['寫一筆取用紀錄','寫不進去，該次取用失敗、不回傳'],not:['不記回傳內容'],now:'已確認、未實作；現在寫在舊的 audit 表，「寫不進去就失敗」已是現行行為。',eng:'access_log insert',basis:'D174、D175',png:['diagrams/behavior/sequence-1-query.png',U+'er-c-05-access-log.png']}},
 
@@ -777,6 +841,7 @@ function tourCard(){ if(!tour)return''; const T=TOURS[tour.i], st=T.s[tour.s], n
   ${focusId!==st[0]?`<p><button type="button" class="lnk" data-go="${st[0]}">回到這一步的位置</button></p>`:''}
   ${(TER[tour.i]&&TER[tour.i][tour.s]||[]).map((f,k,a)=>`<p>${erBtn(f,'看這一步的 ER 圖'+(a.length>1?'（'+f.replace('.png','')+'）':''))}</p>`).join('')}
   ${(TBTN[tour.i]&&TBTN[tour.i][tour.s]||[]).map(([k,v,l])=>`<p><button type="button" data-${k}="${v}">${esc(l)}</button></p>`).join('')}
+  ${tourDocs().map(([a,h])=>`<p><button type="button" data-k="${esc(DP[a])}" data-h="${esc(h)}" title="${esc(DNAME[a]+(h?'：'+hText(DP[a],h):''))}">讀這一段的文件：${esc(DNAME[a])}${h?' '+esc(hText(DP[a],h).replace(/^[\d.]+\s*/,'')):''}</button></p>`).join('')}
   <div class="btns"><button type="button" data-tp="-1" ${tour.s?'':'disabled'}>← 上一步</button><button type="button" data-tp="1" ${tour.s<n-1?'':'disabled'}>下一步 →</button><span class="sp"></span><button type="button" data-tend="1">結束導覽</button></div></section>`;}
 function glossary(){return `<details class="gl" id="gl"><summary>名詞小抄</summary><dl>${GLOSS.map(g=>`<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`).join('')}</dl></details>`;}
 function renderSide(){
@@ -801,6 +866,7 @@ function renderSide(){
     if(focusId==='platform')h+=`<h3>整體資料模型</h3><p>全平台有哪些資料、彼此怎麼相連，以及每個元件擁有哪些資料的對照表。</p><div class="pngs">${ER_ALL.map(f=>erBtn(f)).join('')}</div>`;
     const eng=(i.png||[]).map((p,k)=>[p,k]).filter(x=>!/(^|\/)er-/.test(x[0]));
     if(eng.length)h+=`<h3>看工程圖</h3><div class="pngs">${eng.map(([p,k])=>`<button type="button" data-png="${k}">${esc(p.split('/').pop())}</button>`).join('')}</div>`;
+    h+=srcSection(focusId)+docSection(focusId);
     h+=`<p class="eng" style="margin-top:12px">工程名稱：${esc(i.eng)}</p><p class="basis">依據：${esc(i.basis)}</p>`;
   }
   side.innerHTML=h;
@@ -912,7 +978,7 @@ function renderCrud(){ const fsel=crudSel.split('.')[0];
   <h3>每種格式的差異</h3><div class="fmtd">${CRUD.map(f=>`<p><b>${esc(f.t)}。</b>${esc(f.diff)}</p>`).join('')}
   <p><b>四種共通。</b>讀取的單一回應最多 1 MB、單次 10 秒（提案）。誰可以觸發發佈、清除舊版由誰執行與保留多久、抹除由誰觸發：未定或尚未設計。取用介面的網路形式（REST 或 MCP）與身分驗證待確認。</p></div>
   <p class="basis">依據：docs/artifact/artifact-management.md 第 10 節（本頁的文字版）、第 3–5 節；openspec/changes/define-artifact-formats、access-four-formats、record-access-usage；A1 第 6、7 節；artifact.py、access.py。平台不處理機密等級，誰能拿只看取用許可。</p></div>`;}
-function openCrud(sel,opt={}){ crudSel=sel||''; crudOpen=true;
+function openCrud(sel,opt={}){ crudSel=sel||''; crudOpen=true; closeDoc({noHash:true,noFocus:true}); closeLib({noHash:true,noFocus:true});
   crudv.style.setProperty('--crudtop',document.querySelector('header').getBoundingClientRect().bottom+'px');
   renderCrud(); crudv.hidden=false; document.getElementById('crudbtn').setAttribute('aria-pressed','true');
   const t=crudSel.includes('.')?document.getElementById('crudd'):crudSel?document.getElementById('crud-'+crudSel):null;
@@ -926,7 +992,286 @@ crudv.addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b)
     const n=crudv.querySelector(`.cc[data-cell="${b.dataset.cell}"]`); if(n&&!crudSel.includes('.'))n.focus(); }
 });
 document.getElementById('crudbtn').onclick=()=>crudOpen?closeCrud():openCrud('');
-window.addEventListener('resize',()=>{ if(crudOpen)crudv.style.setProperty('--crudtop',document.querySelector('header').getBoundingClientRect().bottom+'px'); });
+window.addEventListener('resize',()=>{ if(crudOpen)crudv.style.setProperty('--crudtop',document.querySelector('header').getBoundingClientRect().bottom+'px'); if(docOpen||libOpen)setTop(); });
+
+/* ---------- 文件與原始檔（文字由 explorer-docs.js 提供；那個檔不存在時退回一般相對連結） ---------- */
+const KD=window.KMP_DOCS||null, KW=window.KMP_DRAWIO||null, EXP='docs/architecture/explorer.html';
+const DP={AR:'docs/architecture/README.md',RS:'docs/architecture/responsibilities.md',TM:'docs/architecture/threat-model.md',AM:'docs/artifact/artifact-management.md',QA:'docs/artifact/artifact-management-qa.md',
+ DM:'docs/data-model/data-model.md',IA:'docs/interfaces/interface-agent-team.md',PO:'docs/interfaces/plugin-service-onboarding.md',RB:'docs/operations/runbook-ocr.md',TS:'docs/testing/testing-strategy.md',
+ A1:'spec/A1-contract-and-interfaces.md',IX:'docs/README.md'};
+const DNAME={AR:'架構說明',RS:'責任分界',TM:'威脅模型',AM:'成品管理系統設計說明',QA:'成品管理系統主管問答',DM:'資料模型',IA:'與 Agent 團隊的介面',PO:'自架加工服務接入指南',RB:'OCR 服務營運手冊',TS:'測試策略',A1:'共用契約與介面規範（A1）',IX:'文件索引'};
+const DN={}; for(const a in DP)DN[DP[a]]=DNAME[a];
+/* docs/README.md 的六個分類，加上 docs 之外的共用契約與索引本身 */
+const CATS=[['architecture','架構','架構圖、威脅模型、責任分界'],['data-model','資料模型','資料模型與 ER 圖'],['artifact','成品','成品的交付、存放、取用'],['interfaces','給其他團隊的介面','依讀者選一份'],
+ ['operations','營運','營運手冊'],['testing','測試','測試策略'],['spec','共用契約（spec/）','docs 之外；本目錄文件的依據'],['index','索引','文件總索引']];
+const DRAWIOS=['docs/architecture/architecture.drawio','docs/architecture/behavior.drawio','docs/architecture/artifact-system.drawio','docs/data-model/er-diagram.drawio','docs/data-model/er-by-component.drawio'];
+const DWNAME={'docs/architecture/architecture.drawio':'C4 與資料流圖','docs/architecture/behavior.drawio':'泳道、序列、狀態圖','docs/architecture/artifact-system.drawio':'成品管理系統圖','docs/data-model/er-diagram.drawio':'ER 圖（總覽四頁）','docs/data-model/er-by-component.drawio':'ER 圖（依元件十五頁）'};
+/* 每一塊談到它的文件章節：[文件代號, 章節 id]；章節 id 為空表示只連到文件。逐一讀文件後建立 */
+const DREF={
+ platform:[['AR','1-系統情境c4-第-1-層'],['AR','2-容器c4-第-2-層'],['AR','3-資料流與信任邊界'],['AR','5-逐條檢查資料流後發現的問題']],
+ source:[['AR','1-系統情境c4-第-1-層'],['A1','55-各階段的補充']],
+ owner:[['AR','1-系統情境c4-第-1-層'],['AM','名詞'],['AM','12-如果讓每個-data-owner-的-pipeline-自己連線操作']],
+ consumerTeam:[['AR','1-系統情境c4-第-1-層'],['IA','31-要成為可取用的對象需要三件事'],['IA','第-3-項開通流程']],
+ user:[['AR','1-系統情境c4-第-1-層']],
+ svcOwner:[['RS','1-三個角色'],['RS','2-責任表'],['RS','3-沒有人負責或無法指派的缺口'],['PO','1-這份指南在講什麼']],
+ pluginSvc:[['PO','4-步驟二用範本啟動服務'],['PO','5-協定'],['TM','2-信任邊界'],['TM','3-威脅清單'],['AR','3-資料流與信任邊界']],
+ svcModel:[['TM','t4-服務把內容送往平台未核准的-model'],['TM','t5-服務留存記錄或轉用收到的內容'],['TM','t17-送往服務的內容沒有依內容的把關'],['AR','3-資料流與信任邊界']],
+ agent:[['IA','1-這份文件在講什麼'],['IA','2-範圍與責任分界'],['IA','6-移交給貴團隊的義務'],['IA','7-未決事項']],
+ apps:[['AR','1-系統情境c4-第-1-層'],['A1','7-access-layer-介面']],
+ keycloak:[['AR','1-系統情境c4-第-1-層'],['IA','第-2-項身分如何帶入'],['AM','73-取用介面的網路形式與身分驗證'],['A1','72-請求']],
+ approval:[['AR','1-系統情境c4-第-1-層']],
+ hr:[['AR','1-系統情境c4-第-1-層'],['AR','需要確認的事實與已知的限制']],
+ model:[['AR','1-系統情境c4-第-1-層'],['RB','1-服務概觀']],
+ dagster:[['AR','41-pipeline-服務'],['RS','2-責任表'],['TM','t18-服務不在線或變慢拖住排程'],['DM','115-依-c4-元件分頁']],
+ gatewayLog:[['AR','2-容器c4-第-2-層'],['DM','9-control-plane-的表schema-control']],
+ controlDb:[['AR','2-容器c4-第-2-層'],['DM','9-control-plane-的表schema-control'],['DM','113-control-plane'],['AR','已知落差現行程式與設計原則不一致之處']],
+ control:[['AR','2-容器c4-第-2-層'],['DM','9-control-plane-的表schema-control']],
+ pipeline:[['AR','2-容器c4-第-2-層'],['AR','41-pipeline-服務'],['A1','5-pipeline-plugin-介面'],['DM','6-處理單位輸入指紋與狀態']],
+ gateway:[['AR','2-容器c4-第-2-層'],['AR','3-資料流與信任邊界'],['DM','63-呼叫快取']],
+ access:[['AM','5-取用介面讀取側'],['A1','7-access-layer-介面'],['IA','4-可用的操作'],['TM','23-artifact-的四種格式與-access-layer'],['AR','2-容器c4-第-2-層']],
+ workspace:[['DM','1-存放位置'],['DM','4-資料管理-project-的儲存dp_key'],['DM','112-資料管理-project-內'],['AR','2-容器c4-第-2-層']],
+ serving:[['AM','11-四種格式三個儲存'],['AM','43-三個儲存各放什麼怎麼命名'],['AM','10-四種成品怎麼新增讀取更新刪除crud-對照'],['DM','10-發佈後的資料'],['DM','114-artifact-的四種格式']],
+ accessLog:[['AM','54-取用紀錄'],['AM','79-取用紀錄誰能讀保留多久'],['IA','54-每次取用都會被記錄'],['AR','2-容器c4-第-2-層']],
+ upload:[['AR','41-pipeline-服務'],['AR','已知落差現行程式與設計原則不一致之處']],
+ review:[['A1','4-審核疊加層'],['AR','41-pipeline-服務']],
+ publish:[['AM','3-交付介面寫入側'],['AM','4-系統內部的資料管理'],['A1','6-artifact-與發佈'],['AR','41-pipeline-服務']],
+ withdraw:[['AM','45-撤回如何生效'],['AM','76-撤回的傳播方式'],['A1','16-state']],
+ builtin:[['AR','43-extract-階段'],['A1','5-pipeline-plugin-介面'],['TS','6-新增或修改一個-plugin-時要加的檢查']],
+ runtime:[['AR','41-pipeline-服務'],['A1','54-處理單位與執行'],['DM','61-處理單位'],['DM','64-待處理完成失敗']],
+ invariants:[['A1','3-框架層不變量'],['DM','2-record'],['DM','7-檢查結果的代碼'],['TS','22-契約符合性與逐部件評分testsconformance']],
+ svcproxy:[['PO','52-post-run'],['PO','8-平台會檢查什麼'],['PO','9-失敗與逾時'],['TM','t11-過大的回應']],
+ handle:[['AR','41-pipeline-服務'],['A1','52-函式與-context']],
+ storage:[['AR','41-pipeline-服務'],['DM','4-資料管理-project-的儲存dp_key'],['AR','已知落差現行程式與設計原則不一致之處']],
+ profile:[['AR','41-pipeline-服務'],['PO','74-在哪些-project-執行提案待確認']],
+ svcreg:[['PO','7-步驟三註冊'],['PO','72-註冊時平台檢查什麼'],['PO','11-監控'],['TM','t15-註冊位址指向內部其他服務ssrf']],
+ extract:[['AR','43-extract-階段'],['A1','55-各階段的補充'],['DM','31-各類型的產生者與讀取者'],['TS','5-目前的已知數字']],
+ densify:[['AR','43-extract-階段'],['A1','55-各階段的補充'],['A1','108-原子事實08-draft']],
+ cluster:[['A1','55-各階段的補充'],['A1','2-type-registry']],
+ synth:[['A1','55-各階段的補充'],['A1','2-type-registry']],
+ compose:[['AM','33-四種格式各交什麼'],['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位'],['AM','36-宣告成品']],
+ p1:[['AM','35-發佈前檢查什麼不合格會怎樣']],
+ p2:[['AM','42-同一份快照']],
+ p3:[['A1','6-artifact-與發佈'],['AM','43-三個儲存各放什麼怎麼命名']],
+ p4:[['AM','43-三個儲存各放什麼怎麼命名'],['AM','35-發佈前檢查什麼不合格會怎樣']],
+ p5:[['AM','46-發佈中途失敗'],['AM','77-發佈跨三個儲存不是原子操作']],
+ p6:[['AM','41-版本與-current'],['AM','44-舊版保留與清除'],['A1','6-artifact-與發佈']],
+ p7:[['AM','8-設計中不合理或不連貫的地方'],['AM','710-其他建議納入的題目']],
+ fIndex:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異']],
+ fTable:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異'],['AM','74-固定操作夠不夠用']],
+ fFiles:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異']],
+ fGraph:[['AM','11-四種格式三個儲存'],['AM','103-每種格式的差異']],
+ aOps:[['AM','51-固定操作'],['IA','42-現在已實作的操作'],['IA','43-提案中的操作提案待確認'],['A1','73-操作']],
+ a1:[['AM','52-把關順序'],['IA','3-身分與授權'],['IA','52-不洩漏項目是否存在已實作'],['A1','72-請求']],
+ a2:[['IA','53-版本'],['AM','41-版本與-current']],
+ a3:[['AM','52-把關順序']],
+ a4:[['AM','45-撤回如何生效'],['AM','52-把關順序'],['TM','t20-撤回的過濾在混合檢索中失效']],
+ a5:[['AM','52-把關順序']],
+ a6:[['AM','52-把關順序']],
+ a7:[['AM','53-上限']],
+ a8:[['AM','54-取用紀錄'],['AM','52-把關順序']],
+ cMembers:[['DM','9-control-plane-的表schema-control'],['IA','31-要成為可取用的對象需要三件事']],
+ cGrant:[['IA','31-要成為可取用的對象需要三件事'],['AM','9-拿掉機密等級後受影響的機制'],['DM','9-control-plane-的表schema-control']],
+ cCatalog:[['IA','52-不洩漏項目是否存在已實作'],['IA','43-提案中的操作提案待確認'],['A1','73-操作']],
+ cInteg:[['AR','2-容器c4-第-2-層'],['AR','需要確認的事實與已知的限制']],
+ g1:[['A1','73-操作'],['IA','第-3-項開通流程']],
+ g2:[['IA','第-3-項開通流程']],
+ g3:[['IA','31-要成為可取用的對象需要三件事']],
+ g4:[['A1','73-操作'],['AM','6-現況已實作已確認未實作待確認']],
+ g6:[['IA','51-收緊何時生效'],['A1','73-操作']],
+ g7:[['AM','6-現況已實作已確認未實作待確認'],['AM','8-設計中不合理或不連貫的地方']],
+ g0:[['A1','72-請求'],['AM','6-現況已實作已確認未實作待確認']],
+ g5:[['IA','51-收緊何時生效'],['A1','72-請求']],
+ wSrc:[['DM','5-blob-與-asset'],['DM','1-存放位置']],
+ wAssets:[['DM','5-blob-與-asset']],
+ wRecords:[['DM','2-record'],['DM','4-資料管理-project-的儲存dp_key'],['DM','6-處理單位輸入指紋與狀態']],
+ wReview:[['A1','4-審核疊加層']]
+};
+/* 導覽 ②（索引 1）每一步讀哪一段；其他導覽用該步所在方塊的第一份文件 */
+const TDOC={1:{0:[['AM','11-四種格式三個儲存']],1:[['AM','103-每種格式的差異']],2:[['AM','103-每種格式的差異']],3:[['AM','103-每種格式的差異']],4:[['AM','103-每種格式的差異']],
+ 5:[['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位']],6:[['AM','3-交付介面寫入側']],7:[['AM','35-發佈前檢查什麼不合格會怎樣']],8:[['AM','42-同一份快照']],
+ 9:[['AM','43-三個儲存各放什麼怎麼命名']],10:[['AM','46-發佈中途失敗']],11:[['AM','41-版本與-current'],['AM','44-舊版保留與清除']],12:[['AM','8-設計中不合理或不連貫的地方']],
+ 13:[['AM','45-撤回如何生效']],14:[['AM','45-撤回如何生效']],15:[['AM','51-固定操作'],['AM','74-固定操作夠不夠用']],16:[['AM','52-把關順序']],17:[['AM','54-取用紀錄']],
+ 18:[['AM','54-取用紀錄'],['AM','79-取用紀錄誰能讀保留多久']],19:[['AM','7-明天要討論與決定的題目']]}};
+/* Mermaid 區塊（依所在章節）的匯出版 */
+const MER={[DP.DM]:{'111-總覽':U+'er-1-overview.png','112-資料管理-project-內':U+'er-2-data-project.png','113-control-plane':U+'er-3-control-plane.png','114-artifact-的四種格式':U+'er-4-artifact-formats.png'},
+ [DP.AM]:{'2-全貌':'diagrams/artifact/artifact-1-overview.png'},[DP.TM]:{'2-信任邊界':'diagrams/c4/dfd-trust-boundaries.png'}};
+
+/* 路徑：資料裡一律用 repo 根目錄起算的路徑；連結時換成相對於本頁 */
+const toRel=k=>k.startsWith('docs/architecture/')?k.slice(18):k.startsWith('docs/')?'../'+k.slice(5):'../../'+k;
+function resolve(base,href){ const a=base.split('/'); a.pop();
+  for(const s of href.split('/')){ if(s==='..')a.pop(); else if(s&&s!=='.')a.push(s); } return a.join('/'); }
+const fromExp=p=>resolve(EXP,p);
+const catOf=k=>{const p=k.split('/');return p[0]==='spec'?'spec':p.length>2?p[1]:'index';};
+const hText=(k,h)=>{ if(!h)return''; const x=KD&&KD[k]&&KD[k].headings.find(y=>y.id===h); return x?x.text:h.replace(/-/g,' '); };
+const docTitle=k=>DN[k]||(KD&&KD[k]?KD[k].title:k.split('/').pop());
+/* PNG → drawio 的頁；沒有 explorer-docs.js 時依目錄推檔名，不知道頁 */
+const PNGSRC={}; if(KW)for(const f in KW)KW[f].forEach(x=>{if(x.png)PNGSRC[x.png]={f,page:x.page,name:x.name};});
+function srcOf(k){ if(PNGSRC[k])return PNGSRC[k];
+  const f=/\/c4\//.test(k)?DRAWIOS[0]:/\/behavior\//.test(k)?DRAWIOS[1]:/\/artifact\//.test(k)?DRAWIOS[2]:/\/er-c-/.test(k)?DRAWIOS[4]:/\/er-\d/.test(k)?DRAWIOS[3]:null;
+  return f?{f,page:null,name:null}:null; }
+const nodePngs=id=>[...new Set([...(N[id].i.png||[]),...((ER[id]&&ER[id].er)||[]).map(f=>U+f)].map(fromExp))];
+const PNG2N={}; NODES.forEach(n=>nodePngs(n.id).forEach(k=>(PNG2N[k]=PNG2N[k]||[]).push(n.id)));
+const DOC2N={}; for(const id in DREF)DREF[id].forEach(([a,h])=>{const k=DP[a];(DOC2N[k]=DOC2N[k]||[]).push([id,h]);});
+const docLink=(k,h,label)=>`<a href="${esc(toRel(k)+(h?'#'+h:''))}" target="_blank" rel="noopener" data-k="${esc(k)}" data-h="${esc(h||'')}">${label}</a>`;
+const goBtns=ids=>[...new Set(ids)].map(id=>`<button type="button" class="lnk" data-goto="${id}">${esc(N[id].t)}</button>`).join('、');
+function srcSection(id){ const by={};
+  nodePngs(id).forEach(k=>{const s=srcOf(k); if(s)(by[s.f]=by[s.f]||[]).push([k,s]);});
+  const fs=Object.keys(by); if(!fs.length)return'';
+  return `<h3>原始檔</h3><ul class="src">${fs.map(f=>`<li><a href="${esc(toRel(f))}" download>${esc(f.split('/').pop())}</a> <span class="eng">${esc(DWNAME[f]||'')}；下載後用 draw.io 開啟</span><br>${
+    by[f].sort((a,b)=>(a[1].page||0)-(b[1].page||0)).map(([k,s])=>`<button type="button" class="lnk" data-lb="${esc(toRel(k))}">${s.page?`第 ${s.page} 頁「${esc(s.name)}」`:esc(k.split('/').pop())}</button>`).join('、')}${
+    KW?`　<button type="button" class="lnk" data-dw="${esc(f)}">這個檔的全部頁</button>`:''}</li>`).join('')}</ul>`;}
+function docSection(id){ const r=DREF[id]; if(!r||!r.length)return'';
+  return `<h3>相關文件</h3><ul>${r.map(([a,h])=>`<li>${docLink(DP[a],h,esc(DNAME[a]))}${h?'：'+esc(hText(DP[a],h)):''}</li>`).join('')}</ul>`;}
+function tourDocs(){ if(!tour)return[]; const t=TDOC[tour.i]; if(t)return t[tour.s]||[];
+  const r=DREF[TOURS[tour.i].s[tour.s][0]]; return r&&r.length?[r[0]]:[]; }
+
+/* ---------- Markdown 顯示器：先跳脫，只產生固定的標籤 ---------- */
+function mdInline(s,cur){ const codes=[];
+  s=s.replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});
+  s=esc(s).replace(/&lt;br\s*\/?&gt;/gi,'<br>').replace(/&lt;(\/?)s&gt;/g,'<$1del>');
+  s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(m,alt,u)=>{ const raw=u.replace(/&amp;/g,'&');
+    if(/^[a-z][\w+.-]*:/i.test(raw))return alt; const k=resolve(cur,decodeURIComponent(raw));
+    return `<button type="button" class="img" data-k="${esc(k)}" aria-label="放大：${alt}"><img src="${esc(toRel(k))}" alt="${alt}" loading="lazy"></button>`;});
+  s=s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,t,u)=>{ const raw=u.replace(/&amp;/g,'&');
+    if(/^(https?:|mailto:)/i.test(raw))return `<a href="${esc(raw)}" target="_blank" rel="noopener">${t}</a>`;
+    if(/^[a-z][\w+.-]*:/i.test(raw))return t;
+    const i=raw.indexOf('#'), p=i<0?raw:raw.slice(0,i), h=i<0?'':decodeURIComponent(raw.slice(i+1));
+    return docLink(p?resolve(cur,decodeURIComponent(p)):cur,h,t);});
+  s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])/g,'$1<em>$2</em>').replace(/~~(.+?)~~/g,'<del>$1</del>');
+  return s.replace(/\u0000(\d+)\u0000/g,(m,k)=>'<code>'+esc(codes[+k])+'</code>');}
+const LI=/^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const indentOf=l=>l.match(/^\s*/)[0].length;
+function mdBlocks(L,ctx,top){ const out=[]; let i=0; const n=L.length;
+  const isStart=l=>/^\s*```/.test(l)||/^#{1,6}\s/.test(l)||/^>/.test(l)||LI.test(l)||/^(\*{3,}|-{3,}|_{3,})\s*$/.test(l)||/^\|/.test(l);
+  while(i<n){ const l=L[i];
+    if(!l.trim()){i++;continue;}
+    let m;
+    if((m=l.match(/^\s*```\s*([\w-]*)/))){ const lang=m[1], buf=[]; i++;
+      while(i<n&&!/^\s*```\s*$/.test(L[i]))buf.push(L[i++]); i++;
+      out.push(`<pre><code>${esc(buf.join('\n'))}</code></pre>`);
+      if(lang==='mermaid'){ const png=(MER[ctx.k]||{})[ctx.h];
+        out.push(`<p class="mmd">上面是 Mermaid 原始碼；此圖的匯出版見工程圖。${png?` <button type="button" data-k="${esc(fromExp(png))}">看工程圖：${esc(png.split('/').pop())}</button>`:''}</p>`);}
+      continue;}
+    if((m=l.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))){ const lv=m[1].length; let id='';
+      if(top){ const h=ctx.hs[ctx.hi++]; id=h?h.id:''; ctx.h=id; }
+      out.push(`<h${lv}${id?` id="md-${esc(id)}" tabindex="-1"`:''}>${mdInline(m[2],ctx.k)}</h${lv}>`);
+      const bl=id&&(DOC2N[ctx.k]||[]).filter(x=>x[1]===id).map(x=>x[0]);
+      if(bl&&bl.length)out.push(`<p class="onmap">在地圖上：${goBtns(bl)}</p>`);
+      i++; continue;}
+    if(/^(\*{3,}|-{3,}|_{3,})\s*$/.test(l)){out.push('<hr>');i++;continue;}
+    if(/^\|/.test(l)&&i+1<n&&/^\|?\s*:?-{3,}/.test(L[i+1])){
+      const cells=r=>r.trim().replace(/^\||\|$/g,'').replace(/\\\|/g,'\u0001').split('|').map(c=>c.trim().replace(/\u0001/g,'|'));
+      const al=cells(L[i+1]).map(c=>/^:-+:$/.test(c)?'center':/-:$/.test(c)?'right':'');
+      const td=(tag,c,j)=>`<${tag}${al[j]?` style="text-align:${al[j]}"`:''}>${mdInline(c,ctx.k)}</${tag}>`;
+      let h=`<div class="tw"><table><thead><tr>${cells(l).map((c,j)=>td('th',c,j)).join('')}</tr></thead><tbody>`; i+=2;
+      while(i<n&&/^\|/.test(L[i]))h+=`<tr>${cells(L[i++]).map((c,j)=>td('td',c,j)).join('')}</tr>`;
+      out.push(h+'</tbody></table></div>'); continue;}
+    if(/^>/.test(l)){ const buf=[]; while(i<n&&L[i].trim()&&(/^>/.test(L[i])||!isStart(L[i])))buf.push(L[i++].replace(/^> ?/,''));
+      out.push(`<blockquote>${mdBlocks(buf,ctx,false)}</blockquote>`); continue;}
+    if(LI.test(l)){ const base=indentOf(l), buf=[];
+      while(i<n){ const x=L[i];
+        if(!x.trim()){ const nx=L[i+1]; if(nx!==undefined&&nx.trim()&&(indentOf(nx)>base||LI.test(nx)&&indentOf(nx)===base)){buf.push(x);i++;continue;} break; }
+        if(indentOf(x)>base||LI.test(x)&&indentOf(x)===base||!isStart(x)){buf.push(x);i++;continue;}
+        break; }
+      out.push(mdList(buf,base,ctx)); continue;}
+    const buf=[]; while(i<n&&L[i].trim()&&!(buf.length&&isStart(L[i])))buf.push(L[i++].trim());
+    out.push(`<p>${mdInline(buf.join('\n'),ctx.k).replace(/\n/g,' ')}</p>`);
+  }
+  return out.join('\n');}
+function mdList(L,base,ctx){ const items=[]; let ord=null,start=1;
+  L.forEach(x=>{ const m=x.match(LI);
+    if(m&&indentOf(x)<=base+1){ if(ord===null){ord=/\d/.test(m[2]);start=parseInt(m[2])||1;} items.push({t:[m[3]],sub:[]}); }
+    else if(items.length){ const it=items[items.length-1]; if(!it.sub.length&&x.trim()&&!LI.test(x))it.t.push(x.trim()); else it.sub.push(x); } });
+  const tag=ord?'ol':'ul';
+  return `<${tag}${ord&&start!==1?` start="${start}"`:''}>${items.map(it=>{ const sub=it.sub, d=Math.min(...sub.filter(s=>s.trim()).map(indentOf));
+    return `<li>${mdInline(it.t.join('\n'),ctx.k).replace(/\n/g,' ')}${sub.some(s=>s.trim())?mdBlocks(sub.map(s=>s.slice(d)),ctx,false):''}</li>`;}).join('')}</${tag}>`;}
+function mdRender(k){ const d=KD[k]; return mdBlocks(d.text.split('\n'),{k,hs:d.headings,hi:0,h:''},true); }
+/* 測試用 */
+window.__md=(text,k)=>mdBlocks(String(text).split('\n'),{k:k||'docs/README.md',hs:[],hi:0,h:''},true);
+window.__kmp={DREF,TDOC,DP,MER,TOURS,NODES,nodePngs,srcOf,mdRender,fromExp};
+
+/* ---------- 文件閱讀器 ---------- */
+const docv=document.getElementById('docv'), docart=document.getElementById('docart'), docnav=document.getElementById('docnav');
+let docOpen=false, docK='', docH='', docRet=null; const MDC={};
+function setTop(){ document.documentElement.style.setProperty('--crudtop',document.querySelector('header').getBoundingClientRect().bottom+'px'); }
+function openDoc(k,h,opt={}){
+  if(!KD||!KD[k]){ window.open(toRel(k)+(h?'#'+h:''),'_blank','noopener'); return; }
+  if(!docOpen)docRet=document.activeElement;
+  closeCrud({noHash:true}); closeLib({noHash:true,keep:true}); setTop();
+  if(docK!==k){ docK=k; const d=KD[k];
+    document.getElementById('doct').textContent=d.title;
+    const c=CATS.find(c=>c[0]===d.cat); document.getElementById('docc').textContent=c?c[1]:d.cat;
+    const raw=document.getElementById('docraw'); raw.href=toRel(k); raw.textContent='原始檔 '+k.split('/').pop();
+    docart.innerHTML=MDC[k]||(MDC[k]=mdRender(k)); docart.setAttribute('aria-label',d.title);
+    const bl=DOC2N[k]||[], ids=[...new Set(bl.map(x=>x[0]))];
+    docnav.innerHTML=`<p><b>${esc(docTitle(k))}</b><br><span class="eng">${esc(d.desc||'')}</span></p>`+
+      (ids.length?`<details ${ids.length<=8?'open':''}><summary>這份文件談到地圖上的哪些塊（${ids.length}）</summary><ul>${ids.map(id=>`<li><button type="button" class="lnk" data-goto="${id}">${esc(N[id].t)}</button> <span class="eng">${bl.filter(x=>x[0]===id&&x[1]).map(x=>esc(hText(k,x[1]))).join('；')}</span></li>`).join('')}</ul></details>`:'<p class="eng">地圖上沒有方塊連到這份文件。</p>')+
+      `<h3>章節</h3><ul>${d.headings.filter(x=>x.level>1&&x.level<4).map(x=>`<li class="l${x.level}"><button type="button" class="lnk" data-h="${esc(x.id)}">${esc(x.text)}</button></li>`).join('')}</ul>`;}
+  docOpen=true; docv.hidden=false; document.getElementById('libbtn').setAttribute('aria-pressed','false');
+  docGo(h||'');
+  if(!opt.noHash)writeHash();}
+function docGo(h){ docH=h; docart.querySelectorAll('.flash').forEach(e=>e.classList.remove('flash'));
+  const t=h&&docart.querySelector(`[id="md-${CSS.escape(h)}"]`);
+  if(t){ t.scrollIntoView({block:'start'}); t.classList.add('flash'); t.focus({preventScroll:true}); setTimeout(()=>t.classList.remove('flash'),1800); }
+  else { docart.scrollTop=0; docart.focus({preventScroll:true}); } }
+function closeDoc(opt={}){ if(!docOpen)return; docOpen=false; docv.hidden=true; if(!opt.noHash)writeHash(); if(!opt.noFocus&&docRet&&docRet.isConnected&&docRet.focus)docRet.focus(); }
+docnav.addEventListener('click',ev=>{ const b=ev.target.closest('button[data-h]'); if(b&&!b.dataset.k){docGo(b.dataset.h);writeHash();} });
+docv.addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b)return;
+  if(b.dataset.close)closeDoc(); else if(b.dataset.lib)openLib({}); });
+
+/* ---------- 文件與圖總覽 ---------- */
+const libv=document.getElementById('libv'); let libOpen=false, libRet=null, libBack=null;
+function libHTML(){ const docs=KD?Object.keys(KD):Object.values(DP);
+  const mdCard=k=>{ const d=KD&&KD[k], ids=[...new Set((DOC2N[k]||[]).map(x=>x[0]))], nh=d?d.headings.filter(x=>x.level===2).length:0;
+    const txt=[docTitle(k),k,d&&d.title,d&&d.desc,d&&d.headings.map(x=>x.text).join(' '),ids.map(id=>N[id].t).join(' ')].join(' ');
+    return `<div class="card" data-s="${esc(txt.toLowerCase())}"><p class="t">${docLink(k,'',esc(docTitle(k)))}</p><p class="eng">${esc(k)}${d?`　${nh} 節`:''}</p>${d&&d.desc?`<p>${esc(d.desc)}</p>`:''}
+      <p class="eng">${ids.length?'地圖上：'+goBtns(ids):'地圖上沒有方塊連到這份文件。'}</p></div>`;};
+  const dwCard=f=>{ const pages=KW&&KW[f]||[];
+    return `<div class="card dw" id="dw-${esc(f.replace(/\W/g,'_'))}" data-f="${esc(f)}" data-s="${esc((f+' '+(DWNAME[f]||'')).toLowerCase())}">
+      <p class="t"><a href="${esc(toRel(f))}" download>${esc(f.split('/').pop())}</a>　<span class="eng" style="font-weight:400">${esc(DWNAME[f]||'')}；${pages.length?pages.length+' 頁；':''}下載後用 draw.io 開啟</span></p>
+      ${pages.length?`<ul class="pages">${pages.map(p=>{ const ids=p.png?PNG2N[p.png]||[]:[];
+        return `<li data-s="${esc([p.name,p.png||'',p.note||'',...ids.map(id=>N[id].t)].join(' ').toLowerCase())}">${p.png?`<button type="button" class="thumb" data-lb="${esc(toRel(p.png))}" aria-label="看第 ${p.page} 頁的圖"><img src="${esc(toRel(p.png))}" alt="" loading="lazy"></button>`:''}
+        <div><b>第 ${p.page} 頁「${esc(p.name)}」</b>${p.note?`<br><span class="eng">${esc(p.note)}</span>`:''}<br><span class="eng">${p.png?esc(p.png.split('/').pop()):'沒有對應的 PNG'}</span><br>
+        <span class="eng">${ids.length?'在地圖上：'+goBtns(ids):'地圖上沒有方塊用到這頁'}</span></div></li>`;}).join('')}</ul>`:'<p class="eng">頁清單需要 explorer-docs.js（執行 gen_explorer_docs.py 產生）。</p>'}</div>`;};
+  return `<div class="vtop"><h2>文件與圖</h2><label>篩選 <input type="search" id="libq" placeholder="輸入文字，例如 撤回"></label><span class="sp"></span>
+    ${libBack?`<button type="button" data-back="1">回到剛才的文件</button>`:''}<button type="button" data-close="1">回到地圖（Esc）</button></div>
+    <div class="in"><p class="eng">所有說明文件與 drawio 原始檔，照 docs/README.md 的分類排列。點文件在頁內閱讀；每份文件與每一頁圖都列出它在地圖上的位置，點了回到地圖。${KD?'':'（沒有 explorer-docs.js：文件以一般連結開啟。）'}</p>
+    ${CATS.map(([c,l,dsc])=>{ const ms=docs.filter(k=>catOf(k)===c), ds=DRAWIOS.filter(f=>catOf(f)===c); if(!ms.length&&!ds.length)return'';
+      return `<section data-cat="${c}"><h3>${esc(l)}　<span class="eng" style="font-weight:400">${esc(dsc)}</span></h3><div class="cards">${ms.map(mdCard).join('')}${ds.map(dwCard).join('')}</div></section>`;}).join('')}</div>`;}
+function libFilter(q){ q=q.trim().toLowerCase();
+  libv.querySelectorAll('.card').forEach(c=>{ const head=!q||c.dataset.s.includes(q); let any=head;
+    c.querySelectorAll('li[data-s]').forEach(li=>{ const on=head||li.dataset.s.includes(q); li.hidden=!on; any=any||on; });
+    c.hidden=!any; });
+  libv.querySelectorAll('section[data-cat]').forEach(s=>s.hidden=![...s.querySelectorAll('.card')].some(c=>!c.hidden)); }
+function openLib(opt={}){ if(!libOpen)libRet=docOpen?null:document.activeElement;
+  libBack=docOpen?[docK,docH]:(opt.keepBack?libBack:null);
+  closeCrud({noHash:true}); if(docOpen)closeDoc({noHash:true,noFocus:true}); setTop();
+  libv.innerHTML=libHTML(); libOpen=true; libv.hidden=false; document.getElementById('libbtn').setAttribute('aria-pressed','true');
+  const q=document.getElementById('libq'); q.addEventListener('input',()=>libFilter(q.value));
+  const t=opt.dw&&libv.querySelector(`.card[data-f="${CSS.escape(opt.dw)}"]`);
+  if(t){ t.classList.add('on'); t.scrollIntoView({block:'start'}); t.querySelector('a').focus({preventScroll:true}); } else { libv.scrollTop=0; q.focus(); }
+  if(!opt.noHash)writeHash();}
+function closeLib(opt={}){ if(!libOpen)return; libOpen=false; libv.hidden=true; document.getElementById('libbtn').setAttribute('aria-pressed','false');
+  if(!opt.keep)libBack=null; if(!opt.noHash)writeHash(); if(!opt.noFocus&&libRet&&libRet.isConnected&&libRet.focus)libRet.focus(); }
+libv.addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b)return;
+  if(b.dataset.close)closeLib(); else if(b.dataset.back&&libBack)openDoc(libBack[0],libBack[1]); });
+document.getElementById('libbtn').onclick=()=>libOpen?closeLib():openLib({});
+
+/* 跨檢視共用的連結：data-k（文件、圖、drawio）、data-goto（回地圖並聚焦）、data-lb（燈箱）、data-dw（drawio 頁清單） */
+function routable(k){ return (KD&&KD[k])||/\.(png|jpe?g|gif|svg)$/i.test(k)||(/\.drawio$/i.test(k)&&KW)||k===EXP; }
+document.addEventListener('click',ev=>{
+  const g=ev.target.closest('[data-goto]');
+  if(g){ ev.preventDefault(); closeDoc({noHash:true,noFocus:true}); closeLib({noHash:true,noFocus:true}); closeCrud({noHash:true}); go(g.dataset.goto); return; }
+  const w=ev.target.closest('[data-dw]'); if(w){ openLib({dw:w.dataset.dw}); return; }
+  if(!side.contains(ev.target)&&!crudv.contains(ev.target)){ const b=ev.target.closest('button[data-lb]'); if(b){ openLB(b.dataset.lb); return; } }
+  const a=ev.target.closest('[data-k]'); if(!a)return; const k=a.dataset.k, h=a.dataset.h||'';
+  if(!routable(k)){ if(a.tagName!=='A')window.open(toRel(k)+(h?'#'+h:''),'_blank','noopener'); return; }
+  ev.preventDefault();
+  if(KD&&KD[k])openDoc(k,h);
+  else if(/\.drawio$/i.test(k))openLib({dw:k});
+  else if(k===EXP){ closeDoc(); closeLib(); }
+  else openLB(toRel(k));
+});
 
 /* ---------- 導覽 ---------- */
 function startTour(i,s){tour={i,s:Math.max(0,Math.min(s,TOURS[i].s.length-1))};renderTourBtns();go(TOURS[i].s[tour.s][0],{keepTour:true});}
@@ -941,7 +1286,9 @@ function writeHash(){ const p=new URLSearchParams();
   if(document.documentElement.dataset.theme==='dark')p.set('theme','dark');
   if(document.body.classList.contains('only-done'))p.set('only','1');
   if(crudOpen)p.set('crud',crudSel);
-  const s=p.toString().replace(/(^|&)crud=(?=&|$)/,'$1crud'); history.replaceState(null,'',s?'#'+s:location.pathname+location.search);}
+  if(docOpen){p.set('doc',docK);if(docH)p.set('h',docH);}
+  if(libOpen)p.set('library','');
+  const s=p.toString().replace(/(^|&)(crud|library)=(?=&|$)/g,'$1$2').replace(/%2F/g,'/'); history.replaceState(null,'',s?'#'+s:location.pathname+location.search);}
 function readHash(){ const p=new URLSearchParams(location.hash.slice(1));
   if(p.get('theme'))setTheme(p.get('theme'));
   if(p.get('only')==='1'){document.body.classList.add('only-done');document.getElementById('only').checked=true;}
@@ -950,6 +1297,8 @@ function readHash(){ const p=new URLSearchParams(location.hash.slice(1));
   else go(N[p.get('node')]?p.get('node'):'root',{instant:true});
   const pi=p.get('png'); if(pi!==null&&focusId!=='root'&&N[focusId].i.png[+pi])openLB(N[focusId].i.png[+pi]);
   if(p.has('crud'))openCrud(p.get('crud')); else if(crudOpen)closeCrud({noHash:true});
+  if(p.has('doc')&&KD&&KD[p.get('doc')])openDoc(p.get('doc'),p.get('h')||''); else closeDoc({noHash:true,noFocus:true});
+  if(p.has('library'))openLib({}); else closeLib({noHash:true,noFocus:true});
 }
 
 /* ---------- 燈箱 ---------- */
@@ -972,6 +1321,8 @@ svg.addEventListener('click',ev=>{ const nd=ev.target.closest('.node'); if(nd)go
 svg.addEventListener('keydown',ev=>{ const nd=ev.target.closest('.node'); if(nd&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();go(nd.id.slice(2)).then(()=>{const f=FG[N[nd.id.slice(2)].k==='ctr'?nd.id.slice(2):'x'];const first=f&&f.querySelector('.node');if(first)first.focus();});} });
 document.addEventListener('keydown',ev=>{
   if(lb.classList.contains('open')){ if(ev.key==='Escape')closeLB(); if(ev.key==='Tab'){ev.preventDefault();document.getElementById('lbx').focus();} return; }
+  if(docOpen){ if(ev.key==='Escape')closeDoc(); return; }
+  if(libOpen){ if(ev.key==='Escape'){ if(ev.target.id==='libq'&&ev.target.value){ev.target.value='';libFilter('');} else closeLib(); } return; }
   if(ev.target.tagName==='INPUT')return;
   if(crudOpen){ if(ev.key==='Escape')closeCrud(); return; }
   if(ev.key==='Escape'){upLevel();}

@@ -275,7 +275,19 @@ $D -x -f png -s 2 -b 20 -p 5 -o diagrams/c4/c4-3-component-extract.png architect
 | Sequence | `behavior.drawio` 第 5–9 頁 | `diagrams/behavior/sequence-1-query.png`（一次查詢）、`diagrams/behavior/sequence-2-run-unit.png`（執行一個處理單位）、`diagrams/behavior/sequence-3-plugin-service-call.png`（呼叫 plugin 服務；協定為提案）、`diagrams/behavior/sequence-4-publish-current.png`（發佈，現行）、`diagrams/behavior/sequence-5-publish-formats.png`（同一快照發佈四種格式，已確認、未實作；發佈時驗證為提案） |
 | State | `behavior.drawio` 第 10–15 頁 | `diagrams/behavior/state-1-processing-unit.png`（處理單位）、`diagrams/behavior/state-2-record.png`（record 的 live 與 state）、`diagrams/behavior/state-3-review.png`（審核狀態）、`diagrams/behavior/state-4-artifact-version.png`（artifact 版本）、`diagrams/behavior/state-5-grant.png`（grant）、`diagrams/behavior/state-6-plugin-service.png`（plugin 服務，提案） |
 | 成品管理系統（見下一段） | `artifact-system.drawio` 第 1–5 頁 | `diagrams/artifact/artifact-1-overview.png` 至 `diagrams/artifact/artifact-5-publish-failure.png` |
-| 互動式總覽 | `explorer.html`（單一 HTML，離線可開；不是原始檔，內容依本文件與上列圖整理） | 從全圖逐層放大到元件細節，附四條導覽路線，細節處可開啟上列 PNG：[explorer.html](explorer.html) |
+| 互動式總覽 | `explorer.html`（單一 HTML，離線可開；不是原始檔，內容依本文件與上列圖整理） | 從全圖逐層放大到元件細節，附四條導覽路線，細節處可開啟上列 PNG；也是文件與圖的入口（見下一段）：[explorer.html](explorer.html) |
+
+### 互動式總覽是文件與圖的入口
+
+[explorer.html](explorer.html) 把地圖、Markdown 文件與 drawio 接在一起：每一塊的說明欄依序列出工程圖、原始檔（哪個 drawio 的哪一頁，可開該頁 PNG 或下載 drawio）、相關文件（到章節，在頁內閱讀器開啟）；閱讀器裡的連結可再跳到其他文件、PNG 或 drawio 的頁清單，並列出「這份文件談到地圖上的哪些塊」，點了回到地圖；工具列的「文件與圖」（網址 `#library`）依 [../README.md](../README.md) 的分類列出全部文件與 drawio 的每一頁。網址可直達某份文件的某一節，例如 `explorer.html#doc=docs/artifact/artifact-management.md&h=45-撤回如何生效`。
+
+瀏覽器以 `file://` 開啟時不能讀本機檔，所以文件內容與 drawio 頁名由 `gen_explorer_docs.py` 預先寫進 `explorer-docs.js`。**文件或 drawio 改動後要重跑**：
+
+```sh
+python3 docs/architecture/gen_explorer_docs.py
+```
+
+各塊對應哪些文件章節寫在 `explorer.html` 的 `DREF`；章節改名後，章節 id 會跟著變，要一併更新（id 規則與 GitHub 的錨點相同）。drawio 頁與 PNG 的對應：`architecture.drawio` 用腳本裡的對照表，其餘依檔名規則（`swimlane-N`、`sequence-N`、`state-N`、`artifact-N`、`er-N`、`er-c-NN`）。
 
 ### 成品管理系統
 
