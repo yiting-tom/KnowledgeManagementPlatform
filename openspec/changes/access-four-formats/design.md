@@ -1,6 +1,6 @@
 ## Context
 
-> **2026-12-10 範圍變更（D178）**：artifact 改為若干成品部件（`part`）的組合，四種格式是部件的型別（已確認、未實作：方向與 D178 第 (1)–(4) 點——同型別可多個部件且各有名稱；grant 只到 artifact；部件間可互相引用、發佈時檢查；不做樣板）。本設計中凡寫「artifact 的格式」之處改為「所指定部件的型別」：第 1、2、3、5、6、8、9 節依此改寫，新增第 10 節（`follow` 與引用的過濾）。依 D178 的待確認點寫成的細節是**提案，待需求方確認**，以「（Qn）」標出（Q7、Q9、Q11、Q12；`docs/artifact/composite-artifact-impact.md` 第 5 節）。其餘決定的既有狀態不變。
+> **2026-12-10 範圍變更（D178）**：artifact 改為若干成品部件（`part`）的組合，四種格式是部件的型別（已確認、未實作：方向與 D178 第 (1)–(4) 點——同型別可多個部件且各有名稱；grant 只到 artifact；部件間可互相引用、發佈時檢查；不做樣板）。本設計中凡寫「artifact 的格式」之處改為「所指定部件的型別」：第 1、2、3、5、6、8、9 節依此改寫，新增第 10 節（`follow` 與引用的過濾）。依 D178 的待確認點寫成的細節是**提案，待需求方確認**，以「（Qn）」標出（Q7、Q9、Q11、Q12；`docs/archive/composite-artifact-impact.md` 第 5 節）。其餘決定的既有狀態不變。
 
 `define-artifact-formats` 定了四種格式的容器（Milvus collection、PostgreSQL 的版本 schema、MinIO 的版本前綴；D178 之後每個成品部件版本一個）、每筆資料的必備欄位（`rid`、`classification`、`review`、`state`、`locators`、`lineage`、`lineage_ids`），以及撤回在查詢時的套用條件（該 change 的 design 4、5；原本還有 classification 上調，已移除（D177，2026-12-09：平台不再處理機密等級，存取只靠 grant））。它把 access layer 的新操作、Discover 與 MCP tool 定義留給本 change（該 change 的 design 1、Open Questions）。
 

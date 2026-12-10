@@ -24,7 +24,7 @@ DRAWIO_FILES = ['docs/architecture/architecture.drawio', 'docs/architecture/beha
 
 # docs/README.md 沒有列到的檔案的一句話說明
 EXTRA_DESC = {
-    'docs/README.md': '文件總索引：六個分類、每份文件從哪讀起',
+    'docs/README.md': '文件總索引：依讀者的閱讀路徑、投影片、名詞、各檔說明',
     'spec/A1-contract-and-interfaces.md': '共用契約與介面規範：record、出處、審核、撤回、成品版本、存取層的規則（docs 之外，各文件的依據）',
 }
 

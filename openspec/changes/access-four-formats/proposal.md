@@ -4,7 +4,7 @@
 
 > 2026-12-09 範圍變更（D173）：需求方決定 agent 部分由另一個團隊開發（原話：「還有Agent部分有另一個團隊開發了 所以我們不用管那部分」）。本 change 中以「agent 邊界代理、agent template 是本平台元件」為前提的內容（工具定義的交付、`ctx.knowledge`、已讀集合）改為待需求方確認，見下方標註與 `design-notes.html` 第 12 節。下文的「agent」指任何經 access layer 取用的消費端。另依 D174，取用的紀錄改記在取用紀錄容器（`record-access-usage`），access layer 不再另寫 audit。
 
-> 2026-12-10 範圍變更（D178）：需求方決定四種格式是成品部件（`part`）的基本型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引）；原話：「那跟我想像的不一樣 我原本想把這4個當成artifact meta types 所有artifacts都是這四種的組合 例如graphrag 就會有graph+table+embedding index」。已確認、未實作：方向本身與 D178 第 (1)–(4) 點（同型別可多個部件且各有名稱；grant 只到 artifact；部件間可互相引用、發佈時檢查；不做樣板）。本 change 因此改為：請求指定部件、`op` 依部件的型別、`describe` 回部件清單、`discover` 回部件、回傳項目帶部件名，並新增沿引用取項目的 `follow`；這些細節依 D178 的待確認點寫成，是**提案，待需求方確認**（Q7、Q9、Q11、Q12，見 `docs/artifact/composite-artifact-impact.md` 第 5 節）。下文的「格式」凡指 artifact 的，都改指部件的型別。
+> 2026-12-10 範圍變更（D178）：需求方決定四種格式是成品部件（`part`）的基本型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引）；原話：「那跟我想像的不一樣 我原本想把這4個當成artifact meta types 所有artifacts都是這四種的組合 例如graphrag 就會有graph+table+embedding index」。已確認、未實作：方向本身與 D178 第 (1)–(4) 點（同型別可多個部件且各有名稱；grant 只到 artifact；部件間可互相引用、發佈時檢查；不做樣板）。本 change 因此改為：請求指定部件、`op` 依部件的型別、`describe` 回部件清單、`discover` 回部件、回傳項目帶部件名，並新增沿引用取項目的 `follow`；這些細節依 D178 的待確認點寫成，是**提案，待需求方確認**（Q7、Q9、Q11、Q12，見 `docs/archive/composite-artifact-impact.md` 第 5 節）。下文的「格式」凡指 artifact 的，都改指部件的型別。
 
 需求方的依據：四種格式「是的 我是從agent調用資料的方式定義出這4種資料格式的」（D162），每種格式對應 agent 的一種取用方式；消費端「一律經過存取層」（D163）；只開固定的查詢操作（D166，原話：「好 下一步」）。內容由 data owner 自訂（D164），agent 事先不知道表、目錄、節點的形狀，要先查得到形狀才下得了查詢。
 

@@ -73,3 +73,35 @@ SCHEMAS: dict[str, dict] = {
     # 原子事實 [D139]：一句可以單獨閱讀的陳述。topic 是它所屬的主題（通常是頁標題）；origin 為 model 或 program（表格逐列）
     "core/unit.fact@0": _node(["text"], text={"type": "string", "minLength": 1}, topic=_STR),
 }
+
+# ---- 成品部件的紀錄（openspec/changes/define-artifact-formats design 2）----
+# 與 SCHEMAS 分開：pipeline 提交時目前只驗 SCHEMAS（它們都要求 origin）；這裡的 schema 由 kmp_platform.formats 在寫入位置時驗證。
+# 平台保留鍵 part、refs、key 的寫法仍待需求方確認（Q6、Q8），全部集中在下面三個常數與 _container。
+PART_NAME = r"^[a-z][a-z0-9_]{0,23}$"  # 部件名、label、refs[].part（提案，Q17）
+IDENT = r"^[a-z][a-z0-9_]{0,47}$"      # 表格部件的表名、欄名
+_SEG = r"(?!\.\.?(?:/|$))[^/\x00-\x1f]+"  # 一段路徑：非空、不是 . 或 ..、不含控制字元
+PATH = rf"^(?!index\.json$){_SEG}(?:/{_SEG})*$"  # 檔案目錄的相對路徑；index.json 保留給平台
+_KEY = {"type": "string", "minLength": 1}
+_RESERVED = {"part": _STR, "refs": {"type": "array", "items": {
+    "type": "object", "additionalProperties": False, "required": ["part", "key"],
+    "properties": {"part": {"type": "string", "pattern": PART_NAME}, "key": _KEY}}}}
+
+
+def _container(required: list[str], forbid: tuple = (), **properties) -> dict:
+    return {"type": "object", "required": required, "properties": _RESERVED | properties,
+            "not": {"anyOf": [{"required": [k]} for k in (*POSITION_KEYS, *forbid)]}}
+
+
+CONTAINER_SCHEMAS: dict[str, dict] = {
+    "core/chunk@0": _container(["text"], text=_STR, key=_KEY),
+    "core/row@0": _container(["table", "values"], key=_KEY, table={"type": "string", "pattern": IDENT, "not": {"const": "items"}},
+                             values={"type": "object", "propertyNames": {"pattern": IDENT, "not": {"const": "rid"}}},
+                             # 欄的顯示名稱（原表頭）：鍵是 values 的欄名，值是給人看的名稱，describe 回傳它
+                             labels={"type": "object", "propertyNames": {"pattern": IDENT}, "additionalProperties": {"type": "string", "maxLength": 256}}),
+    "core/file@0": _container(["path", "media_type"], path={"type": "string", "maxLength": 512, "pattern": PATH}, media_type=_KEY,
+                              text=_STR, asset={"type": "string", "pattern": "^assets/[0-9a-f]{64}$"})
+                   | {"oneOf": [{"required": ["text"]}, {"required": ["asset"]}]},
+    "core/graph.node@0": _container(["key", "kind"], key=_KEY, kind=_KEY, props={"type": "object"}),
+    "core/graph.edge@0": _container(["from", "to", "kind"], forbid=("refs",), kind=_KEY, props={"type": "object"},
+                                    **{"from": _KEY, "to": _KEY}),  # 邊本身就是部件內的引用，不帶 refs
+}

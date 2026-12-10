@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +30,7 @@ from jsonschema import Draft202012Validator
 from kmp.contract import CLASSIFICATION_ORDER
 from kmp.types import SCHEMAS
 
-from . import control, gateway, profile, storage
+from . import control, gateway, profile, services, storage
 
 STAGES = ["acquire", "extract", "densify", "cluster", "synthesize", "compose"]
 LAYER = {"extract": "n", "densify": "u", "cluster": "r", "synthesize": "k", "compose": "a"}  # A1 1.1 第 2 點
@@ -106,12 +107,17 @@ def _check_internal(manifests: dict[str, dict]) -> None:
 
 def install_plugin(path) -> str:
     manifest, module = load_package(path)
-    name, defaults = manifest["name"], Path(path) / "defaults.yaml"
-    defaults = yaml.safe_load(defaults.read_text(encoding="utf-8")) if defaults.exists() else {}
+    defaults = Path(path) / "defaults.yaml"
+    return install(manifest, module.run, yaml.safe_load(defaults.read_text(encoding="utf-8")) if defaults.exists() else {})
+
+
+def install(manifest: dict, run, defaults: dict) -> str:
+    """裝進 registry：內建 plugin 與服務型 plugin（run 是代理，見 services）用同一組檢查。"""
+    name = manifest["name"]
     profile.validate(manifest, defaults, {})  # 預設值本身也要通過 config_schema 與樣板變數的檢查
     _check_internal({n: p[0] for n, p in _plugins.items()} | {name: manifest})
     old = _plugins.get(name)
-    _plugins[name] = (manifest, module.run, defaults)
+    _plugins[name] = (manifest, run, defaults)
     try:
         _order(manifest["stage"])
     except CycleError as exc:
@@ -148,6 +154,15 @@ def upload(project: str, path, *, classification: str, owner: str, supersedes: s
 def _overrides(project: str) -> dict:
     row = profile.current(project)
     return row["overrides"] if row else {}
+
+
+def _effective(project: str, overrides: dict, name: str) -> tuple[dict, bool]:
+    """（生效的設定, 是否啟用）。服務型 plugin 只在註冊它的 project 預設啟用，其他 project 要明確啟用（D158）。"""
+    manifest, run, defaults = _plugins[name]
+    cfg, enabled = profile.effective(overrides, manifest, defaults)
+    if (svc := getattr(run, "service", None)) and svc["project"] != project:
+        enabled = (overrides.get(name) or {}).get("enabled") is True
+    return cfg, enabled
 
 
 def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
@@ -189,8 +204,8 @@ def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], s
         last = {(r["plugin"], r["unit"]): r for r in storage.runs(key, stage)}
         order, stage_deps = _order(stage), _deps(stage)
         for name in order:
-            manifest, _, defaults = _plugins[name]
-            cfg, enabled = profile.effective(overrides, manifest, defaults)
+            manifest = _plugins[name][0]
+            cfg, enabled = _effective(project, overrides, name)
             if not enabled:
                 continue
             by_doc = manifest["unit_of_work"] == "document"
@@ -209,7 +224,8 @@ def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], s
                 else:
                     inputs, run = _inputs(key, manifest, unit), last.get((name, unit))
                     # ponytail: 輸入變成空的時候不執行，舊輸出會留著。來源版本不可變，目前只有關閉上游部件時會遇到。
-                    if not inputs or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs)):
+                    # 服務連不上（unavailable）沒有提交，同樣的輸入仍待處理（host-plugin-services design 6）
+                    if not inputs or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs) and run["status"] != "unavailable"):
                         out[name, unit] = "failed" if run and run["status"] != "ok" else "ok"
                     else:
                         out[name, unit] = "pending"
@@ -225,6 +241,14 @@ def pending(project: str) -> list[tuple[str, str]]:
     return [k for k, state in plan(project).items() if state in ("pending", "wait")]
 
 
+def pending_runs(project: str) -> list[tuple[str, str, str]]:
+    """plan 中可以立刻執行的（plugin, 處理單位, 記號）；記號是輸入指紋，Dagster 的 run key 用它去重（run-on-dagster design 3）。"""
+    # ponytail: 每次算整個 project 的 plan，再為 pending 的項目重算一次指紋；文件多時改成只算需要的部分。
+    key, overrides = control.data_project(project)["key"], _overrides(project)
+    return [(name, unit, _input_fp(_plugins[name][0], _effective(project, overrides, name)[0], _inputs(key, _plugins[name][0], unit)))
+            for (name, unit), state in plan(project, overrides).items() if state == "pending"]
+
+
 def _locators(support: list[dict], by_id: dict) -> list[dict]:
     """沿 support 走到來源版本所得的位置。輸入的 record 已經帶著自己的 locators，所以只需要往上一層。
 
@@ -234,12 +258,39 @@ def _locators(support: list[dict], by_id: dict) -> list[dict]:
     for s in support:
         for loc in [{"source": s["id"], **s["locator"]}] if "locator" in s else by_id[s["id"]]["lineage"].get("locators", []):
             if "within" in s:  # 位置縮小到上游 record 的一部分，例如表格的一列 [D139]
-                # ponytail: 不檢查 within 是否落在上游的範圍內；plugin 來自不受信任的來源時要加。
+                # 內建 plugin 不檢查 within 是否落在上游的範圍內；服務型 plugin 在 _execute 先檢查（_inside）。
                 loc = {k: v for k, v in loc.items() if k != "grid"} | s["within"]
             found.setdefault((loc["source"], loc["page"]), {})[canonical(loc)] = loc
     return [next(iter(locs.values())) if len(locs) == 1 else
             {"source": source, "page": page} | {k: v for k, v in next(iter(locs.values())).items() if k == "kind"}
             for (source, page), locs in sorted(found.items())]
+
+
+def _cells(r: str) -> tuple[tuple[int, int], tuple[int, int]]:
+    """"B2:D9" -> ((欄, 列), (欄, 列))。"""
+    def cell(c):
+        m = re.fullmatch(r"([A-Z]+)(\d+)", c)
+        col = 0
+        for ch in m[1]:
+            col = col * 26 + ord(ch) - 64
+        return col, int(m[2])
+    a, _, b = r.partition(":")
+    return cell(a), cell(b or a)
+
+
+def _inside(s: dict, upstream: dict) -> bool:
+    """服務型 plugin 的 support：within 的 region、range 要落在上游 record 每個 locator 的範圍內（threat-model T10）。"""
+    w = s.get("within") or {}
+    for loc in upstream["lineage"].get("locators", []):
+        if "region" in w and "region" in loc:
+            (a0, b0, a1, b1), (x0, y0, x1, y1) = w["region"], loc["region"]
+            if not (x0 <= a0 <= a1 <= x1 and y0 <= b0 <= b1 <= y1):
+                return False
+        if "range" in w and "range" in loc:
+            ((c0, r0), (c1, r1)), ((d0, s0), (d1, s1)) = _cells(w["range"]), _cells(loc["range"])
+            if not (d0 <= c0 <= c1 <= d1 and s0 <= r0 <= r1 <= s1):
+                return False
+    return True
 
 
 def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool) -> dict:
@@ -298,11 +349,23 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
                                                                                  document=recognize(gateway.document)),
                           blob=SimpleNamespace(read=read_blob, put=put_blob), map=pmap,
                           log=lambda message, **fields: None, metric=lambda name, value: None)
+    svc = getattr(run, "service", None)
     try:
         result = run(ctx, inputs, prev, cfg)
-    except Exception as exc:  # 一個單位失敗不影響其他單位（A1 5.4 第 2 點）；記下輸入指紋，避免同樣的輸入反覆重跑
+        models += getattr(result, "models", [])  # 服務自填、平台不核對（host-plugin-services design 4）
+    except services.ServiceUnavailable as exc:  # 不提交、不動 record；同一指紋連不上滿 MAX_UNAVAILABLE 次才記為失敗
+        last = next((r for r in storage.runs(key, stage) if (r["plugin"], r["unit"]) == (name, unit)), None)
+        n = 1 + ((last["checks"] or [{}])[0].get("count", 0) if last and last["status"] == "unavailable" and last["input_fp"] == input_fp else 0)
+        if n < services.MAX_UNAVAILABLE:
+            storage.mark_run(key, stage, name, unit, input_fp, "unavailable",
+                             [{"level": "error", "code": "ServiceUnavailable", "target": unit, "count": n}])
+            raise
         return {"status": "failed", "records": prev, "input_fp": input_fp,
-                "checks": [{"level": "error", "code": type(exc).__name__, "target": unit, "detail": str(exc)[:500]}]}
+                "checks": [{"level": "error", "code": "ServiceUnavailable", "target": unit, "detail": exc.reason}]}
+    except Exception as exc:  # 一個單位失敗不影響其他單位（A1 5.4 第 2 點）；記下輸入指紋，避免同樣的輸入反覆重跑
+        code = exc.code if isinstance(exc, services.ServiceError) else type(exc).__name__
+        return {"status": "failed", "records": prev, "input_fp": input_fp,
+                "checks": [{"level": "error", "code": code, "target": unit, "detail": str(exc)[:500]}]}
 
     checks += [{"level": c.level, "code": c.code, "target": c.target} | ({"detail": c.detail} if c.detail else {}) for c in result.checks]
     producer = {"plugin": name, "plugin_version": manifest["version"], "cfg": profile.digest(cfg)} | ({"model": models[-1]} if models else {})
@@ -312,6 +375,13 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
         support = [s for s in draft.support if s["id"] in by_id]  # 出處不變量（A1 3.1）
         if len(support) < len(draft.support):
             checks.append({"level": "warning", "code": "support_not_in_inputs", "target": unit})
+        if svc:  # 服務型 plugin 另做兩項檢查（host-plugin-services design 11）
+            if draft.type not in manifest["output_types"]:
+                checks.append({"level": "error", "code": "undeclared_output_type", "target": unit, "detail": draft.type[:100]})
+                continue
+            if len(kept := [s for s in support if _inside(s, by_id[s["id"]])]) < len(support):
+                checks.append({"level": "warning", "code": "within_out_of_range", "target": unit})
+                support = kept
         if not support:
             checks.append({"level": "error", "code": "empty_support", "target": unit})
             continue
@@ -395,8 +465,8 @@ def run_units(project: str, todo: list[tuple[str, str]], *, workers: int | None 
 def set_profile(project: str, overrides: dict, *, by: str, _hint: dict | None = None) -> int:
     """存成新版本並回傳版本號。被關閉的選用部件，既有輸出立刻不再是現行輸出。"""
     version = profile.save(project, overrides, by, _plugins, _hint)
-    for name, (manifest, _, defaults) in _plugins.items():
-        if not profile.effective(overrides, manifest, defaults)[1]:
+    for name in _plugins:
+        if not _effective(project, overrides, name)[1]:
             storage.retire(control.data_project(project)["key"], name)
     return version
 
@@ -420,8 +490,8 @@ def trial(project: str, overrides: dict, documents: list[str]) -> dict:
     key, now, out = control.data_project(project)["key"], _overrides(project), {}
     for name, (manifest, _, defaults) in _plugins.items():
         profile.validate(manifest, defaults, overrides.get(name) or {})
-        cfg, enabled = profile.effective(overrides, manifest, defaults)
-        if not enabled or (cfg, enabled) == profile.effective(now, manifest, defaults):
+        cfg, enabled = _effective(project, overrides, name)
+        if not enabled or (cfg, enabled) == _effective(project, now, name):
             continue
         slot = lambda r: (r["type"], tuple(sorted(s["id"] for s in r["lineage"]["support"])))
         added, removed, status = [], [], "ok"

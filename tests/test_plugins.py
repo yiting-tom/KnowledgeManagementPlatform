@@ -470,6 +470,22 @@ def test_densify_merges_page_and_renders_relations(parsed, ocred):
     assert {s["id"] for u in (one, two) for s in u.support} == {n["id"] for n in inputs}
 
 
+def test_basic_unit_carries_tables():
+    """頁單元帶結構化的表格（Compose 讀不到 Extract）：哪一張表、表頭、每列各欄的值；合併儲存格的值放進它涵蓋的每一格。"""
+    from kmp import tables
+    cell = lambda r, c, text, **more: {"row": r, "col": c, "text": text, **more}
+    cells = [cell(0, 0, "批號", rowspan=2), cell(0, 1, "量測結果", colspan=2), cell(1, 1, "CD"), cell(1, 2, "判定"),
+             cell(2, 0, "L01", rowspan=2), cell(2, 1, "45.2"), cell(2, 2, " OK "), cell(3, 1, ""), cell(3, 2, "NG")]
+    table = _node("t", "table", **tables.finish(4, 3, cells, 2))
+    title = _node("h", "text", text="量測", role="title")
+    _, densify, _ = plugin("densify_basic")
+    (unit,) = densify.run(make_ctx({}), [title, table], [], {}).outputs
+    assert unit.payload["tables"] == [{"node": "t", "headers": ["批號", "量測結果 / CD", "量測結果 / 判定"],
+                                       "rows": [["L01", "45.2", "OK"], ["L01", "", "NG"]]}]
+    (plain,) = densify.run(make_ctx({}), [title], [], {}).outputs
+    assert "tables" not in plain.payload  # 沒有表格的頁，payload 與之前相同
+
+
 def _node(i, type_, page=1, at_=None, **payload):
     return {"id": i, "type": f"core/node.{type_}@0", "version": {"rev": 1}, "payload": {"origin": "native", **payload},
             "lineage": {"support": [], "locators": [{"source": "src", "page": page} | (at_ or {})]}}

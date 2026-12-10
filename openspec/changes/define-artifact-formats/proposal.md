@@ -6,7 +6,7 @@
 
 > **2026-12-10 範圍變更（D178）**：需求方改變了 artifact 的模型，原話：「那跟我想像的不一樣 我原本想把這4個當成artifact meta types 所有artifacts都是這四種的組合 例如graphrag 就會有graph+table+embedding index」。四種格式改為**成品部件**（契約與程式寫 `part`）的基本型別，一個 artifact 由若干部件組成。本提案依此改寫。狀態分三種：
 > - **已確認、未實作**：方向本身，以及 D178 第 (1)–(4) 點——同一型別可有多個部件、各有名稱；grant 只到 artifact；部件之間可以互相引用，發佈時由平台檢查、不合格整次不上架；不做成品樣板，資料負責人直接宣告部件清單。
-> - **提案，待需求方確認**：依 D178 的待確認點 Q5–Q19（`docs/artifact/composite-artifact-impact.md` 第 5 節、`design-notes.html` 第 12 節）寫出的細節，在下文以「（Qn）」標出。
+> - **提案，待需求方確認**：依 D178 的待確認點 Q5–Q19（`docs/archive/composite-artifact-impact.md` 第 5 節、`design-notes.html` 第 12 節）寫出的細節，在下文以「（Qn）」標出。
 > - 其餘內容的既有狀態（D162–D166 已確認、D167 提案）不變。
 
 目前只有一種格式：`core.compose.chunks` 的切塊集，由 `artifact.publish` 載入每個版本一個 Milvus collection。第 5 節對所有格式的要求（可追溯、可重建、帶 acl 與審核狀態、有版本、可撤回、單向）只在這一種上部分做到；control plane 沒有記 A1 第 6 節的 `snapshot`、`composer`、`cfg`（`docs/data-model/data-model.md` 第 13 節第 10 點）；撤回還沒有實作。

@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OKF、AAS、GraphRAG：從 pipeline 到查詢到儲存</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf7; --fg:#1d2430; --mute:#667085; --line:#c9c5bc; --card:#fff; --acc:#0f6e6e; --acc2:#b4541a; --soft:#e6f1f0; --warn:#fbeee4; --code:#f4f2ec; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e8eaed; --mute:#98a2b3; --line:#4a525e; --card:#1c2229; --acc:#5cc4c0; --acc2:#f0a36b; --soft:#1d3536; --warn:#3a2a1f; --code:#192026; } }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--fg); font: 400 clamp(15px,1.55vw,24px)/1.55 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  section { height: 100vh; scroll-snap-align: start; padding: 7.5vh 6vw 6vh; display: flex; flex-direction: column; justify-content: center; gap: 1.8vh; position: relative; overflow: hidden; }
+  section::after { content: attr(data-n) " / " attr(data-t); position: absolute; right: 3vw; bottom: 2.5vh; font-size: .6em; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .eyebrow { color: var(--acc); font-size: .68em; font-weight: 600; letter-spacing: .14em; }
+  h1 { font-size: 2.4em; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 1.4em; line-height: 1.3; font-weight: 700; text-wrap: balance; max-width: 36em; }
+  p.cap { color: var(--mute); font-size: .74em; max-width: 64em; }
+  p.cap b { color: var(--fg); }
+  p.src { color: var(--mute); font-size: .56em; }
+  p.src code, p.cap code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .95em; }
+
+  /* 段落導覽（由 JS 依 data-sec 產生） */
+  .map { position: absolute; top: 2.2vh; right: 3vw; display: flex; gap: .3em; font-size: .5em; color: var(--mute); }
+  .map span { border: 1px solid var(--line); border-radius: 4px; padding: .02em .5em; }
+  .map .on { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 650; }
+  .road { display: flex; align-items: stretch; gap: .5em; font-size: .68em; }
+  .road > div { flex: 1; border: 1.5px solid var(--line); border-radius: 10px; padding: .45em .8em; color: var(--mute); }
+  .road > div b { display: block; font-size: 1.1em; color: var(--acc); }
+  .road > i { align-self: center; font-style: normal; color: var(--mute); }
+
+  /* 圖 */
+  svg.fig { width: 100%; max-height: 60vh; display: block; overflow: visible; }
+  .fig text { fill: var(--fg); font-size: 20px; font-family: "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  .fig text.s { font-size: 16px; fill: var(--mute); }
+  .fig text.t { font-weight: 700; }
+  .fig text.a { fill: var(--acc); font-weight: 700; }
+  .fig text.w { fill: var(--acc2); font-weight: 700; }
+  .fig text.tn { font-size: 14px; fill: var(--mute); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .fig text.tf { font-size: 14px; fill: var(--fg); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .fig .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .fig .hi { fill: var(--soft); stroke: var(--acc); stroke-width: 1.5; }
+  .fig .wb { fill: var(--warn); stroke: var(--acc2); stroke-width: 1.5; }
+  .fig .ds { fill: none; stroke: var(--acc); stroke-width: 1.5; stroke-dasharray: 7 5; }
+  .fig .ln { stroke: var(--mute); stroke-width: 2; fill: none; marker-end: url(#ar); }
+  .fig .la { stroke: var(--acc); stroke-width: 2; fill: none; marker-end: url(#ara); }
+  .fig .lb { stroke: var(--acc); stroke-width: 2; fill: none; marker-end: url(#ara); marker-start: url(#ara); }
+  .ic { fill: none; stroke: var(--acc); stroke-width: 2.4; }
+  .icn { fill: var(--card); stroke: var(--acc); stroke-width: 2.2; }
+  p.lg { font-size: .66em; color: var(--mute); }
+  .k { display: inline-block; width: 1.4em; height: .9em; border-radius: 3px; vertical-align: -.1em; margin: 0 .35em 0 1.1em; }
+  .k:first-child { margin-left: 0; }
+  .k.hi { background: var(--soft); border: 1.5px solid var(--acc); }
+  .k.ds { background: var(--card); border: 1.5px dashed var(--acc); }
+  .k.wb { background: var(--warn); border: 1.5px solid var(--acc2); }
+
+  /* 程式與資料塊 */
+  pre.code { font: 400 .56em/1.45 ui-monospace,"SF Mono",Menlo,Consolas,"PingFang TC","Noto Sans TC",monospace; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: .6em .85em; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+  pre.code b { color: var(--acc); font-weight: 650; }
+  pre.code i { color: var(--mute); font-style: normal; }
+  pre.code em { color: var(--acc2); font-style: normal; font-weight: 650; }
+  pre.sm { font-size: .5em; }
+  .lbl { font-size: .58em; color: var(--acc); font-weight: 650; margin: 0 0 .25em .1em; }
+  .lbl span { color: var(--mute); font-weight: 400; font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1em 1.2em; align-items: start; }
+  .cols.c3 { grid-template-columns: repeat(3, 1fr); }
+  .cols.w { grid-template-columns: 1.35fr 1fr; }
+  .cols.n { grid-template-columns: 1fr 1.35fr; }
+  .cols > div { min-width: 0; }
+  table.d { border-collapse: collapse; font-size: .56em; width: 100%; }
+  table.d th, table.d td { border-bottom: 1px solid var(--line); padding: .28em .55em; text-align: left; vertical-align: top; }
+  table.d th { color: var(--mute); font-weight: 600; white-space: nowrap; }
+  table.d td.m, table.d code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .95em; }
+  table.d tr.hl td { background: var(--soft); }
+  table.d tr.bad td { background: var(--warn); }
+  table.d.big { font-size: .64em; }
+  .note { font-size: .58em; color: var(--mute); }
+
+  /* 卡片：實線＝已實作，虛線＝未實作 */
+  .cards { display: grid; gap: .45em; }
+  .card { border: 1.5px solid var(--line); background: var(--card); border-radius: 9px; padding: .4em .8em; font-size: .64em; }
+  .card b { color: var(--acc); margin-right: .5em; }
+  .card.hi { border-color: var(--acc); background: var(--soft); }
+  .card.wb { border-color: var(--acc2); background: var(--warn); }
+  .card.wb b { color: var(--acc2); }
+  .card.todo { border-style: dashed; border-color: var(--acc); background: transparent; }
+  .card.todo b { color: var(--mute); }
+  .card code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .92em; }
+  .card small { display: block; color: var(--mute); font-size: .88em; }
+  .head { font-size: .7em; font-weight: 700; margin-bottom: .15em; }
+  ol.steps { list-style: none; padding: 0; display: grid; gap: .4em; counter-reset: s; }
+  ol.steps li { counter-increment: s; display: grid; grid-template-columns: 2.2em 9.5em 1fr; align-items: center; gap: .6em; font-size: .66em; border: 1.5px solid var(--acc); background: var(--soft); border-radius: 9px; padding: .35em .7em; }
+  ol.steps li.todo { border-style: dashed; background: transparent; }
+  ol.steps li::before { content: counter(s); font-weight: 700; color: var(--acc); font-size: 1.25em; text-align: center; }
+  ol.steps li code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .86em; overflow-wrap: anywhere; }
+  ol.steps li b { font-weight: 650; }
+
+  /* 講者備忘：按 N 切換 */
+  aside.notes { display: none; position: absolute; left: 6vw; right: 6vw; bottom: 5vh; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--acc2); border-radius: 8px; padding: .7em 1em; font-size: .62em; color: var(--fg); box-shadow: 0 4px 20px rgba(0,0,0,.12); z-index: 5; }
+  aside.notes::before { content: "講者備忘"; display: block; color: var(--acc2); font-weight: 650; margin-bottom: .2em; }
+  body.notes aside.notes { display: block; }
+  .hint { position: fixed; left: 1.2vw; bottom: 1vh; font-size: 11px; color: var(--mute); opacity: .6; }
+
+  @media (max-width: 800px) { .map { display: none; } html { scroll-snap-type: none; } section { height: auto; min-height: 100vh; } .cols, .cols.c3, .cols.w, .cols.n { grid-template-columns: 1fr; } }
+  @media print { html { scroll-snap-type: none; } section { page-break-after: always; } @page { size: 16in 9in; margin: 0; } .hint { display: none; } }
+</style>
+</head>
+<body>
+
+<!-- 共用箭頭與四種型別的圖示 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--acc)"/></marker>
+    <symbol id="i-ret" viewBox="0 0 40 40"><circle class="ic" cx="17" cy="17" r="10"/><path class="ic" d="M24,24 L34,34"/></symbol>
+    <symbol id="i-rdb" viewBox="0 0 40 40"><rect class="ic" x="3" y="6" width="34" height="28" rx="3"/><path class="ic" d="M3,15 H37 M3,24 H37 M14,6 V34 M26,6 V34"/></symbol>
+    <symbol id="i-fil" viewBox="0 0 40 40"><path class="ic" d="M3,8 H16 L20,13 H37 V34 H3 Z"/></symbol>
+    <symbol id="i-gra" viewBox="0 0 40 40"><path class="ic" d="M8,32 L20,8 L33,30 M8,32 H33"/><circle class="icn" cx="8" cy="32" r="4.5"/><circle class="icn" cx="20" cy="8" r="4.5"/><circle class="icn" cx="33" cy="30" r="4.5"/></symbol>
+  </defs>
+</svg>
+
+<!-- ============ 1 全貌 ============ -->
+
+<section data-sec="0">
+  <span class="eyebrow">知識管理平台 · 給 pipeline 開發者 · 2026-12</span>
+  <h1>OKF、AAS、GraphRAG：<br>從 pipeline 到查詢到儲存</h1>
+  <div class="road">
+    <div><b>1 全貌</b>整條路與分工</div><i>→</i>
+    <div><b>2 Pipeline</b>階段、Dagster、服務協定</div><i>→</i>
+    <div><b>3 四種型別</b>存在哪、怎麼查</div><i>→</i>
+    <div><b>4 開發步驟</b>從範本到查詢</div><i>→</i>
+    <div><b>5 三份成品</b>GraphRAG、OKF、AAS</div><i>→</i>
+    <div><b>6 查詢與限制</b>一次查詢落到哪</div>
+  </div>
+  <p class="cap">投影片裡的資料、程式與指令都取自 repo 與本機示範的實際執行。示範的 data project 是 <code>graphrag-demo</code>。內容是合成樣本。按 N 看講者備忘。</p>
+  <aside class="notes">這份給要寫 pipeline 的工程師。路線是 top-down：先看整條路，再看 pipeline 怎麼跑、四種型別存在哪，接著是開發步驟，然後用同一個版型看 GraphRAG、OKF、AAS 三份成品，最後追一次查詢到資料庫，並照實列出限制。所有資料塊都來自本機的 graphrag-demo，指令與程式都是 repo 裡的真實檔案。</aside>
+</section>
+
+<section data-sec="0">
+  <h2>提供者寫一個 Compose 服務，平台把它的輸出存成部件，agent 經 MCP 查回來</h2>
+  <svg class="fig" viewBox="0 0 1200 420" role="img" aria-label="服務、註冊、Dagster、紀錄、發佈、三個儲存、MCP、agent 的總圖">
+    <text class="s" x="0" y="16">pipeline 這一側</text>
+    <rect class="wb" x="0" y="30" width="270" height="120" rx="10"/>
+    <text class="t" x="16" y="66">提供者的服務</text>
+    <text class="tn" x="16" y="96">python -m kmp_service</text>
+    <text class="tn" x="16" y="122">graphrag.compose.graphrag</text>
+    <rect class="hi" x="310" y="30" width="270" height="120" rx="10"/>
+    <text class="t" x="326" y="66">註冊</text>
+    <text class="tn" x="326" y="96">kmp_dagster register</text>
+    <text class="tn" x="326" y="122">寫進 control.services</text>
+    <rect class="hi" x="620" y="30" width="270" height="120" rx="10"/>
+    <text class="t" x="636" y="66">Dagster 的 asset</text>
+    <text class="s" x="636" y="96">一格＝plugin × 處理單位</text>
+    <text class="tn" x="636" y="122" style="font-size:12.5px">compose/graphrag_compose_graphrag</text>
+    <rect class="hi" x="930" y="30" width="270" height="120" rx="10"/>
+    <text class="t" x="946" y="66">Compose 的紀錄</text>
+    <text class="tn" x="946" y="96">dp_3591cf44de95.records</text>
+    <text class="s" x="946" y="122">GraphRAG 輸出 103 筆</text>
+    <path class="ln" d="M272,90 H306"/><text class="s" x="290" y="176" text-anchor="middle">GET /manifest</text>
+    <path class="la" d="M582,90 H616"/>
+    <path class="la" d="M892,90 H926"/>
+    <path class="la" d="M755,28 C755,-8 135,-8 135,26"/><text class="a" x="445" y="23" text-anchor="middle" style="font-size:16px">POST /run（輸入的紀錄）</text>
+    <text class="s" x="910" y="176" text-anchor="middle">驗證回應後提交</text>
+    <path class="la" d="M1065,152 V205 H135 V256"/>
+    <text class="s" x="0" y="236">儲存與取用這一側</text>
+    <rect class="hi" x="0" y="260" width="270" height="120" rx="10"/>
+    <text class="t" x="16" y="296">發佈</text>
+    <text class="tn" x="16" y="326">artifact.publish_parts</text>
+    <text class="s" x="16" y="352">引用檢查、寫位置、登記</text>
+    <rect class="hi" x="310" y="260" width="270" height="120" rx="10"/>
+    <text class="t" x="326" y="296">三個儲存</text>
+    <text class="s" x="326" y="326">PostgreSQL・Milvus・MinIO</text>
+    <text class="s" x="326" y="352">一個部件一個位置</text>
+    <rect class="hi" x="620" y="260" width="270" height="120" rx="10"/>
+    <text class="t" x="636" y="296">MCP server</text>
+    <text class="tn" x="636" y="326">kmp_platform.mcp_server</text>
+    <text class="s" x="636" y="352">stdio，依登記找位置</text>
+    <rect class="box" x="930" y="260" width="270" height="120" rx="10"/>
+    <text class="t" x="946" y="296">取用方的 agent</text>
+    <text class="s" x="946" y="326">MCP 客戶端</text>
+    <text class="s" x="946" y="352">例：Claude Code</text>
+    <path class="la" d="M272,320 H306"/><text class="s" x="290" y="406" text-anchor="middle">寫入</text>
+    <path class="la" d="M582,320 H616"/><text class="s" x="600" y="406" text-anchor="middle">讀取</text>
+    <path class="lb" d="M892,320 H926"/><text class="s" x="910" y="406" text-anchor="middle">工具呼叫</text>
+  </svg>
+  <p class="lg"><span class="k wb"></span>提供者寫的　<span class="k hi"></span>平台已實作　<span class="k" style="border:1.5px solid var(--line)"></span>取用方</p>
+  <aside class="notes">上排是 pipeline：提供者用範本把自己的 Compose 啟動成服務，平台以 GET /manifest 註冊它，Dagster 為它建一個 asset，每一格送一次 POST /run，平台驗證回應後把紀錄提交進 data project 的工作區。下排是儲存與取用：發佈把紀錄依部件清單寫進三個儲存，每個部件一個位置，MCP server 依登記找到位置、用固定查法回傳。框裡的名稱都是示範裡的真實名稱。</aside>
+</section>
+
+<section data-sec="0">
+  <h2>提供者只寫 manifest、run 與部件清單，其餘由平台負責</h2>
+  <div class="cols n">
+    <div>
+      <div class="head">提供者寫</div>
+      <div class="cards">
+        <div class="card wb"><b><code>manifest.yaml</code></b>名稱、階段、讀寫的 type、處理單位<small>名稱全平台唯一，不能與內建 plugin 相同</small></div>
+        <div class="card wb"><b><code>run(ctx, inputs, prev, cfg)</code></b>收到輸入的紀錄，回傳 <code>Draft(type, payload, support)</code></div>
+        <div class="card wb"><b><code>defaults.yaml</code></b>設定的預設值（選填）</div>
+        <div class="card wb"><b>部件清單</b>成品由哪些部件組成<small>發佈時以 Python 傳給 <code>artifact.publish_parts</code></small></div>
+      </div>
+    </div>
+    <div>
+      <div class="head">平台做</div>
+      <div class="cols">
+        <div class="cards">
+          <div class="card hi"><b>範本</b>HTTP、協定、建置識別碼、blob 收送</div>
+          <div class="card hi"><b>註冊</b>檢查 manifest 與名稱，寫進登記</div>
+          <div class="card hi"><b>排程</b>Dagster 一格送一次 <code>POST /run</code></div>
+          <div class="card hi"><b>提交</b>驗證回應，補上出處，寫進紀錄</div>
+          <div class="card hi"><b>發佈</b>引用檢查，寫進位置，登記部件</div>
+          <div class="card hi"><b>取用</b>MCP 依登記找位置，用固定查法</div>
+        </div>
+        <div class="cards">
+          <div class="card todo"><b>取用許可（grant）</b>未實作</div>
+          <div class="card todo"><b>取用紀錄</b>未實作</div>
+          <div class="card todo"><b>撤回過濾</b>未接上，<code>hidden</code> 固定為空</div>
+          <div class="card todo"><b>發佈指令</b>未實作，用 Python 呼叫</div>
+          <div class="card todo"><b>服務的身分驗證</b>未實作</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="lg"><span class="k wb"></span>提供者寫的　<span class="k hi"></span>平台已實作　<span class="k ds"></span>平台未實作</p>
+  <aside class="notes">提供者要寫的只有左邊四樣：manifest、run、選填的 defaults，以及發佈時傳入的部件清單。HTTP 與協定由範本 packages/kmp-service 處理。右邊實線是平台已經做的，虛線是還沒做的：取用許可、取用紀錄、撤回過濾、發佈指令、服務的身分驗證。後面講到這幾件事時都會標成虛線。</aside>
+</section>
+
+<section data-sec="0">
+  <h2>這份投影片由上往下走：先看整條路，再看三份成品，最後追一次查詢到資料庫</h2>
+  <table class="d big">
+    <tr><th>段落</th><th>回答的問題</th><th>張</th></tr>
+    <tr><td><b>1 全貌</b></td><td>整條路長什麼樣？誰負責哪一段？</td><td>1–4</td></tr>
+    <tr><td><b>2 Pipeline</b></td><td>資料經過哪些階段？Dagster 怎麼排？服務收發什麼？</td><td>5–9</td></tr>
+    <tr><td><b>3 四種型別</b></td><td>每種型別存在哪個儲存？共同欄位是什麼？成品怎麼登記？</td><td>10–12</td></tr>
+    <tr><td><b>4 開發步驟</b></td><td>從範本到被 MCP 查到要做哪幾步？Compose 回傳什麼？</td><td>13–16</td></tr>
+    <tr><td><b>5 三份成品</b></td><td>GraphRAG、OKF、AAS 各用哪些部件？資料庫裡長什麼樣？怎麼查？</td><td>17–31</td></tr>
+    <tr><td><b>6 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>32–36</td></tr>
+  </table>
+  <p class="cap">三份成品用同一個版型：部件圖 → Compose 規則 → 資料庫裡的內容 → 一次查詢。</p>
+  <aside class="notes">第 5 段最長。GraphRAG、OKF、AAS 各五張，版型相同，方便對照：先看部件與連結，再看 Compose 的規則與真實程式，接著看資料庫裡的實際內容，最後是一次 MCP 查詢的請求與回傳。</aside>
+</section>
+
+<!-- ============ 2 Pipeline ============ -->
+
+<section data-sec="1">
+  <h2>資料依序經過 Extract、Densify、Compose，每一階段讀前一階段的紀錄</h2>
+  <svg class="fig" viewBox="0 0 1200 400" role="img" aria-label="Acquire、Extract、Densify、Compose 四個階段與各自的紀錄筆數">
+    <rect class="box" x="0" y="40" width="220" height="300" rx="10"/>
+    <text class="a" x="16" y="76">Acquire</text>
+    <text class="tn" x="16" y="106">core.acquire.upload</text>
+    <text x="16" y="150">上傳 2 份檔案</text>
+    <text class="tn" x="16" y="180">core/source@1 × 2</text>
+    <text class="s" x="16" y="226">sample-01.pptx</text>
+    <text class="s" x="16" y="252">sample-02.pptx</text>
+    <text class="s" x="16" y="320">處理單位：document</text>
+
+    <rect class="hi" x="260" y="40" width="300" height="300" rx="10"/>
+    <text class="a" x="276" y="76">Extract</text>
+    <text class="tn" x="276" y="106">core.extract.pptx、core.extract.blocks</text>
+    <text x="276" y="150">382 筆節點</text>
+    <text class="tn" x="276" y="180">core/node.text@0       196</text>
+    <text class="tn" x="276" y="202">pptx/shape@0            66</text>
+    <text class="tn" x="276" y="224">core/node.structure@0   44</text>
+    <text class="tn" x="276" y="246">pptx/connector@0        26</text>
+    <text class="tn" x="276" y="268">core/node.picture@0     21</text>
+    <text class="tn" x="276" y="290">其他（container、table、chart）29</text>
+    <text class="s" x="276" y="320">處理單位：document</text>
+
+    <rect class="hi" x="600" y="40" width="260" height="300" rx="10"/>
+    <text class="a" x="616" y="76">Densify</text>
+    <text class="tn" x="616" y="106">core.densify.basic 0.5.0</text>
+    <text x="616" y="150">19 筆頁單元</text>
+    <text class="tn" x="616" y="180">core/unit.page@0 × 19</text>
+    <text class="s" x="616" y="226">一頁一筆：頁的文字</text>
+    <text class="s" x="616" y="252">加上結構化表格 tables</text>
+    <text class="s" x="616" y="320">處理單位：document</text>
+
+    <rect class="hi" x="900" y="40" width="300" height="300" rx="10"/>
+    <text class="a" x="916" y="76">Compose</text>
+    <text class="s" x="916" y="106">四個 Compose 讀同樣的頁單元</text>
+    <text class="tn" x="916" y="150">core.compose.chunks     19</text>
+    <text class="tn" x="916" y="176">core.compose.graphrag  103</text>
+    <text class="tn" x="916" y="202">core.compose.okf       169</text>
+    <text class="tn" x="916" y="228">core.compose.aas       214</text>
+    <text class="s" x="916" y="268">發佈時依部件清單</text>
+    <text class="s" x="916" y="292">分成部件</text>
+    <text class="s" x="916" y="320">處理單位：project</text>
+    <path class="la" d="M222,190 H256"/><path class="la" d="M562,190 H596"/><path class="la" d="M862,190 H896"/>
+    <text class="s" x="0" y="380">筆數是 graphrag-demo 工作區 dp_3591cf44de95.records 依階段、plugin、type 計數的結果。Compose 只讀得到最近一個有 plugin 的上游階段（Densify）。</text>
+  </svg>
+  <p class="src">資料：<code>select stage, plugin, doc-&gt;&gt;'type', count(*) from dp_3591cf44de95.records where live group by 1,2,3</code></p>
+  <aside class="notes">示範只裝不呼叫 model 的 plugin。Extract 把 pptx 拆成 382 筆節點，Densify 把同一頁的節點合成一筆頁單元，共 19 頁。Compose 的處理單位是整個 project：四個 Compose 都讀同樣的 19 筆頁單元，各自產生自己成品的紀錄。表格能到 Compose，是因為 densify_basic 從 0.5.0 起在頁單元多帶 tables。</aside>
+</section>
+
+<section data-sec="1">
+  <h2>同一張批號表在三個階段各是一筆紀錄，後一筆以 support 指回前一筆</h2>
+  <div class="cols c3">
+    <div>
+      <div class="lbl">Extract · <span>v_25bcdd02a30c/n-01cdbc46</span></div>
+<pre class="code">{"type": "<b>core/node.table@0</b>",
+ "payload": {"cols": 5, "rows": 6,
+   "text": "批號: LT-24091 | 日期: 10/02 | …",
+   "cells": [
+     {"col": 0, "row": 0, "text": "批號",
+      "header": true},
+     {"col": 1, "row": 0, "text": "日期",
+      "header": true}, …
+     {"col": 0, "row": 2,
+      "text": "LT-24107"}, …]},
+ "lineage": {"support": [
+   {"id": "<em>v_25bcdd02a30c</em>", "rev": 1,
+    "locator": {"kind": "slide",
+      "page": 4, "anchor": "shape:4", …}}]}}</pre>
+    </div>
+    <div>
+      <div class="lbl">Densify · <span>v_25bcdd02a30c/u-506a09ac</span></div>
+<pre class="code">{"type": "<b>core/unit.page@0</b>",
+ "payload": {
+   "text": "受影響批號\n批號: LT-24091 | …",
+   "tables": [{
+     "node": "v_25bcdd02a30c/n-01cdbc46",
+     "headers": ["批號", "日期", "缺陷數",
+                 "良率", "處置"],
+     "rows": [["LT-24091", "10/02", "51",
+               "91.2%", "放行"],
+              ["LT-24107", "10/09", "58",
+               "88.5%", "重工"], …]}]},
+ "lineage": {"support": [
+   {"id": "v_25bcdd02a30c/n-0cf2880b", "rev": 1},
+   {"id": "<em>v_25bcdd02a30c/n-01cdbc46</em>", "rev": 1},
+   …共 5 筆]}}</pre>
+    </div>
+    <div>
+      <div class="lbl">Compose · <span>p_3591cf44de95/a-393b5b16</span></div>
+<pre class="code">{"type": "<b>core/row@0</b>",
+ "payload": {
+   "key": "v_25bcdd02a30c/p4/r2",
+   "table": "tbl_55a617ae",
+   "labels": {"h_1efbb1": "批號",
+              "h_62eb06": "良率", …},
+   "values": {"page": 4,
+              "source": "v_25bcdd02a30c",
+              "h_1efbb1": "LT-24107",
+              "h_62eb06": "88.5%",
+              "h_dccdc0": "重工", …}},
+ "version": {"producer": {
+   "plugin": "core.compose.graphrag",
+   "plugin_version": "0.1.0"}, …},
+ "lineage": {"support": [
+   {"id": "<em>v_25bcdd02a30c/u-506a09ac</em>",
+    "rev": 1}]}}</pre>
+    </div>
+  </div>
+  <p class="src">資料：<code>select doc from dp_3591cf44de95.records where id = '…' and live</code>。id 的前綴：<code>v_&lt;來源&gt;/n-</code> 是 Extract 節點，<code>/u-</code> 是頁單元，<code>p_&lt;project&gt;/a-</code> 是 project 單位的輸出。</p>
+  <aside class="notes">這是 sample-01 第 4 頁的批號表。Extract 記下每一格與表頭旗標，出處是來源檔第 4 頁的位置。Densify 把整頁合成一筆，表格轉成表頭與資料列，support 指回這一頁的 5 個節點。Compose 把每個資料列變成一筆 core/row@0，support 指回頁單元。平台沿 support 一路追回來源，算出每筆的出處與 lineage_ids。</aside>
+</section>
+
+<section data-sec="1">
+  <h2>每個 plugin 是一個 Dagster asset，每次執行只跑一個 plugin 的一個處理單位</h2>
+  <div class="cols n">
+    <div class="cards">
+      <div class="card hi"><b>asset key</b><code>[&lt;階段&gt;, &lt;名稱的 . 換成 _&gt;]</code><small>例：<code>compose/graphrag_compose_graphrag</code></small></div>
+      <div class="card hi"><b>分割（動態）</b><code>&lt;project&gt;/&lt;處理單位&gt;</code><small>document 單位是來源版本 <code>v_…</code>，project 單位是 <code>p_…</code></small></div>
+      <div class="card hi"><b>sensor <code>kmp_trigger</code></b>每 30 秒問平台哪些格可以執行，一格送一個執行</div>
+      <div class="card hi"><b>sensor <code>kmp_health</code></b>每 60 秒對服務做一次 <code>GET /manifest</code></div>
+      <div class="card hi"><b>要不要執行</b>由平台的 <code>pipeline.plan</code> 決定，Dagster 只排程與呈現</div>
+    </div>
+    <div>
+      <div class="lbl">實際的 materialize 清單 · <span>e2e_service.py</span></div>
+      <table class="d">
+        <tr><th>asset</th><th>分割</th><th>狀態</th><th>outputs</th></tr>
+        <tr><td class="m">extract/core_extract_pptx</td><td class="m">graphrag-svc-demo/v_6012bb4c81b5</td><td>ok</td><td>85</td></tr>
+        <tr><td class="m">extract/core_extract_pptx</td><td class="m">graphrag-svc-demo/v_43feba537134</td><td>ok</td><td>253</td></tr>
+        <tr><td class="m">extract/core_extract_blocks</td><td class="m">graphrag-svc-demo/v_6012bb4c81b5</td><td>ok</td><td>4</td></tr>
+        <tr><td class="m">extract/core_extract_blocks</td><td class="m">graphrag-svc-demo/v_43feba537134</td><td>ok</td><td>40</td></tr>
+        <tr><td class="m">densify/core_densify_basic</td><td class="m">graphrag-svc-demo/v_6012bb4c81b5</td><td>ok</td><td>9</td></tr>
+        <tr><td class="m">densify/core_densify_basic</td><td class="m">graphrag-svc-demo/v_43feba537134</td><td>ok</td><td>10</td></tr>
+        <tr><td class="m">compose/core_compose_chunks</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>19</td></tr>
+        <tr class="hl"><td class="m">compose/graphrag_compose_aas</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>214</td></tr>
+        <tr class="hl"><td class="m">compose/graphrag_compose_graphrag</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>103</td></tr>
+        <tr class="hl"><td class="m">compose/graphrag_compose_okf</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>169</td></tr>
+      </table>
+      <p class="note">共 10 次執行，2.5 秒。底色三列是服務型的 asset：Dagster 送 <code>POST /run</code> 給提供者的服務。</p>
+    </div>
+  </div>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py</code> 的 [4] 段（跑完已用 <code>clean</code> 清掉 graphrag-svc-demo）。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
+  <aside class="notes">右邊是 e2e_service.py 實際的 materialize 清單。兩份來源各跑一次 Extract 與 Densify，Compose 以整個 project 為一格。底色三列的 Compose 是提供者的服務，不是內建 plugin，Dagster 的 asset 以 kinds 標成 service。服務不在線時 kmp_trigger 不送它的執行，回來之後沒提交的格會再送一次。</aside>
+</section>
+
+<section data-sec="1">
+  <h2>服務以 GET /manifest 描述自己，平台據此註冊並記進 control.services</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">GET /manifest 的回應 · <span>packages/kmp-service/example</span></div>
+<pre class="code">{"manifest": {
+   "name": "<b>example.densify.word_count</b>",
+   "version": "0.1.0",
+   "stage": "densify",
+   "input_types": ["core/unit.page@0"],
+   "output_types": ["example/word_count@0"],
+   "deterministic": true, "models": [],
+   "unit_of_work": "document",
+   "config_schema": {"type": "object",
+     "additionalProperties": false,
+     "properties": {"min_length":
+       {"type": "integer", "minimum": 1}}}},
+ "defaults": {"min_length": 1},
+ "build": "<em>fbb2d73460aa</em>"}</pre>
+      <p class="note"><code>build</code> 是目錄內所有檔案內容雜湊的前 12 碼，或環境變數 <code>KMP_SVC_BUILD</code>。</p>
+    </div>
+    <div>
+      <div class="lbl">註冊 · <span>python -m kmp_dagster register &lt;url&gt; --project &lt;project&gt;</span></div>
+<pre class="code"><i>e2e_service.py 的輸出：</i>
+[2] 已註冊 graphrag.compose.graphrag：版本 0.1.0+0472781c4f78、
+    階段 compose、處理單位 project、output_types 5 種、
+    project graphrag-svc-demo、狀態 up</pre>
+      <div class="lbl" style="margin-top:.6em">control.services 的一列 · <span>執行期間查得</span></div>
+      <table class="d">
+        <tr><th>name</th><td class="m">graphrag.compose.graphrag</td></tr>
+        <tr><th>url</th><td class="m">http://127.0.0.1:8091</td></tr>
+        <tr><th>project</th><td class="m">graphrag-svc-demo</td></tr>
+        <tr><th>timeout</th><td class="m">60</td></tr>
+        <tr><th>build</th><td class="m">0472781c4f78</td></tr>
+        <tr><th>status</th><td class="m">up</td></tr>
+        <tr><th>by</th><td class="m">graphrag-demo</td></tr>
+        <tr><th>manifest、defaults</th><td>GET /manifest 回傳的原樣（jsonb）</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="src">資料：以範本啟動 <code>packages/kmp-service/example</code> 後的 <code>GET /manifest</code>，以及 e2e_service.py 執行期間對 <code>control.services</code> 的查詢。平台登記的版本是 <code>&lt;version&gt;+&lt;build&gt;</code>。</p>
+  <aside class="notes">註冊時平台做這些檢查：manifest 的形狀、與內建 plugin 相同的安裝檢查、名稱不能與內建 plugin 相同、別的 project 已註冊同名時拒絕、GET /manifest 回轉址時拒絕、位址是平台自己的端點時拒絕。註冊成功後 Dagster 重新載入定義，就多出這個服務的 asset。e2e_service.py 結束時會移除註冊，所以這一列是執行期間查到的。</aside>
+</section>
+
+<section data-sec="1">
+  <h2>POST /run 收一批輸入的紀錄，回傳 Draft，平台驗證後才提交</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">請求 · <span>平台 → 服務</span></div>
+<pre class="code">POST /run
+{"inputs": [{
+   "id": "v_25bcdd02a30c/u-506a09ac",
+   "type": "core/unit.page@0",
+   "acl": {…}, "state": "active",
+   "version": {…}, "lineage": {…},
+   "payload": {"text": "受影響批號\n批號: LT-24091 | …",
+               "tables": […]}}],
+ "prev": [],
+ "cfg": {"min_length": 1},
+ "blobs": {}}</pre>
+      <div class="lbl" style="margin-top:.6em">plugin 丟出例外時 · <span>payload 為 {} 的請求</span></div>
+<pre class="code">500 {"error": "KeyError", "detail": "'text'"}</pre>
+    </div>
+    <div>
+      <div class="lbl">回應 · <span>服務 → 平台</span></div>
+<pre class="code">200
+{"version": "0.1.0",
+ "build": "fbb2d73460aa",
+ "outputs": [{
+   "type": "example/word_count@0",
+   "payload": {"words": 73},
+   "support": [{"id": "v_25bcdd02a30c/u-506a09ac",
+                "rev": 1}]}],
+ "dropped": [], "proposals": [], "checks": [],
+ "metrics": {}, "models": [], "blobs": {}}</pre>
+      <div class="cards" style="margin-top:.6em">
+        <div class="card hi"><b>平台的檢查</b>形狀、版本與建置、blob 的雜湊、type 是否在 <code>output_types</code>、<code>support</code> 是否在輸入範圍內<small>不合格一律不提交。完整清單見 pipeline-provider-quickstart.md 第 3 節</small></div>
+      </div>
+    </div>
+  </div>
+  <p class="src">資料：以範本啟動 <code>packages/kmp-service/example</code>，用 graphrag-demo 裡真實的一筆頁單元送 <code>POST /run</code>。協定：<code>packages/kmp-service/README.md</code></p>
+  <aside class="notes">請求帶齊這一格的全部輸入紀錄、上一次的輸出 prev、設定 cfg，以及輸入引用的 blob。服務不回呼平台。回應裡 outputs 是 Draft 的清單：type、payload、support。support 只能指這次的輸入。版本或建置與註冊的不同時，平台記為 build_mismatch 並立刻做一次健康檢查。連不上時該格不提交、服務標為 down。</aside>
+</section>
+
+<!-- ============ 3 四種型別 ============ -->
+
+<section data-sec="2">
+  <h2>四種型別各有固定的儲存、位置單位與查法</h2>
+  <table class="d big">
+    <tr><th>型別</th><th>紀錄的 type</th><th>儲存</th><th>位置的單位</th><th>位置裡有什麼</th><th>MCP 查法</th></tr>
+    <tr><td><b>retrieval</b> 檢索索引</td><td class="m">core/chunk@0</td><td>Milvus</td><td>collection<br><code>dp_3591cf44de95_294544c106</code></td><td>每段一列：<code>id</code>、<code>text</code>、BM25 稀疏向量、<code>meta</code>、<code>lineage_ids</code>、<code>key</code></td><td class="m">search</td></tr>
+    <tr><td><b>rdb</b> 表格</td><td class="m">core/row@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_35be22b487</code></td><td><code>items</code> 加上每個表一張 <code>t_&lt;表名&gt;</code></td><td class="m">select</td></tr>
+    <tr><td><b>graph</b> 關係圖</td><td class="m">core/graph.node@0<br>core/graph.edge@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_f385d95fff</code></td><td><code>items</code>、<code>nodes</code>、<code>edges</code></td><td class="m">match<br>traverse</td></tr>
+    <tr><td><b>files</b> 檔案目錄</td><td class="m">core/file@0</td><td>MinIO</td><td>bucket／前綴<br><code>dp-3591cf44de95/artifacts/aa823b415e</code></td><td>每個檔一個物件，加上 <code>index.json</code></td><td class="m">list<br>read</td></tr>
+  </table>
+  <p class="cap">四種都能用 <code>describe</code> 看形狀、用 <code>follow</code> 依鍵或沿 <code>refs</code> 取。位置名稱是 <code>dp_&lt;project key&gt;_&lt;雜湊&gt;</code>，雜湊取自「成品@版本/部件」。schema 與 collection 都帶標記（<code>kmp:rdb</code>、<code>kmp:graph</code>、<code>kmp:retrieval</code>），平台只讀寫帶標記的位置。</p>
+  <p class="src">實例取自 <code>control.artifact_part_versions</code> 中 graphrag-demo/graphrag 的位置。程式：<code>packages/kmp-platform/src/kmp_platform/formats.py</code></p>
+  <aside class="notes">一個部件一個位置，寫入只建新位置，不覆寫既有的，所以換版是寫到新位置。表格與關係圖都放在 PostgreSQL，各自一個 schema。檔案目錄的 index.json 最後才寫，有它才算位置存在。檢索索引現在只建 BM25 的稀疏向量，有設定 embedding 時才會另建稠密向量，示範沒有設定。</aside>
+</section>
+
+<section data-sec="2">
+  <h2>每一筆都帶 rid、key、refs、lineage_ids：前兩個用來找，refs 用來連，lineage_ids 用來撤回</h2>
+  <table class="d">
+    <tr><th>欄位</th><th>誰填</th><th>用途</th><th>實例：attributes 的一列 · lot 的點</th></tr>
+    <tr><td class="m"><b>rid</b></td><td>平台，提交時配發</td><td>回傳時的 <code>item_id</code>。<code>follow</code> 以它找這一筆的 <code>refs</code></td><td class="m">p_3591cf44de95/a-393b5b16</td></tr>
+    <tr><td class="m"><b>key</b></td><td>Compose 的 <code>payload.key</code><br>檔案是 <code>path</code></td><td>部件內的鍵。<code>refs</code> 指的就是它</td><td class="m">v_25bcdd02a30c/p4/r2</td></tr>
+    <tr><td class="m"><b>refs</b></td><td>Compose 的 <code>payload.refs</code></td><td>指到同一成品另一部件的鍵</td><td class="m">lot:LT-24107 的 refs：<br>[{"key": "v_25bcdd02a30c/p4/r2", "part": "attributes"}, …,<br> {"key": "v_25bcdd02a30c.md", "part": "sources"}, …]</td></tr>
+    <tr><td class="m"><b>lineage_ids</b></td><td>平台，沿 <code>support</code> 追回上游</td><td>自己、上游紀錄與來源的 id。撤回時以交集過濾</td><td class="m">{p_3591cf44de95/a-393b5b16, v_25bcdd02a30c/u-506a09ac,<br> v_25bcdd02a30c/n-d90c8cbd, …, v_25bcdd02a30c}（8 個）</td></tr>
+  </table>
+  <div class="cols c3">
+    <div><div class="lbl">PostgreSQL · <span>&lt;schema&gt;.items</span></div>
+<pre class="code sm">rid text primary key, key text,
+refs jsonb, classification text,
+source_project text, review text,
+state text, locators jsonb,
+lineage jsonb, lineage_ids text[],
+retained jsonb</pre></div>
+    <div><div class="lbl">Milvus · <span>collection 的欄位</span></div>
+<pre class="code sm">id VARCHAR(512) 主鍵  <i>← rid</i>
+text VARCHAR(65535) analyzer chinese
+sparse SPARSE_FLOAT_VECTOR <i>← BM25(text)</i>
+meta JSON {envelope, lineage} <i>← refs 在這</i>
+lineage_ids ARRAY&lt;VARCHAR&gt;(4096)
+key VARCHAR(512)</pre></div>
+    <div><div class="lbl">MinIO · <span>index.json 每個檔一筆</span></div>
+<pre class="code sm">{"rid": "p_3591cf44de95/a-2f6e7e64",
+ "path": "tool/EX-08.md", "key": "tool/EX-08.md",
+ "refs": [], "media_type": "text/markdown",
+ "size": 1121, "binary": false,
+ "lineage_ids": [… 29 個], "lineage": {…},
+ "classification": "C", "review": "auto-passed",
+ "state": "active", "locators": […], …}</pre></div>
+  </div>
+  <p class="src">資料：<code>\d &lt;schema&gt;.items</code>、<code>select … from dp_3591cf44de95_35be22b487.items</code>、pymilvus <code>describe_collection</code>、OKF bundle 的 <code>index.json</code>。</p>
+  <aside class="notes">rid 是平台配發的，Compose 回傳時拿不到，所以部件之間的連結一律用 Compose 自己給的 key。lineage_ids 包含自己、所有上游紀錄與來源版本，撤回某一份來源時，只要交集不為空就看不到。目前撤回過濾沒有接上，hidden 固定為空。classification、review、state、locators 也是平台填的，review 現在固定是 auto-passed。</aside>
+</section>
+
+<section data-sec="2">
+  <h2>成品、版本、部件、位置記在 control 的三張表，MCP 每次查詢先讀這裡</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">control.artifacts · <span>成品與目前版本</span></div>
+      <table class="d">
+        <tr><th>name</th><th>project</th><th>current</th></tr>
+        <tr><td class="m">graphrag-demo/okf</td><td class="m">graphrag-demo</td><td class="m">2026-12-10.1</td></tr>
+        <tr><td class="m">graphrag-demo/aas</td><td class="m">graphrag-demo</td><td class="m">2026-12-10.1</td></tr>
+        <tr class="hl"><td class="m">graphrag-demo/graphrag</td><td class="m">graphrag-demo</td><td class="m">2026-12-10.1</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.7em">control.artifact_versions · <span>每個版本一列</span></div>
+      <table class="d">
+        <tr><th>name</th><th>version</th><th>collection</th><th>at</th></tr>
+        <tr><td class="m">graphrag-demo/okf</td><td class="m">2026-12-10.1</td><td class="m">（空）</td><td class="m">2026-12-10 15:04:20</td></tr>
+        <tr><td class="m">graphrag-demo/aas</td><td class="m">2026-12-10.1</td><td class="m">（空）</td><td class="m">2026-12-10 15:04:32</td></tr>
+        <tr class="hl"><td class="m">graphrag-demo/graphrag</td><td class="m">2026-12-10.1</td><td class="m">（空）</td><td class="m">2026-12-10 15:04:38</td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em"><code>collection</code> 只給舊的 <code>&lt;project&gt;/chunks</code> 用。由部件組成的成品留空，位置記在下一張表。</p>
+    </div>
+    <div>
+      <div class="lbl">control.artifact_part_versions · <span>每個部件一列</span></div>
+      <table class="d">
+        <tr><th>part</th><th>type</th><th>location</th><th>composer</th><th>label</th></tr>
+        <tr class="hl"><td class="m">attributes</td><td class="m">rdb</td><td class="m">dp_3591cf44de95_35be22b487</td><td class="m">core.compose.graphrag</td><td></td></tr>
+        <tr><td class="m">communities</td><td class="m">retrieval</td><td class="m">dp_3591cf44de95_294544c106</td><td class="m">core.compose.graphrag</td><td class="m">communities</td></tr>
+        <tr><td class="m">entities</td><td class="m">graph</td><td class="m">dp_3591cf44de95_f385d95fff</td><td class="m">core.compose.graphrag</td><td></td></tr>
+        <tr><td class="m">passages</td><td class="m">retrieval</td><td class="m">dp_3591cf44de95_855c6f36fd</td><td class="m">core.compose.chunks</td><td></td></tr>
+        <tr><td class="m">sources</td><td class="m">files</td><td class="m">dp-3591cf44de95/artifacts/aa823b415e</td><td class="m">core.compose.graphrag</td><td></td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em">graphrag-demo/graphrag@2026-12-10.1 的 5 列。另有 okf 4 列、aas 4 列。主鍵是 (name, version, part)。</p>
+    </div>
+  </div>
+  <p class="src">資料：<code>docker exec</code> 進 postgres 容器，以 <code>psql</code> 查 <code>control.artifacts</code>、<code>control.artifact_versions</code>、<code>control.artifact_part_versions</code>。</p>
+  <aside class="notes">發佈在一個交易內寫這三張表：新增一個版本、每個部件一列位置、把 current 指到新版本。取用時給成品名就跟 current，給「名稱@版本」就鎖定版本。label 用來分開同一個 Compose 產生的兩種段落：graphrag 的段落帶 part: communities，內建切塊的段落不帶。</aside>
+</section>
+
+<!-- ============ 4 開發步驟 ============ -->
+
+<section data-sec="3">
+  <h2>從範本到被 MCP 查到是七個步驟，第 6 步還沒有指令</h2>
+  <ol class="steps">
+    <li><b>複製範本</b><span><code>cp -r packages/kmp-service/example my_plugin</code></span></li>
+    <li><b>寫 manifest 與 run</b><span><code>my_plugin/manifest.yaml</code>、<code>my_plugin/__init__.py</code>、選填的 <code>defaults.yaml</code></span></li>
+    <li><b>啟動服務</b><span><code>uv run python -m kmp_service my_plugin --port 8091</code></span></li>
+    <li><b>開 Dagster、註冊</b><span><code>uv run dagster dev -m kmp_dagster.definitions -p 3000</code><br><code>uv run python -m kmp_dagster register http://127.0.0.1:8091 --project my-project --timeout 60</code></span></li>
+    <li><b>上傳、讓 sensor 跑</b><span><code>pipeline.upload('my-project', 'samples/sample-01.pptx', classification='C', owner='me')</code><br><code>uv run dagster sensor start kmp_trigger -m kmp_dagster.definitions</code></span></li>
+    <li class="todo"><b>發佈</b><span><code>artifact.publish_parts('my-project', 'my-project/graphrag', PARTS)</code><br>沒有發佈指令，用 Python 呼叫</span></li>
+    <li><b>用 MCP 查</b><span><code>claude mcp add kmp-knowledge -- uv run --directory &lt;repo 路徑&gt; python -m kmp_platform.mcp_server</code></span></li>
+  </ol>
+  <p class="lg"><span class="k hi"></span>已實作　<span class="k ds"></span>還沒有指令</p>
+  <p class="src">指令取自 <code>docs/interfaces/pipeline-provider-quickstart.md</code> 第 2 節與 <code>graphrag-end-to-end.md</code> 第 2 節。第 4 步之前要設 <code>DAGSTER_HOME</code>、<code>KMP_PLUGINS</code>、<code>KMP_DAGSTER_PROJECTS</code>。一次跑完全部：<code>uv run python samples/graphrag/e2e_service.py</code></p>
+  <aside class="notes">一個指令看完整條路是 e2e_service.py，約 15 秒。自己做時照這七步。第 4 步的 project 要先建好（control.create_data_project 加 storage.create_project）。第 5 步也可以在 Dagster 介面的 Automation 頁打開 kmp_trigger 與 kmp_health 兩個 sensor。第 6 步是人工步驟：照 run-on-dagster 的設計，發佈不在 Dagster 裡，也還沒有指令。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>最小的 plugin 是一份 manifest 加一個十行的 run</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">manifest.yaml · <span>packages/kmp-service/example</span></div>
+<pre class="code"><i># 範本的最小例子：每個頁單元數一次字數。複製這個目錄，改名稱、type 與 run 就是自己的 plugin（A1 第 5 節）</i>
+name: <b>example.densify.word_count</b>
+version: 0.1.0
+stage: densify
+input_types: ["core/unit.page@0"]
+output_types: ["example/word_count@0"]
+deterministic: true
+models: []
+unit_of_work: document
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    min_length: {type: integer, minimum: 1}   <i># 少於這個長度的詞不算</i></pre>
+    </div>
+    <div>
+      <div class="lbl">__init__.py · <span>packages/kmp-service/example</span></div>
+<pre class="code"><i>"""範本的最小例子。提供者要寫的只有 run：收到輸入的紀錄，回傳輸出的紀錄（Draft）與依據（support）。"""</i>
+from kmp.plugin import Draft, StageResult
+
+
+def <b>run</b>(ctx, inputs, prev, cfg):
+    out = []
+    for r in inputs:
+        words = [w for w in r["payload"]["text"].split() if len(w) &gt;= cfg["min_length"]]
+        out.append(<b>Draft</b>("example/word_count@0", {"words": len(words)}, [{"id": r["id"], "rev": r["version"]["rev"]}]))
+    return StageResult(outputs=out)</pre>
+      <div class="cards" style="margin-top:.6em">
+        <div class="card hi"><b><code>Draft(type, payload, support)</code></b><code>type</code> 要在 <code>output_types</code> 裡。<code>support</code> 是依據的輸入（id、rev）<small>對 sample-01 第 4 頁跑出 <code>{"words": 73}</code>，見第 9 張</small></div>
+      </div>
+    </div>
+  </div>
+  <p class="src">程式：<code>packages/kmp-service/example/manifest.yaml</code>、<code>__init__.py</code>（原樣）。</p>
+  <aside class="notes">這是範本 example 的全部程式。run 的四個參數：ctx 是平台給的工具（model、blob、map），inputs 是這一格的輸入紀錄，prev 是上一次的輸出，cfg 是合併預設值後的設定。GraphRAG、OKF、AAS 三個服務也是這個形狀：服務目錄只有自己的 manifest.yaml，__init__.py 與 defaults.yaml 是指到 plugins/compose_* 的連結，所以內建與服務跑的是同一份程式。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>Compose 回傳四種型別的紀錄，payload 的 key、refs、part 決定它在部件裡的位置</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">graph · <span>core/graph.node@0、core/graph.edge@0</span></div>
+<pre class="code">{"<b>key</b>": "lot:LT-24107", "kind": "lot",
+ "props": {"code": "LT-24107"},
+ "<b>refs</b>": [{"key": "v_25bcdd02a30c/p4/r2", "part": "attributes"}, …,
+          {"key": "v_25bcdd02a30c.md", "part": "sources"}, …]}
+
+{"from": "parameter:CH_PRESS", "to": "doc:v_2a21a8d9ff4a",
+ "kind": "mentioned_in", "props": {}}</pre>
+      <div class="lbl" style="margin-top:.6em">rdb · <span>core/row@0</span></div>
+<pre class="code">{"<b>key</b>": "v_25bcdd02a30c/p4/r2", "table": "tbl_55a617ae",
+ "labels": {"h_1efbb1": "批號", "h_62eb06": "良率", …},
+ "values": {"page": 4, "source": "v_25bcdd02a30c",
+            "h_1efbb1": "LT-24107", "h_62eb06": "88.5%", …}}</pre>
+    </div>
+    <div>
+      <div class="lbl">retrieval · <span>core/chunk@0</span></div>
+<pre class="code">{"<b>part</b>": "communities",
+ "<b>key</b>": "community:v_2a21a8d9ff4a/p1",
+ "text": "EX-07 CH-B Pressure OOC — RCA &amp; CA Summary，涉及：tool EX-07、alarm ALM-2031、parameter CH_PRESS、lot LT-24107、…",
+ "<b>refs</b>": [{"key": "alarm:ALM-2031", "part": "entities"}, …]}</pre>
+      <div class="lbl" style="margin-top:.6em">files · <span>core/file@0</span></div>
+<pre class="code">{"<b>path</b>": "v_2a21a8d9ff4a.md",
+ "media_type": "text/markdown",
+ "text": "# EX-07 CH-B Pressure OOC — RCA &amp; CA Summary\n\n## 第 1 頁\n\n…"}</pre>
+      <table class="d" style="margin-top:.6em">
+        <tr><th>保留鍵</th><th>意思</th></tr>
+        <tr><td class="m">key</td><td>部件內的鍵。檔案用 <code>path</code>，邊沒有鍵</td></tr>
+        <tr><td class="m">refs</td><td><code>[{part, key}]</code>：指到同一成品另一部件的一筆</td></tr>
+        <tr><td class="m">part</td><td>段落的標籤。同一個 Compose 產生兩種段落時用來分開</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="src">資料：graphrag-demo 工作區中 <code>core.compose.graphrag</code> 的紀錄 payload（<code>dp_3591cf44de95.records</code>）。</p>
+  <aside class="notes">紀錄的形狀是現行契約：type、payload、support。部件要的只是在 payload 裡多放 key、refs、part 三個保留鍵。表格的列帶 labels，平台把它存成欄的註解，表頭就算是中文也找得回來。邊沒有 key，所以不能被 refs 指到。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>部件清單把紀錄分給部件，發佈時每個 refs 都要指到存在的鍵</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">部件清單 · <span>samples/graphrag/e2e.py</span></div>
+<pre class="code">PARTS = [  <i># 成品的部件清單（define-artifact-formats design 7 的宣告形狀；提案）</i>
+    {"name": "entities", "type": "graph", "composer": "core.compose.graphrag"},
+    {"name": "attributes", "type": "rdb", "composer": "core.compose.graphrag"},
+    {"name": "passages", "type": "retrieval", "composer": "core.compose.chunks"},
+    {"name": "communities", "type": "retrieval", "composer": "core.compose.graphrag", "label": "communities"},
+    {"name": "sources", "type": "files", "composer": "core.compose.graphrag"},
+]</pre>
+      <div class="lbl" style="margin-top:.6em">每個部件取哪些紀錄 · <span>artifact._select</span></div>
+<pre class="code">return [r for r in records if r["state"] == "active" and r["version"]["producer"]["plugin"] == part["composer"]
+        and r["type"] in formats.TYPES[part["type"]] and r["payload"].get("part") == part.get("label")]</pre>
+    </div>
+    <div>
+      <div class="lbl">refs 的目標 · <span>artifact._key</span></div>
+      <table class="d">
+        <tr><th>目標部件的型別</th><th>refs 的 key 對到</th></tr>
+        <tr><td>graph</td><td>點的 <code>key</code></td></tr>
+        <tr><td>rdb</td><td>列的 <code>key</code></td></tr>
+        <tr><td>files</td><td>檔案的 <code>path</code></td></tr>
+        <tr><td>retrieval</td><td>段落的 <code>key</code></td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.7em">引用檢查不過時 · <span>artifact.publish_parts</span></div>
+<pre class="code">ValueError: 部件間引用不存在，整次不發佈：
+&lt;部件&gt; 的 &lt;rid&gt; 指到 &lt;part&gt; 的 &lt;key&gt;：沒有這個部件
+&lt;部件&gt; 的 &lt;rid&gt; 指到 &lt;part&gt; 的 &lt;key&gt;：沒有這個鍵</pre>
+      <p class="note" style="margin-top:.4em">不合格時不建任何位置。寫入中途失敗時刪掉已建的位置。</p>
+    </div>
+  </div>
+  <p class="src">程式：<code>samples/graphrag/e2e.py</code> 第 25–31 行、<code>packages/kmp-platform/src/kmp_platform/artifact.py</code> 的 <code>_select</code>、<code>_key</code>、<code>publish_parts</code>。</p>
+  <aside class="notes">部件清單是提案的宣告形狀，平台還沒有宣告表，發佈時直接傳入。一筆紀錄進哪個部件由三件事決定：產生它的 composer、它的 type 屬於哪個型別、payload 的 part 是否等於 label。兩個部件的（composer、型別、label）不能相同，否則紀錄分不開。refs 寫錯一個鍵，整次發佈就會被拒，所以引用的兩端最好由同一個 Compose 產生。</aside>
+</section>
+
+<!-- ============ 5 GraphRAG ============ -->
+
+<section data-sec="4">
+  <h2>GraphRAG 用五個部件，以 entities 為中心，refs 連到表格列與原始文件</h2>
+  <svg class="fig" viewBox="0 0 1200 400" role="img" aria-label="GraphRAG 的五個部件與 refs">
+    <rect class="box" x="0" y="20" width="320" height="150" rx="10"/>
+    <use href="#i-ret" x="16" y="34" width="34" height="34"/>
+    <text class="t" x="62" y="60">communities</text>
+    <text class="s" x="16" y="96">retrieval · Milvus</text>
+    <text x="16" y="126">12 段：每頁一群的摘要</text>
+    <text class="s" x="16" y="154">用一句話找到相關的實體群</text>
+    <rect class="box" x="0" y="230" width="320" height="150" rx="10"/>
+    <use href="#i-ret" x="16" y="244" width="34" height="34"/>
+    <text class="t" x="62" y="270">passages</text>
+    <text class="s" x="16" y="306">retrieval · Milvus · core.compose.chunks</text>
+    <text x="16" y="336">19 段：一頁一段原文</text>
+    <text class="s" x="16" y="364">沒有 key，不能被 refs 指到</text>
+    <rect class="hi" x="440" y="110" width="320" height="180" rx="10"/>
+    <use href="#i-gra" x="456" y="124" width="34" height="34"/>
+    <text class="t" x="502" y="150">entities</text>
+    <text class="s" x="456" y="186">graph · PostgreSQL</text>
+    <text x="456" y="218">18 個點、43 條邊</text>
+    <text class="s" x="456" y="246">16 個實體、2 份文件</text>
+    <text class="s" x="456" y="272">從一個實體沿關係往外找</text>
+    <rect class="box" x="880" y="20" width="320" height="150" rx="10"/>
+    <use href="#i-rdb" x="896" y="34" width="34" height="34"/>
+    <text class="t" x="942" y="60">attributes</text>
+    <text class="s" x="896" y="96">rdb · PostgreSQL</text>
+    <text x="896" y="126">28 列、7 張表</text>
+    <text class="s" x="896" y="154">表格列：條件篩選、分組</text>
+    <rect class="box" x="880" y="230" width="320" height="150" rx="10"/>
+    <use href="#i-fil" x="896" y="244" width="34" height="34"/>
+    <text class="t" x="942" y="270">sources</text>
+    <text class="s" x="896" y="306">files · MinIO</text>
+    <text x="896" y="336">2 個 Markdown 檔</text>
+    <text class="s" x="896" y="364">讀整份文件</text>
+    <path class="la" d="M322,95 C390,95 390,170 436,170"/><text class="a" x="379" y="196" text-anchor="middle" style="font-size:15px"><tspan x="379">refs</tspan><tspan x="379" dy="19">涉及的實體</tspan></text>
+    <path class="la" d="M762,170 C820,170 820,95 876,95"/><text class="a" x="819" y="56" text-anchor="middle" style="font-size:15px"><tspan x="819">refs</tspan><tspan x="819" dy="19">提到它的列</tspan></text>
+    <path class="la" d="M762,240 C820,240 820,305 876,305"/><text class="a" x="812" y="322" text-anchor="middle" style="font-size:15px"><tspan x="812">refs</tspan><tspan x="812" dy="19">出現的文件</tspan></text>
+  </svg>
+  <p class="cap"><b>為什麼這樣分</b>：實體與關係要沿邊走，放關係圖。表格列要篩選與分組，放表格。摘要與原文要用一句話找，放兩個檢索索引。整份文件要逐頁讀，放檔案目錄。</p>
+  <p class="src">筆數：<code>select kind, count(*) from &lt;entities 的 schema&gt;.nodes / edges group by kind</code>、e2e.py 的 <code>describe</code> 與 <code>list</code>。</p>
+  <aside class="notes">GraphRAG 是唯一用兩個 Compose 的成品：passages 來自內建的 core.compose.chunks，其他四個來自 core.compose.graphrag。內建切塊的段落沒有 key，所以 passages 不能被別的部件指到。實體的點以 refs 指到提到它的表格列與出現的文件檔，群摘要以 refs 指到它涉及的實體。</aside>
+</section>
+
+<section data-sec="4">
+  <h2>GraphRAG 的實體來自代號規則，邊來自同一行，群來自每一頁</h2>
+<pre class="code">    for r in pages:
+        src, page = where(r)
+        seen, together, nrow = {}, [], 0
+        for line in (l.strip() for l in r["payload"]["text"].splitlines()):
+            ents = <b>entities</b>(line, kinds, terms)
+            for key, kind, code in ents:
+                n = nodes.setdefault(key, {"kind": kind, "code": code, "support": {}, "docs": set(), "rows": set()})
+                …
+            for a, b in combinations([k for k, _, _ in ents], 2):
+                <b>co</b>.setdefault((a, b), {})[r["id"]] = sup(r)
+            if len(ents) &gt; 1:
+                together.append(line)
+        for t in <b>tables</b>(r):
+            cols = <b>column_names</b>(t["headers"], FIXED)
+            for values in t["rows"]:
+                nrow += 1
+                row_key = f"{src}/p{page}/r{nrow}"
+                rows.append((row_key, table_name(t["headers"]), dict(zip(FIXED, (src, page))) | dict(zip(cols, values)),
+                             dict(zip(cols, t["headers"])), r))
+                …
+        if len(seen) &gt; 1:
+            <b>groups</b>.append((src, page, r, seen, together))</pre>
+  <table class="d">
+    <tr><th>規則</th><th>鍵的格式</th><th>實例</th></tr>
+    <tr><td>實體：以連字號分段、同時含大寫字母與數字的代號，加上設定 <code>terms</code> 的詞。種類由第一段查 <code>kinds</code></td><td class="m">&lt;種類&gt;:&lt;代號&gt;</td><td class="m">tool:EX-07、lot:LT-24107、part:O-ring</td></tr>
+    <tr><td>邊 <code>co_occurs</code>：兩個實體出現在同一行。邊 <code>mentioned_in</code>：實體 → 文件</td><td class="m">（邊沒有鍵）</td><td class="m">lot:LT-24107 → rule:R-117</td></tr>
+    <tr><td>表格列：表頭相同的表併成一張 <code>tbl_&lt;表頭雜湊&gt;</code>。中文表頭的欄名加雜湊</td><td class="m">&lt;來源&gt;/p&lt;頁&gt;/r&lt;序&gt;</td><td class="m">v_25bcdd02a30c/p4/r2、批號 → h_1efbb1</td></tr>
+    <tr><td>群：一頁提到兩個以上實體時成一群，摘要拼接原文</td><td class="m">community:&lt;來源&gt;/p&lt;頁&gt;</td><td class="m">community:v_2a21a8d9ff4a/p1</td></tr>
+  </table>
+  <p class="src">程式：<code>plugins/compose_graphrag/__init__.py</code> 第 35–61 行（「…」為節錄）、<code>packages/kmp-sdk/src/kmp/compose.py</code> 的 <code>entities</code>、<code>column_names</code>。</p>
+  <aside class="notes">全部是規則，不呼叫 model。每一行文字找一次實體，同一行出現的兩兩成一條 co_occurs 邊。頁單元帶的表格每個資料列成一筆 core/row@0，欄名由 column_names 轉出，原表頭存成 labels。提到兩個以上實體的頁成一群，摘要是實體清單加最多三行同時提到多個實體的原文。實體與群的規則在 kmp.compose，三個 Compose 共用，因為 plugin 之間不能互相 import。</aside>
+</section>
+
+<section data-sec="4">
+  <h2>entities 是 nodes 與 edges 兩張表，attributes 的欄註解保留原表頭</h2>
+  <div class="cols n">
+    <div>
+      <div class="lbl">entities · <span>dp_3591cf44de95_f385d95fff.nodes</span></div>
+      <table class="d">
+        <tr><th>key</th><th>kind</th><th>props</th></tr>
+        <tr><td class="m">doc:v_25bcdd02a30c</td><td class="m">document</td><td class="m">{"title": "蝕刻機台 EX-07 腔體壓力異常分析"}</td></tr>
+        <tr><td class="m">lot:LT-24107</td><td class="m">lot</td><td class="m">{"code": "LT-24107"}</td></tr>
+        <tr><td class="m">tool:EX-07</td><td class="m">tool</td><td class="m">{"code": "EX-07"}</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">entities · <span>…edges</span></div>
+      <table class="d">
+        <tr><th>from</th><th>to</th><th>kind</th></tr>
+        <tr><td class="m">lot:LT-24107</td><td class="m">recipe:PLY-ET-03</td><td class="m">co_occurs</td></tr>
+        <tr><td class="m">lot:LT-24107</td><td class="m">report:8D-2026-0412</td><td class="m">co_occurs</td></tr>
+        <tr><td class="m">lot:LT-24107</td><td class="m">rule:R-117</td><td class="m">co_occurs</td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em">點的 refs 不在 nodes，而在同一個 schema 的 <code>items.refs</code>。邊：co_occurs 22 條、mentioned_in 21 條。</p>
+    </div>
+    <div>
+      <div class="lbl">attributes · <span>\d+ dp_3591cf44de95_35be22b487.t_tbl_55a617ae</span></div>
+      <table class="d">
+        <tr><th>Column</th><th>Type</th><th>Description（欄註解）</th></tr>
+        <tr><td class="m">rid</td><td class="m">text</td><td><i>主鍵，參照 items(rid)</i></td></tr>
+        <tr><td class="m">page</td><td class="m">bigint</td><td></td></tr>
+        <tr><td class="m">source</td><td class="m">text</td><td></td></tr>
+        <tr class="hl"><td class="m">h_1efbb1</td><td class="m">text</td><td>批號</td></tr>
+        <tr class="hl"><td class="m">h_62eb06</td><td class="m">text</td><td>良率</td></tr>
+        <tr class="hl"><td class="m">h_b6fed9</td><td class="m">text</td><td>日期</td></tr>
+        <tr class="hl"><td class="m">h_d1843c</td><td class="m">text</td><td>缺陷數</td></tr>
+        <tr class="hl"><td class="m">h_dccdc0</td><td class="m">text</td><td>處置</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">select … limit 3</div>
+      <table class="d">
+        <tr><th>page</th><th>source</th><th>h_1efbb1</th><th>h_62eb06</th><th>h_b6fed9</th><th>h_d1843c</th><th>h_dccdc0</th></tr>
+        <tr><td class="m">4</td><td class="m">v_25bcdd02a30c</td><td class="m">LT-24091</td><td class="m">91.2%</td><td class="m">10/02</td><td class="m">51</td><td>放行</td></tr>
+        <tr><td class="m">4</td><td class="m">v_25bcdd02a30c</td><td class="m">LT-24107</td><td class="m">88.5%</td><td class="m">10/09</td><td class="m">58</td><td>重工</td></tr>
+        <tr><td class="m">4</td><td class="m">v_25bcdd02a30c</td><td class="m">LT-24122</td><td class="m">95.8%</td><td class="m">10/16</td><td class="m">23</td><td>放行</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="src">資料：<code>psql</code> 查 <code>nodes</code>、<code>edges</code>、<code>\d+</code> 與 <code>select * from … order by page, h_1efbb1 limit 3</code>。</p>
+  <aside class="notes">關係圖不另引進圖資料庫，點與邊就是 PostgreSQL 的兩張表，traverse 是遞迴 CTE，最多走 5 步。表格部件每張表一個 t_ 開頭的表，欄名是安全欄名，原表頭存成 PostgreSQL 的欄註解，describe 會以 label 回傳。值一律是文字，沒有轉成數字。</aside>
+</section>
+
+<section data-sec="4">
+  <h2>communities 與 passages 各是一個 Milvus collection，sources 是 MinIO 前綴下的 Markdown 檔</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">communities · <span>collection dp_3591cf44de95_294544c106（12 列）</span></div>
+<pre class="code">id          p_3591cf44de95/a-15173dfc
+key         community:v_25bcdd02a30c/p9
+text        蝕刻機台 EX-07 腔體壓力異常分析／「後續行動」，涉及：
+            part O-ring、tool EX-05、tool EX-06。同一行出現：
+            「項目: EX-05、EX-06 比照檢查 | 負責單位: 設備課 | 期限: 12/19」。
+lineage_ids [p_3591cf44de95/a-15173dfc, v_25bcdd02a30c/u-48cc8b97,
+             v_25bcdd02a30c/n-d63a75eb, …]（6 個）
+meta        {"envelope": {item_id, content{key, part, refs, text},
+              classification, source_project, review, state,
+              locators}, "lineage": {…}}</pre>
+      <div class="lbl" style="margin-top:.6em">passages · <span>collection dp_3591cf44de95_855c6f36fd（19 列）</span></div>
+<pre class="code">id          p_3591cf44de95/a-055c40fc
+key         null
+text        各機台良率比較
+            EX-07 更換後良率回到與其他機台相同的水準
+            EX-05、EX-06 沒有明顯變化
+meta        {"envelope": {…, content{text, unit}}, …}</pre>
+    </div>
+    <div>
+      <div class="lbl">兩個 collection 共同的索引 · <span>pymilvus</span></div>
+<pre class="code">function  bm25: text → sparse
+index     sparse  SPARSE_INVERTED_INDEX  metric BM25
+analyzer  {"type": "chinese"}</pre>
+      <div class="lbl" style="margin-top:.6em">sources · <span>MinIO dp-3591cf44de95/artifacts/aa823b415e/</span></div>
+<pre class="code">index.json             39501
+v_25bcdd02a30c.md       2341
+v_2a21a8d9ff4a.md      10173</pre>
+      <div class="lbl" style="margin-top:.6em">v_25bcdd02a30c.md 的開頭</div>
+<pre class="code"># 蝕刻機台 EX-07 腔體壓力異常分析
+
+## 第 1 頁
+
+蝕刻機台 EX-07 腔體壓力異常分析
+範例科技　製程整合部　2026-11-20
+虛構範例資料，僅供系統測試
+
+## 第 2 頁
+…</pre>
+    </div>
+  </div>
+  <p class="src">資料：以 repo 的用戶端（<code>kmp_platform.config.milvus()</code>、<code>s3()</code>）查 <code>describe_collection</code>、<code>query(limit=3)</code>、<code>list_objects</code>、<code>get_object</code>。</p>
+  <aside class="notes">檢索索引一段一列。查詢時的回傳直接取 meta 裡的 envelope，再補上分數。passages 是內建切塊，content 只有 text 與 unit，沒有 key。sources 每份文件一個 Markdown 檔，檔名用來源版本 id，因為 Compose 看不到原始檔名。index.json 記每個檔的 rid、lineage_ids、refs 等平台欄位。</aside>
+</section>
+
+<section data-sec="4">
+  <h2>一次 GraphRAG 查詢：先檢索群摘要，再沿 refs 到實體，最後走關係圖與表格</h2>
+<pre class="code"><i>每個請求都帶 "artifact": "graphrag-demo/graphrag"，以下省略。回傳只列出一筆，長的內容以「…」截斷。</i>
+
+<b>① &gt;&gt;&gt; search</b> {"part": "communities", "text": "O-ring 更換週期", "top_k": 3}
+  {"item_id": "p_3591cf44de95/a-36371692", "score": 3.3757…, "content": {"key": "community:v_2a21a8d9ff4a/p1", "part": "communities",
+   "refs": [{"key": "alarm:ALM-2031", "part": "entities"}, {"key": "lot:LT-24107", "part": "entities"}, …]}}         …共 3 筆
+
+<b>② &gt;&gt;&gt; follow</b> {"part": "communities", "item_id": "p_3591cf44de95/a-36371692", "to": "entities"}
+  {"item_id": "p_3591cf44de95/a-1f1e7960", "content": {"key": "lot:LT-24107", "kind": "lot", "props": {"code": "LT-24107"}},
+   "refs": [{"key": "v_25bcdd02a30c/p4/r2", "part": "attributes"}, {"key": "v_2a21a8d9ff4a/p1/r1", "part": "attributes"}, …]}   …共 11 筆
+
+<b>③ &gt;&gt;&gt; traverse</b> {"part": "entities", "start": "lot:LT-24107", "direction": "both"}
+  {"item_id": "p_3591cf44de95/a-3cc981ab", "depth": 1, "content": {"from": "lot:LT-24107", "to": "tool:EX-07", "kind": "co_occurs", "props": {}},
+   "locators": [{"kind": "slide", "page": 1, "source": "v_2a21a8d9ff4a"}]}                                                …共 13 筆
+
+<b>④ &gt;&gt;&gt; follow</b> {"part": "entities", "item_id": "p_3591cf44de95/a-1f1e7960", "to": "attributes"}
+  {"item_id": "p_3591cf44de95/a-393b5b16", "content": {"table": "tbl_55a617ae", "values": {"page": 4, "source": "v_25bcdd02a30c",
+   "h_1efbb1": "LT-24107", "h_62eb06": "88.5%", "h_b6fed9": "10/09", "h_d1843c": "58", "h_dccdc0": "重工"}}}             …共 4 筆
+
+<b>⑤ &gt;&gt;&gt; select</b> {"part": "attributes", "table": "tbl_55a617ae", "where": [["h_1efbb1", "contains", "LT-"]], "limit": 3}
+  {"status": "ok", "next_offset": 3}  {"content": {"values": {"h_1efbb1": "LT-24091", "h_62eb06": "91.2%", …}}}           …共 3 筆</pre>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e.py</code> 的輸出（2026-12-10，graphrag-demo/graphrag@2026-12-10.1）。欄名 <code>h_1efbb1</code> 是在 <code>describe</code> 的結果裡以 label「批號」找到的。</p>
+  <aside class="notes">示範腳本的查詢順序就是 GraphRAG 的典型用法。先用一句話檢索群摘要，第一筆是 sample-02 第 1 頁那一群。沿它的 refs 拿到 11 個實體，其中有批號 LT-24107。從這個點往兩個方向走一步得到 13 筆點與邊。再沿點的 refs 拿到提到它的 4 個表格列。最後一步直接下條件查批號表，有下一頁時回傳 next_offset。</aside>
+</section>
+
+<!-- ============ 5 OKF ============ -->
+
+<section data-sec="5">
+  <h2>OKF 以 bundle 的 Markdown 目錄為主體，另外三個部件都指回 bundle 的檔</h2>
+  <svg class="fig" viewBox="0 0 1200 400" role="img" aria-label="OKF 的四個部件與 refs">
+    <rect class="box" x="0" y="20" width="320" height="150" rx="10"/>
+    <use href="#i-gra" x="16" y="34" width="34" height="34"/>
+    <text class="t" x="62" y="60">links</text>
+    <text class="s" x="16" y="96">graph · PostgreSQL</text>
+    <text x="16" y="126">18 個點、86 條 links_to</text>
+    <text class="s" x="16" y="154">走概念之間的連結</text>
+    <rect class="box" x="0" y="230" width="320" height="150" rx="10"/>
+    <use href="#i-ret" x="16" y="244" width="34" height="34"/>
+    <text class="t" x="62" y="270">search</text>
+    <text class="s" x="16" y="306">retrieval · Milvus · part: search</text>
+    <text x="16" y="336">18 段：每個概念一段</text>
+    <text class="s" x="16" y="364">不知從哪一層讀起時先找</text>
+    <rect class="hi" x="440" y="20" width="340" height="360" rx="10"/>
+    <use href="#i-fil" x="456" y="34" width="34" height="34"/>
+    <text class="t" x="502" y="60">bundle</text>
+    <text class="s" x="456" y="96">files · MinIO</text>
+    <text x="456" y="126">29 個檔</text>
+    <text class="tf" x="456" y="166">index.md</text>
+    <text class="tf" x="456" y="190">├ alarm/  index.md、ALM-2031.md</text>
+    <text class="tf" x="456" y="214">├ documents/  index.md、v_….md ×2</text>
+    <text class="tf" x="456" y="238">├ lot/  index.md、LT-….md ×5</text>
+    <text class="tf" x="456" y="262">├ …（parameter、part、procedure、</text>
+    <text class="tf" x="456" y="286">│    recipe、report、rule）</text>
+    <text class="tf" x="456" y="310">└ tool/  index.md、EX-05…EX-08.md</text>
+    <text class="s" x="456" y="350">逐層讀：list、read</text>
+    <rect class="box" x="900" y="120" width="300" height="160" rx="10"/>
+    <use href="#i-rdb" x="916" y="134" width="34" height="34"/>
+    <text class="t" x="962" y="160">catalog</text>
+    <text class="s" x="916" y="196">rdb · PostgreSQL</text>
+    <text x="916" y="226">concepts 表 18 列</text>
+    <text class="s" x="916" y="256">依類型篩選、計數</text>
+    <path class="la" d="M322,95 H436"/><text class="a" x="330" y="84" style="font-size:16px">refs：概念檔</text>
+    <path class="la" d="M322,305 H436"/><text class="a" x="330" y="294" style="font-size:16px">refs：概念檔</text>
+    <path class="la" d="M898,200 H784"/><text class="a" x="790" y="188" style="font-size:16px">refs</text>
+  </svg>
+  <p class="cap"><b>為什麼這樣分</b>：OKF 本身就是檔案目錄，一檔一概念，所以主體放檔案目錄。概念檔之間的連結沒有型別，存成關係圖才能 <code>traverse</code>。不知道從哪讀起時先用文字找，要依類型挑概念時用表格。</p>
+  <p class="src">筆數：e2e.py 的 <code>describe</code>，<code>links</code> 的 <code>select kind, count(*) from nodes / edges</code>，MinIO 的 <code>list_objects</code>（29 個檔加 <code>index.json</code>）。</p>
+  <aside class="notes">四個部件用同一個鍵：概念 id，例如 tool:EX-06、doc:來源 id。bundle 的鍵是路徑。links 的點、search 的段、catalog 的列都以 refs 指到 bundle 的概念檔。各層的 index.md 也以 refs 指到它下一層的檔，所以 list 與 read 就是逐層閱讀。</aside>
+</section>
+
+<section data-sec="5">
+  <h2>OKF 把每份文件與每個實體各寫成一個概念檔，概念檔裡的連結就是 links 的邊</h2>
+<pre class="code">    for src, rs in docs.items():
+        concepts[f"<b>doc:{src}</b>"] = {"type": "document", "title": title[src], "path": f"documents/{src}.md", "pages": rs,
+                                  "links": sorted({k for k, e in ents.items() if any(where(r)[0] == src for r, _ in e["lines"])})}
+    for key, e in ents.items():
+        rs = list({r["id"]: r for r, _ in e["lines"]}.values())
+        concepts[<b>key</b>] = {"type": e["kind"], "title": e["code"], "path": f"{e['kind']}/{e['code'].replace('/', '_')}.md", "pages": rs,
+                         "links": sorted(e["related"]) + sorted({f"doc:{where(r)[0]}" for r in rs})}
+    …
+    for key, c in concepts.items():
+        file = [{"part": "bundle", "key": c["path"]}]
+        s = sup(c["pages"])
+        out.append(Draft("<b>core/file@0</b>", {"path": c["path"], "media_type": "text/markdown", "text": c["text"]}, s))
+        out.append(Draft("<b>core/graph.node@0</b>", {"key": key, "kind": c["type"], "props": {"title": c["title"], "path": c["path"]},
+                                               "refs": file}, s))
+        for to in c["links"]:
+            out.append(Draft("<b>core/graph.edge@0</b>", {"from": key, "to": to, "kind": "links_to", "props": {}}, s))
+        …
+        out.append(Draft("<b>core/chunk@0</b>", {"part": "search", "key": key, "text": text, "refs": file}, s))
+        out.append(Draft("<b>core/row@0</b>", {"table": "concepts", "key": key, "refs": file, "values": {
+            "id": key, "type": c["type"], "title": c["title"], "path": c["path"], "sources": len({where(r)[0] for r in c["pages"]}),
+            "pages": len(c["pages"]), "links": len(c["links"])},
+            "labels": {"sources": "來源文件數", "pages": "頁數", "links": "連到的概念數"}}, s))</pre>
+  <table class="d">
+    <tr><th>規則</th><th>結果（兩份樣本）</th></tr>
+    <tr><td>每份文件一個概念（type <code>document</code>），每個實體一個概念（type 是實體的種類）</td><td>18 個概念：2 份文件、5 個批號、4 台機台，以及 alarm、parameter、part、procedure、recipe、report、rule 各 1 個</td></tr>
+    <tr><td>概念的連結＝同一行出現的實體＋出現的文件</td><td>86 條 <code>links_to</code></td></tr>
+  </table>
+  <p class="src">程式：<code>plugins/compose_okf/__init__.py</code> 第 50–56、85–102 行（「…」為節錄）。實體的規則與 GraphRAG 相同（<code>kmp.compose.mentions</code>）。</p>
+  <aside class="notes">一個概念產生五筆紀錄：概念檔、links 的點、每個連結一條邊、search 的一段、catalog 的一列，五筆都帶同一個 support。各層的 index.md 另外產生。設計紀錄 D50 建議 OKF 取材於 Synthesize 的知識，這個專案還沒有 Synthesize，所以退一步用實體當概念。</aside>
+</section>
+
+<section data-sec="5">
+  <h2>概念檔是 JSON frontmatter 加 Markdown，表格用原表頭，每段原文帶註腳</h2>
+  <div class="cols w">
+    <div>
+      <div class="lbl">tool/EX-08.md · <span>dp-3591cf44de95/artifacts/785a3f78e5/</span></div>
+<pre class="code sm">---
+type: "tool"
+title: "EX-08"
+sources: [{"id": "v_2a21a8d9ff4a", "title": "EX-07 CH-B Pressure OOC — RCA &amp; CA Summary", "pages": [9]}]
+generated: {"by": "core.compose.okf"}
+x-kmp-id: "tool:EX-08"
+---
+
+# EX-08
+
+tool。出現在 1 份文件、1 頁。
+
+## 原文
+
+- 「• PFA 確認 gate oxide 完整，#07 rework 可行；EX-06 leak rate 3.4 持續上升，W47 PM 更換不再延後；EX-08（O-ring age 1 個月）作為 reference」[^v_2a21a8d9ff4a-p9]
+
+## 表格（〈EX-07 CH-B Pressure OOC — RCA &amp; CA Summary〉第 9 頁）[^v_2a21a8d9ff4a-p9]
+
+| Tool | Leak rate (mTorr/10 min) / W41 | Leak rate (mTorr/10 min) / W42 | … | Leak rate (mTorr/10 min) / W45 |
+|---|---|---|---|---|---|
+| EX-08 | 1.0 | 1.0 | 1.1 | 1.1 | 1.1 |
+
+## 相關概念（同一行出現）
+
+- [O-ring](../part/O-ring.md)（part）
+- [EX-06](../tool/EX-06.md)（tool）
+
+## 出處
+
+- [EX-07 CH-B Pressure OOC — RCA &amp; CA Summary](../documents/v_2a21a8d9ff4a.md)：第 9 頁
+
+[^v_2a21a8d9ff4a-p9]: 〈EX-07 CH-B Pressure OOC — RCA &amp; CA Summary〉第 9 頁（v_2a21a8d9ff4a）</pre>
+    </div>
+    <div>
+      <div class="lbl">index.md · <span>根目錄</span></div>
+<pre class="code sm">---
+okf_version: "0.3"
+generated: {"by": "core.compose.okf"}
+---
+
+# 知識目錄
+
+由 2 份文件以規則導出：每份文件一個概念、每個實體一個概念。
+
+- [alarm/](alarm/index.md)：1 個概念
+- [documents/](documents/index.md)：2 個概念
+- [lot/](lot/index.md)：5 個概念
+- [parameter/](parameter/index.md)：1 個概念
+- [part/](part/index.md)：1 個概念
+- [procedure/](procedure/index.md)：1 個概念
+- [recipe/](recipe/index.md)：1 個概念
+- [report/](report/index.md)：1 個概念
+- [rule/](rule/index.md)：1 個概念
+- [tool/](tool/index.md)：4 個概念</pre>
+      <div class="lbl" style="margin-top:.6em">tool/index.md</div>
+<pre class="code sm"># tool
+
+- [EX-05](EX-05.md)
+- [EX-06](EX-06.md)
+- [EX-07](EX-07.md)
+- [EX-08](EX-08.md)</pre>
+    </div>
+  </div>
+  <p class="src">資料：以 <code>s3().get_object</code> 讀 bundle 位置下的檔（原樣，表格的 W42–W44 三欄表頭以「…」省略）。</p>
+  <aside class="notes">frontmatter 的值以 JSON 寫，JSON 是 YAML 的子集，所以不必另外處理跳脫。表格以 Markdown 表格列出，表頭用原表頭，頁文字裡由表格寫成的那幾行不再列進原文。根目錄 index.md 的 frontmatter 標明 okf_version 0.3。這些寫法是照設計紀錄 3.4 對 v0.3 的摘要決定的，沒有對照規格原文。</aside>
+</section>
+
+<section data-sec="5">
+  <h2>links、catalog、search 都以概念 id 為鍵，各自用 refs 指回同一個概念檔</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">links · <span>dp_3591cf44de95_6bb8ff12cc.nodes ⋈ items</span></div>
+      <table class="d">
+        <tr><th>key</th><th>kind</th><th>props</th><th>items.refs</th></tr>
+        <tr><td class="m">tool:EX-08</td><td class="m">tool</td><td class="m">{"path": "tool/EX-08.md", "title": "EX-08"}</td><td class="m">[{"key": "tool/EX-08.md", "part": "bundle"}]</td></tr>
+        <tr><td class="m">doc:v_2a21a8d9ff4a</td><td class="m">document</td><td class="m">{"path": "documents/v_2a21a8d9ff4a.md", "title": "EX-07 CH-B Pressure OOC — RCA &amp; CA Summary"}</td><td class="m">[{"key": "documents/v_2a21a8d9ff4a.md", "part": "bundle"}]</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">links · <span>…edges where from = 'tool:EX-08'</span></div>
+      <table class="d">
+        <tr><th>from</th><th>to</th><th>kind</th></tr>
+        <tr><td class="m">tool:EX-08</td><td class="m">part:O-ring</td><td class="m">links_to</td></tr>
+        <tr><td class="m">tool:EX-08</td><td class="m">tool:EX-06</td><td class="m">links_to</td></tr>
+        <tr><td class="m">tool:EX-08</td><td class="m">doc:v_2a21a8d9ff4a</td><td class="m">links_to</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">search · <span>collection dp_3591cf44de95_928fca87d9（18 列）</span></div>
+<pre class="code sm">key   tool:EX-05
+text  EX-05（tool）。出現在：蝕刻機台 EX-07 腔體壓力異常分析、EX-07 CH-B Pressure OOC — RCA &amp; CA Summary。
+      相關：CH_PRESS、O-ring、EX-06、EX-07。
+      EX-05、EX-06 沒有明顯變化 …
+meta  content: {key, part: "search", refs: [{"key": "tool/EX-05.md", "part": "bundle"}], text}</pre>
+    </div>
+    <div>
+      <div class="lbl">catalog · <span>\d+ dp_3591cf44de95_e933287ccc.t_concepts</span></div>
+      <table class="d">
+        <tr><th>Column</th><th>Type</th><th>Description（欄註解）</th></tr>
+        <tr><td class="m">id、path、type、title</td><td class="m">text</td><td></td></tr>
+        <tr class="hl"><td class="m">links</td><td class="m">bigint</td><td>連到的概念數</td></tr>
+        <tr class="hl"><td class="m">pages</td><td class="m">bigint</td><td>頁數</td></tr>
+        <tr class="hl"><td class="m">sources</td><td class="m">bigint</td><td>來源文件數</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">select … limit 3</div>
+      <table class="d">
+        <tr><th>id</th><th>path</th><th>type</th><th>links</th><th>pages</th><th>sources</th></tr>
+        <tr><td class="m">doc:v_25bcdd02a30c</td><td class="m">documents/v_25bcdd02a30c.md</td><td class="m">document</td><td>9</td><td>9</td><td>1</td></tr>
+        <tr><td class="m">doc:v_2a21a8d9ff4a</td><td class="m">documents/v_2a21a8d9ff4a.md</td><td class="m">document</td><td>12</td><td>10</td><td>1</td></tr>
+        <tr><td class="m">tool:EX-05</td><td class="m">tool/EX-05.md</td><td class="m">tool</td><td>6</td><td>7</td><td>2</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="src">資料：<code>psql</code> 查 links 的 <code>nodes</code>、<code>edges</code>，catalog 的 <code>\d+</code> 與 <code>select * from t_concepts where type in ('tool','document') order by id limit 3</code>，pymilvus 查 search 的 collection。</p>
+  <aside class="notes">tool:EX-08 連到三個概念：同一行出現的 O-ring 與 EX-06，以及出現的文件。這三條邊與概念檔「相關概念」和「出處」兩段裡的連結一一對應。catalog 的數字欄帶中文顯示名稱，存在欄註解裡。</aside>
+</section>
+
+<section data-sec="5">
+  <h2>一次 OKF 查詢：逐層讀目錄，或先檢索再沿 refs 打開概念檔</h2>
+<pre class="code"><i>每個請求都帶 "artifact": "graphrag-demo/okf"，以下省略。回傳只列出一兩筆，長的內容以「…」截斷。</i>
+
+<b>① &gt;&gt;&gt; list</b> {"part": "bundle"}
+  {"content": {"path": "alarm", "kind": "dir", "files": 2}}
+  {"item_id": "p_3591cf44de95/a-c8160426", "content": {"path": "index.md", "media_type": "text/markdown", "size": 599},
+   "refs": [{"key": "alarm/index.md", "part": "bundle"}, {"key": "documents/index.md", "part": "bundle"}, …]}               …共 11 筆
+
+<b>② &gt;&gt;&gt; read</b> {"part": "bundle", "path": "tool/index.md"}
+  {"content": {"path": "tool/index.md", "media_type": "text/markdown",
+   "text": "# tool\n\n- [EX-05](EX-05.md)\n- [EX-06](EX-06.md)\n- [EX-07](EX-07.md)\n- [EX-08](EX-08.md)\n", "offset": 0, "total": 88}}
+
+<b>③ &gt;&gt;&gt; search</b> {"part": "search", "text": "EX-06", "top_k": 3}
+  {"item_id": "p_3591cf44de95/a-028045ea", "score": 1.8337…, "content": {"key": "tool:EX-05", …}}
+  {"item_id": "p_3591cf44de95/a-b798abbc", "score": 1.8301…, "content": {"key": "tool:EX-06", "refs": [{"key": "tool/EX-06.md", "part": "bundle"}], …}}
+
+<b>④ &gt;&gt;&gt; follow</b> {"part": "search", "item_id": "p_3591cf44de95/a-b798abbc", "to": "bundle"}
+  {"item_id": "p_3591cf44de95/a-08efcfca", "content": {"path": "tool/EX-06.md", "media_type": "text/markdown", "size": 3436}}
+
+<b>⑤ &gt;&gt;&gt; traverse</b> {"part": "links", "start": "tool:EX-06", "direction": "out", "node_kinds": ["tool", "part"]}
+  {"depth": 1, "content": {"from": "tool:EX-06", "to": "part:O-ring", "kind": "links_to", "props": {}}}                    …共 9 筆
+
+<b>⑥ &gt;&gt;&gt; select</b> {"part": "catalog", "table": "concepts", "group_by": ["type"], "aggregate": [{"fn": "count", "as": "concepts"}], …}
+  {"content": {"table": "concepts", "group": {"type": "lot"}, "values": {"concepts": 5}, "rows": 5}}                      …共 10 筆</pre>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e.py</code> 的 OKF 段輸出（graphrag-demo/okf@2026-12-10.1）。</p>
+  <aside class="notes">OKF 有兩種讀法。逐層讀：list 根目錄得到各類型的目錄與 index.md，再 read 某一層的 index.md。檢索：以 EX-06 查，第一筆是 EX-05，因為 BM25 把代號拆開了，示範腳本挑鍵相符的那一筆再往下走。沿 refs 拿到概念檔的路徑，再沿 links 走到相關概念。依類型計數用 catalog。</aside>
+</section>
+
+<!-- ============ 5 AAS ============ -->
+
+<section data-sec="6">
+  <h2>AAS 以 structure 的資產階層為主體，屬性值另放表格，說明與 aas.json 放檔案</h2>
+  <svg class="fig" viewBox="0 0 1200 400" role="img" aria-label="AAS 的四個部件與 refs">
+    <rect class="box" x="0" y="20" width="320" height="150" rx="10"/>
+    <use href="#i-ret" x="16" y="34" width="34" height="34"/>
+    <text class="t" x="62" y="60">descriptions</text>
+    <text class="s" x="16" y="96">retrieval · Milvus · part: descriptions</text>
+    <text x="16" y="126">19 段：5 資產、14 子模型</text>
+    <text class="s" x="16" y="154">用文字找到資產</text>
+    <rect class="box" x="0" y="230" width="320" height="150" rx="10"/>
+    <use href="#i-fil" x="16" y="244" width="34" height="34"/>
+    <text class="t" x="62" y="270">documents</text>
+    <text class="s" x="16" y="306">files · MinIO</text>
+    <text x="16" y="336">6 個檔：assets/*.md、aas.json</text>
+    <text class="s" x="16" y="364">給人讀，也給 AAS 工具讀</text>
+    <rect class="hi" x="440" y="20" width="340" height="360" rx="10"/>
+    <use href="#i-gra" x="456" y="34" width="34" height="34"/>
+    <text class="t" x="502" y="60">structure</text>
+    <text class="s" x="456" y="96">graph · PostgreSQL</text>
+    <text x="456" y="126">70 個點、89 條邊</text>
+    <rect class="box" x="470" y="150" width="280" height="40" rx="6"/><text class="tf" x="484" y="176">shell  aas:EX-08</text>
+    <rect class="box" x="500" y="214" width="250" height="40" rx="6"/><text class="tf" x="514" y="240">submodel  sm:EX-08/ReportData</text>
+    <rect class="box" x="530" y="278" width="220" height="40" rx="6"/><text class="tf" x="544" y="304">property  el:EX-08/…/w41</text>
+    <path class="ln" d="M486,192 V234 H498"/><path class="ln" d="M516,256 V298 H528"/>
+    <text class="s" x="456" y="352">has_submodel → has_element</text>
+    <rect class="box" x="900" y="120" width="300" height="160" rx="10"/>
+    <use href="#i-rdb" x="916" y="134" width="34" height="34"/>
+    <text class="t" x="962" y="160">properties</text>
+    <text class="s" x="916" y="196">rdb · PostgreSQL</text>
+    <text x="916" y="226">properties 表 30 列</text>
+    <text class="s" x="916" y="256">跨資產比較屬性值</text>
+    <path class="la" d="M322,95 H436"/><text class="a" x="379" y="84" text-anchor="middle" style="font-size:15px">refs</text><text class="a" x="379" y="116" text-anchor="middle" style="font-size:15px">資產或子模型</text>
+    <path class="la" d="M436,305 H324"/><text class="a" x="379" y="294" text-anchor="middle" style="font-size:15px">refs：說明檔</text><text class="a" x="379" y="326" text-anchor="middle" style="font-size:15px">與 aas.json</text>
+    <path class="lb" d="M784,200 H896"/><text class="a" x="790" y="188" style="font-size:16px">refs 互指</text>
+  </svg>
+  <p class="cap"><b>為什麼這樣分</b>：AAS 本身是「外殼 → 子模型 → 元素」的階層，存成關係圖才能由資產走到元素。跨資產比較屬性值要篩選與聚合，放表格。給人讀的說明與給工具讀的 JSON 放檔案。不知道資產代號時先用文字找。</p>
+  <p class="src">筆數：<code>structure</code> 的 <code>select kind, count(*) from nodes / edges</code>（點：property 30、reference 16、submodel 14、shell 5、file 5）、e2e.py 的 <code>describe</code>。</p>
+  <aside class="notes">資產是種類在設定 assets 裡的實體，預設是機台 tool 與零件 part，兩份樣本得到 5 個資產。每個資產最多三個子模型：ReportData 放屬性，Documentation 放說明檔，Relations 放指到其他資產的參照。屬性點以 refs 指到 properties 的列，列也以 refs 指回屬性點。</aside>
+</section>
+
+<section data-sec="6">
+  <h2>AAS 的屬性只取兩種寫法：第一格是資產代號的表格列，以及「名稱: 代號=數字」的一行</h2>
+<pre class="code">PAIRS = re.compile(r"^(?P&lt;name&gt;[^:：=]+)[:：]\s*(?P&lt;pairs&gt;[A-Z0-9-]+=-?\d+(?:\.\d+)?(?:\s*,\s*[A-Z0-9-]+=-?\d+(?:\.\d+)?)*)$")
+…
+    found = {e["code"]: e | {"key": k} for k, e in mentions(pages, kinds, terms).items() if e["kind"] in <b>assets</b>}
+    …
+    for r in pages:
+        src, page = where(r)
+        for t in tables(r):
+            for row in t["rows"]:
+                code = next((c for c in found if row and <b>re.fullmatch(rf"{re.escape(c)}(?:\s*/\s*\w+)?", row[0])</b>), None)
+                for head, value in zip(t["headers"][1:], row[1:]):
+                    if code and value:
+                        props[code].append({"name": head, "value": value, "source": src, "page": page, "context": f"表格，{head_of(r)}", "r": r})
+        for line in (l.strip() for l in r["payload"]["text"].splitlines()):
+            if m := <b>PAIRS.match(line)</b>:
+                for pair in m["pairs"].split(","):
+                    code, value = (x.strip() for x in pair.split("="))
+                    if code in found and CODE.fullmatch(code):
+                        props[code].append({"name": m["name"].strip(), "value": value, "source": src, "page": page, "context": f"文中，{head_of(r)}", "r": r})</pre>
+  <table class="d">
+    <tr><th>寫法</th><th>樣本裡的實例</th><th>得到的屬性</th></tr>
+    <tr><td>表格列，第一格是資產代號（可帶「/ 腔體」）</td><td class="m">EX-08 | 1.0 | 1.0 | 1.1 | 1.1 | 1.1（漏率表）</td><td class="m">leak_rate_mtorr_10_min_w41 = 1.0（unit mTorr/10 min）…</td></tr>
+    <tr><td>文中一行「名稱: 代號=數字, …」</td><td class="m">Before (W41): EX-05=96.1, EX-06=95.8, EX-07=88.5</td><td class="m">before_w41 = 95.8（EX-06）…</td></tr>
+  </table>
+  <p class="src">程式：<code>plugins/compose_aas/__init__.py</code> 第 29、49、54–67 行（「…」為節錄）。valueType：數字為 <code>xs:double</code>，其他為 <code>xs:string</code>。單位只在括號裡出現設定 <code>units</code> 列的單位時才填。</p>
+  <aside class="notes">取不到就沒有，不推測。O-ring 文中有「使用 5.5 個月」「compression 由 18% 降至 9%」，但不是這兩種寫法，所以 O-ring 沒有屬性。idShort 是表頭的安全欄名，與 GraphRAG 的欄名用同一個 column_names。semanticId 一律留空。</aside>
+</section>
+
+<section data-sec="6">
+  <h2>properties 每個屬性一列，欄註解保留 AAS 的欄名與原表頭</h2>
+  <div class="cols n">
+    <div>
+      <div class="lbl">\d+ <span>dp_3591cf44de95_cee5985137.t_properties</span></div>
+      <table class="d">
+        <tr><th>Column</th><th>Type</th><th>Description（欄註解）</th></tr>
+        <tr><td class="m">rid</td><td class="m">text</td><td></td></tr>
+        <tr class="hl"><td class="m">name</td><td class="m">text</td><td>名稱（原表頭）</td></tr>
+        <tr><td class="m">page</td><td class="m">bigint</td><td></td></tr>
+        <tr><td class="m">unit</td><td class="m">text</td><td></td></tr>
+        <tr><td class="m">asset</td><td class="m">text</td><td></td></tr>
+        <tr><td class="m">value</td><td class="m">text</td><td></td></tr>
+        <tr><td class="m">source</td><td class="m">text</td><td></td></tr>
+        <tr><td class="m">context</td><td class="m">text</td><td></td></tr>
+        <tr class="hl"><td class="m">id_short</td><td class="m">text</td><td>idShort</td></tr>
+        <tr><td class="m">submodel</td><td class="m">text</td><td></td></tr>
+        <tr class="hl"><td class="m">value_type</td><td class="m">text</td><td>valueType</td></tr>
+        <tr class="hl"><td class="m">semantic_id</td><td class="m">text</td><td>semanticId</td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em">欄的順序跟著 jsonb 的鍵排序（短的在前），不是 Compose 寫入的順序。</p>
+    </div>
+    <div>
+      <div class="lbl">select … where asset = 'EX-08' limit 3</div>
+      <table class="d">
+        <tr><th>asset</th><th>id_short</th><th>name</th><th>value_type</th><th>value</th><th>unit</th><th>page</th></tr>
+        <tr><td class="m" style="white-space:nowrap">EX-08</td><td class="m">leak_rate_mtorr_10_min_w41</td><td class="m">Leak rate (mTorr/10 min) / W41</td><td class="m">xs:double</td><td class="m">1.0</td><td class="m">mTorr/10 min</td><td>9</td></tr>
+        <tr><td class="m" style="white-space:nowrap">EX-08</td><td class="m">leak_rate_mtorr_10_min_w42</td><td class="m">Leak rate (mTorr/10 min) / W42</td><td class="m">xs:double</td><td class="m">1.0</td><td class="m">mTorr/10 min</td><td>9</td></tr>
+        <tr><td class="m" style="white-space:nowrap">EX-08</td><td class="m">leak_rate_mtorr_10_min_w43</td><td class="m">Leak rate (mTorr/10 min) / W43</td><td class="m">xs:double</td><td class="m">1.1</td><td class="m">mTorr/10 min</td><td>9</td></tr>
+      </table>
+      <p class="note" style="margin-top:.3em">submodel 都是 <code>ReportData</code>。context：「表格，PFA（SEM / TEM）, Site Check &amp; Fan-out Monitoring」</p>
+      <div class="lbl" style="margin-top:.7em">已知缺陷 · <span>where asset = 'EX-07' and name in (…)</span></div>
+      <table class="d">
+        <tr><th>asset</th><th>id_short</th><th>name</th><th>value</th></tr>
+        <tr class="bad"><td class="m">EX-07</td><td class="m">recipe</td><td class="m">Recipe</td><td class="m">PLY-ET-03</td></tr>
+        <tr class="bad"><td class="m">EX-07</td><td class="m">lot</td><td class="m">Lot</td><td class="m">LT-24107</td></tr>
+        <tr class="bad"><td class="m">EX-07</td><td class="m">owner</td><td class="m">Owner</td><td class="m">PIE Etch</td></tr>
+        <tr class="bad"><td class="m">EX-07</td><td class="m">c_8d_no</td><td class="m">8D No.</td><td class="m">8D-2026-0412</td></tr>
+      </table>
+      <p class="note" style="margin-top:.3em">表格第一格是 <code>EX-07 / B</code>，所以這四欄成了 EX-07 的屬性。它們其實描述那一次異常。</p>
+    </div>
+  </div>
+  <p class="src">資料：<code>psql</code> 的 <code>\d+</code> 與兩句 <code>select</code>。每個資產的屬性數（group by asset）：EX-05 7、EX-06 7、EX-07 11、EX-08 5。</p>
+  <aside class="notes">表格部件把 Compose 給的 labels 存成欄註解，所以 describe 回傳的 id_short 欄帶 label idShort，name 欄帶「名稱（原表頭）」。底色列是已知缺陷之一：sample-02 第 1 頁的表格第一格是 EX-07 / B，規則把整列當成 EX-07 的屬性。另一個缺陷在下一張的 Before (W41)。</aside>
+</section>
+
+<section data-sec="6">
+  <h2>aas.json 照 AAS metamodel V3 的結構寫，structure 的點與邊是同一份階層</h2>
+  <div class="cols w">
+    <div>
+      <div class="lbl">documents/aas.json 中 EX-08 的部分 · <span>dp-3591cf44de95/artifacts/31a0e126a1/</span></div>
+<pre class="code sm">{"assetAdministrationShells": [ …,
+  {"modelType": "AssetAdministrationShell", "id": "urn:kmp:aas:EX-08", "idShort": "EX_08",
+   "assetInformation": {"assetKind": "Instance", "globalAssetId": "urn:kmp:asset:EX-08"},
+   "submodels": [{"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:kmp:sm:EX-08:ReportData"}]},
+                 {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:kmp:sm:EX-08:Documentation"}]},
+                 {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:kmp:sm:EX-08:Relations"}]}]}, …],
+ "submodels": [ …,
+  {"modelType": "Submodel", "id": "urn:kmp:sm:EX-08:ReportData", "idShort": "ReportData", "kind": "Instance",
+   "submodelElements": [{"modelType": "Property", "idShort": "leak_rate_mtorr_10_min_w41", "valueType": "xs:double", "value": "1.0",
+                         "qualifiers": [{"type": "Unit", "valueType": "xs:string", "value": "mTorr/10 min"}]}, …]},
+  {"modelType": "Submodel", "id": "urn:kmp:sm:EX-08:Documentation", "idShort": "Documentation", "kind": "Instance",
+   "submodelElements": [{"modelType": "File", "idShort": "Description", "contentType": "text/markdown", "value": "assets/EX-08.md"}]},
+  {"modelType": "Submodel", "id": "urn:kmp:sm:EX-08:Relations", "idShort": "Relations", "kind": "Instance",
+   "submodelElements": [{"modelType": "ReferenceElement", "idShort": "EX_06",
+       "value": {"type": "ModelReference", "keys": [{"type": "AssetAdministrationShell", "value": "urn:kmp:aas:EX-06"}]}},
+     {"modelType": "ReferenceElement", "idShort": "O_ring", …}]}, …]}</pre>
+      <p class="note" style="margin-top:.3em">5 個外殼、14 個子模型。沒有用官方工具（AAS 的 JSON schema、BaSyx）驗證。</p>
+    </div>
+    <div>
+      <div class="lbl">structure · <span>dp_3591cf44de95_4166fe5586</span></div>
+      <table class="d">
+        <tr><th>key</th><th>kind</th><th>items.refs</th></tr>
+        <tr><td class="m">aas:EX-08</td><td class="m">shell</td><td class="m">assets/EX-08.md（documents）</td></tr>
+        <tr><td class="m">sm:EX-08/ReportData</td><td class="m">submodel</td><td class="m">aas.json（documents）</td></tr>
+        <tr><td class="m">el:EX-08/ReportData/ leak_rate_mtorr_10_min_w41</td><td class="m">property</td><td class="m">EX-08/ReportData/ leak_rate_mtorr_10_min_w41（properties）</td></tr>
+      </table>
+      <table class="d" style="margin-top:.6em">
+        <tr><th>from</th><th>to</th><th>kind</th></tr>
+        <tr><td class="m">aas:EX-08</td><td class="m">sm:EX-08/ReportData</td><td class="m">has_submodel</td></tr>
+        <tr><td class="m">sm:EX-08/Relations</td><td class="m">el:EX-08/Relations/EX_06</td><td class="m">has_element</td></tr>
+        <tr><td class="m">el:EX-06/Relations/EX_08</td><td class="m">aas:EX-08</td><td class="m">references</td></tr>
+        <tr><td class="m">aas:EX-08</td><td class="m">aas:O-ring</td><td class="m">related_to</td></tr>
+      </table>
+      <p class="note" style="margin-top:.3em">邊：has_element 51、references 16、has_submodel 14、related_to 8。</p>
+    </div>
+  </div>
+  <p class="src">資料：以 <code>s3().get_object</code> 讀 <code>aas.json</code> 取 EX-08 的外殼與子模型（格式重排、以「…」節錄），<code>psql</code> 查 structure 的 <code>nodes</code>、<code>edges</code>、<code>items.refs</code>。</p>
+  <aside class="notes">aas.json 與 structure 是同一份階層的兩種形式：JSON 給 AAS 工具讀，關係圖給 traverse 走。單位放在 qualifier，因為 Property 沒有單位欄位，正規做法要 semanticId，這裡不捏造。id 用 urn:kmp 開頭，只在這份成品內唯一。idShort 把連字號換成底線。</aside>
+</section>
+
+<section data-sec="6">
+  <h2>一次 AAS 查詢：檢索資產，走到子模型與元素，再用表格比較屬性值</h2>
+<pre class="code"><i>每個請求都帶 "artifact": "graphrag-demo/aas"，以下省略。回傳只列出一兩筆，長的內容以「…」截斷。</i>
+
+<b>① &gt;&gt;&gt; search</b> {"part": "descriptions", "text": "資產 EX-06 tool", "top_k": 5}
+  {"item_id": "p_3591cf44de95/a-0849498c", "score": 2.2852…, "content": {"key": "aas:EX-05", …}}
+  {"item_id": "p_3591cf44de95/a-7f95420f", "score": 2.2756…, "content": {"key": "aas:EX-06", "part": "descriptions",
+   "refs": [{"key": "aas:EX-06", "part": "structure"}], "text": "資產 EX-06（tool，assetKind Instance）。…屬性 7 個；相關資產：EX-05、EX-07、EX-08、O…"}}
+
+<b>② &gt;&gt;&gt; follow</b> {"part": "descriptions", "item_id": "p_3591cf44de95/a-7f95420f", "to": "structure"}
+  {"item_id": "p_3591cf44de95/a-b9431817", "content": {"key": "aas:EX-06", "kind": "shell", "props": {"id": "urn:kmp:aas:EX-06", "code": "EX-06",
+   "idShort": "EX_06", "asset_kind": "Instance", "asset_type": "tool"}}, "refs": [{"key": "assets/EX-06.md", "part": "documents"}]}
+
+<b>③ &gt;&gt;&gt; traverse</b> {"part": "structure", "start": "aas:EX-06", "direction": "out", "depth": 2}
+  {"depth": 1, "content": {"from": "aas:EX-06", "to": "sm:EX-06/Relations", "kind": "has_submodel", "props": {}}}          …共 55 筆
+
+<b>④ &gt;&gt;&gt; select</b> {"part": "properties", "table": "properties", "columns": ["asset", "submodel", "id_short", "name", "value", "unit"],
+               "where": [["asset", "=", "EX-06"], ["value_type", "=", "xs:double"]]}
+  {"content": {"table": "properties", "values": {"asset": "EX-06", "submodel": "ReportData", "id_short": "leak_rate_mtorr_10_min_w41",
+   "name": "Leak rate (mTorr/10 min) / W41", "value": "2.6", "unit": "mTorr/10 min"}}}
+  {"content": {"table": "properties", "values": {…, "id_short": "before_w41", "name": "Before (W41)", "value": "95.8", "unit": ""}}}   …共 7 筆
+
+<b>⑤ &gt;&gt;&gt; select</b> {"part": "properties", "table": "properties", "group_by": ["asset"], "aggregate": [{"fn": "count", "as": "properties"}]}
+  {"content": {"table": "properties", "group": {"asset": "EX-05"}, "values": {"properties": 7}, "rows": 7}}                …共 4 筆
+
+<b>⑥ &gt;&gt;&gt; read</b> {"part": "documents", "path": "aas.json"}
+  {"content": {"path": "aas.json", "media_type": "application/json", "text": "{\n  \"assetAdministrationShells\": [\n    {\n …"}}</pre>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e.py</code> 的 AAS 段輸出（graphrag-demo/aas@2026-12-10.1）。</p>
+  <aside class="notes">以文字檢索時 EX-05 排在 EX-06 前面，原因同 OKF：BM25 把代號拆開。沿 refs 到外殼，往外走兩步得到子模型與元素，共 55 筆點與邊。第 4 步的 before_w41 是另一個已知缺陷：名稱取自那一行的開頭，沒有說明是什麼量，上一行才寫「CP yield (%) by tool」，context 欄只帶頁標題。</aside>
+</section>
+
+<!-- ============ 6 查詢、對照、限制 ============ -->
+
+<section data-sec="7">
+  <h2>MCP 收到請求後先讀登記表，把「成品名＋部件名」換成一個位置</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">① 工具呼叫 · <span>MCP 客戶端 → kmp_platform.mcp_server（stdio）</span></div>
+<pre class="code">select {"artifact": "graphrag-demo/graphrag", "part": "attributes",
+        "table": "tbl_55a617ae",
+        "where": [["h_1efbb1", "contains", "LT-"]], "limit": 3}</pre>
+      <div class="lbl" style="margin-top:.6em">② 解析版本 · <span>artifact.resolve</span></div>
+<pre class="code">select a.name, v.version, v.collection, a.project, v.embed_model
+from control.artifacts a
+join control.artifact_versions v
+  on v.name = a.name and v.version = coalesce(nullif('', ''), a.current)
+where a.name = 'graphrag-demo/graphrag'
+<i>→ graphrag-demo/graphrag | 2026-12-10.1 | （空） | graphrag-demo</i></pre>
+    </div>
+    <div>
+      <div class="lbl">③ 找部件的位置 · <span>artifact.parts</span></div>
+<pre class="code">select part, type, location from control.artifact_part_versions
+where name = 'graphrag-demo/graphrag' and version = '2026-12-10.1'
+order by part</pre>
+      <table class="d" style="margin-top:.4em">
+        <tr><th>part</th><th>type</th><th>location</th></tr>
+        <tr class="hl"><td class="m">attributes</td><td class="m">rdb</td><td class="m">dp_3591cf44de95_35be22b487</td></tr>
+        <tr><td class="m">communities</td><td class="m">retrieval</td><td class="m">dp_3591cf44de95_294544c106</td></tr>
+        <tr><td class="m">entities</td><td class="m">graph</td><td class="m">dp_3591cf44de95_f385d95fff</td></tr>
+        <tr><td class="m">passages</td><td class="m">retrieval</td><td class="m">dp_3591cf44de95_855c6f36fd</td></tr>
+        <tr><td class="m">sources</td><td class="m">files</td><td class="m">dp-3591cf44de95/artifacts/aa823b415e</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">④ 檢查型別，呼叫固定查法 · <span>mcp_server._open</span></div>
+<pre class="code">部件 attributes 是 rdb，select 只用於 rdb → 通過
+formats.select("dp_3591cf44de95_35be22b487", request, hidden=())</pre>
+    </div>
+  </div>
+  <p class="src">SQL 取自 <code>artifact.resolve</code> 與 <code>artifact.parts</code>（帶入這次的參數），以 <code>psql</code> 執行，結果如上。</p>
+  <aside class="notes">每一次工具呼叫都先做這兩句查詢。沒有給版本時跟 current，給了「名稱@版本」就鎖定。只有一個該型別的部件時 part 可以省略。部件的型別與查法不合時回 isError，文字以 bad_request 開頭。這裡沒有任何權限檢查：MCP server 直接讀登記與儲存，所以只供本機示範。</aside>
+</section>
+
+<section data-sec="7">
+  <h2>位置確定後平台對 PostgreSQL 下一句 SQL，結果補上成品資訊就是回傳的 envelope</h2>
+  <div class="cols n">
+    <div>
+      <div class="lbl">⑤ 等價的 SQL · <span>formats.select</span></div>
+<pre class="code">select t."page" as "c_page", t."source" as "c_source",
+       t."h_1efbb1" as "c_h_1efbb1", …,
+       i.rid, i.key, i.refs, i.classification, i.source_project,
+       i.review, i.state, i.locators, i.retained
+from "dp_3591cf44de95_35be22b487"."t_tbl_55a617ae" t
+join "dp_3591cf44de95_35be22b487".items i using (rid)
+where not (i.lineage_ids &amp;&amp; '{}'::text[])
+  and t."h_1efbb1" ilike '%LT-%'
+order by i.rid limit 4 offset 0</pre>
+      <table class="d" style="margin-top:.4em">
+        <tr><th>c_h_1efbb1</th><th>c_h_62eb06</th><th>rid</th><th>key</th></tr>
+        <tr><td class="m">LT-24091</td><td class="m">91.2%</td><td class="m">p_3591cf44de95/a-0912ee4f</td><td class="m">v_25bcdd02a30c/p4/r1</td></tr>
+        <tr><td class="m">LT-24107</td><td class="m">88.5%</td><td class="m">p_3591cf44de95/a-393b5b16</td><td class="m">v_25bcdd02a30c/p4/r2</td></tr>
+        <tr><td class="m">LT-24138</td><td class="m">96.4%</td><td class="m">p_3591cf44de95/a-58f990d0</td><td class="m">v_25bcdd02a30c/p4/r4</td></tr>
+        <tr><td class="m">LT-24150</td><td class="m">96.9%</td><td class="m">p_3591cf44de95/a-783904ad</td><td class="m">v_25bcdd02a30c/p4/r5</td></tr>
+      </table>
+      <p class="note" style="margin-top:.3em">撤回過濾與條件在同一個 WHERE。多取一筆，第 4 列只用來判斷有下一頁。</p>
+    </div>
+    <div>
+      <div class="lbl">⑥ 回傳的 envelope · <span>第一筆，原樣</span></div>
+<pre class="code">{"status": "ok",
+ "items": [{
+   "item_id": "p_3591cf44de95/a-0912ee4f",
+   "content": {"table": "tbl_55a617ae",
+     "values": {"page": 4, "source": "v_25bcdd02a30c",
+       "h_1efbb1": "LT-24091", "h_62eb06": "91.2%",
+       "h_b6fed9": "10/02", "h_d1843c": "51",
+       "h_dccdc0": "放行"}},
+   "classification": "C",
+   "source_project": "graphrag-demo",
+   "review": "auto-passed", "state": "active",
+   "locators": [{"kind": "slide", "page": 4,
+                 "source": "v_25bcdd02a30c"}],
+   "key": "v_25bcdd02a30c/p4/r1", "refs": [],
+   "artifact": {"name": "graphrag-demo/graphrag",
+     "version": "2026-12-10.1", "part": "attributes"}},
+   …],
+ "next_offset": 3}</pre>
+      <p class="note" style="margin-top:.3em">檢索的等價查詢：<code>milvus.search(collection, data=[text], anns_field="sparse", limit=top_k, output_fields=["meta"])</code>，回傳 <code>meta.envelope</code> 加上 <code>score</code>。</p>
+    </div>
+  </div>
+  <p class="src">SQL 以 <code>psql</code> 執行（只列出部分欄）。envelope 以 MCP 客戶端呼叫同一個請求取得完整回傳（第一筆）。</p>
+  <aside class="notes">表名與欄名都以位置的實際欄位驗證，值一律以參數帶入。欄加 c_ 前綴，因為欄名可能與 items 的欄同名。hidden 目前固定為空，所以撤回過濾的條件永遠成立。envelope 的 artifact 欄是 mcp_server 補上的：名稱、解析到的版本、部件。</aside>
+</section>
+
+<section data-sec="7">
+  <h2>三份成品用同樣的四種型別，差在主體與典型的查法</h2>
+  <table class="d big">
+    <tr><th></th><th>GraphRAG</th><th>OKF</th><th>AAS</th></tr>
+    <tr><th>主體</th><td><code>entities</code>（關係圖）</td><td><code>bundle</code>（檔案目錄）</td><td><code>structure</code>（關係圖）</td></tr>
+    <tr><th>graph</th><td>entities 61（18 點、43 邊）</td><td>links 104（18 點、86 邊）</td><td>structure 159（70 點、89 邊）</td></tr>
+    <tr><th>rdb</th><td>attributes 28 列、7 張表</td><td>catalog 18 列</td><td>properties 30 列</td></tr>
+    <tr><th>retrieval</th><td>communities 12、passages 19</td><td>search 18</td><td>descriptions 19</td></tr>
+    <tr><th>files</th><td>sources 2</td><td>bundle 29</td><td>documents 6</td></tr>
+    <tr><th>Compose 的輸出</th><td>103 筆，加上內建切塊 19 筆</td><td>169 筆</td><td>214 筆</td></tr>
+    <tr><th>鍵</th><td class="m">tool:EX-07、v_…/p4/r2、community:v_…/p1</td><td class="m">tool:EX-08、doc:v_…、tool/EX-08.md</td><td class="m">aas:EX-08、sm:EX-08/ReportData、el:…</td></tr>
+    <tr><th>典型查法</th><td>search → follow → traverse → follow → select</td><td>list → read → search → follow → traverse → select</td><td>search → follow → traverse → select → read</td></tr>
+  </table>
+  <p class="src">筆數：<code>e2e_service.py</code> 的 [5] 段（每個部件的紀錄數）與 <code>dp_3591cf44de95.records</code> 依 plugin 的計數。graph 的筆數是點加邊。</p>
+  <aside class="notes">三份成品來自同樣的 19 筆頁單元。平台不認識 GraphRAG、OKF、AAS 這些名字，也不做樣板：每份成品就是一份部件清單。差別在於 Compose 怎麼把頁單元排成部件，以及取用方先從哪個部件進入。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>平台這一側：整條路跑得通，但權限、發佈與版本的規則都還沒做</h2>
+  <div class="cols">
+    <div class="cards">
+      <div class="card todo"><b>沒有權限把關</b>MCP server 直接讀登記與儲存。能啟動它的人讀得到這台機器上所有已發佈的成品<small>所以只走 stdio，只供本機示範</small></div>
+      <div class="card todo"><b>grant、取用紀錄、撤回過濾</b>都沒有接上。<code>hidden</code> 固定為空</div>
+      <div class="card todo"><b>版本的完整規則</b>宣告表、快照、跨成品一起換版、purge 都是之後的工作</div>
+    </div>
+    <div class="cards">
+      <div class="card todo"><b>發佈是人工步驟</b>沒有發佈指令，用 Python 呼叫 <code>artifact.publish_parts</code><small>發佈不在 Dagster 裡（run-on-dagster 的設計）</small></div>
+      <div class="card todo"><b>服務沒有身分驗證，也沒有加密</b>平台無法確認回應來自註冊的服務。註冊也沒有權限檢查</div>
+      <div class="card todo"><b>沒有語意搜尋</b>檢索索引只建 BM25，沒有建向量索引</div>
+    </div>
+  </div>
+  <p class="lg"><span class="k ds"></span>未實作</p>
+  <p class="src">出處：<code>pipeline-provider-quickstart.md</code> 第 4 節、<code>graphrag-end-to-end.md</code> 第 5 節、<code>mcp_server.py</code> 與 <code>artifact.py</code> 的註解。</p>
+  <aside class="notes">示範證明了這條路走得通：服務、註冊、Dagster、發佈、三個儲存、MCP。但正式取用必須先有 grant 與取用紀錄，撤回過濾要接上 hidden，發佈要有指令與宣告表。服務的身分驗證也要在服務出現在其他主機之前補上。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>內容這一側：實體與摘要都是規則式，兩種格式還沒有對照官方規格驗證</h2>
+  <div class="cols">
+    <div class="cards">
+      <div class="card todo"><b>實體與關係是規則抽的</b>只認代號形狀與設定的詞。關係只有「同一行出現」與「出現在哪份文件」，沒有方向與語意</div>
+      <div class="card todo"><b>群摘要是每頁一群</b>拼接原文，不是 model 寫的。真正的 GraphRAG 要社群偵測加 model 摘要</div>
+      <div class="card todo"><b>OKF 照摘要實作</b>規格細節照設計紀錄 3.4 的摘要，沒有對照 v0.3 原文。OKF 也不是寫好的知識，是原文與表格的彙整</div>
+      <div class="card todo"><b>表格只帶儲存格的文字</b>底色（綠底、紅底）沒有進表格部件</div>
+    </div>
+    <div class="cards">
+      <div class="card todo"><b>aas.json 沒有用官方工具驗證</b>照 metamodel V3 的 JSON 結構寫。沒有跑 AAS 的 JSON schema 或 BaSyx</div>
+      <div class="card wb"><b>AAS 屬性的已知缺陷 1</b>EX-07 的 Recipe、Lot、Owner、8D No. 其實描述那一次異常，不是機台的屬性</div>
+      <div class="card wb"><b>AAS 屬性的已知缺陷 2</b><code>Before (W41)</code>、<code>After (W42–W45)</code> 沒有說明是什麼量。上一行才寫「CP yield (%) by tool」</div>
+      <div class="card todo"><b>檢索把代號拆開</b>以 EX-06 查時 EX-05 可能排在前面</div>
+    </div>
+  </div>
+  <p class="lg"><span class="k ds"></span>未實作或未驗證　<span class="k wb"></span>已知缺陷</p>
+  <p class="src">出處：<code>okf-and-aas-artifacts.md</code> 第 6、7 節，<code>graphrag-end-to-end.md</code> 第 5 節。已知缺陷在第 29、31 張的資料裡看得到。</p>
+  <aside class="notes">這些限制來自示範只用規則、不呼叫 model 的選擇。換成 model 抽實體與寫摘要時，只要 Compose 回傳同樣形狀的紀錄，部件、儲存、MCP 都不用改。AAS 的兩個缺陷在資料庫裡看得到：第 29 張底色的四列，以及第 31 張 select 回傳的 before_w41。</aside>
+</section>
+
+<div class="hint">← → 換頁 · N 講者備忘</div>
+<script>
+  // 頁碼與段落導覽
+  const SECS = ['全貌', 'Pipeline', '型別', '開發', 'GraphRAG', 'OKF', 'AAS', '查詢與對照', '限制'];
+  const slides = [...document.querySelectorAll('section')];
+  slides.forEach((s, i) => {
+    s.dataset.n = i + 1; s.dataset.t = slides.length;
+    if (s.dataset.sec === undefined || i === 0) return;
+    const map = document.createElement('div');
+    map.className = 'map';
+    map.innerHTML = SECS.map((name, k) => `<span${k == s.dataset.sec ? ' class="on"' : ''}>${name}</span>`).join('');
+    s.prepend(map);
+  });
+  // 方向鍵與空白鍵換頁，N 切換講者備忘
+  addEventListener('keydown', e => {
+    if (e.key === 'n' || e.key === 'N') { document.body.classList.toggle('notes'); return; }
+    const d = ({ArrowRight:1, ArrowDown:1, ' ':1, PageDown:1, ArrowLeft:-1, ArrowUp:-1, PageUp:-1})[e.key];
+    if (!d) return; e.preventDefault();
+    scrollTo(0, (Math.round(scrollY / innerHeight) + d) * innerHeight);
+  });
+</script>
+</body>
+</html>

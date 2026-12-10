@@ -5,7 +5,7 @@
 | 狀態 | 初稿（2026-12-09），待團隊審閱 |
 | 依據 | `deploy/ocr/server.py`、`deploy/ocr/start.sh`、`README.md`「OCR 服務」、`design-notes.html` D143、D149、D153 及其後的並行問題紀錄、`openspec/changes/` 下 `recognize-table-images`、`trim-table-region`、`extract-pdf-docling` 的 design 與 tasks |
 | 機器上的核對 | **本版完全未在機器上核對。** 撰寫時（2026-12-09）從筆電連 mac 跳板兩次都逾時（`ssh: connect to host … port 22: Operation timed out`），81.18 上的行程、埠、檔案、校驗碼與日誌都沒有看到。下文凡是描述 81.18 現況的內容，都只是 repo 與設計紀錄寫的，標為「未在機器上核對」 |
-| 範圍 | 81.18:8765 的 OCR 服務。Embedding 服務（81.18:8766，`deploy/embed/`）不在本文範圍 |
+| 範圍 | 81.18:8765 的 OCR 服務。Embedding 服務（81.18:8766，`deploy/embed/`）只有第 7.2 節的部署說明，其餘各節不涵蓋它 |
 
 81.18 上的操作分兩類。**唯讀**（看行程、埠、檔案、日誌、`GET /`）隨時可做。**會改變服務的**（重啟、換檔、在試驗埠起服務、送會觸發推論的請求）要先取得需求方同意；D153 的部署就是在「需求方於 2026-12-08 允許重啟 81.18 的 OCR 服務」之後才做的。
 
@@ -265,3 +265,42 @@ curl http://192.168.81.18:8765/
 7. 部署前後 62 項回應比對與 16 執行緒並行測試所用的程式不在 repo 裡，指令無法給出。
 8. 重啟造成的中斷實際多長、gateway 的重試是否足以吸收，沒有量測。
 9. `extract-pdf-docling` tasks 2.4 寫「先用舊版在試驗埠重現崩潰」，但同一變更的 design 與設計紀錄寫舊版**未**重現崩潰；本文採 design 與設計紀錄的說法。（2026-12-09 已把 tasks 2.4 改成與 design 一致）
+
+## 7. 從 README 搬來的說明：OCR 服務與 Embedding 服務
+
+2026-12-10 從根目錄 `README.md` 逐字搬來。本文其他節寫的「`README.md`」「README.md「OCR 服務」」都指本節。
+
+### 7.1 OCR 服務
+
+OCR 是 81.18 上的一個小型 HTTP 服務（`deploy/ocr/`，RapidOCR 3.10、PP-OCRv6 small，CPU 執行），只由平台的 gateway 呼叫，位址由 `KMP_OCR_URL` 提供。`POST /ocr` 讀字；`POST /table` 辨識表格（docling 2.155 的版面模型與 TableFormer，模型讀 `~/ke-docling/models`，第一次呼叫時才載入，之後一張約 1.5–4 秒）（D143）；`POST /document` 解析一頁 PDF（docling 2.155），回傳版面項目：角色、位置、層級、表格、圖說（D153）。讀者看不到的文字（白色字、被蓋住的字）以畫面比較判斷——同一頁轉兩次圖，一次移除文字，文字範圍內改變的像素不到 1% 就標為看不到，plugin 不產出並記 info `excluded_invisible`。看得到的字不到一半、或亂碼達一成的頁改用整頁 OCR。一頁解析失敗記 warning `pdf_page_not_parsed`，該頁仍有 `page_image` 與 `container`；頁面上有註解記 `unsupported_comment`。PDF 給不出文字顏色、粗體、上下標、標題層級、替代文字與圖表的原始資料；跨頁表格不合併。
+
+```bash
+# 部署或更新（從筆電經 mac 推到 81.18，再啟動）
+COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh mac "ssh sysadmin@192.168.81.18 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
+curl http://192.168.81.18:8765/        # {"engine": "rapidocr-3.10.0", "table_engine": "docling-tableformer-2.155.0-trim1", "document_engine": "docling-2.155.0"}
+```
+
+- 81.x 沒有對外網路：套件從該機的 wheel 目錄離線安裝，缺的 wheel 由 mac 下載後推過去，細節寫在 `start.sh` 開頭。
+- 服務以 `nohup` 啟動，主機重開機後要再執行一次 `~/kmp-ocr/start.sh`。紀錄在 `~/kmp-ocr/server.log`，不含影像與辨識出的文字。
+- 筆電可以直接連到 81.18:8765。連不到的環境改用 `ssh -L 8765:192.168.81.18:8765 mac`，並把 `KMP_OCR_URL` 設為 `http://127.0.0.1:8765`。
+- 引擎名稱帶版本（`rapidocr-3.10.0`），寫在 `plugins/extract_ocr` 的 `manifest.yaml` 與 `defaults.yaml`；表格引擎（`docling-tableformer-2.155.0-trim1`）寫在 `plugins/extract_table_image` 的兩個檔案。換引擎或升版時兩處一起改，快取會自然失效。
+
+### 7.2 Embedding 服務與混合檢索
+
+Embedding 服務只有本節的說明，本文其他節不涵蓋它。
+
+發佈 artifact 時，平台為每個 chunk 建稠密向量；查詢時 BM25 與向量兩路各取候選，以 RRF 合併（D127）。用的 model 記在 artifact version 上，查詢時用同一個；沒有設定 `KMP_EMBED_URL` 時發佈的版本只用 BM25。
+
+Embedding 是 81.18 上的另一個小型 HTTP 服務（`deploy/embed/`，`BAAI/bge-m3` 的 ONNX 版，1024 維，CPU 執行），只由平台的 gateway 呼叫，結果以 project 為界快取。
+
+```bash
+# 模型檔：由 mac 下載後直接推到 81.18（約 2.2 GB，可續傳）
+B=https://huggingface.co/BAAI/bge-m3/resolve/main/onnx
+for f in tokenizer.json model.onnx model.onnx_data; do deploy/embed/fetch.sh $B/$f /home/sysadmin/kmp-embed/bge-m3/$f; done
+# 部署或更新
+COPYFILE_DISABLE=1 tar cf - -C deploy/embed start.sh server.py | ssh mac "ssh sysadmin@192.168.81.18 'mkdir -p ~/kmp-embed && cd ~/kmp-embed && tar xf - && ./start.sh'"
+curl http://192.168.81.18:8766/        # {"model": "bge-m3", "dim": 1024}
+```
+
+- 與 OCR 服務相同：以 `nohup` 啟動，主機重開機後要再執行 `~/kmp-embed/start.sh`；不保存、不記錄送來的文字。
+- 每段文字只取前 2048 個 token 計算向量（CPU 上約 1 到 2 秒一段）。換 model 時改 `KMP_EMBED_MODEL` 與服務，並重新發佈 artifact。

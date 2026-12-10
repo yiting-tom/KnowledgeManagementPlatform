@@ -1,0 +1,6 @@
+# Dagster instance 設定：把 DAGSTER_HOME 指到這個目錄的副本即可（run-on-dagster design 9）。
+# 同時進行的執行最多 2 個。每個執行是一個行程，各有自己的 KMP_WORKERS 上限，所以內建 plugin 同時對外的呼叫最多 2 × KMP_WORKERS。
+# 服務型 plugin 的執行在等待服務回應期間（最長為註冊的 timeout）也佔其中一格。
+concurrency:
+  runs:
+    max_concurrent_runs: 2

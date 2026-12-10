@@ -29,7 +29,8 @@ E = {
                                       ("jsonb", "base", "", "被覆蓋項目當時預設值的雜湊", 0, D), ("jsonb", "changed", "", "這次改了哪些路徑", 0, D), ("timestamptz", "at", "", "", 0, D)]),
  "ARTIFACT": ("artifacts", "control", False, [("text", "name", "PK", "", 0), ("text", "project", "", "資料管理 project", 0), ("text", "current", "", "目前的 version", 0)]),
  "ARTIFACT_VERSION": ("artifact_versions", "control", False, [("text", "name", "PK", "", 0), ("text", "version", "PK", "", 0), ("text", "collection", "", "提案：移到部件版本表", 0), ("text", "embed_model", "", "提案：移到部件版本表", 0), ("text", "snapshot", "", "全部部件同一快照（D178）", C), ("timestamptz", "purged_at", "", "舊版清除（D167）", P), ("timestamptz", "at", "", "", 0, D)]),
- # D178（已確認：artifact 是部件的組合）；兩張表的形狀是 composite-artifact-impact.md 2.2 的草案（提案，待確認）
+ # D178（已確認：artifact 是部件的組合）；兩張表的形狀是 docs/archive/composite-artifact-impact.md 2.2 的草案（提案，待確認）。
+ # artifact_part_versions 已有最小版本（control.py、artifact.publish_parts），欄位與這裡不同；框色仍照提案畫，改框色會改到 data-model.md 第 11 節的 Mermaid
  "ARTIFACT_PART": ("artifact_parts", "control", P, [("text", "artifact", "PK", "artifact 名稱", 0), ("text", "part", "PK", "部件名（Q17）", 0), ("text", "type", "", "retrieval、rdb、files、graph", 0), ("text", "composer", "", "Compose plugin（Q15）", 0), ("text", "label", "", "選填，對到紀錄的 part（Q6）", 0)]),
  "ARTIFACT_PART_VERSION": ("artifact_part_versions", "control", P, [("text", "name", "PK", "", 0), ("text", "version", "PK", "", 0), ("text", "part", "PK", "", 0), ("text", "type", "", "", 0), ("text", "location", "", "collection、schema 或前綴", 0), ("jsonb", "composer", "", "plugin、plugin_version", 0), ("jsonb", "cfg", "", "A1 第 6 節，逐部件", 0), ("text", "embed_model", "", "只有 retrieval", 0)]),
  "SERVICE": ("services", "control", C, [("text", "name", "PK", "全平台唯一", 0), ("text", "url", "", "", 0), ("text", "project", "", "註冊它的資料管理 project", 0), ("text", "build", "", "D161", P), ("text", "status", "", "健康狀態", 0), ("timestamptz", "up_since", "", "", 0),
@@ -239,7 +240,7 @@ cx = lambda c: 40 + 240 * c
 ry = lambda r: 100 + 120 * r
 group(f"{pg}-g1", "PostgreSQL schema control（全平台一個）", 20, 60, 1890, 350)
 vertex(f"{pg}-g2", "PostgreSQL schema dp_&lt;key&gt;（每個資料管理 project 一個）", f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={BLUE_D};fontColor={BLUE_D};", 1220, 440, 450, 345)
-vertex(f"{pg}-g4", "每個部件版本一個位置（提案，D178 草案）。Milvus collection 已實作（現行一個 artifact version 一個）；PostgreSQL schema 與 MinIO 前綴已確認、未實作（D162）", f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={GREEN};fontColor={GREEN};", 30, 560, 1170, 345)
+vertex(f"{pg}-g4", "每個部件版本一個位置（D178 草案；artifact.publish_parts 照它實作）。Milvus collection、PostgreSQL schema、MinIO 前綴都由 formats.py 寫入（chunk set 仍是一個 artifact version 一個 collection）", f"rounded=1;arcSize=2;html=1;whiteSpace=wrap;fillColor=none;dashed=1;verticalAlign=bottom;align=left;spacingLeft=10;spacingBottom=4;fontSize=12;fontStyle=1;pointerEvents=0;strokeColor={GREEN};fontColor={GREEN};", 30, 560, 1170, 345)
 pos = {
  "USER": (0, 0), "MEMBER": (1, 0), "ARTIFACT_PART": (3, 0), "PROFILE": (5, 0),
  "GATEWAY_LOG": (0, 1), "ACCESS_PROJECT": (1, 1), "GRANT": (2, 1), "ARTIFACT": (3, 1), "DATA_PROJECT": (5, 1), "SERVICE": (7, 1),
@@ -289,7 +290,7 @@ for rid, kw in ov_edges:
     edge(pg, rid, label=False, **kw)
 note(f"{pg}-n1", "users 沒有被其他表參照（members、audit 的 principal 都是自由文字）。<br>gateway_log.project 可以是資料管理 project 或調取 project 的名稱，所以不畫成關係。",
      30, 930, 600, 52)
-note(f"{pg}-n2", "&lt;key&gt; = 資料管理 project 名稱的 sha1 前 12 碼；&lt;h&gt; = sha1(artifact 名稱@version/部件名) 前 10 碼（提案；現行程式為 sha1(artifact 名稱@version)）。<br>每個實體方塊的第二行是它的存放位置。",
+note(f"{pg}-n2", "&lt;key&gt; = 資料管理 project 名稱的 sha1 前 12 碼；&lt;h&gt; = sha1(artifact 名稱@version/部件名) 前 10 碼（提案；publish_parts 照此實作；chunk set 的 artifact.publish 為 sha1(artifact 名稱@version)）。<br>每個實體方塊的第二行是它的存放位置。",
      650, 930, 600, 52)
 legend(pg, 1570, 800)
 page("1 總覽", 1930, 1150)
@@ -369,7 +370,7 @@ note(f"{pg}-n4", "<b>已確認、未實作（D156）</b>：服務註冊表。<b>
 note(f"{pg}-n5", "<b>已確認、未實作（D178）</b>：artifact 是若干部件的組合，同型別可有多個部件；grant 只到 artifact。<br>"
      "<b>提案（D178 草案，Q13、Q15、Q17）</b>：部件宣告 artifact_parts、部件版本 artifact_part_versions（每個版本記自己的部件清單）；"
      "artifact_versions 的 collection、embed_model 移到部件版本表（collection 改為 location，存 Milvus collection、PostgreSQL schema 或 MinIO 前綴）；"
-     "composer、cfg 逐部件記（A1 第 6 節的修正）。<br><b>現行程式</b>：一個 artifact 一個 collection，記在 artifact_versions.collection。",
+     "composer、cfg 逐部件記（A1 第 6 節的修正）。<br><b>現行程式</b>：chunk set（artifact.publish）一個 artifact 一個 collection，記在 artifact_versions.collection。artifact.publish_parts（最小版本）把每個部件的 type、location、composer、label 記在 artifact_part_versions，沒有 cfg、embed_model，也沒有 artifact_parts 宣告表；本圖的框色仍照提案。",
      1460, 900, 480, 140)
 legend(pg, 40, 660)
 page("3 Control plane", 1960, 1070)
@@ -420,7 +421,7 @@ def parts_block(pg, put, dy, full, legend_x):
     edge(pg, "P15", ex=0.5, ey=1, nx=0.5, ny=0)
     yn = max(b2, b3) + 20
     note(f"{pg}-n1", "<b>必備欄位</b>（每筆都有，平台填寫）：rid、classification、review、state、locators、lineage、lineage_ids、retained（選填）。"
-         "classification 依 D177 只是資料負責人自填的標籤，平台不解讀（待確認）。"
+         "classification 依 D177 只是 pipeline 提供者自填的標籤，平台不解讀（待確認）。"
          "位置：retrieval 在 entity 上（meta 加 lineage_ids 欄位）、rdb 與 graph 在 items、files 在 index.json。<br>"
          "lineage_ids = rid、沿 support 追到的全部上游 record id、全部來源版本 id；撤回時以「與已撤回 id 有交集」排除。<br>"
          "<b>部件間引用</b>：發佈時由平台檢查引用存在、不合格整次不上架（已確認，D178）。表示法為提案（Q8）：每筆可帶 refs [{part, key}]，"

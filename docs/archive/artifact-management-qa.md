@@ -1,5 +1,7 @@
 # 成品（artifact）資料管理系統：主管可能問的問題
 
+> **歷史紀錄**（2026-12-10 封存）：這是主管會議的備詢稿。現行的說明見 `docs/artifact/artifact-management.md`。取用形式已由 D179 定為 MCP，本文「網路 API 還是 MCP」的待決已被取代。現況見 `artifact-management.md` 第 6 節。
+
 > 2026-12-09 整理，2026-12-10 依 `design-notes.html` 的 D178（成品是成品部件的組合）更新，搭配 `slides-artifact.html` 與 `docs/artifact/artifact-management.md`。「依據」欄給我方查證用。
 > 本文的前提：平台不處理機密等級，取用管制只靠取用許可（grant）；四種格式是成品部件的基本型別，一份成品由一或多個部件組成。標「提案」的是規劃者的建議，待需求方確認。
 

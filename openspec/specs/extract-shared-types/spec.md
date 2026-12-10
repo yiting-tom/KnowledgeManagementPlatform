@@ -102,3 +102,33 @@ SDK SHALL 提供每個共用 type 的 payload JSON Schema。框架 SHALL 在提�
 - **WHEN** 一頁的流程由程式依連接線劃出，圖說歸屬由視覺 model 判定
 - **THEN** 兩筆都是 `core/node.structure`，`origin` 分別為 `program` 與 `model`
 
+### Requirement: 強調關係可以帶意義
+`core/node.structure` 的 `kind` 為 `emphasis` 時 SHALL 可以帶 `meaning`（意義）、`signal`（標示的方式）、`basis`（`legend` 或 `context`）、`evidence`（依據的原文）、`cells`（涵蓋的儲存格）與 `target_text`。帶 `meaning` 時 `basis` SHALL 必填；`basis` 為 `legend` 時 `evidence` SHALL 必填。這些欄位由框架依 schema 驗證。
+
+#### Scenario: 缺少依據
+- **WHEN** plugin 提交一筆帶 `meaning` 但沒有 `basis` 的 `emphasis`
+- **THEN** 該筆不提交，留下 `payload_schema` 的 error
+
+#### Scenario: 既有的強調關係仍然合格
+- **WHEN** 整頁解讀提交一筆只有 `members` 與 `note` 的 `emphasis`
+- **THEN** 該筆通過驗證
+
+### Requirement: 範本內容標示且只記一次
+每頁重複出現的範本內容（母片、版面配置、頁首頁尾）SHALL 在共用 node 的 payload 帶 `template`，值為定義處：`master`、`layout` 或 `placeholder`（容器上的頁尾、日期、頁碼）。其餘 node MUST NOT 帶 `template`。同一份文件中 type 與 payload 相同的範本 node SHALL 只有一筆，其 `support` 列出讀者看得到它的每一個容器的 locator。範本內容 MUST NOT 因此被丟棄。
+
+#### Scenario: 母片上的機密標示
+- **WHEN** 一份 6 頁的簡報，母片上有「機密等級：內部使用」，其中第 6 頁隱藏了背景圖形
+- **THEN** 只有一筆含該文字的 `core/node.text`，`template` 為 `master`，`lineage.locators` 的頁為 1 到 5
+
+#### Scenario: 從任一頁查到範本內容
+- **WHEN** 查詢第 3 頁適用的範本內容
+- **THEN** `lineage.locators` 含第 3 頁、且帶 `template` 的 node 就是答案
+
+#### Scenario: 投影片自己的內容不帶標示
+- **WHEN** 一頁有標題與內文
+- **THEN** 它們的 payload 沒有 `template`
+
+#### Scenario: 內容不同的不合併
+- **WHEN** 三頁的頁碼版位分別是 1、2、5
+- **THEN** 產出三筆 `template` 為 `placeholder` 的文字 node，各指向自己的頁
+

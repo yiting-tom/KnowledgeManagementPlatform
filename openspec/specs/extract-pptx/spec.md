@@ -122,9 +122,23 @@ TBD - created by archiving change extract-components. Update Purpose after archi
 ### Requirement: 母片、背景與圖片填滿
 `core.extract.pptx` SHALL 擷取每張投影片上讀者看得到的範本內容：版面配置與母片上的圖形、頁尾、日期與頁碼版位、背景圖、以圖片填滿的圖形。範本上的文字 `role` SHALL 為 `header` 或 `footer`。EMF 與 WMF 圖片 SHALL 轉成可讀的格式後產出。
 
+範本內容 SHALL 帶 `template`：母片上的圖形與背景為 `master`，版面配置上的為 `layout`，投影片上的頁尾、日期、頁碼版位為 `placeholder`；投影片自己的背景圖不帶。同一份簡報中 type 與 payload 相同的範本內容 SHALL 只產出一筆，`support` 依頁序列出看得到它的每張投影片的 locator。被完全蓋住、投影片隱藏了背景圖形、或被投影片自己的背景取代的頁 MUST NOT 列入。範本上的圖片 SHALL 存範本上的樣子（套用裁切、旋轉、翻轉），不塗各頁疊在上面的內容。
+
 #### Scenario: 母片上的機密標示
 - **WHEN** 母片的角落有「機密」字樣
-- **THEN** 每張套用該母片的投影片都有一筆含「機密」的文字 node，`role` 為 `header` 或 `footer`
+- **THEN** 只有一筆含「機密」的文字 node，`role` 為 `header` 或 `footer`，`template` 為 `master`，support 指向每張看得到它的投影片
+
+#### Scenario: 同一張標誌只描述一次
+- **WHEN** 母片上的標誌出現在第 1 到 4 頁，第 5 頁被投影片上的白色矩形完全蓋住
+- **THEN** 只有一筆標誌的圖片 node，support 為第 1 到 4 頁，第 5 頁記 `excluded_occluded`
+
+#### Scenario: 背景圖
+- **WHEN** 母片有背景圖，第 4 頁有自己的背景圖，各頁疊著不同的內容
+- **THEN** 母片的背景圖一筆，`template` 為 `master`，support 不含第 4 頁；第 4 頁的背景另一筆，沒有 `template`
+
+#### Scenario: 頁尾版位
+- **WHEN** 第 1、2、4、5 頁的頁尾版位填了同一段文字
+- **THEN** 一筆 `role` 為 `footer`、`template` 為 `placeholder` 的文字 node，support 為這四頁
 
 #### Scenario: 以圖片填滿的圖形
 - **WHEN** 一個圓角矩形以一張圖片填滿
@@ -200,11 +214,15 @@ Extract SHALL 找出疊在或指向其他元素的標記（打勾、打叉、圈
 - **THEN** 產出一筆表格，儲存格的值與活頁簿顯示的範圍相同，不再有 `unsupported_embedded`
 
 ### Requirement: 貼圖的表格
-被分類為表格的圖片 SHALL 另外產出一筆 `core/node.table`，`origin` 為 `model`，support 指向該圖片。OCR 讀到的數字未出現在表格中時 SHALL 留下 warning。
+被分類為表格的圖片 SHALL 另外產出一筆 `core/node.table`，`origin` 為 `ocr`，support 指向該圖片。表格的結構與文字 SHALL 由表格辨識引擎與 OCR 取得，MUST NOT 由生成式 model 轉寫。OCR 讀到的文字未出現在表格中時 SHALL 留下 warning。
 
 #### Scenario: 表格的截圖
 - **WHEN** 投影片上貼了一張表格的截圖
-- **THEN** 產出一筆表格，列數與欄數與截圖相符
+- **THEN** 產出一筆表格，列數與欄數與截圖相符，`origin` 為 `ocr`
+
+#### Scenario: 不經視覺 model
+- **WHEN** 處理一張表格的截圖
+- **THEN** 產出表格的過程沒有任何生成式 model 的呼叫紀錄
 
 ### Requirement: 儲存格底色取自頁面影像
 表格儲存格的底色 SHALL 反映頁面影像上實際顯示的顏色，包含表格樣式帶來的底色。重複出現的裝飾性配色（表頭、隔列變色）SHALL NOT 逐格輸出。
@@ -212,4 +230,64 @@ Extract SHALL 找出疊在或指向其他元素的標記（打勾、打叉、圈
 #### Scenario: 套用樣式的表格中有一格標紅
 - **WHEN** 表格套用隔列變色的樣式，其中一格另外填成紅色
 - **THEN** 只有那一格帶有底色，名稱為紅
+
+### Requirement: 整頁解讀只在需要時呼叫 model
+`core.extract.page` SHALL 在呼叫視覺 model 之前，只依該頁已擷取的元素與其位置、頁面影像的 OCR、頁面影像判斷是否需要整頁解讀；判斷 MUST NOT 呼叫任何 model。下列任一成立即 SHALL 解讀：頁面上有圖片或圖表；有沒有文字的圖形（整頁大小的背景除外）；有沒有接上兩個圖形的箭頭；有兩個有內容的元素左右並排；OCR 在頁面影像上讀到不屬於任何元素的文字；元素範圍以外的非背景區域超過門檻。都不成立的頁 SHALL 跳過。門檻 SHALL 可由設定調整。
+
+#### Scenario: 純文字與原生表格
+- **WHEN** 一頁只有標題、由上而下排列的文字與一張原生表格，OCR 讀到的字都在元素範圍內
+- **THEN** 不呼叫視覺 model，該頁沒有整頁解讀的輸出
+
+#### Scenario: 表格旁的說明文字
+- **WHEN** 一頁的原生表格右側並排著一段說明文字
+- **THEN** 該頁照常解讀
+
+#### Scenario: 沒有成為元素的內容
+- **WHEN** OCR 在頁面影像上讀到一行不在任何元素範圍內的文字
+- **THEN** 該頁照常解讀
+
+### Requirement: 跳過的頁留下紀錄
+被跳過的頁 SHALL 留一筆 `info` 檢查 `page_not_read`，target 為該頁的頁面影像，detail 寫明頁碼與原因；頁面影像 SHALL 列在 `dropped`，原因寫明未解讀。
+
+#### Scenario: 跳過一頁
+- **WHEN** 一份文件有一頁被判斷為不需要解讀
+- **THEN** 執行紀錄中有一筆 `page_not_read`，指向該頁的頁面影像
+
+### Requirement: 可設定為一律解讀
+設定 `always` 為 true 時，`core.extract.page` SHALL 每一頁都呼叫視覺 model，行為與輸出等同改動前。預設為 false。沒有被跳過的頁，提示詞 SHALL 與一律解讀時相同。
+
+#### Scenario: 一律解讀
+- **WHEN** project 把 `core.extract.page` 的 `always` 設為 true
+- **THEN** 每一頁都呼叫一次視覺 model，沒有 `page_not_read`
+
+#### Scenario: 沒跳過的頁輸出不變
+- **WHEN** 同一份文件先以一律解讀、再以預設設定執行
+- **THEN** 第二次沒跳過的頁，整頁解讀的輸出與第一次相同，model 的回覆取自快取
+
+### Requirement: 描述裡的數值須有圖上的依據
+`core.extract.figure` SHALL 從描述中取出數值與代碼（以字母開頭、含數字的英數串），經 NFKC、去千分位後與該圖片的 OCR 文字比對；周圍文字 MUST NOT 算作依據。數值 SHALL 整個對上，不得只是較長數值的一部分。前面標有「≈」或「約」的估計值 SHALL 不核對；提示詞 SHALL 由程式附加要求 model 對估讀與計數的數值加上「≈」。找不到依據時 SHALL 附上清單重問一次；仍不符 SHALL 保留描述，記 warning `figure_number_unsupported`（detail 列出數值），並在 payload 的 `unsupported` 列出這些數值。描述的文字 MUST NOT 被程式刪改。
+
+#### Scenario: 編造的批號
+- **WHEN** OCR 讀到 `LT-24107`，兩次描述都寫了 `LT-99999`
+- **THEN** 描述被保存，`unsupported` 為 `["LT-99999"]`，並有一筆 `figure_number_unsupported` 的 warning
+
+#### Scenario: 抄錯一位數
+- **WHEN** OCR 讀到 `112.5`，描述寫 `12.5`
+- **THEN** `12.5` 被列為沒有依據
+
+#### Scenario: 估讀的數值
+- **WHEN** 圖表沒有資料標籤，描述寫「最高 ≈45%」
+- **THEN** 不重問，也沒有 warning
+
+#### Scenario: 全形數字
+- **WHEN** OCR 讀到 `92.5%`，描述寫 `９２．５％`
+- **THEN** 視為有依據
+
+#### Scenario: 重問後補上標示
+- **WHEN** 第一次描述寫了圖上沒有的 `3 個`，重問後改成 `≈3 個`
+- **THEN** 採用重問後的描述，沒有 warning，payload 沒有 `unsupported`
+
+#### Scenario: 日期漏寫一段
+- **WHEN** OCR 讀到 `2026/10/09`，描述寫 `2026/09`
+- **THEN** `2026/09` 被列為沒有依據
 

@@ -1,0 +1,4 @@
+# 實體的規則與 core.compose.graphrag 相同（見 kmp.compose）：代號的第一段決定種類，terms 列的詞也當實體。
+# 種類就是 OKF 概念的 type，也是概念檔所在的目錄。這兩張表是資料負責人對自己文件的了解，換一批文件時要改。
+kinds: {EX: tool, LT: lot, ALM: alarm, R: rule, PLY: recipe, 8D: report, OCAP: procedure}
+terms: {O-ring: part, CH_PRESS: parameter}

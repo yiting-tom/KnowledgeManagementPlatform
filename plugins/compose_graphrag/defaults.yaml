@@ -1,0 +1,6 @@
+# 實體是規則抽出來的，不呼叫 model：
+#   代號：含字母與數字、以連字號分段的字串（EX-07、LT-24107、ALM-2031、8D-2026-0412）。種類由第一段決定，查不到時為 code。
+#   詞：下面 terms 列的詞（不分大小寫）。
+# 這兩張表是資料負責人對自己文件的了解，換一批文件時要改。
+kinds: {EX: tool, LT: lot, ALM: alarm, R: rule, PLY: recipe, 8D: report, OCAP: procedure}
+terms: {O-ring: part, CH_PRESS: parameter}

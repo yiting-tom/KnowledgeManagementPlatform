@@ -149,16 +149,16 @@
     <circle class="ic" cx="1000" cy="394" r="11"/><path class="ic" d="M1008,402 L1019,413"/><text x="1035" y="405">檢索索引</text>
   </svg>
   <p class="cap"><b>成品</b>（artifact）：加工完、發佈給別人取用的資料。<b>部件</b>：成品裡的一塊，屬於四種型別之一，同一種可以有好幾塊。<b>agent</b>：會自己查資料、回答問題的 AI 助理。</p>
-  <aside class="notes">這是我們的核心想法：四種基本型別（檢索索引、表格、檔案目錄、關係圖）不是四種成品，而是成品的積木，所有成品都是它們的組合。四種型別是從 agent 查資料的四種方式反推出來的：相似度與關鍵字檢索、下條件查詢、逐層瀏覽閱讀、沿關係遍歷；檢索索引就是一般說的向量索引。右邊的 GraphRAG 例子（虛構）：關係圖存機台、零件等實體與它們的關係，表格存機台的屬性，兩個檢索索引分別存原文段落與每個實體群組的摘要。已確認：同一種型別可以有好幾個部件、各取名稱；平台不認識「GraphRAG」這個名字、不做樣板，資料負責人自己列出由哪些部件組成。四種型別只放在公司已選定的三個儲存服務上，不另外引進圖資料庫；代價是關係圖走很多層時較慢，所以限制最多走五層。現行程式只做到「一份成品＝一個檢索索引」。</aside>
+  <aside class="notes">這是我們的核心想法：四種基本型別（檢索索引、表格、檔案目錄、關係圖）不是四種成品，而是成品的積木，所有成品都是它們的組合。四種型別是從 agent 查資料的四種方式反推出來的：相似度與關鍵字檢索、下條件查詢、逐層瀏覽閱讀、沿關係遍歷；檢索索引就是一般說的向量索引。右邊的 GraphRAG 例子（虛構）：關係圖存機台、零件等實體與它們的關係，表格存機台的屬性，兩個檢索索引分別存原文段落與每個實體群組的摘要。已確認：同一種型別可以有好幾個部件、各取名稱；平台不認識「GraphRAG」這個名字、不做樣板，pipeline 提供者自己列出由哪些部件組成。四種型別只放在公司已選定的三個儲存服務上，不另外引進圖資料庫；代價是關係圖走很多層時較慢，所以限制最多走五層。現行程式只做到「一份成品＝一個檢索索引」。</aside>
 </section>
 
 <!-- 3 方法論：分工 -->
 <section data-n="3">
   <div class="map"><span class="on">方法論</span><span>系統規劃</span><span>細節</span></div>
-  <h2>內容與誰能拿，由資料負責人決定；怎麼存、怎麼給，由平台統一</h2>
-  <svg class="fig" viewBox="0 0 1200 410" role="img" aria-label="資料負責人、平台、取用方三方分工">
+  <h2>內容與誰能拿，由 pipeline 提供者決定；怎麼存、怎麼給，由平台統一</h2>
+  <svg class="fig" viewBox="0 0 1200 410" role="img" aria-label="pipeline 提供者、平台、取用方三方分工">
     <rect class="box" x="10" y="50" width="330" height="270" rx="12"/>
-    <text class="t" x="175" y="92" text-anchor="middle">資料負責人</text>
+    <text class="t" x="175" y="92" text-anchor="middle">pipeline 提供者</text>
     <rect class="hi" x="35" y="120" width="280" height="76" rx="8"/><text x="175" y="153" text-anchor="middle">決定成品裡放什麼</text><text class="s" x="175" y="180" text-anchor="middle">由哪些部件組成</text>
     <rect class="hi" x="35" y="215" width="280" height="76" rx="8"/><text x="175" y="248" text-anchor="middle">簽核取用許可</text><text class="s" x="175" y="275" text-anchor="middle">整份成品簽一次</text>
 
@@ -175,20 +175,20 @@
 
     <path class="la" d="M342,160 H432"/><text class="s" x="387" y="148" text-anchor="middle">交出內容</text>
     <path class="la" d="M767,160 H857"/><text class="s" x="812" y="148" text-anchor="middle">交出資料</text>
-    <path class="ln" d="M1025,322 V385 H175 V325"/><text class="s" x="600" y="377" text-anchor="middle">申請許可 → 資料負責人簽核</text>
+    <path class="ln" d="M1025,322 V385 H175 V325"/><text class="s" x="600" y="377" text-anchor="middle">申請許可 → pipeline 提供者簽核</text>
   </svg>
-  <p class="cap"><b>取用許可</b>（grant）：資料負責人核准「某個團隊可以拿某份成品」，涵蓋這份成品的全部部件。平台不分機密等級，這是唯一的關卡。</p>
-  <aside class="notes">這是整個設計的分工原則。資料長什麼樣是資料負責人的專業，平台不替他決定；但怎麼存、怎麼版本化、怎麼撤回、怎麼給，如果每個團隊各做一套，就沒辦法統一管理與稽核，所以由平台統一。我們 12/9 決定平台不處理機密等級；12/10 確認取用許可只到整份成品、不細到部件：一份 GraphRAG 成品簽一次，四個部件都拿得到，沒有許可就一個都拿不到。要給不同對象不同範圍，就拆成不同的成品，各自簽核。</aside>
+  <p class="cap"><b>取用許可</b>（grant）：pipeline 提供者核准「某個團隊可以拿某份成品」，涵蓋這份成品的全部部件。平台不分機密等級，這是唯一的關卡。</p>
+  <aside class="notes">這是整個設計的分工原則。資料長什麼樣是 pipeline 提供者的專業，平台不替他決定；但怎麼存、怎麼版本化、怎麼撤回、怎麼給，如果每個團隊各做一套，就沒辦法統一管理與稽核，所以由平台統一。我們 12/9 決定平台不處理機密等級；12/10 確認取用許可只到整份成品、不細到部件：一份 GraphRAG 成品簽一次，四個部件都拿得到，沒有許可就一個都拿不到。要給不同對象不同範圍，就拆成不同的成品，各自簽核。</aside>
 </section>
 
 <!-- 4 系統規劃：位置 -->
 <section data-n="4">
   <div class="map"><span>方法論</span><span class="on">系統規劃</span><span>細節</span></div>
   <div class="road"><div><b>1　方法論</b></div><i>→</i><div class="on"><b>2　系統規劃</b>它放在平台的哪裡</div><i>→</i><div><b>3　細節</b></div></div>
-  <h2>一套成品管理系統夾在資料負責人與取用方之間，只有它碰得到儲存</h2>
+  <h2>一套成品管理系統夾在 pipeline 提供者與取用方之間，只有它碰得到儲存</h2>
   <svg class="fig" viewBox="0 0 1200 470" role="img" aria-label="成品管理系統在平台中的位置">
     <rect class="box" x="10" y="160" width="200" height="130" rx="10"/>
-    <text class="t" x="110" y="205" text-anchor="middle">資料負責人</text><text x="110" y="235" text-anchor="middle">的加工流程</text><text class="s" x="110" y="265" text-anchor="middle">最後一步排成成品</text>
+    <text class="t" x="110" y="205" text-anchor="middle">pipeline 提供者</text><text x="110" y="235" text-anchor="middle">的加工流程</text><text class="s" x="110" y="265" text-anchor="middle">最後一步排成成品</text>
     <path class="la" d="M212,225 H296"/><text class="a" x="254" y="212" text-anchor="middle">交付</text>
 
     <rect class="ds" x="300" y="20" width="630" height="440" rx="14"/>
@@ -212,7 +212,7 @@
     <rect class="box" x="1010" y="200" width="180" height="90" rx="10"/><text x="1100" y="238" text-anchor="middle">agent 系統</text><text class="s" x="1100" y="266" text-anchor="middle">另一個團隊開發</text>
     <path class="la" d="M1008,115 L914,105"/><path class="la" d="M1008,245 L914,158"/><text class="a" x="985" y="172" text-anchor="middle">取用</text>
   </svg>
-  <p class="cap">資料負責人的流程與取用方都只經過入口，手上沒有任何儲存服務的帳號。</p>
+  <p class="cap">pipeline 提供者的流程與取用方都只經過入口，手上沒有任何儲存服務的帳號。</p>
   <aside class="notes">系統有兩個介面：交付（寫入側）與取用（讀取側）。目前這兩塊分散在兩處：發佈寫在加工流程的服務裡，取用在存取層。我們建議合成一個有名字的子系統、一組人負責，但寫入與讀取分開執行，讀取那一側拿不到寫入權限。取用紀錄存在關聯式資料庫，與存取層並列。</aside>
 </section>
 
@@ -262,10 +262,10 @@
 <section data-n="6">
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
   <div class="road"><div><b>1　方法論</b></div><i>→</i><div><b>2　系統規劃</b></div><i>→</i><div class="on"><b>3　細節</b>怎麼交、怎麼管、怎麼拿</div></div>
-  <h2>資料負責人只要把資料「交出來」，寫進儲存是系統的事</h2>
+  <h2>pipeline 提供者只要把資料「交出來」，寫進儲存是系統的事</h2>
   <svg class="fig" viewBox="0 0 1200 420" role="img" aria-label="交付流程">
     <rect class="wb" x="10" y="40" width="230" height="44" rx="8"/><text x="125" y="68" text-anchor="middle" style="font-size:16px;fill:var(--acc2)">手上沒有任何資料庫帳號</text>
-    <rect class="box" x="10" y="100" width="230" height="130" rx="10"/><text class="t" x="125" y="150" text-anchor="middle">資料負責人</text><text x="125" y="180" text-anchor="middle">的加工服務</text><text class="s" x="125" y="208" text-anchor="middle">自己架設</text>
+    <rect class="box" x="10" y="100" width="230" height="130" rx="10"/><text class="t" x="125" y="150" text-anchor="middle">pipeline 提供者</text><text x="125" y="180" text-anchor="middle">的加工服務</text><text class="s" x="125" y="208" text-anchor="middle">自己架設</text>
     <path class="ln" d="M330,130 H244"/><text class="s" x="287" y="120" text-anchor="middle">① 送資料</text>
     <path class="la" d="M244,200 H330"/><text class="s" x="287" y="225" text-anchor="middle">② 交回成品</text>
 
@@ -286,7 +286,7 @@
     <path class="ln" d="M447,212 V320 H545"/>
     <rect class="wb" x="548" y="290" width="520" height="60" rx="10"/><text x="808" y="327" text-anchor="middle">不合格：整次不上架，取用方繼續看上一版</text>
   </svg>
-  <aside class="notes">這不是另開一個上傳 API，而是沿用既有的外掛服務約定：平台把要處理的資料放在請求裡送過去，服務把結果放在回覆裡交回來。每一筆都必須附上「依據」，沒有依據的不收；平台補上的出處是撤回能運作的基礎。四種型別各交一種平台規定的資料類型，平台只規定最少的欄位，其餘由資料負責人自訂；每一筆還要能認出屬於成品的哪個部件（怎麼標記待確認，建議由加工服務在每筆標上部件的標籤），也可以帶指到別的部件的連結。例外：平台團隊自己寫的內建外掛在平台程式內執行，靠程式審核而非環境隔離。</aside>
+  <aside class="notes">這不是另開一個上傳 API，而是沿用既有的外掛服務約定：平台把要處理的資料放在請求裡送過去，服務把結果放在回覆裡交回來。每一筆都必須附上「依據」，沒有依據的不收；平台補上的出處是撤回能運作的基礎。四種型別各交一種平台規定的資料類型，平台只規定最少的欄位，其餘由 pipeline 提供者自訂；每一筆還要能認出屬於成品的哪個部件（怎麼標記待確認，建議由加工服務在每筆標上部件的標籤），也可以帶指到別的部件的連結。例外：平台團隊自己寫的內建外掛在平台程式內執行，靠程式審核而非環境隔離。</aside>
 </section>
 
 <!-- 7 細節：部件之間怎麼連 -->
@@ -332,145 +332,151 @@
     <text class="s" x="640" y="405">例：從一段摘要找到 T-01，再查它的型號</text>
   </svg>
   <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　連結只在同一份成品之內</p>
-  <aside class="notes">同一份成品裡，一筆資料可以指到另一個部件的某一筆：摘要指到圖上的點、圖上的點指到表格的列。平台內建切段落的程式不會產生連結，所以由它切出的原文段落不指到別人、也不能被指到；要讓段落連到點，得由資料負責人自己的程式產生段落（待確認）。已確認的是：可以互相指、發佈時由平台檢查、不合格整次不上架。平台檢查的是「指到的那一筆存在」，內容是否正確仍由資料負責人負責。還沒確認的細節：連結怎麼寫（我們建議每筆帶一份平台認得的「指到哪個部件的哪個名稱」清單）；不能跨成品指；被指到的資料撤回後，取用時把那條連結拿掉，不透露被撤回的名稱；取用方怎麼順著連結查（建議新增一種固定查法，因為檢索索引沒有「依名稱找」的查法），這是請您決定的第 3 題。典型的取用是：先找摘要，沿連結到圖上的點，沿關係走，最後查表格的屬性；每一步都走完整的關卡、各留一筆紀錄。</aside>
+  <aside class="notes">同一份成品裡，一筆資料可以指到另一個部件的某一筆：摘要指到圖上的點、圖上的點指到表格的列。平台內建切段落的程式不會產生連結，所以由它切出的原文段落不指到別人、也不能被指到；要讓段落連到點，得由 pipeline 提供者自己的程式產生段落（待確認）。已確認的是：可以互相指、發佈時由平台檢查、不合格整次不上架。平台檢查的是「指到的那一筆存在」，內容是否正確仍由 pipeline 提供者負責。還沒確認的細節：連結怎麼寫（我們建議每筆帶一份平台認得的「指到哪個部件的哪個名稱」清單）；不能跨成品指；被指到的資料撤回後，取用時把那條連結拿掉，不透露被撤回的名稱；取用方怎麼順著連結查（建議新增一種固定查法，因為檢索索引沒有「依名稱找」的查法），這是請您決定的第 3 題。典型的取用是：先找摘要，沿連結到圖上的點，沿關係走，最後查表格的屬性；每一步都走完整的關卡、各留一筆紀錄。</aside>
 </section>
 
-<!-- 8 實際案例（1/3）：從原始資料到四個部件 -->
+<!-- 8 實際案例（1/3）：從原始資料到五個部件 -->
 <section data-n="8">
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
   <span class="eyebrow">實際案例：GraphRAG 成品怎麼做出來（1/3）</span>
-  <h2>資料負責人的程式把一句句原始資料，排成 GraphRAG 的四個部件</h2>
-  <svg class="fig" viewBox="0 0 1200 430" role="img" aria-label="左邊是原始資料，中間是資料負責人的組裝程式與平台內建的切段，右邊是四個部件">
-    <text class="s" x="0" y="22">原始資料：三份虛構文件拆出的 13 句</text>
-    <rect class="box" x="0" y="38" width="330" height="62" rx="8"/><text x="15" y="66">T-01 更換了零件 P-9。</text><text class="s" x="15" y="90">維修紀錄</text>
-    <rect class="box" x="0" y="110" width="330" height="62" rx="8"/><text x="15" y="138">T-02 也使用零件 P-9。</text><text class="s" x="15" y="162">維修紀錄</text>
-    <rect class="box" x="0" y="182" width="330" height="62" rx="8"/><text x="15" y="210">零件 P-9 是示範用的墊片。</text><text class="s" x="15" y="234">零件說明</text>
-    <rect class="box" x="0" y="254" width="330" height="62" rx="8"/><text x="15" y="282" style="font-size:18px">T-01｜DEMO-X｜示範區 A｜2021</text><text class="s" x="15" y="306">機台清單（表格的一列）</text>
-    <text class="s" x="0" y="345">……另外 9 句</text>
+  <h2>組裝程式把兩份簡報的 19 頁，排成 GraphRAG 的五個部件</h2>
+  <svg class="fig" viewBox="0 0 1200 430" role="img" aria-label="左邊是原始資料，中間是組裝程式與平台內建的切段，右邊是五個部件">
+    <text class="s" x="0" y="22">原始資料：兩份合成簡報，共 19 頁</text>
+    <rect class="box" x="0" y="38" width="330" height="62" rx="8"/><text x="15" y="66" style="font-size:17px">EX-07 CH-B Pressure OOC</text><text class="s" x="15" y="90">第一份簡報的標題</text>
+    <rect class="box" x="0" y="110" width="330" height="62" rx="8"/><text x="15" y="138" style="font-size:17px">LT-24107｜PLY-ET-03｜EX-07 / B</text><text class="s" x="15" y="162">第 1 頁表格的一列</text>
+    <rect class="box" x="0" y="182" width="330" height="62" rx="8"/><text x="15" y="210" style="font-size:17px">Lot LT-24107 auto hold (R-117)</text><text class="s" x="15" y="234">第 2 頁事件表的一列</text>
+    <rect class="box" x="0" y="254" width="330" height="62" rx="8"/><text x="15" y="282" style="font-size:17px">ALM-2031、CH_PRESS、O-ring</text><text class="s" x="15" y="306">第 1 頁提到的代號</text>
+    <text class="s" x="0" y="345">……每頁都是一筆整理好的頁內容</text>
 
     <path class="la" d="M334,160 H408"/>
     <path class="ln" d="M300,318 V360 H408"/>
 
-    <rect class="box" x="410" y="38" width="350" height="262" rx="12" style="stroke-width:2.5"/>
-    <text class="t" x="430" y="74">資料負責人的組裝程式</text>
-    <text x="430" y="114">提到機台、零件 → 點與關係</text>
-    <text x="430" y="150">表格的每一列 → 表格的列</text>
-    <text x="430" y="186">連在一起的一群 → 一段摘要</text>
-    <text x="430" y="222">一筆指到另一塊 → 連結</text>
-    <text class="s" x="430" y="262">每一筆都附依據：根據哪幾句</text>
-    <text class="s" x="430" y="286">沒用到的句子，說明為什麼不用</text>
+    <rect class="box" x="410" y="20" width="350" height="280" rx="12" style="stroke-width:2.5"/>
+    <text class="t" x="430" y="54">GraphRAG 的組裝程式</text>
+    <text x="430" y="92" style="font-size:18px">認出批號、機台、警報 → 點與關係</text>
+    <text x="430" y="126" style="font-size:18px">表格的每一列 → 表格的列</text>
+    <text x="430" y="160" style="font-size:18px">提到兩個以上代號的頁 → 摘要</text>
+    <text x="430" y="194" style="font-size:18px">每份簡報 → 一個文字檔</text>
+    <text x="430" y="228" style="font-size:18px">一筆指到另一塊 → 連結</text>
+    <text class="s" x="430" y="262">每一筆都附依據：根據哪一頁</text>
+    <text class="s" x="430" y="286">全部用規則，不呼叫模型</text>
     <rect class="box" x="410" y="320" width="350" height="80" rx="12"/>
-    <text class="t" x="430" y="354">平台內建的切段</text><text class="s" x="430" y="382">每句一段，不必自己寫</text>
+    <text class="t" x="430" y="354">平台內建的切段</text><text class="s" x="430" y="382">每頁一段，不必自己寫</text>
 
-    <rect class="dsb" x="830" y="38" width="370" height="76" rx="10"/>
-    <path class="ic" d="M850,90 L862,68 L875,88 M850,90 H875"/><circle class="icn" cx="850" cy="90" r="5"/><circle class="icn" cx="862" cy="68" r="5"/><circle class="icn" cx="875" cy="88" r="5"/>
-    <text class="a" x="895" y="70">關係圖</text><text x="985" y="70">機台與零件</text><text class="s" x="895" y="98">5 個點、3 條「用到」</text>
-    <rect class="dsb" x="830" y="124" width="370" height="76" rx="10"/>
-    <rect class="ic" x="846" y="146" width="34" height="28" rx="3"/><path class="ic" d="M846,155 H880 M846,165 H880 M857,146 V174 M869,146 V174"/>
-    <text class="a" x="895" y="156">表格</text><text x="985" y="156">機台屬性</text><text class="s" x="895" y="184">3 列：型號、區域、年份</text>
-    <rect class="dsb" x="830" y="210" width="370" height="76" rx="10"/>
-    <circle class="ic" cx="860" cy="242" r="11"/><path class="ic" d="M868,250 L879,261"/>
-    <text class="a" x="895" y="242">檢索索引</text><text x="1015" y="242">群組摘要</text><text class="s" x="895" y="270">2 段，各指到一群點</text>
-    <rect class="dsb" x="830" y="324" width="370" height="76" rx="10"/>
+    <rect class="hi" x="830" y="10" width="370" height="64" rx="10"/>
+    <path class="ic" d="M850,58 L862,36 L875,56 M850,58 H875"/><circle class="icn" cx="850" cy="58" r="5"/><circle class="icn" cx="862" cy="36" r="5"/><circle class="icn" cx="875" cy="56" r="5"/>
+    <text class="a" x="895" y="38">關係圖</text><text x="985" y="38">代號與簡報</text><text class="s" x="895" y="64">61 筆：點、兩種關係</text>
+    <rect class="hi" x="830" y="84" width="370" height="64" rx="10"/>
+    <rect class="ic" x="846" y="102" width="34" height="28" rx="3"/><path class="ic" d="M846,111 H880 M846,121 H880 M857,102 V130 M869,102 V130"/>
+    <text class="a" x="895" y="112">表格</text><text x="985" y="112">頁裡的表格</text><text class="s" x="895" y="138">28 列，表頭相同的併成一張</text>
+    <rect class="hi" x="830" y="158" width="370" height="64" rx="10"/>
+    <circle class="ic" cx="860" cy="186" r="11"/><path class="ic" d="M868,194 L879,205"/>
+    <text class="a" x="895" y="186">檢索索引</text><text x="1015" y="186">群組摘要</text><text class="s" x="895" y="212">12 段，各指到一群點</text>
+    <rect class="hi" x="830" y="232" width="370" height="64" rx="10"/>
+    <path class="ic" d="M846,246 H862 L866,252 H880 V282 H846 Z"/>
+    <text class="a" x="895" y="260">檔案目錄</text><text x="1015" y="260">來源全文</text><text class="s" x="895" y="286">2 個文字檔，一份簡報一個</text>
+    <rect class="hi" x="830" y="324" width="370" height="76" rx="10"/>
     <circle class="ic" cx="860" cy="356" r="11"/><path class="ic" d="M868,364 L879,375"/>
-    <text class="a" x="895" y="356">檢索索引</text><text x="1015" y="356">原文段落</text><text class="s" x="895" y="384">13 段，不指到別處</text>
+    <text class="a" x="895" y="356">檢索索引</text><text x="1015" y="356">原文段落</text><text class="s" x="895" y="384">19 段，不指到別處</text>
 
-    <path class="la" d="M762,90 H828"/><path class="la" d="M762,165 H828"/><path class="la" d="M762,245 H828"/>
+    <path class="la" d="M762,42 H828"/><path class="la" d="M762,116 H828"/><path class="la" d="M762,190 H828"/><path class="la" d="M762,264 H828"/>
     <path class="ln" d="M762,360 H828"/>
-    <text class="s" x="0" y="420">同一句可以變成好幾塊裡的資料：「T-02 也使用零件 P-9」同時成為一個點、一條關係、一段原文。</text>
+    <text class="s" x="0" y="420">同一頁可以變成好幾塊裡的資料：第 1 頁的批號 LT-24107 同時成為一個點、表格的一列、一段原文。</text>
   </svg>
-  <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　機台、零件、型號都是虛構的示範代號</p>
-  <aside class="notes">這是一個完整、可以在電腦上跑的虛構例子，給要自己做成品的資料負責人看。左邊是平台前面幾道工序已經做好的東西：每份文件拆成一句一件事，表格一列一句。中間是資料負責人自己寫的組裝程式：它不連任何資料庫，只是把這些句子重新排成四種基本型別各自的格式交回來；原文段落那一塊不必自己寫，用平台內建的切段即可。每一筆都要附「根據哪幾句」，這是之後出處與撤回的基礎；沒用到的兩句也要交代理由。右邊是結果：一份成品四個部件。成品由部件組成已確認、還沒做；教學文件與範例程式在文件資料夾與範例資料夾，照目前設計寫成。</aside>
+  <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　樣本是合成的簡報，代號都是虛構的</p>
+  <aside class="notes">這是平台上真的跑過的例子，樣本是兩份合成的簡報。左邊是平台前面幾道工序已經做好的東西：每一頁整理成一筆頁內容，頁裡的表格也已讀成一列列。中間是 GraphRAG 的組裝程式：它不連任何資料庫，只用規則把這些頁重新排成四種基本型別各自的格式交回來。原文段落那一塊不必自己寫，用平台內建的切段即可。每一筆都附「根據哪一頁」，這是之後出處與撤回的基礎。右邊是結果：一份成品五個部件，括號裡是實際的筆數。部件的組合已有最小的版本，跑法寫在文件資料夾的實跑說明。</aside>
 </section>
 
-<!-- 9 實際案例（2/3）：四個部件的樣本與連結 -->
+<!-- 9 實際案例（2/3）：五個部件的樣本與連結 -->
 <section data-n="9">
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
   <span class="eyebrow">實際案例：GraphRAG 成品怎麼做出來（2/3）</span>
-  <h2>四個部件各放幾筆資料，連結把摘要、關係圖、表格串起來</h2>
-  <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="原文段落、群組摘要、關係圖、表格四個部件的樣本資料，摘要指到關係圖的一群點，機台的點指到表格的列">
+  <h2>五個部件各放什麼，連結把摘要、關係圖、表格、全文串起來</h2>
+  <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="原文段落、群組摘要、關係圖、表格、來源全文五個部件的樣本資料與彼此的連結">
     <circle class="ic" cx="14" cy="16" r="9"/><path class="ic" d="M21,23 L30,32"/>
     <text class="a" x="40" y="24">原文段落</text><text class="s" x="140" y="24">檢索索引</text>
-    <rect class="dsb" x="0" y="40" width="240" height="92" rx="8"/><text x="14" y="72">T-02 也使用零件 P-9。</text><text class="s" x="14" y="112">依據：維修紀錄第 1 頁</text>
-    <rect class="dsb" x="0" y="142" width="240" height="120" rx="8"/><text x="14" y="174">T-01 上的 P-9 磨耗</text><text x="14" y="202">比 T-02 上的快。</text><text class="s" x="14" y="242">依據：維修紀錄第 2 頁</text>
-    <text class="s" x="0" y="292">……共 13 段</text>
-    <text class="s" x="0" y="330">平台內建切段產生，</text><text class="s" x="0" y="354">不指到別處，也不能被指到</text>
+    <rect class="hi" x="0" y="40" width="210" height="92" rx="8"/><text x="14" y="72" style="font-size:18px">第 1 頁的全文</text><text class="s" x="14" y="112">依據：第一份簡報第 1 頁</text>
+    <rect class="hi" x="0" y="142" width="210" height="92" rx="8"/><text x="14" y="174" style="font-size:18px">第 2 頁的全文</text><text class="s" x="14" y="214">依據：第一份簡報第 2 頁</text>
+    <text class="s" x="0" y="270">……共 19 段</text>
+    <text class="s" x="0" y="308">平台內建切段產生，</text><text class="s" x="0" y="332">不指到別處，也不能被指到</text>
 
-    <circle class="ic" cx="288" cy="16" r="9"/><path class="ic" d="M295,23 L304,32"/>
-    <text class="a" x="314" y="24">群組摘要</text><text class="s" x="414" y="24">檢索索引</text>
-    <rect class="dsb" x="270" y="40" width="290" height="150" rx="8"/>
-    <text x="284" y="72" style="font-size:18px">機台 T-01、T-02</text><text x="284" y="100" style="font-size:18px">透過零件 P-9 相連；</text><text x="284" y="128" style="font-size:18px">型號 DEMO-X、DEMO-Y；</text><text x="284" y="156" style="font-size:18px">區域 示範區 A。</text>
-    <rect class="dsb" x="270" y="300" width="290" height="122" rx="8"/>
-    <text x="284" y="332" style="font-size:18px">機台 T-03 透過零件</text><text x="284" y="360" style="font-size:18px">P-4 相連；型號 DEMO-X；</text><text x="284" y="388" style="font-size:18px">區域 示範區 B。</text>
+    <circle class="ic" cx="248" cy="16" r="9"/><path class="ic" d="M255,23 L264,32"/>
+    <text class="a" x="274" y="24">群組摘要</text><text class="s" x="374" y="24">檢索索引</text>
+    <rect class="hi" x="234" y="40" width="250" height="190" rx="8"/>
+    <text x="248" y="72" style="font-size:17px">EX-07 CH-B Pressure</text><text x="248" y="98" style="font-size:17px">OOC，涉及：</text><text x="248" y="124" style="font-size:17px">警報 ALM-2031、</text><text x="248" y="150" style="font-size:17px">批號 LT-24107、</text><text x="248" y="176" style="font-size:17px">零件 O-ring……</text><text class="s" x="248" y="214">依據：第 1 頁</text>
+    <text class="s" x="234" y="270">……共 12 段，一頁一段</text>
 
-    <path class="ic" d="M622,30 L634,8 L647,28 M622,30 H647"/><circle class="icn" cx="622" cy="30" r="4"/><circle class="icn" cx="634" cy="8" r="4"/><circle class="icn" cx="647" cy="28" r="4"/>
-    <text class="a" x="662" y="24">關係圖</text><text class="s" x="740" y="24">機台與零件</text>
-    <rect class="ds" x="600" y="40" width="270" height="230" rx="12"/>
-    <rect class="ds" x="600" y="290" width="270" height="132" rx="12"/>
-    <path class="ln" d="M792,110 L686,155"/><path class="ln" d="M792,220 L686,175"/><path class="ln" d="M792,356 L686,356"/>
-    <text class="s" x="735" y="122" text-anchor="middle">用到</text><text class="s" x="735" y="218" text-anchor="middle">用到</text><text class="s" x="740" y="346" text-anchor="middle">用到</text>
-    <rect class="icn" x="794" y="80" width="60" height="60" rx="30"/><text x="824" y="117" text-anchor="middle">T-01</text>
-    <rect class="icn" x="794" y="190" width="60" height="60" rx="30"/><text x="824" y="227" text-anchor="middle">T-02</text>
-    <rect class="icn" x="624" y="135" width="60" height="60" rx="30"/><text x="654" y="172" text-anchor="middle">P-9</text>
-    <rect class="icn" x="794" y="326" width="60" height="60" rx="30"/><text x="824" y="363" text-anchor="middle">T-03</text>
-    <rect class="icn" x="624" y="326" width="60" height="60" rx="30"/><text x="654" y="363" text-anchor="middle">P-4</text>
-    <text class="s" x="615" y="250">P-9：示範用的墊片</text>
+    <path class="ic" d="M532,30 L544,8 L557,28 M532,30 H557"/><circle class="icn" cx="532" cy="30" r="4"/><circle class="icn" cx="544" cy="8" r="4"/><circle class="icn" cx="557" cy="28" r="4"/>
+    <text class="a" x="572" y="24">關係圖</text>
+    <rect class="hi" x="510" y="40" width="300" height="250" rx="12"/>
+    <path class="ln" d="M612,150 L712,95"/><path class="ln" d="M612,170 L712,215"/><path class="ln" d="M582,198 L582,245"/>
+    <text class="s" x="650" y="105" text-anchor="middle">同頁出現</text><text class="s" x="680" y="238" text-anchor="middle">同頁出現</text><text class="s" x="592" y="228">出現在</text>
+    <rect class="icn" x="530" y="130" width="100" height="60" rx="30"/><text x="580" y="166" text-anchor="middle" style="font-size:16px">LT-24107</text>
+    <rect class="icn" x="714" y="66" width="86" height="56" rx="28"/><text x="757" y="100" text-anchor="middle" style="font-size:16px">EX-07</text>
+    <rect class="icn" x="714" y="186" width="86" height="56" rx="28"/><text x="757" y="220" text-anchor="middle" style="font-size:16px">R-117</text>
+    <rect class="icn" x="530" y="246" width="120" height="36" rx="18"/><text x="590" y="270" text-anchor="middle" style="font-size:15px">第一份簡報</text>
+    <text class="s" x="510" y="320">……共 61 筆點與關係</text>
 
-    <rect class="ic" x="908" y="6" width="26" height="22" rx="3"/><path class="ic" d="M908,13 H934 M908,21 H934 M917,6 V28 M926,6 V28"/>
-    <text class="a" x="946" y="24">表格</text><text class="s" x="1000" y="24">機台屬性</text>
-    <rect class="box" x="910" y="40" width="290" height="40" rx="4"/>
-    <text class="s" x="925" y="66">機台</text><text class="s" x="1000" y="66">型號</text><text class="s" x="1100" y="66">區域</text>
-    <rect class="dsb" x="910" y="80" width="290" height="44" rx="4"/>
-    <text x="925" y="109">T-01</text><text x="1000" y="109">DEMO-X</text><text x="1100" y="109">示範區 A</text>
-    <rect class="dsb" x="910" y="190" width="290" height="44" rx="4"/>
-    <text x="925" y="219">T-02</text><text x="1000" y="219">DEMO-Y</text><text x="1100" y="219">示範區 A</text>
-    <rect class="dsb" x="910" y="334" width="290" height="44" rx="4"/>
-    <text x="925" y="363">T-03</text><text x="1000" y="363">DEMO-X</text><text x="1100" y="363">示範區 B</text>
+    <rect class="ic" x="858" y="6" width="26" height="22" rx="3"/><path class="ic" d="M858,13 H884 M858,21 H884 M867,6 V28 M876,6 V28"/>
+    <text class="a" x="896" y="24">表格</text><text class="s" x="950" y="24">頁裡的表格</text>
+    <rect class="box" x="850" y="40" width="350" height="38" rx="4"/>
+    <text class="s" x="864" y="65">批號</text><text class="s" x="974" y="65">配方</text><text class="s" x="1094" y="65">機台／腔</text>
+    <rect class="hi" x="850" y="78" width="350" height="44" rx="4"/>
+    <text x="864" y="107" style="font-size:17px">LT-24107</text><text x="974" y="107" style="font-size:17px">PLY-ET-03</text><text x="1094" y="107" style="font-size:17px">EX-07 / B</text>
+    <text class="s" x="850" y="146">……共 28 列，依據：第 1 頁</text>
 
-    <path class="la" d="M562,115 H598"/><path class="la" d="M562,361 H598"/>
-    <path class="la" d="M856,110 L908,102"/><path class="la" d="M856,220 H908"/><path class="la" d="M856,356 H908"/>
-    <text class="w" x="580" y="104" text-anchor="middle" style="font-size:16px">指到</text>
-    <text class="w" x="890" y="146" text-anchor="middle" style="font-size:16px">指到</text>
-    <text class="s" x="1200" y="410" text-anchor="end">另有年份欄；每一列也附依據</text>
+    <path class="ic" d="M858,186 H870 L874,192 H884 V210 H858 Z"/>
+    <text class="a" x="896" y="206">檔案目錄</text><text class="s" x="1000" y="206">來源全文</text>
+    <rect class="hi" x="850" y="222" width="350" height="110" rx="8"/>
+    <text x="864" y="254" style="font-size:17px">第一份簡報.md</text><text class="s" x="864" y="284"># EX-07 CH-B Pressure OOC</text><text class="s" x="864" y="310">## 第 1 頁 ……</text>
+    <text class="s" x="850" y="356">……共 2 個檔</text>
+
+    <path class="la" d="M486,150 H528"/>
+    <path class="la" d="M632,150 C760,150 780,100 848,100"/>
+    <path class="la" d="M650,264 C760,264 780,276 848,276"/>
+    <text class="w" x="507" y="140" text-anchor="middle" style="font-size:16px">指到</text>
+    <text class="w" x="826" y="88" text-anchor="middle" style="font-size:16px">指到</text>
+    <text class="w" x="826" y="300" text-anchor="middle" style="font-size:16px">指到</text>
+    <text class="s" x="0" y="420">實際的檔名與代號較長，這裡縮寫。每一列、每一個點、每一段都附依據。</text>
   </svg>
-  <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　橘色「指到」：連結的寫法待確認；發佈時平台檢查每個連結都接得上</p>
-  <aside class="notes">這是範例程式實際產生的資料（全為虛構），四個部件並排。群組摘要一段指到關係圖上的一群點（虛線框）；每台機台的點再指到表格裡同一台的那一列。原文段落由平台內建的切段產生，不帶連結，所以不指到別處、也不能被指到；段落與點的關係只能經由「兩者都根據同一句原始資料」追出來。每一筆都附依據，例如表格的每一列根據機台清單的那一列。發佈時平台逐一檢查連結：任何一個指到不存在的那一筆（例如打錯成 T-09），整次不上架。連結怎麼寫是我們的建議，待您確認；可以互相指、發佈時檢查是已確認的。</aside>
+  <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　橘色「指到」：連結的寫法待確認；發佈時平台檢查每個連結都接得上（已做）</p>
+  <aside class="notes">這是實跑產生的資料，五個部件並排。群組摘要一段指到關係圖上的一群點。每個點再指到表格裡提到它的列，以及它所在簡報的全文檔。原文段落由平台內建的切段產生，不帶連結，所以不指到別處、也不能被指到。每一筆都附依據，例如表格的每一列根據它所在的那一頁。發佈時平台逐一檢查連結：任何一個指到不存在的那一筆，整次不上架。這項檢查已有最小的版本。連結怎麼寫是我們的建議，待您確認。可以互相指、發佈時檢查是已確認的。</aside>
 </section>
 
 <!-- 10 實際案例（3/3）：誰做什麼、取用方怎麼查 -->
 <section data-n="10">
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
   <span class="eyebrow">實際案例：GraphRAG 成品怎麼做出來（3/3）</span>
-  <h2>資料負責人只做四步，其餘交給平台；取用方用四步串回資料</h2>
-  <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="上排是資料負責人的四步與平台替他做的事，下排是取用方查這份成品的四步">
-    <text class="s" x="0" y="22">資料負責人做的四步</text>
-    <rect class="dsb" x="0" y="36" width="180" height="124" rx="10"/><text class="a" x="15" y="70">① 設計部件</text><text class="s" x="15" y="102">要哪幾塊、</text><text class="s" x="15" y="126">各是哪一種</text>
-    <rect class="dsb" x="200" y="36" width="180" height="124" rx="10"/><text class="a" x="215" y="70">② 寫組裝程式</text><text class="s" x="215" y="102">排成各自的格式，</text><text class="s" x="215" y="126">每筆附依據</text>
+  <h2>pipeline 提供者做四步、其餘交給平台，取用方用四步串回資料</h2>
+  <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="上排是 pipeline 提供者的四步與平台替他做的事，下排是取用方查這份成品的四步">
+    <text class="s" x="0" y="22">pipeline 提供者做的四步</text>
+    <rect class="hi" x="0" y="36" width="180" height="124" rx="10"/><text class="a" x="15" y="70">① 設計部件</text><text class="s" x="15" y="102">要哪幾塊、</text><text class="s" x="15" y="126">各是哪一種</text>
+    <rect class="hi" x="200" y="36" width="180" height="124" rx="10"/><text class="a" x="215" y="70">② 寫組裝程式</text><text class="s" x="215" y="102">排成各自的格式，</text><text class="s" x="215" y="126">每筆附依據</text>
     <rect class="wb" x="400" y="36" width="180" height="124" rx="10"/><text class="a" x="415" y="70">③ 接上連結</text><text class="s" x="415" y="102">一筆指到另一塊</text><text class="s" x="415" y="126">的哪一筆</text><text class="w" x="565" y="150" text-anchor="end" style="font-size:14px">寫法待確認</text>
     <rect class="box" x="600" y="36" width="180" height="124" rx="10"/><text class="a" x="615" y="70">④ 本機先檢查</text><text class="s" x="615" y="102">交出去前，用範例</text><text class="s" x="615" y="126">檢查程式跑一遍</text>
     <path class="ln" d="M182,98 H198"/><path class="ln" d="M382,98 H398"/><path class="ln" d="M582,98 H598"/>
     <path class="la" d="M782,98 H846"/><text class="a" x="814" y="86" text-anchor="middle">交出</text>
     <rect class="ds" x="850" y="20" width="350" height="156" rx="12"/>
     <text class="t" x="870" y="54">平台替他做</text>
-    <text x="870" y="88">補上出處、寫進儲存</text>
-    <text x="870" y="120">發佈時再檢查一次連結</text>
-    <text x="870" y="152">版本、撤回、許可、紀錄</text>
+    <text x="870" y="88">補上出處、寫進儲存（已做）</text>
+    <text x="870" y="120">發佈時檢查連結（已做）</text>
+    <text x="870" y="152">撤回、許可、紀錄（未做）</text>
 
     <line x1="0" y1="200" x2="1200" y2="200" style="stroke:var(--line);stroke-width:1.5"/>
-    <text class="s" x="0" y="232">取用方怎麼查這份成品（一次提問約查四次）</text>
-    <rect class="box" x="0" y="248" width="270" height="150" rx="10"/>
-    <text class="a" x="15" y="282">① 用一句話找</text><text x="15" y="314">查「群組摘要」</text><text class="s" x="15" y="346">例：問「P-9 機台」</text><text class="s" x="15" y="372">→ T-01、T-02 那一群</text>
+    <text class="s" x="0" y="232">取用方的 agent 怎麼查這份成品（經 MCP，一次提問約查四次）</text>
+    <rect class="hi" x="0" y="248" width="270" height="150" rx="10"/>
+    <text class="a" x="15" y="282">① 用一句話找</text><text x="15" y="314">查「群組摘要」</text><text class="s" x="15" y="346">例：問「O-ring 更換週期」</text><text class="s" x="15" y="372">→ 第 1 頁那一群</text>
     <rect class="wb" x="310" y="248" width="270" height="150" rx="10"/>
-    <text class="a" x="325" y="282">② 順著連結</text><text x="325" y="314">從摘要到「關係圖」</text><text class="s" x="325" y="346">→ T-01、T-02、P-9</text><text class="w" x="565" y="388" text-anchor="end" style="font-size:14px">查法待確認</text>
-    <rect class="box" x="620" y="248" width="270" height="150" rx="10"/>
-    <text class="a" x="635" y="282">③ 沿關係往外走</text><text x="635" y="314">在「關係圖」走兩層</text><text class="s" x="635" y="346">T-01 → P-9 ← T-02</text>
-    <rect class="box" x="930" y="248" width="270" height="150" rx="10"/>
-    <text class="a" x="945" y="282">④ 查屬性</text><text x="945" y="314">查「表格」的列</text><text class="s" x="945" y="346">→ DEMO-X、DEMO-Y，</text><text class="s" x="945" y="372">都在示範區 A</text>
+    <text class="a" x="325" y="282">② 順著連結</text><text x="325" y="314">從摘要到「關係圖」</text><text class="s" x="325" y="346">→ ALM-2031、LT-24107……</text><text class="w" x="565" y="388" text-anchor="end" style="font-size:14px">查法待確認</text>
+    <rect class="hi" x="620" y="248" width="270" height="150" rx="10"/>
+    <text class="a" x="635" y="282">③ 沿關係往外走</text><text x="635" y="314">在「關係圖」走一層</text><text class="s" x="635" y="346">LT-24107 → EX-07、R-117</text>
+    <rect class="hi" x="930" y="248" width="270" height="150" rx="10"/>
+    <text class="a" x="945" y="282">④ 查屬性</text><text x="945" y="314">查「表格」的列</text><text class="s" x="945" y="346">→ 配方 PLY-ET-03、</text><text class="s" x="945" y="372">機台 EX-07 / B</text>
     <path class="ln" d="M272,323 H308"/><path class="ln" d="M582,323 H618"/><path class="ln" d="M892,323 H928"/>
-    <text class="s" x="0" y="428">每一步都走同一道關卡、各留一筆紀錄；取用方不必知道「GraphRAG」這個名字，先看成品有哪些部件再查。</text>
+    <text class="s" x="0" y="428">取用方不必知道「GraphRAG」這個名字，先看成品有哪些部件再查。現在的查詢入口只供本機示範，還沒有許可檢查與紀錄。</text>
   </svg>
   <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認</p>
-  <aside class="notes">上排是資料負責人要做的事，只有四步：先列出成品要哪幾塊、各是哪種型別；再寫組裝程式，把資料排成各自的格式、每筆附依據；需要時加上一筆指到另一塊的連結；最後用我們提供的範例檢查程式在自己電腦上先跑一遍，看會不會被平台擋下。其餘全由平台處理：補出處、寫進三個儲存、發佈時再檢查一次、版本、撤回、許可與取用紀錄。下排是取用方的一次典型查詢：先用一句話找到摘要，順著摘要的連結找到關係圖上的點，沿關係往外走，最後查表格裡的屬性。第二步「順著連結」需要新增一種查法，是請您決定的第 3 題。每一步都是一次獨立的查詢，各自檢查許可、各留紀錄，所以一次提問大約四次往返。</aside>
+  <aside class="notes">上排是 pipeline 提供者要做的事，只有四步：先列出成品要哪幾塊、各是哪種型別；再寫組裝程式，把資料排成各自的格式、每筆附依據；需要時加上一筆指到另一塊的連結；最後用我們提供的範例檢查程式在自己電腦上先跑一遍，看會不會被平台擋下。其餘由平台處理：補出處、寫進三個儲存、發佈時檢查連結已經做到；撤回、許可與取用紀錄還沒做。下排是取用方的 agent 經 MCP 的一次實際查詢：先用一句話找到摘要，順著摘要的連結找到關係圖上的點，沿關係往外走，最後查表格裡的屬性。這四步在本機都跑過。現在的查詢入口沒有許可檢查、也不留紀錄，只供示範。每一步都是一次獨立的查詢，所以一次提問大約四次往返。</aside>
 </section>
 
 <!-- 11 細節：版本與同一份快照 -->
@@ -513,7 +519,7 @@
     <text class="s" x="525" y="442" text-anchor="middle">需要重現結果時，可指定看舊版</text>
   </svg>
   <p class="cap">代價：只有「整批重新發佈」一種更新方式，資料越大，發佈越慢、越占空間。</p>
-  <aside class="notes">一個版本包含成品的全部部件：它們取材自同一個時間點的資料（快照），目前版的指標在同一個資料庫交易內移動，所以不會出現表格新、檢索舊的情況。任一個部件寫入失敗或連結檢查不過，整次作廢，取用方繼續看上一版。同一個資料專案的多份成品是否也取同一個時間點、一起發佈，原設計是要，新模型下還沒確認（請您決定第 2 題）。平台保證「取自同一時間點」與「連結接得上」；內容在語意上是否矛盾，由資料負責人負責。缺口：寫入跨三個儲存，中途當掉會留下沒人認領的半成品，目前沒有清理機制。</aside>
+  <aside class="notes">一個版本包含成品的全部部件：它們取材自同一個時間點的資料（快照），目前版的指標在同一個資料庫交易內移動，所以不會出現表格新、檢索舊的情況。任一個部件寫入失敗或連結檢查不過，整次作廢，取用方繼續看上一版。同一個資料專案的多份成品是否也取同一個時間點、一起發佈，原設計是要，新模型下還沒確認（請您決定第 2 題）。平台保證「取自同一時間點」與「連結接得上」；內容在語意上是否矛盾，由 pipeline 提供者負責。缺口：寫入跨三個儲存，中途當掉會留下沒人認領的半成品，目前沒有清理機制。</aside>
 </section>
 
 <!-- 12 細節：ER 成品、部件、版本 -->
@@ -568,7 +574,7 @@
     <path class="ld" d="M328,365 H262"/><text class="s" x="295" y="355" text-anchor="middle">多對一</text>
   </svg>
   <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　「＋」是後加的欄位，顏色表示狀態　｜　灰色小字是工程用的表名</p>
-  <aside class="notes">箭頭指向「多」的那一端。成品、版本、目前版已經在用（現在每份成品只有一個檢索索引）。新模型多兩張表：「部件」記這份成品由哪些部件組成（名稱、型別、由哪個加工程式產生）；「部件版本」記每個版本裡每個部件存在哪、用哪個加工程式與設定、哪個模型建索引。原本記在版本上的存放位置與模型，移到部件版本。成品由部件組成、版本以整份成品為單位，這些已確認、未實作；欄位怎麼切是我們的提案；「怎麼認出屬於這個部件的資料」還沒確認（建議由加工程式在每筆標上部件的標籤）。部件清單可以在版本之間改變、每個版本記自己的清單，也待確認。快照是發佈當時「哪些資料、各是第幾次修改」的清單，一個版本的全部部件取自同一個快照；加工資料本身的表沒有畫，與原設計相同。這些表之間只靠名稱與編號相連，資料庫裡沒有強制的關聯。</aside>
+  <aside class="notes">箭頭指向「多」的那一端。成品、版本、目前版已經在用（切塊集仍是只有一個檢索索引的成品，部件組合已有最小版本）。新模型多兩張表：「部件」記這份成品由哪些部件組成（名稱、型別、由哪個加工程式產生）；「部件版本」記每個版本裡每個部件存在哪、用哪個加工程式與設定、哪個模型建索引。原本記在版本上的存放位置與模型，移到部件版本。成品由部件組成、版本以整份成品為單位，這些已確認、未實作；欄位怎麼切是我們的提案；「怎麼認出屬於這個部件的資料」還沒確認（建議由加工程式在每筆標上部件的標籤）。部件清單可以在版本之間改變、每個版本記自己的清單，也待確認。快照是發佈當時「哪些資料、各是第幾次修改」的清單，一個版本的全部部件取自同一個快照；加工資料本身的表沒有畫，與原設計相同。這些表之間只靠名稱與編號相連，資料庫裡沒有強制的關聯。</aside>
 </section>
 
 <!-- 13 細節：ER 四種部件的資料 -->
@@ -758,7 +764,7 @@
     <rect class="box" x="10" y="388" width="1180" height="46" rx="10"/><text x="600" y="418" text-anchor="middle">一次請求＝哪份成品＋哪個部件＋哪種查法　　例：GraphRAG ／ 群組摘要 ／ 一句話找段落</text>
   </svg>
   <p class="cap">查法固定，系統才保證得了「先濾掉撤回再計算」，也擋得住一個查詢拖垮資料庫。</p>
-  <aside class="notes">查法依部件的型別而定：同一份成品有兩個檢索索引時，要說查哪一個；「一句話找段落」可以不指定，一次查這份成品全部的檢索索引部件。代價：表格不能跨表合併、沒有子查詢；關係圖不能做複雜的路徑搜尋；GraphRAG 這類成品要連續呼叫好幾次查法，每次都走完整的關卡。需要時由資料負責人在自己的流程裡先把資料排成寬表。「沿連結找」是我們建議新增的一種查法，因為既有查法拼不出「依名稱找一筆」，檢索索引尤其做不到，請您決定第 3 題。重新檢討的條件：同一類需求反覆出現，而寬表解決不了。上限：每頁最多 100 筆、單次 10 秒、單一回應 1 MB、讀檔一次 10 萬字。其中只有「一句話找段落」與「追出處」已經做好；指定部件是提案。</aside>
+  <aside class="notes">查法依部件的型別而定：同一份成品有兩個檢索索引時，要說查哪一個；「一句話找段落」可以不指定，一次查這份成品全部的檢索索引部件。代價：表格不能跨表合併、沒有子查詢；關係圖不能做複雜的路徑搜尋；GraphRAG 這類成品要連續呼叫好幾次查法，每次都走完整的關卡。需要時由 pipeline 提供者在自己的流程裡先把資料排成寬表。「沿連結找」是我們建議新增的一種查法，因為既有查法拼不出「依名稱找一筆」，檢索索引尤其做不到，請您決定第 3 題。重新檢討的條件：同一類需求反覆出現，而寬表解決不了。上限：每頁最多 100 筆、單次 10 秒、單一回應 1 MB、讀檔一次 10 萬字。其中只有「一句話找段落」與「追出處」已經做好；指定部件是提案。</aside>
 </section>
 
 <!-- 18 細節：四種型別的新增、讀取、更新、刪除 -->
@@ -766,9 +772,9 @@
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
   <h2>新增與更新都是整份成品重新發佈，取用方只能讀，刪除分三種</h2>
   <svg class="fig" viewBox="0 0 1200 400" role="img" aria-label="四種型別的新增、讀取、更新、刪除對照">
-    <text class="t" x="255" y="20" text-anchor="middle">新增</text><text class="s" x="255" y="44" text-anchor="middle">資料負責人發佈整份成品</text>
+    <text class="t" x="255" y="20" text-anchor="middle">新增</text><text class="s" x="255" y="44" text-anchor="middle">pipeline 提供者發佈整份成品</text>
     <text class="t" x="520" y="20" text-anchor="middle">讀取</text><text class="s" x="520" y="44" text-anchor="middle">取用方，固定查法、指定部件</text>
-    <text class="t" x="735" y="20" text-anchor="middle">更新</text><text class="s" x="735" y="44" text-anchor="middle">資料負責人重新發佈</text>
+    <text class="t" x="735" y="20" text-anchor="middle">更新</text><text class="s" x="735" y="44" text-anchor="middle">pipeline 提供者重新發佈</text>
     <text class="t" x="1015" y="20" text-anchor="middle">刪除</text><text class="s" x="1015" y="44" text-anchor="middle">平台執行，分三種</text>
 
     <text class="s" x="0" y="44">部件型別</text><text class="t" x="0" y="103">檢索索引</text><text class="t" x="0" y="187">表格</text><text class="t" x="0" y="271">檔案目錄</text><text class="t" x="0" y="355">關係圖</text>
@@ -793,22 +799,22 @@
     <rect class="wb" x="957" y="58" width="116" height="328" rx="8"/><text class="t" x="1015" y="200" text-anchor="middle">清除舊版</text><text class="s" x="1015" y="232" text-anchor="middle">整版刪掉，</text><text class="s" x="1015" y="256" text-anchor="middle">含全部部件</text><text class="s" x="1015" y="280" text-anchor="middle">目前版不能清</text>
     <rect class="dsb" x="1080" y="58" width="115" height="328" rx="8"/><text class="t" x="1137" y="200" text-anchor="middle">抹除</text><text class="s" x="1137" y="232" text-anchor="middle">不該留的內容</text><text class="s" x="1137" y="256" text-anchor="middle">每版實際刪掉</text>
   </svg>
-  <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　取用方對四種型別都只有讀；資料負責人也不直接碰儲存</p>
-  <aside class="notes">這不是一般資料庫的增刪改查。新增、更新、刪除都作用在整份成品的全部部件。新增：資料負責人按下發佈，成品的全部部件取同一個時間點的資料，一起換成新版本（多份成品是否也一起，待確認）；每列是一種型別的部件怎麼寫，一份成品可以同時有好幾列。只有檢索索引已經在用，另三種已確認、未實作；部件之間的連結檢查已確認要做；新增時的其他檢查（同一欄型別一致、路徑不重複、邊的兩端都有點）是提案。讀取：每次即時查許可、排除已撤回、留一筆紀錄，請求要指定部件；檢索索引的找段落與追出處已經在用，其餘三種的查法是提案，只開固定查法的原則已確認。更新：沒有就地修改，改內容就是重新發佈一版，指定舊版的取用方照樣讀舊版。刪除三種：撤回是查詢時依出處濾掉，不改任何版本；清除舊版是移除舊版本全部部件的存放位置，不能清目前版，這是提案；抹除是不該留的內容，從每個還沒清除的版本實際刪掉。還沒定的：誰可以觸發發佈、清除舊版由誰執行與保留多久、抹除由誰觸發；表格、目錄、關係圖的追出處還沒設計；只改幾筆的增量寫入沒有設計，建議本期不做。</aside>
+  <p class="lg"><i class="k hi"></i>已做<i class="k ds"></i>設計完成、未實作<i class="k wb"></i>提案、待確認　｜　取用方對四種型別都只有讀；pipeline 提供者也不直接碰儲存</p>
+  <aside class="notes">這不是一般資料庫的增刪改查。新增、更新、刪除都作用在整份成品的全部部件。新增：pipeline 提供者按下發佈，成品的全部部件取同一個時間點的資料，一起換成新版本（多份成品是否也一起，待確認）；每列是一種型別的部件怎麼寫，一份成品可以同時有好幾列。只有檢索索引已經在用，另三種已確認、未實作；部件之間的連結檢查已確認要做；新增時的其他檢查（同一欄型別一致、路徑不重複、邊的兩端都有點）是提案。讀取：每次即時查許可、排除已撤回、留一筆紀錄，請求要指定部件；檢索索引的找段落與追出處已經在用，其餘三種的查法是提案，只開固定查法的原則已確認。更新：沒有就地修改，改內容就是重新發佈一版，指定舊版的取用方照樣讀舊版。刪除三種：撤回是查詢時依出處濾掉，不改任何版本；清除舊版是移除舊版本全部部件的存放位置，不能清目前版，這是提案；抹除是不該留的內容，從每個還沒清除的版本實際刪掉。還沒定的：誰可以觸發發佈、清除舊版由誰執行與保留多久、抹除由誰觸發；表格、目錄、關係圖的追出處還沒設計；只改幾筆的增量寫入沒有設計，建議本期不做。</aside>
 </section>
 
 <!-- 19 細節：現況 -->
 <section data-n="19">
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
-  <h2>目前只有單一檢索索引的成品能用；部件組合已確認、還沒做</h2>
+  <h2>部件組合已有最小版本，三份成品跑得通，許可、紀錄、撤回還沒接上</h2>
   <svg class="fig" viewBox="0 0 1200 460" role="img" aria-label="各部分的實作狀態">
     <text class="t" x="200" y="28" text-anchor="middle">交付</text>
     <text class="t" x="600" y="28" text-anchor="middle">系統內部</text>
     <text class="t" x="1000" y="28" text-anchor="middle">取用</text>
     <rect class="hi" x="10" y="45" width="380" height="56" rx="8"/><text x="30" y="80">只含一個檢索索引的成品</text><text class="a" x="370" y="80" text-anchor="end" style="font-size:16px">已做</text>
-    <rect class="dsb" x="10" y="113" width="380" height="56" rx="8"/><text x="30" y="148">表格、目錄、關係圖</text><text class="s" x="370" y="148" text-anchor="end">設計完成</text>
-    <rect class="dsb" x="10" y="181" width="380" height="56" rx="8"/><text x="30" y="216">一份成品由多個部件組成</text><text class="s" x="370" y="216" text-anchor="end">設計完成</text>
-    <rect class="dsb" x="10" y="249" width="380" height="56" rx="8"/><text x="30" y="284">部件之間的連結檢查</text><text class="s" x="370" y="284" text-anchor="end">設計完成</text>
+    <rect class="hi" x="10" y="113" width="380" height="56" rx="8"/><text x="30" y="148">表格、目錄、關係圖</text><text class="a" x="370" y="148" text-anchor="end" style="font-size:16px">最小版本</text>
+    <rect class="hi" x="10" y="181" width="380" height="56" rx="8"/><text x="30" y="216">一份成品由多個部件組成</text><text class="a" x="370" y="216" text-anchor="end" style="font-size:16px">最小版本</text>
+    <rect class="hi" x="10" y="249" width="380" height="56" rx="8"/><text x="30" y="284">部件之間的連結檢查</text><text class="a" x="370" y="284" text-anchor="end" style="font-size:16px">已做</text>
     <rect class="dsb" x="10" y="317" width="380" height="56" rx="8"/><text x="30" y="352">發佈前的跨筆檢查</text><text class="s" x="370" y="352" text-anchor="end">設計完成</text>
 
     <rect class="hi" x="410" y="45" width="380" height="56" rx="8"/><text x="430" y="80">版本與目前版</text><text class="a" x="770" y="80" text-anchor="end" style="font-size:16px">已做</text>
@@ -817,17 +823,17 @@
     <rect class="wb" x="410" y="249" width="380" height="56" rx="8"/><text x="430" y="284">撤回這個動作本身</text><text class="w" x="770" y="284" text-anchor="end" style="font-size:16px">未做</text>
     <rect class="wb" x="410" y="317" width="380" height="56" rx="8"/><text x="430" y="352">發佈中途失敗的清理</text><text class="w" x="770" y="352" text-anchor="end" style="font-size:16px">缺口</text>
 
-    <rect class="hi" x="810" y="45" width="380" height="56" rx="8"/><text x="830" y="80">檢查許可、基本紀錄</text><text class="a" x="1170" y="80" text-anchor="end" style="font-size:16px">已做</text>
-    <rect class="dsb" x="810" y="113" width="380" height="56" rx="8"/><text x="830" y="148">其他查法、新版紀錄</text><text class="s" x="1170" y="148" text-anchor="end">設計完成</text>
-    <rect class="wb" x="810" y="181" width="380" height="56" rx="8"/><text x="830" y="216">網路入口、身分驗證</text><text class="w" x="1170" y="216" text-anchor="end" style="font-size:16px">待決定</text>
+    <rect class="hi" x="810" y="45" width="380" height="56" rx="8"/><text x="830" y="80">切塊集：檢查許可、紀錄</text><text class="a" x="1170" y="80" text-anchor="end" style="font-size:16px">已做</text>
+    <rect class="hi" x="810" y="113" width="380" height="56" rx="8"/><text x="830" y="148">MCP 入口、四種查法</text><text class="a" x="1170" y="148" text-anchor="end" style="font-size:16px">本機示範</text>
+    <rect class="wb" x="810" y="181" width="380" height="56" rx="8"/><text x="830" y="216">MCP 的許可、紀錄、身分</text><text class="w" x="1170" y="216" text-anchor="end" style="font-size:16px">未做</text>
     <rect class="wb" x="810" y="249" width="380" height="56" rx="8"/><text x="830" y="284">許可的簽核、到期、撤銷</text><text class="w" x="1170" y="284" text-anchor="end" style="font-size:16px">未設計</text>
-    <rect class="wb" x="810" y="317" width="380" height="56" rx="8"/><text x="830" y="352">沿連結找別的部件</text><text class="w" x="1170" y="352" text-anchor="end" style="font-size:16px">待決定</text>
+    <rect class="hi" x="810" y="317" width="380" height="56" rx="8"/><text x="830" y="352">沿連結找別的部件</text><text class="a" x="1170" y="352" text-anchor="end" style="font-size:16px">本機示範</text>
 
-    <rect class="hi" x="10" y="415" width="28" height="22" rx="4"/><text class="s" x="48" y="432">已做（只在平台內部能呼叫）</text>
+    <rect class="hi" x="10" y="415" width="28" height="22" rx="4"/><text class="s" x="48" y="432">已做或最小版本</text>
     <rect class="dsb" x="330" y="415" width="28" height="22" rx="4"/><text class="s" x="368" y="432">設計完成、未實作</text>
     <rect class="wb" x="560" y="415" width="28" height="22" rx="4"/><text class="s" x="598" y="432">未做、缺口或待決定</text>
   </svg>
-  <aside class="notes">已做的部分：只含一個檢索索引部件的成品（現行程式裡每個資料專案一份「切塊集」）的發佈、版本與目前版、查詢時檢查許可、每次寫紀錄（舊的位置與較少欄位）。這些都只是平台程式內部的函式，其他團隊還連不進來。最關鍵的兩個缺口在右下：網路入口與身分驗證、許可的簽核與撤銷流程；現在許可由平台團隊直接寫進資料庫，也沒有撤銷的操作。部件的組合（宣告部件清單、每個部件一處存放、部件版本、連結檢查）方向已確認，細節還有待確認的題目，程式一行都還沒改；現有的切塊集建議直接視為「只有一個部件的成品」，資料不必重寫。</aside>
+  <aside class="notes">已做的部分：切塊集（只含一個檢索索引的成品）的發佈、版本與目前版、查詢時檢查許可、每次寫紀錄（舊的位置與較少欄位）。部件組合有最小的版本：一份成品由多個部件組成、四種型別都寫得進去、發佈時檢查連結。平台已實跑三份成品：GraphRAG 五個部件、另外兩份各四個。取用方的 agent 經 MCP 查詢，四種查法與沿連結找都在本機跑過。這個入口沒有許可檢查、不留紀錄、不濾掉撤回，只供示範。最關鍵的缺口在右邊：MCP 的許可、紀錄與身分驗證，以及許可的簽核與撤銷流程。現在許可由平台團隊直接寫進資料庫，也沒有撤銷的操作。同一時間點一起換版、撤回本身也還沒做。</aside>
 </section>
 
 <!-- 20 細節：代價與風險 -->
@@ -849,7 +855,7 @@
     <rect class="wb" x="630" y="320" width="560" height="60" rx="10"/><text x="655" y="358">紀錄寫不進去，所有取用就停</text>
     <text x="600" y="225" text-anchor="middle" style="font-size:30px;fill:var(--mute)">⇄</text>
   </svg>
-  <aside class="notes">部件組合的好處：取用方拿到的各部件一定是同一時間點、彼此的連結接得上；資料負責人對一份成品只簽一次許可。代價：許可不能只給一個部件，要分範圍只能拆成不同成品；一次發佈要寫的存放處隨部件數增加，中途失敗留下的垃圾也更多，建議寫入前先登記，失敗時依登記清除（取用方不受影響，仍看舊版）。風險面另外兩點：一、撤回規則還有矛盾（第 5 題）。二、本期若四種型別都做，是在沒有任何真實使用者的情況下定細節（第 1 題）。</aside>
+  <aside class="notes">部件組合的好處：取用方拿到的各部件一定是同一時間點、彼此的連結接得上；pipeline 提供者對一份成品只簽一次許可。代價：許可不能只給一個部件，要分範圍只能拆成不同成品；一次發佈要寫的存放處隨部件數增加，中途失敗留下的垃圾也更多，建議寫入前先登記，失敗時依登記清除（取用方不受影響，仍看舊版）。風險面另外兩點：一、撤回規則還有矛盾（第 5 題）。二、本期若四種型別都做，是在沒有任何真實使用者的情況下定細節（第 1 題）。</aside>
 </section>
 
 <!-- 21 決定 1/2 -->
@@ -871,29 +877,29 @@
     <rect class="box" x="810" y="315" width="380" height="125" rx="10"/><text x="830" y="385">不開放</text><text class="s" x="830" y="417">取用方自己拼，檢索索引做不到</text>
   </svg>
   <p class="cap">部件怎麼標記、連結怎麼寫等技術細節，由我們團隊確認，不需主管決定。</p>
-  <aside class="notes">第 1 題：目前沒有任何資料負責人產出表格、目錄、關係圖的內容；先做共通部分（部件宣告、部件版本、同一時間點、撤回過濾、連結檢查）加檢索索引，其餘三種等第一個要用的資料負責人。代價是連結檢查要兩種以上型別才驗證得到，本期只能用測試用的小程式驗證。若決定以 GraphRAG 為第一個上線的成品，就選右邊，把關係圖與表格一起做。第 2 題：原設計就是一起發佈；拿掉機密等級後，要給不同對象不同範圍就拆成兩份成品，兩份共用同一批資料，各自發佈會讓取用方同時看兩份時看到不同時間點的內容。代價：任一份成品的任一個部件失敗，整個資料專案這次都不換版。第 3 題：既有查法沒有「依名稱找一筆」，檢索索引尤其做不到；新增的查法同樣走完整的關卡、只在同一份成品內。其餘待確認、但不需主管決定的細節：每筆怎麼標記屬於哪個部件、連結怎麼寫、同一筆資料能否同時進兩個部件、被指到的資料撤回後連結怎麼處理、能否跨成品連結（建議不能）、目錄是否列出部件名稱、部件清單能否在版本之間改變、一份成品的部件能否來自不同加工程式、沒有資料的部件能否發佈、部件名稱的規則、現有切塊集怎麼過渡、「部件」這個詞與加工流程內部用語撞名、內建切段落的程式不產生連結、來源撤回後連結接不上而擋住發佈、先審再發佈與一起發佈怎麼配合、一次提問要查好幾次時紀錄怎麼串起來。</aside>
+  <aside class="notes">第 1 題：目前沒有任何 pipeline 提供者產出表格、目錄、關係圖的內容；先做共通部分（部件宣告、部件版本、同一時間點、撤回過濾、連結檢查）加檢索索引，其餘三種等第一個要用的 pipeline 提供者。代價是連結檢查要兩種以上型別才驗證得到，本期只能用測試用的小程式驗證。若決定以 GraphRAG 為第一個上線的成品，就選右邊，把關係圖與表格一起做。第 2 題：原設計就是一起發佈；拿掉機密等級後，要給不同對象不同範圍就拆成兩份成品，兩份共用同一批資料，各自發佈會讓取用方同時看兩份時看到不同時間點的內容。代價：任一份成品的任一個部件失敗，整個資料專案這次都不換版。第 3 題：既有查法沒有「依名稱找一筆」，檢索索引尤其做不到；新增的查法同樣走完整的關卡、只在同一份成品內。其餘待確認、但不需主管決定的細節：每筆怎麼標記屬於哪個部件、連結怎麼寫、同一筆資料能否同時進兩個部件、被指到的資料撤回後連結怎麼處理、能否跨成品連結（建議不能）、目錄是否列出部件名稱、部件清單能否在版本之間改變、一份成品的部件能否來自不同加工程式、沒有資料的部件能否發佈、部件名稱的規則、現有切塊集怎麼過渡、「部件」這個詞與加工流程內部用語撞名、內建切段落的程式不產生連結、來源撤回後連結接不上而擋住發佈、先審再發佈與一起發佈怎麼配合、一次提問要查好幾次時紀錄怎麼串起來。</aside>
 </section>
 
 <!-- 22 決定 2/2 -->
 <section data-n="22">
   <div class="map"><span>方法論</span><span>系統規劃</span><span class="on">細節</span></div>
-  <h2>請您決定（2/2）：對外入口、撤回規則、紀錄管理</h2>
+  <h2>請您決定（2/2）：撤回規則、紀錄管理（對外入口已定為 MCP）</h2>
   <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="待決定事項四到六">
     <text class="s" x="595" y="16" text-anchor="middle">我們的建議</text><text class="s" x="1000" y="16" text-anchor="middle">另一個選項</text>
-    <rect class="box" x="10" y="25" width="370" height="125" rx="10"/><text class="a" x="30" y="65">4</text><text x="60" y="65">其他團隊怎麼連進來？</text><text x="60" y="95">身分怎麼確認？</text>
-    <rect class="hi" x="400" y="25" width="390" height="125" rx="10" style="stroke-width:2.5"/><text class="a" x="420" y="60" style="font-size:16px">✓ 建議</text><text x="420" y="95">只做一種，由 agent 團隊選</text><text class="s" x="420" y="127">身分用公司登入憑證，一起上線</text>
-    <rect class="box" x="810" y="25" width="380" height="125" rx="10"/><text x="830" y="95">一般網路介面與</text><text x="830" y="123">agent 專用協定都做</text>
+    <rect class="box" x="10" y="25" width="370" height="125" rx="10"/><text class="a" x="30" y="65">4</text><text x="60" y="65">其他團隊怎麼連進來？</text><text x="60" y="95">（已決定）</text>
+    <rect class="hi" x="400" y="25" width="390" height="125" rx="10" style="stroke-width:2.5"/><text class="a" x="420" y="60" style="font-size:16px">✓ 建議</text><text x="420" y="95">agent 專用協定（MCP）</text><text class="s" x="420" y="127">身分用公司登入憑證，還沒做</text>
+    <rect class="box" x="810" y="25" width="380" height="125" rx="10"/><text x="830" y="95">一般網路介面（REST）</text><text class="s" x="830" y="127">較簡單，但取用方是 agent</text>
 
     <rect class="box" x="10" y="170" width="370" height="125" rx="10"/><text class="a" x="30" y="210">5</text><text x="60" y="210">撤回一份文件，</text><text x="60" y="240">影響範圍怎麼算？</text>
     <rect class="hi" x="400" y="170" width="390" height="125" rx="10" style="stroke-width:2.5"/><text class="a" x="420" y="205" style="font-size:16px">✓ 建議</text><text x="420" y="240">一律依出處</text><text class="s" x="420" y="272">只影響它產生的資料</text>
     <rect class="box" x="810" y="170" width="380" height="125" rx="10"/><text x="830" y="240">沿加工流程往下傳</text><text class="s" x="830" y="272">整份成品可能一起消失</text>
 
     <rect class="box" x="10" y="315" width="370" height="125" rx="10"/><text class="a" x="30" y="355">6</text><text x="60" y="355">取用紀錄誰能看、</text><text x="60" y="385">留多久？</text>
-    <rect class="hi" x="400" y="315" width="390" height="125" rx="10" style="stroke-width:2.5"/><text class="a" x="420" y="350" style="font-size:16px">✓ 建議</text><text x="420" y="385">平台團隊與該資料負責人</text><text class="s" x="420" y="417">固定期限後刪除查詢內容</text>
+    <rect class="hi" x="400" y="315" width="390" height="125" rx="10" style="stroke-width:2.5"/><text class="a" x="420" y="350" style="font-size:16px">✓ 建議</text><text x="420" y="385">平台團隊與該 pipeline 提供者</text><text class="s" x="420" y="417">固定期限後刪除查詢內容</text>
     <rect class="box" x="810" y="315" width="380" height="125" rx="10"/><text x="830" y="385">只有平台團隊、不限期</text><text class="s" x="830" y="417">紀錄本身變成敏感資料</text>
   </svg>
   <p class="cap">另需同時安排：<b>取用許可的簽核、到期、撤銷流程</b>；發佈中途失敗時的清理。</p>
-  <aside class="notes">這三題在部件組合之前就已提出，仍待決定，與部件無關。第 4 題：agent 專用協定指 MCP，規格另要求伺服器限制呼叫頻率，工作量較大；對方沒有偏好時建議一般網路介面（REST）。許可是唯一關卡，不知道呼叫的是誰，許可就沒有意義。第 5 題：最後一步以整個專案為單位，照「沿加工流程往下傳」的舊規則，撤回一份文件會讓下一次發佈的成品整份是空的。第 6 題：資料負責人簽核了誰能拿，也該看得到誰真的拿了什麼；期限依公司規範。原本也列的兩題仍待決定、建議不變，這次不佔版面：發佈與取用合成一個子系統、寫與讀分開執行（兩邊共用存放規則，現在分在兩處已出現不一致）；資料負責人先只能整批發佈（重新檢討的條件是發佈時間或大小超過可接受範圍，或有分鐘級更新的需求）。原本第 4 題「本期做幾種格式」已由上一張第 1 題取代；「拆成品的拆法」已確認。</aside>
+  <aside class="notes">這三題在部件組合之前就已提出，仍待決定，與部件無關。第 4 題已決定：取用方的 agent 用 MCP 取用成品（2026-12-10）。原本的比較：MCP 規格另要求伺服器限制呼叫頻率，工作量較大；一般網路介面（REST）較簡單。仍要做的是身分驗證：許可是唯一關卡，不知道呼叫的是誰，許可就沒有意義。第 5 題：最後一步以整個專案為單位，照「沿加工流程往下傳」的舊規則，撤回一份文件會讓下一次發佈的成品整份是空的。第 6 題：pipeline 提供者簽核了誰能拿，也該看得到誰真的拿了什麼；期限依公司規範。原本也列的兩題仍待決定、建議不變，這次不佔版面：發佈與取用合成一個子系統、寫與讀分開執行（兩邊共用存放規則，現在分在兩處已出現不一致）；pipeline 提供者先只能整批發佈（重新檢討的條件是發佈時間或大小超過可接受範圍，或有分鐘級更新的需求）。原本第 4 題「本期做幾種格式」已由上一張第 1 題取代；「拆成品的拆法」已確認。</aside>
 </section>
 
 <!-- 23 附錄 -->
@@ -902,7 +908,7 @@
   <h2>附錄 1　成品管理系統在平台的哪裡、邊界在哪？</h2>
   <a class="shot" href="docs/architecture/diagrams/artifact/artifact-1-overview.png" target="_blank" rel="noopener"><img src="docs/architecture/diagrams/artifact/artifact-1-overview.png" alt="附錄 1　成品管理系統在平台的哪裡、邊界在哪？"></a>
   <p class="lg">工程原圖：系統架構總覽。　點圖可開原尺寸。實線＝已做、綠色虛線＝設計完成未實作、紫色虛線＝提案；粗紅虛線內才有儲存帳號。</p>
-  <aside class="notes">這張看整體位置：中間紫色虛線框是成品管理系統，左邊是交付入口、右邊是取用入口；粗紅虛線內的程式才拿得到三個儲存的帳號，資料負責人的服務與取用方都在線外。被問到「這套系統放在哪、誰碰得到資料庫」時翻出來。</aside>
+  <aside class="notes">這張看整體位置：中間紫色虛線框是成品管理系統，左邊是交付入口、右邊是取用入口；粗紅虛線內的程式才拿得到三個儲存的帳號，pipeline 提供者的服務與取用方都在線外。被問到「這套系統放在哪、誰碰得到資料庫」時翻出來。</aside>
 </section>
 
 <!-- 24 附錄 -->

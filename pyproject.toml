@@ -2,7 +2,7 @@
 name = "kmp-workspace"
 version = "0.0.0"
 requires-python = ">=3.11"
-dependencies = ["kmp-sdk", "kmp-platform"]
+dependencies = ["kmp-sdk", "kmp-platform", "kmp-service", "kmp-dagster"]
 
 [dependency-groups]
 dev = ["pytest>=8", "python-pptx>=1.0", "pyyaml>=6", "pypdfium2>=4", "pillow>=10", "openpyxl>=3.1"]  # 後四者是內建 plugin 的相依套件
@@ -16,6 +16,8 @@ members = ["packages/*", "plugins/*", "agents/*"]
 [tool.uv.sources]
 kmp-sdk = { workspace = true }
 kmp-platform = { workspace = true }
+kmp-service = { workspace = true }
+kmp-dagster = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

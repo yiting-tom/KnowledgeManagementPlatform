@@ -1,0 +1,14 @@
+# 範本的最小例子：每個頁單元數一次字數。複製這個目錄，改名稱、type 與 run 就是自己的 plugin（A1 第 5 節）
+name: example.densify.word_count
+version: 0.1.0
+stage: densify
+input_types: ["core/unit.page@0"]
+output_types: ["example/word_count@0"]
+deterministic: true
+models: []
+unit_of_work: document
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    min_length: {type: integer, minimum: 1}   # 少於這個長度的詞不算

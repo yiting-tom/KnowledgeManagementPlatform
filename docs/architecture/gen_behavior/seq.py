@@ -11,7 +11,7 @@ def seq1():
     p = Page("序列 1 一次查詢")
     y = title(p, LX, 20, 1700, "序列圖 1：一次查詢（access.query）",
               "灰色是現行程式的順序；綠色是已確認未實作的撤回過濾（D163）與取用紀錄（D174、D175）；紫色是提案 access-four-formats 的把關順序（第 1–10 步，D168–D172）與成品改為部件組合後的指定部件（D178 草案 2.5：request 加 part、envelope 加部件名）。依據：access.py、control.py、artifact.resolve、gateway.embed；A1 7.1–7.3。")
-    s = Seq(p, y + 10, [("消費端（Agent 系統、其他團隊的應用）", False), ("Access layer", False), ("控制資料庫（Control plane）", False),
+    s = Seq(p, y + 10, [("取用方（Agent 系統、其他團隊的應用）", False), ("Access layer", False), ("控制資料庫（Control plane）", False),
                         ("Model gateway（embedding）", False), ("Serving store（Milvus；提案另有 PostgreSQL、MinIO）", False),
                         ("衍生資料（撤回狀態）", C), ("取用紀錄（access_log schema）", C)], xs(7, 160, 240), headw=200)
     s.msg(0, 1, "query(principal, access_project, artifacts, {text, top_k}, on_behalf_of)")
@@ -179,7 +179,7 @@ def seq5():
     y = title(p, LX, 20, 1800, "序列圖 5：發佈一份成品的全部部件（define-artifact-formats，依 D178 修訂）",
               "一份成品是若干部件的組合，每個部件屬於四種型別之一（D178，已確認）。成品內全部部件取同一快照、一起換版，發佈時檢查部件間引用、不合格整次不上架（已確認、尚未實作）；"
               "同一 project 的多份成品是否也同一快照一起發佈待確認（Q5，圖中依規劃者建議畫成一起）。紀錄怎麼對到部件（label，Q6）、引用的表示法（refs，Q8）、位置命名（Q17）、發佈時驗證的規則（D167）為提案。"
-              "依據：提案 define-artifact-formats 的 spec；docs/artifact/composite-artifact-impact.md 2.1–2.4。另一個提案 review-before-publish 把發佈分成候選與定稿，兩者尚未整合，這裡沒有畫。")
+              "現行 artifact.publish_parts 是最小版本：已實作部件間引用檢查、逐部件寫入、記每個部件的位置與 composer（灰色）；沒有快照、宣告表、發佈時驗證、一起換版。依據：提案 define-artifact-formats 的 spec；docs/archive/composite-artifact-impact.md 2.1–2.4；artifact.publish_parts。另一個提案 review-before-publish 把發佈分成候選與定稿，兩者尚未整合，這裡沒有畫。")
     s = Seq(p, y + 10, [("資料管理者", False), ("Pipeline 服務（artifact.publish）", False), ("衍生資料（含 dp_<key>.snapshots）", False),
                         ("控制資料庫", False), ("Milvus（檢索索引部件）", False), ("PostgreSQL（表格、關係圖部件）", False), ("MinIO（檔案目錄部件）", False)],
             xs(7, 160, 230), headw=200)
@@ -194,17 +194,17 @@ def seq5():
     s.self_(1, "對到部件（Q6，提案）：每個部件取該 composer 現行、active、屬於該型別的紀錄；有 label 時只取 payload.part 等於標籤者", True, width=420)
     s.self_(1, "每筆加必備欄位：rid、review、state、locators、lineage、lineage_ids（classification 依 D177 不再是平台的必備欄位，待確認）", P, width=420)
     s.self_(1, "部件內的發佈時驗證（D167，提案）：rdb 同欄型別一致；files 的 path 不重複、asset 存在；graph 的邊兩端都有節點", True, width=420)
-    s.self_(1, "部件間引用檢查（D178 第 (3) 點，已確認）：每個 refs 指到的部件在同一成品的本次宣告中，且有這個鍵（refs 的表示法：Q8 提案）", P, width=420)
+    s.self_(1, "部件間引用檢查（D178 第 (3) 點，已確認）：每個 refs 指到的部件在同一成品的本次宣告中，且有這個鍵（refs 的表示法：Q8 提案）。publish_parts 已實作", False, width=420)
     s.frame(0, 3, "alt", "驗證或引用檢查不通過", prop=P, pad=60)
-    s.msg(1, 0, "拒絕整次發佈，列出違反者；不建任何位置；各 current 不變", P, ret=True)
+    s.msg(1, 0, "拒絕整次發佈，列出違反者；不建任何位置；各 current 不變", False, ret=True)
     s.end()
     s.frame(1, 6, "loop", "每份成品的每個部件，寫到自己的位置（<h> 由「成品@版本/部件」算：Q17 提案）", prop=P, pad=90)
     s.frame(1, 6, "alt", "檢索索引部件", prop=P, pad=70)
-    s.msg(1, 4, "collection dp_<key>_<h>", P)
+    s.msg(1, 4, "collection dp_<key>_<h>", False)
     s.else_("表格或關係圖部件")
-    s.msg(1, 5, "schema dp_<key>_<h>：items、t_<表名>；graph 為 items、nodes、edges", P)
+    s.msg(1, 5, "schema dp_<key>_<h>：items、t_<表名>；graph 為 items、nodes、edges", False)
     s.else_("檔案目錄部件")
-    s.msg(1, 6, "dp-<key>/artifacts/<h>/…、index.json", P)
+    s.msg(1, 6, "dp-<key>/artifacts/<h>/…、index.json", False)
     s.end()
     s.end()
     s.msg(1, 2, "快照與開始時相同？", P)

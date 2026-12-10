@@ -4,7 +4,7 @@
 
 現況：access layer 每次 `query`、`trace` 同步寫一筆 `control.audit`（principal、access_project、on_behalf_of、操作、status、回傳的 item_id）。`control.audit` 目前只有 access layer 寫；control plane 的管理操作（grant、成員異動）程式中沒有寫 audit。沒有回傳筆數、大小、耗時，也沒有查詢內容。
 
-> 2026-12-10（D178）：artifact 改為若干成品部件（`part`）的組合（已確認、未實作）。取用紀錄原本記「格式」，改記解析到的部件名與型別；一次查多個部件時，回傳項目的 id 帶 artifact 與部件。這兩點是依 D178 的待確認點 Q7 寫成的**提案，待需求方確認**（`docs/artifact/composite-artifact-impact.md` 第 2.5 節）；D174、D175 第（1）–（5）項的既有狀態不變。
+> 2026-12-10（D178）：artifact 改為若干成品部件（`part`）的組合（已確認、未實作）。取用紀錄原本記「格式」，改記解析到的部件名與型別；一次查多個部件時，回傳項目的 id 帶 artifact 與部件。這兩點是依 D178 的待確認點 Q7 寫成的**提案，待需求方確認**（`docs/archive/composite-artifact-impact.md` 第 2.5 節）；D174、D175 第（1）–（5）項的既有狀態不變。
 
 規劃者對「那不用了」的解讀（需求方 2026-12-09 回覆「都沒問題」，已確認）：不要兩套並行的紀錄。取用只記一份，記在新容器；access layer 不再寫 `control.audit`。這一版只做記錄，不做統計或分析功能。
 

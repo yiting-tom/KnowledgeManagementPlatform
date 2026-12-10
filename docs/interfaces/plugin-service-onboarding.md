@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| 狀態 | 草稿（2026-12-09） |
-| 讀者 | 資料管理 project 的負責人：要把自己的 plugin 架成服務、註冊到平台，由平台排程呼叫與監控 |
+| 狀態 | 草稿（2026-12-09）。範本、註冊、呼叫、健康檢查、Dagster 排程已於 2026-12-10 實作 |
+| 讀者 | pipeline 提供者：要把自己的 plugin 架成服務、註冊到平台，由平台排程呼叫與監控 |
 | 依據 | 變更提案 `openspec/changes/host-plugin-services/`、`openspec/changes/run-on-dagster/`；`packages/kmp-sdk/`；`docs/architecture/responsibilities.md`、`threat-model.md` |
 
-> **範本尚未實作。** 本文提到的服務範本（`packages/kmp-service`）、平台端的註冊、呼叫代理、健康檢查、Dagster 排程，目前都還不存在，以下依提案撰寫，實作後需要逐項驗證。只有 plugin 本身的寫法（第 3 節）與平台對輸出的部分檢查是現行程式的行為。
+> **已實作（2026-12-10）。** 服務範本在 `packages/kmp-service`。註冊與呼叫在 `kmp_platform.services`。健康檢查與排程在 `packages/kmp-dagster`。一步步跑一次見 [`pipeline-provider-quickstart.md`](pipeline-provider-quickstart.md)。本文是完整的規則。標【提案，待確認】的規則已照提案實作，但需求方還沒確認，可能改。
 >
-> 要寫的是 **Compose**（產生成品的部件）時，另見 [`compose-guide-graphrag.md`](compose-guide-graphrag.md)：以 GraphRAG 為例，說明四種基本型別的紀錄怎麼交、部件之間怎麼引用、交出去之前怎麼在本機檢查（依提案撰寫，平台端尚未實作）。
+> 要寫的是 **Compose**（產生成品的部件）時，另見 [`compose-guide-graphrag.md`](compose-guide-graphrag.md)：以平台實跑的 GraphRAG Compose 為例，說明四種型別的紀錄怎麼交、部件之間怎麼引用、交出去之前怎麼檢查。部件的規則是提案。平台端有最小版本：`kmp/compose.py` 的共用規則與 `artifact.publish_parts`。
 >
 > 本文標記：**【提案，待確認】** 為提案中需求方尚未確認的決定，可能改變；**【未定】** 為提案沒有定的事。其餘的規則出自提案中已定的部分或現行程式。
 
@@ -18,7 +18,7 @@
 
 知識管理平台把一個資料管理 project（以下簡稱 project）的文件，經過一連串階段（Extract 擷取、Densify 整理、Cluster 分群、Synthesize 綜合、Compose 組成）加工成可以查詢的知識。每個階段的實際工作由 **plugin** 完成：plugin 是一個 Python 函式，收到一批輸入資料、回傳一批輸出資料。
 
-平台內建了一組 plugin。如果您想用自己的方法（例如換一個 OCR 引擎、用自己的 model 描述圖片、自訂 Compose 的格式），做法是：
+平台內建了一組 plugin。如果您想用自己的方法（例如換一個 OCR 引擎、用自己的 model 描述圖片、自訂 Compose 產生的成品），做法是：
 
 1. 用平台的 SDK 寫一個 plugin；
 2. 用平台提供的**範本**把它包成一個 HTTP 服務，在您自己的主機上執行；
@@ -39,7 +39,7 @@
 | 內建 plugin | 平台團隊撰寫、在平台程式內執行的 plugin（`plugins/` 下） |
 | 服務型 plugin | 您用範本架成服務、註冊到平台的 plugin |
 | Build id（建置識別碼） | 識別服務目前跑的是哪一份程式的字串（第 6 節） |
-| `classification` | 原為每筆資料的機密等級（`A`、`B`、`C`、`property`）。D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）之後暫定保留為資料負責人自填的標籤，平台不解讀（D177 解讀，待確認；另一選項是整個移除）。實作現況：程式仍計算，待後續移除或改為純標籤 |
+| `classification` | 原為每筆資料的機密等級（`A`、`B`、`C`、`property`）。D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）之後暫定保留為 pipeline 提供者自填的標籤，平台不解讀（D177 解讀，待確認；另一選項是整個移除）。實作現況：程式仍計算，待後續移除或改為純標籤 |
 
 ### 1.2 整體流程
 
@@ -305,7 +305,7 @@ python -m kmp_service ./teamdemo_extract_ocr_alt --port 8080
 | 逾時秒數（`timeout`） | 單次 `POST /run` 最多等多久；預設 600 秒 |
 | 執行者（`by`） | 記錄是誰註冊的 |
 
-提案中的註冊指令是 `python -m kmp_dagster register <url> --project … [--timeout …]`（原提案的 `--max-classification` 已由 D177 取消），移除為 `python -m kmp_dagster remove <name>`。指令需要平台資料庫的連線設定，所以實際上由誰執行【未定】；威脅模型建議由平台團隊代為執行，並在執行前確認申請人是該 project 的負責人。註冊成功後平台會重新載入 Dagster 的定義，服務才會出現在 Dagster 上並開始被呼叫；重新載入是否真的重新產生定義，官方文件沒有明說，實作時要先以測試確認。
+註冊指令是 `python -m kmp_dagster register <url> --project … [--timeout …]`（原提案的 `--max-classification` 已由 D177 取消），移除為 `python -m kmp_dagster remove <name>`。指令需要平台資料庫的連線設定，所以實際上由誰執行【未定】；威脅模型建議由平台團隊代為執行，並在執行前確認申請人是該 project 的負責人。註冊成功後平台會重新載入 Dagster 的定義，服務才會出現在 Dagster 上並開始被呼叫。2026-12-10 實測：重新載入後 asset 清單多出該服務，移除後消失（[`pipeline-provider-quickstart.md`](pipeline-provider-quickstart.md) 2.3）。
 
 ### 7.2 註冊時平台檢查什麼
 
@@ -329,14 +329,14 @@ python -m kmp_service ./teamdemo_extract_ocr_alt --port 8080
 - 服務只在**註冊它的 project** 預設啟用。
 - 其他 project 要由自己的設定明確啟用（`{<服務名稱>: {enabled: true}}`），設定的每次修改都會記下修改者與時間。沒有啟用的 project 的內容不會送到您的服務。
 - 其他 project 啟用您的服務時，平台**不會通知您**。
-- **送不送由內容的負責人決定，平台不依等級擋。** D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）之後，平台不再依機密等級判斷內容能否送到您的服務；某個 project 的內容會不會送來，只看該 project 有沒有啟用您的服務。規劃者建議：由該 project 的資料負責人在啟用時決定（待需求方確認，見 `design-notes.html` 第 12 節「D177 後續：送往服務與外部 model 的把關」）。
+- **送不送由內容所屬 project 決定，平台不依等級擋。** D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）之後，平台不再依機密等級判斷內容能否送到您的服務；某個 project 的內容會不會送來，只看該 project 有沒有啟用您的服務。規劃者建議：由該 project 的 pipeline 提供者在啟用時決定（待需求方確認，見 `design-notes.html` 第 12 節「D177 後續：送往服務與外部 model 的把關」）。
 - 每筆 `inputs` 與 `prev` 都是完整 record、帶 `acl.project`。服務若需要依 project 分開處理或保存，做得到；平台不強制。
 
 ---
 
 ## 8. 平台會檢查什麼
 
-除了註冊時的檢查（7.2），每次呼叫前後平台都會檢查。「提案」欄為「是」者是專為服務型 plugin 新增、尚未實作；「否」者內建 plugin 現在就有。
+除了註冊時的檢查（7.2），每次呼叫前後平台都會檢查。「提案」欄為「是」者是專為服務型 plugin 新增的檢查，2026-12-10 已實作。「否」者內建 plugin 本來就有。
 
 | 檢查 | 時機 | 不通過時 | 提案 |
 |---|---|---|---|
@@ -382,20 +382,9 @@ Warning 會讓該筆資料的審核狀態成為 `flagged`，送人工審核。`c
 
 ## 10. 責任分界
 
-| 事項 | 您（服務擁有者） | 平台團隊 |
-|---|---|---|
-| 服務的可用性、容量、重啟 | 負責 | 健康檢查並顯示狀態；沒有告警 |
-| Model 與 OCR 的選用、金鑰、費用 | 負責。金鑰放在您的服務中，平台不經手 | 不涉入，也看不到這些呼叫 |
-| 服務收到的內容如何保管：日誌、暫存、快取、model 服務是否留存 | 負責。平台的撤回清除不到您那裡的副本 | 只控制送給誰、哪些 project（由各 project 是否啟用決定） |
-| 服務的日誌 | 負責；建議不記錄請求與輸出的內容 | 平台的執行紀錄（Dagster）只記 id、名稱、狀態、check code，不含內容 |
-| Build id 誠實反映程式 | 負責 | 比對但無法驗證 |
-| 輸出內容的正確性 | 負責（與內容所屬 project 的審核一起） | 不判斷對錯 |
-| 輸出符合契約（第 8 節） | 被告知 | 負責檢查 |
-| Compose 服務如實回報依據（`support`） | 負責：撤回範圍的計算依賴它，平台只能檢查不為空、在輸入內 | — |
-| 範本與協定的維護 | 被告知 | 負責 |
-| 事故通報 | 負責 | 負責；目前沒有通報管道，平台能做的是移除服務 |
-
-細節見 `docs/architecture/responsibilities.md`。
+- **您（pipeline 提供者）負責**：服務的可用性、容量與重啟。Model 與 OCR 的選用、金鑰、費用。服務收到的內容如何保管，包括日誌（建議不記錄請求與輸出的內容）。Build id 誠實反映程式。輸出內容的正確性。Compose 如實回報依據（`support`）。
+- **平台團隊負責**：檢查輸出符合契約（第 8 節）、健康檢查、範本與協定的維護。平台的執行紀錄只記 id、名稱、狀態、check code，不含內容。平台的撤回清除不到您那裡的副本。
+- **雙方都負責**：事故通報。目前沒有通報管道，平台能做的是移除服務。逐項的分工見 [`responsibilities.md`](../architecture/responsibilities.md)。
 
 ---
 
@@ -432,14 +421,14 @@ Warning 會讓該筆資料的審核狀態成為 `flagged`，送人工審核。`c
 9. **追溯只到 build。** `producer.model` 由服務自填，平台不核對；服務內沒有平台端的快取，強制重跑只是再呼叫一次。
 10. **同時執行數共用**：全平台預設 2 格，服務型執行最多佔一格到逾時為止（第 9 節）。
 11. **不支援長時間的非同步呼叫**，只能加長逾時。
-12. **註冊後是否立即出現在 Dagster** 取決於重新載入定義的行為，尚待測試確認。
+12. **註冊後出現在 Dagster** 靠重新載入定義。2026-12-10 在 `dagster dev` 下實測可行，其他部署方式未測。
 13. **服務停掉但沒有移除時**，舊輸出一直是現行輸出，新文件一直待處理；何時由誰移除沒有規定。
 
 **待需求方確認的決定**
 
 - 內容流向：只在註冊的 project 預設啟用、其他 project 明確啟用（D158 的這部分仍待確認）。D158 的等級上限部分（超過上限不送）已由 D177 取消。
 - 每個 plugin 在 Dagster 上一個節點（D159）。
-- 服務取代內建 plugin 是否需要平台團隊審核（目前規則「換部件須平台團隊審核」與「負責人自行註冊服務」衝突）。
+- 服務取代內建 plugin 是否需要平台團隊審核（目前規則「換內建 plugin 須平台團隊審核」與「pipeline 提供者自行註冊服務」衝突）。
 - 平台的 OCR 服務是否開放給服務直接呼叫，容量與紀錄由誰負責。
 - 服務型執行是否另設同時執行數上限。
 - 提案中由設計者決定的事項（協定一次帶齊、build 併入版本、連不上的處理、600 秒逾時、用 `GET /manifest` 當健康檢查、範本只用標準函式庫）仍待確認（D161）。

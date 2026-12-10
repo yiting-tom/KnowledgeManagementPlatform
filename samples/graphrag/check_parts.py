@@ -1,6 +1,6 @@
 """本機檢查器：照提案（openspec/changes/define-artifact-formats）的宣告與發佈時檢查，做一個最小版本。
 
-平台端尚未實作這些檢查；這裡讓資料負責人在交出去之前自己先查一遍。
+平台端只有示範用的 artifact.publish_parts 做了發佈時的檢查（docs/interfaces/graphrag-end-to-end.md）；這裡讓資料負責人在交出去之前自己先查一遍。
 輸入：宣告的部件清單、紀錄（每筆多帶一個 composer：是哪個 Compose 產生的，平台本來就知道）。
 輸出：{"counts": {部件: 筆數}, "errors": [...], "warnings": [...]}。errors 不為空就代表發佈會被拒。
 """

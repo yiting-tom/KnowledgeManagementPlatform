@@ -21,6 +21,15 @@ def create_project(key: str) -> None:
     s3().make_bucket(f"dp-{key}")
 
 
+def drop_project(key: str) -> None:
+    """刪掉 project 的工作區 schema 與 bucket（示範與測試的清除用）。"""
+    pg().execute(f"drop schema if exists dp_{key} cascade")
+    if s3().bucket_exists(f"dp-{key}"):
+        for obj in s3().list_objects(f"dp-{key}", recursive=True):
+            s3().remove_object(f"dp-{key}", obj.object_name)
+        s3().remove_bucket(f"dp-{key}")
+
+
 def put_blob(key: str, name: str, data: bytes, media_type: str) -> None:
     s3().put_object(f"dp-{key}", name, io.BytesIO(data), len(data), content_type=media_type)
 
@@ -45,9 +54,14 @@ def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], in
             pg().execute(f"""insert into dp_{key}.records (id, rev, stage, plugin, unit, doc) values (%s, %s, %s, %s, %s, %s)
                              on conflict (id, rev) do update set live = true""",
                          (r["id"], r["version"]["rev"], stage, plugin, unit, Jsonb(r)))
-        pg().execute(f"""insert into dp_{key}.runs (plugin, unit, stage, input_fp, status, checks) values (%s, %s, %s, %s, %s, %s)
-                         on conflict (plugin, unit) do update set input_fp = excluded.input_fp, status = excluded.status,
-                           checks = excluded.checks, at = now()""", (plugin, unit, stage, input_fp, status, Jsonb(checks)))
+        mark_run(key, stage, plugin, unit, input_fp, status, checks)
+
+
+def mark_run(key: str, stage: str, plugin: str, unit: str, input_fp: str, status: str, checks: list[dict]) -> None:
+    """只記執行狀態、不動 record：服務連不上時用（host-plugin-services design 6）。"""
+    pg().execute(f"""insert into dp_{key}.runs (plugin, unit, stage, input_fp, status, checks) values (%s, %s, %s, %s, %s, %s)
+                     on conflict (plugin, unit) do update set input_fp = excluded.input_fp, status = excluded.status,
+                       checks = excluded.checks, at = now()""", (plugin, unit, stage, input_fp, status, Jsonb(checks)))
 
 
 def retire(key: str, plugin: str) -> None:

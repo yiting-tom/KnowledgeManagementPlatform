@@ -1,0 +1,143 @@
+"""四種部件型別的取用，包成 MCP 工具（stdio）。GraphRAG 端到端示範用：docs/interfaces/graphrag-end-to-end.md。
+
+**只供本機示範，沒有權限把關**：grant、取用紀錄、review 過濾、撤回過濾都沒有接上，能啟動這個行程的人讀得到所有已發佈的
+部件成品。所以只走 stdio（由 MCP 客戶端以子行程啟動），不開網路埠；不要改成 HTTP 對外提供。
+
+請求以「成品名（加 @版本 則鎖定）＋部件名」指定，由 artifact.parts 依登記解析成位置，再呼叫 formats 的固定查法
+（access-four-formats design 2、10）。與提案的差異：分頁用 limit／offset（提案是不透明的 cursor）；沒有 1 MB 與 10 秒的限制；
+錯誤以 isError 回傳文字（`bad_request: …`、`not_found: …`）。
+
+啟動：uv run python -m kmp_platform.mcp_server
+"""
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from . import formats
+from . import artifact as registry  # 工具的參數叫 artifact，模組換個名字免得被遮住
+
+HIDDEN = ()  # ponytail: 撤回過濾沒有接上（define-artifact-formats 2.3、5）；接上時由登記的撤回集合算出
+server = MCPServer("kmp-knowledge", instructions=(
+    "知識管理平台已發佈的成品（artifact）。一份成品由若干部件組成，每個部件是四種型別之一：檢索索引 retrieval、表格 rdb、"
+    "檔案目錄 files、關係圖 graph。先用 discover 列出成品與部件，describe 看形狀，再用該型別的查法；"
+    "follow 沿某筆的 refs 走到另一個部件。本機示範用，沒有權限把關。"))
+
+
+def _open(ref: str, part: str | None, kind: str | None = None) -> tuple[dict, str, dict]:
+    """（成品, 部件名, {type, location}）。只有一個該型別的部件時可省略 part（access-four-formats design 1）。"""
+    found = registry.parts(ref)
+    if not found:
+        raise ToolError(f"not_found: 沒有這個成品：{ref}")
+    if part is None:
+        names = [n for n, p in found["parts"].items() if kind is None or p["type"] == kind]
+        if len(names) != 1:
+            raise ToolError(f"bad_request: 要指定 part（{kind or '全部'}型別的部件：{names}）")
+        part = names[0]
+    p = found["parts"].get(part)
+    if not p:
+        raise ToolError(f"bad_request: {ref} 沒有部件 {part}（有：{list(found['parts'])}）")
+    if kind and p["type"] != kind:
+        raise ToolError(f"bad_request: 部件 {part} 是 {p['type']}，這個查法只用於 {kind}")
+    return found, part, p
+
+
+def _result(found: dict, part: str, res: dict) -> dict:
+    """每筆補上 artifact（名稱、解析到的版本、部件；access-four-formats design 3）。"""
+    tag = {"name": found["name"], "version": found["version"], "part": part}
+    return {"status": "ok", **res, "items": [{**i, "artifact": tag} for i in res["items"]]}
+
+
+def _run(fn, *args, **kwargs) -> dict:
+    try:
+        return fn(*args, **kwargs)
+    except LookupError as exc:
+        raise ToolError(f"not_found: {exc}") from None
+    except ValueError as exc:
+        raise ToolError(f"bad_request: {exc}") from None
+
+
+@server.tool(description="列出已發佈、由部件組成的成品與各自的部件（名稱、型別）。text：名稱包含；type：只列含該型別部件的。")
+def discover(text: str | None = None, type: str | None = None) -> dict[str, Any]:
+    entries = [e for e in registry.catalog() if (not text or text in e["artifact"])
+               and (not type or any(p["type"] == type for p in e["parts"]))]
+    return {"status": "ok", "entries": entries}
+
+
+@server.tool(description="成品的部件與各部件的形狀（筆數、表與欄、節點與邊的種類）。不給 part 時列出全部部件。"
+                         "欄有顯示名稱（例如原表頭）時帶 label；select 用欄的 name。")
+def describe(artifact: str, part: str | None = None) -> dict[str, Any]:
+    found = _open(artifact, part)[0] if part else registry.parts(artifact)
+    if not found:
+        raise ToolError(f"not_found: 沒有這個成品：{artifact}")
+    names = [part] if part else list(found["parts"])
+    shapes = [{"name": n, "type": found["parts"][n]["type"]}
+              | _run(formats.describe, found["parts"][n]["type"], found["parts"][n]["location"], HIDDEN) for n in names]
+    return {"status": "ok", "artifact": {"name": found["name"], "version": found["version"]}, "items": [{"content": {"parts": shapes}}]}
+
+
+@server.tool(description="在檢索索引（retrieval）部件中以文字查（BM25 關鍵字）。不給 part 時查該成品全部檢索索引部件並依分數合併。")
+def search(artifact: str, text: str, part: str | None = None, top_k: int = 5) -> dict[str, Any]:
+    found = registry.parts(artifact)
+    if not found:
+        raise ToolError(f"not_found: 沒有這個成品：{artifact}")
+    names = [_open(artifact, part, "retrieval")[1]] if part else [n for n, p in found["parts"].items() if p["type"] == "retrieval"]
+    hits = [{**i, "artifact": {"name": found["name"], "version": found["version"], "part": n}}
+            for n in names for i in _run(formats.search, found["parts"][n]["location"], text, HIDDEN, top_k)["items"]]
+    return {"status": "ok", "items": sorted(hits, key=lambda i: -i["score"])[:top_k]}
+
+
+@server.tool(description="查表格（rdb）部件的一個表：where [[欄, 運算子, 值]…]（= != < <= > >= in contains is_null）、group_by、"
+                         "aggregate [{fn: count|sum|avg|min|max, column, as}]、order_by [[名, asc|desc]]。不能 join。先用 describe 看表與欄。")
+def select(artifact: str, table: str, part: str | None = None, columns: list[str] | None = None, where: list[list[Any]] | None = None,
+           group_by: list[str] | None = None, aggregate: list[dict[str, str]] | None = None, order_by: list[list[str]] | None = None,
+           limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
+    found, part, p = _open(artifact, part, "rdb")
+    request = {k: v for k, v in {"table": table, "columns": columns, "where": where, "group_by": group_by, "aggregate": aggregate,
+                                 "order_by": order_by, "limit": limit, "offset": offset}.items() if v is not None}
+    return _result(found, part, _run(formats.select, p["location"], request, HIDDEN))
+
+
+@server.tool(name="list", description="列出檔案目錄（files）部件某一層的檔案與子目錄。prefix 為目錄（預設根目錄）。")
+def list_(artifact: str, part: str | None = None, prefix: str = "", limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
+    found, part, p = _open(artifact, part, "files")
+    return _result(found, part, _run(formats.list_files, p["location"], HIDDEN, prefix, limit, offset))
+
+
+@server.tool(description="讀檔案目錄（files）部件中一個檔案的文字，一次最多 100,000 字元，offset 讀下一段。")
+def read(artifact: str, path: str, part: str | None = None, offset: int = 0) -> dict[str, Any]:
+    found, part, p = _open(artifact, part, "files")
+    return _result(found, part, _run(formats.read_file, p["location"], path, HIDDEN, offset))
+
+
+@server.tool(description="在關係圖（graph）部件中依 kind 與 props（包含比對）找節點。")
+def match(artifact: str, part: str | None = None, kind: str | None = None, props: dict[str, Any] | None = None,
+          limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
+    found, part, p = _open(artifact, part, "graph")
+    return _result(found, part, _run(formats.match, p["location"], HIDDEN, kind, props, limit, offset))
+
+
+@server.tool(description="在關係圖（graph）部件中由節點 key 出發沿邊走 1–5 步；direction 為 out、in、both。回傳走到的節點與邊。")
+def traverse(artifact: str, start: str, part: str | None = None, direction: str = "out", edge_kinds: list[str] | None = None,
+             node_kinds: list[str] | None = None, depth: int = 1) -> dict[str, Any]:
+    found, part, p = _open(artifact, part, "graph")
+    return _result(found, part, _run(formats.traverse, p["location"], start, HIDDEN, direction, edge_kinds, node_kinds, depth))
+
+
+@server.tool(description="沿引用走：給 item_id 與 to，取 part 中那一筆的 refs、回傳 to 部件中那些鍵的項目；"
+                         "或只給 key，回傳 part 中鍵相符的項目（關係圖的節點 key、表格列的 key、檔案的 path、段落的 key）。")
+def follow(artifact: str, part: str, key: str | None = None, item_id: str | None = None, to: str | None = None) -> dict[str, Any]:
+    if (key is None) == (item_id is None) or (item_id is not None and not to):
+        raise ToolError("bad_request: 給 key，或給 item_id 與 to")
+    found, part, p = _open(artifact, part)
+    if key is not None:
+        return _result(found, part, _run(formats.get, p["type"], p["location"], key, HIDDEN))
+    refs = _run(formats.refs_of, p["type"], p["location"], item_id, HIDDEN) or []  # 看不到與不存在相同：沒有項目
+    found, to, q = _open(artifact, to)
+    items = [i for k in dict.fromkeys(r["key"] for r in refs if r["part"] == to)
+             for i in _run(formats.get, q["type"], q["location"], k, HIDDEN)["items"]]
+    return _result(found, to, {"items": items})
+
+
+if __name__ == "__main__":
+    server.run("stdio")

@@ -111,6 +111,6 @@ D178（2026-12-10，已確認方向）之後，一個 artifact 由若干成品�
 - 保留多久（只列為待確認，不設計）。
 - 記錄查詢內容是否視同 D73 的混放。
 - 本版是否就分離資料庫帳號（Risks 的加註；`design-notes.html` 第 12 節）。
-- `resolved` 記部件名與型別、`items` 在多部件時帶部件（D178 之後的提案，依 Q7；`docs/artifact/composite-artifact-impact.md` 第 5 節）。
+- `resolved` 記部件名與型別、`items` 在多部件時帶部件（D178 之後的提案，依 Q7；`docs/archive/composite-artifact-impact.md` 第 5 節）。
 - 保留期限與分區方式（Risks；與 D175 (6) 一起定）。
 - ~~2.3「不可關閉」在第 4 點的選擇下是否仍成立~~：第 4 點已確認為 (a)，仍成立。

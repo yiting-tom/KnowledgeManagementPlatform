@@ -1,0 +1,15 @@
+name: core.compose.graphrag
+version: 0.1.0
+stage: compose
+input_types: ["core/unit.page@0"]
+# 一份 GraphRAG 成品的五個部件的紀錄：entities（點、邊）、attributes（列）、communities（帶 part 標籤的段落）、sources（檔案）
+output_types: ["core/graph.node@0", "core/graph.edge@0", "core/row@0", "core/chunk@0", "core/file@0"]
+deterministic: true
+models: []
+unit_of_work: project
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    kinds: {type: object, additionalProperties: {type: string}}   # 代號的英文字首 -> 實體種類
+    terms: {type: object, additionalProperties: {type: string}}   # 不是代號形狀、但要當實體的詞 -> 種類

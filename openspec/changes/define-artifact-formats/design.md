@@ -4,7 +4,7 @@
 >
 > 狀態分三種，各節以此標示：
 > - **已確認、未實作**：方向本身與 D178 第 (1)–(4) 點（需求方 2026-12-10，原話：「好 都按照你的建議」）：(1) 一個 artifact 內同一型別可以有多個部件，各有名稱；(2) grant 只到 artifact，不到部件，要給不同對象不同範圍就拆成不同 artifact；(3) 部件之間可以互相引用，發佈時由平台檢查引用存在，不合格整次不上架；(4) 不做成品樣板，資料負責人直接宣告部件清單。
-> - **提案，待需求方確認**：D178 的待確認點 Q5–Q19（`docs/artifact/composite-artifact-impact.md` 第 5 節；`design-notes.html` 第 12 節「D178 的待確認點」）與依它們寫出的細節。下文以「（Qn）」標出所依據的問題，寫的是規劃者的建議。
+> - **提案，待需求方確認**：D178 的待確認點 Q5–Q19（`docs/archive/composite-artifact-impact.md` 第 5 節；`design-notes.html` 第 12 節「D178 的待確認點」）與依它們寫出的細節。下文以「（Qn）」標出所依據的問題，寫的是規劃者的建議。
 > - 其餘決定的既有狀態不變（D162–D166 已確認；D167 的各項細節仍為提案）。
 >
 > 文件中「格式」一詞凡指 artifact 本身的，現在都指「部件的型別」；識別字沿用 `retrieval`、`rdb`、`files`、`graph`。
@@ -331,7 +331,7 @@ artifact.define("demo-fab", "demo-fab/graphrag", parts=[
 
 ## Open Questions
 
-D178 的待確認點（`docs/artifact/composite-artifact-impact.md` 第 5 節；`design-notes.html` 第 12 節），本設計依規劃者的建議寫成，確認結果不同時先改 design 再做：
+D178 的待確認點（`docs/archive/composite-artifact-impact.md` 第 5 節；`design-notes.html` 第 12 節），本設計依規劃者的建議寫成，確認結果不同時先改 design 再做：
 
 - Q5 同一 project 的全部 artifact 是否仍一次發佈、同一快照（第 7、8 節；建議保留）。
 - Q6 紀錄怎麼對到部件（第 2 節；建議宣告 composer、型別、選填 `label`，紀錄以保留鍵 `part` 帶標籤）。

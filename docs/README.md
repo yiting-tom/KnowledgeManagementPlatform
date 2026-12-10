@@ -1,10 +1,71 @@
 # 文件索引
 
-本目錄放平台的說明文件與圖。設計決策與其理由記在根目錄的 `design-notes.html`（決策編號 Dn），共用契約與介面規範在 `spec/A1-contract-and-interfaces.md`，各項變更的提案在 `openspec/changes/`；本目錄的文件都以它們為依據，不另立規則。
+本目錄放平台的說明文件與圖。設計決策與理由記在根目錄的 `design-notes.html`（決策編號 Dn）。共用契約與介面規範在 `spec/A1-contract-and-interfaces.md`。各項變更的提案在 `openspec/changes/`，已完成的在 `openspec/changes/archive/`。本目錄的文件都以它們為依據，不另立規則。
 
-第一次讀：先看 [architecture/README.md](architecture/README.md) 第 1、2 節（系統情境與容器），再開 [architecture/explorer.html](architecture/explorer.html) 從全圖逐層放大；要看資料怎麼存，讀 [data-model/data-model.md](data-model/data-model.md)。
+平台核心的七點寫在根目錄 [`README.md`](../README.md) 開頭。先讀那一段，再依下表選路徑。
 
-[architecture/explorer.html](architecture/explorer.html) 是所有文件與圖的入口（瀏覽器直接開啟，離線可用）：地圖上每一塊的說明欄列出相關文件（到章節）與 drawio 原始檔（到頁），文件在頁內閱讀，文件裡的連結與圖都點得開；工具列的「文件與圖」列出本目錄全部文件與 drawio，每一份都標出它在地圖上的位置。頁內閱讀用的是 `architecture/explorer-docs.js`，**文件或 drawio 改動後要重跑 `python3 docs/architecture/gen_explorer_docs.py`**（只用標準函式庫）；這個檔不存在時 explorer 仍可用，文件連結改為一般連結。
+## 依讀者的閱讀路徑
+
+**pipeline 提供者**（寫 pipeline、架服務、註冊、寫 Compose）：
+
+1. 根目錄 `README.md` 的「平台核心」。
+2. `slides-pipeline.html`（可選，10 分鐘看全貌）。
+3. [interfaces/pipeline-provider-quickstart.md](interfaces/pipeline-provider-quickstart.md)：範本 → 服務 → 註冊 → Dagster → Compose → MCP 走一次。
+4. [`packages/kmp-service/README.md`](../packages/kmp-service/README.md)：服務範本要改哪些檔。
+5. [interfaces/plugin-service-onboarding.md](interfaces/plugin-service-onboarding.md)：服務與註冊的規則、平台檢查什麼。
+6. [interfaces/compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md)：用四種型別的部件寫 Compose。
+7. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)、[interfaces/okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md)：三份實跑的成品。
+8. 查細節時：[architecture/responsibilities.md](architecture/responsibilities.md)、A1 第 3、5 節。
+
+**取用方**（用 agent 讀成品）：
+
+1. 根目錄 `README.md` 的「平台核心」。
+2. [interfaces/interface-agent-team.md](interfaces/interface-agent-team.md)：身分、grant、可用的操作、義務。
+3. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)：怎麼接 MCP 客戶端。
+4. 查細節時：[artifact/artifact-management.md](artifact/artifact-management.md) 第 10 節（每種型別能怎麼查）、A1 第 7 節（envelope）。
+
+**平台開發者**：
+
+1. 根目錄 `README.md`：目錄、依賴規則、執行。
+2. `slides-developer.html`：pipeline 怎麼開發、資料實際怎麼存。
+3. `design-notes.html`：先看開頭的名詞對照與決策索引，再看第 0 節。
+4. `spec/A1-contract-and-interfaces.md`。
+5. [architecture/README.md](architecture/README.md) 第 1、2 節，再開 [architecture/explorer.html](architecture/explorer.html)。
+6. [data-model/data-model.md](data-model/data-model.md)。
+7. [artifact/artifact-management.md](artifact/artifact-management.md)。
+8. `openspec/changes/` 中進行中的變更。
+9. [testing/testing-strategy.md](testing/testing-strategy.md)、[pipeline/extract.md](pipeline/extract.md)、[operations/runbook-ocr.md](operations/runbook-ocr.md)。
+
+**主管**：下表的三份投影片。
+
+## 投影片
+
+投影片都在根目錄，用瀏覽器開啟。
+
+| 檔案 | 給誰 | 內容 |
+|---|---|---|
+| `slides-pipeline.html` | 主管、pipeline 提供者 | Pipeline 與 plugin、落地到 Dagster |
+| `slides-extract.html` | 主管 | Extract 階段 |
+| `slides-artifact.html` | 主管 | 成品管理系統：部件與型別、GraphRAG 例子、請主管決定的事 |
+| `slides-developer.html` | 平台開發者 | pipeline 怎麼開發、資料實際怎麼存 |
+| `archive/slides-2026-12-06-overview.html` | — | 歷史紀錄：2026-12-06 的全平台規劃簡報（原 `slides.html`） |
+
+`slides-artifact.html` 的 pptx 版不放在 repo。需要時從 html 轉出。
+
+## 名詞
+
+全部文件用同一組名詞。`design-notes.html` 的歷史決策保留原文，開頭另有對照表。程式與 openspec 的識別字不改。
+
+| 名詞 | 意思 | 舊稱 |
+|---|---|---|
+| pipeline 提供者 | 寫 pipeline、把它架成服務、在平台註冊的一方 | 資料負責人、data owner、服務擁有者、資料管理者、data project 負責人 |
+| 取用方 | 讀成品的一方，含另一個團隊的 agent | 消費端 |
+| 成品 | pipeline 最後發佈、給取用方讀的資料（artifact） | artifact |
+| 部件 | 成品的組成部分（`part`）。一份成品有一或多個部件 | 成品部件 |
+| 型別 | 部件的四種基本型別：檢索索引、表格、檔案目錄、關係圖 | 格式、四種格式 |
+| grant | 取用許可。誰能讀哪份成品只由它決定 | 許可、取用許可 |
+| access layer | 取用的唯一入口。取用方經 MCP 連到它（D179） | 存取層、取用介面 |
+| Extract plugin | Extract 階段的一個 plugin | Extract 的部件 |
 
 ## 分類
 
@@ -12,10 +73,14 @@
 |---|---|---|
 | [architecture/](architecture/) | 架構圖（C4、資料流與信任邊界、泳道、序列、狀態、成品管理系統）、威脅模型、責任分界 | [architecture/README.md](architecture/README.md) |
 | [data-model/](data-model/) | 資料模型與 ER 圖 | [data-model/data-model.md](data-model/data-model.md) |
-| [artifact/](artifact/) | 成品（artifact）的交付、存放、取用：設計說明與問答 | [artifact/artifact-management.md](artifact/artifact-management.md) |
-| [interfaces/](interfaces/) | 給其他團隊的介面文件 | 依讀者選一份 |
+| [artifact/](artifact/) | 成品的交付、存放、取用 | [artifact/artifact-management.md](artifact/artifact-management.md) |
+| [interfaces/](interfaces/) | 給 pipeline 提供者與取用方的介面文件 | 見上方的閱讀路徑 |
+| [pipeline/](pipeline/) | Pipeline 各階段的說明 | [pipeline/extract.md](pipeline/extract.md) |
 | [operations/](operations/) | 營運手冊 | [operations/runbook-ocr.md](operations/runbook-ocr.md) |
 | [testing/](testing/) | 測試策略 | [testing/testing-strategy.md](testing/testing-strategy.md) |
+| [archive/](archive/) | 歷史紀錄，不再更新 | 開頭一行寫明被什麼取代 |
+
+[architecture/explorer.html](architecture/explorer.html) 是架構地圖（瀏覽器直接開啟，離線可用）。地圖上每一塊的說明欄列出相關文件（到章節）與 drawio 原始檔（到頁），文件可在頁內閱讀。頁內閱讀用的是 `architecture/explorer-docs.js`。**文件或 drawio 改動後要重跑 `python3 docs/architecture/gen_explorer_docs.py`**（只用標準函式庫）。這個檔不存在時 explorer 仍可用，文件連結改為一般連結。
 
 ## 各檔
 
@@ -24,9 +89,9 @@
 | 檔案 | 說明 |
 |---|---|
 | [README.md](architecture/README.md) | 架構說明：C4 第 1–3 層、資料流與信任邊界、各容器的憑證、已知落差，第 6 節是全部圖的索引與重新匯出的指令 |
-| [threat-model.md](architecture/threat-model.md) | 服務型 plugin 與 artifact 四種格式的威脅模型（T 編號） |
-| [responsibilities.md](architecture/responsibilities.md) | 平台與服務負責人的責任分界 |
-| [explorer.html](architecture/explorer.html) | 互動式總覽與文件入口（離線可開）：逐層放大、導覽路線、成品 CRUD、頁內閱讀文件、文件與圖總覽，細節處可開啟各 PNG |
+| [threat-model.md](architecture/threat-model.md) | 服務型 plugin 與成品部件的威脅模型（T 編號） |
+| [responsibilities.md](architecture/responsibilities.md) | 平台與 pipeline 提供者的責任分界 |
+| [explorer.html](architecture/explorer.html) | 互動式架構地圖：逐層放大、導覽路線、成品 CRUD、頁內閱讀文件、文件與圖總覽 |
 | `gen_explorer_docs.py` | 讀 `docs/**/*.md`、`spec/A1-contract-and-interfaces.md` 與五個 drawio 的頁名，寫出 `explorer-docs.js`；文件或圖改動後重跑 |
 | `explorer-docs.js` | 由 `gen_explorer_docs.py` 產生，不要手改 |
 | `architecture.drawio` | C4 與資料流圖的原始檔（六頁），在 draw.io 編輯 |
@@ -42,7 +107,7 @@
 | 檔案 | 說明 |
 |---|---|
 | [data-model.md](data-model/data-model.md) | 已實作程式的資料模型：record、payload 類型、各儲存與 control plane 的表；第 11 節是 ER 圖索引與重新產生的指令 |
-| `er-diagram.drawio` | ER 圖（四頁：總覽、資料管理 project、control plane、四種格式），由 `gen_er_diagram.py` 產生 |
+| `er-diagram.drawio` | ER 圖（四頁：總覽、資料管理 project、control plane、四種型別），由 `gen_er_diagram.py` 產生 |
 | `er-by-component.drawio` | 依 C4 元件拆分的 ER 圖（15 頁），由 `gen_er_diagram.py` 產生 |
 | `gen_er_diagram.py` | 產生上面兩個 drawio 與 `data-model.md` 第 11 節的 Mermaid |
 | `er/` | 匯出的 PNG：`er-1`–`er-4`（總覽四張）、`er-c-01`–`er-c-15`（依元件十五張） |
@@ -51,26 +116,42 @@
 
 | 檔案 | 說明 |
 |---|---|
-| [artifact-management.md](artifact/artifact-management.md) | 成品資料管理系統的設計說明：一套系統、交付與取用兩個介面，待決事項 |
-| [artifact-management-qa.md](artifact/artifact-management-qa.md) | 搭配 `slides-artifact.html` 的主管問答，附查證依據 |
-| [composite-artifact-impact.md](artifact/composite-artifact-impact.md) | 2026-12-10 成品改為「部件的組合」（D178）：新舊模型對照、修訂草案、逐檔影響清單、待確認問題（工作文件） |
+| [artifact-management.md](artifact/artifact-management.md) | 成品管理系統：為什麼、全貌、規則摘要、現況（唯一的現況表）、四種型別的 CRUD |
 
 ### interfaces/
 
 | 檔案 | 說明 |
 |---|---|
-| [interface-agent-team.md](interfaces/interface-agent-team.md) | 平台與 Agent 系統開發團隊之間的介面（草稿，尚未經雙方確認） |
-| [plugin-service-onboarding.md](interfaces/plugin-service-onboarding.md) | 給資料管理 project 負責人：把 plugin 架成服務並註冊到平台 |
-| [compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md) | 給要寫自己 Compose 的資料負責人：以 GraphRAG 為例，用四種基本型別組成成品（部件、`refs`、本機檢查）；依提案撰寫，平台端尚未實作。可執行的範例在 [`samples/graphrag/`](../samples/graphrag/) |
+| [pipeline-provider-quickstart.md](interfaces/pipeline-provider-quickstart.md) | 給 pipeline 提供者：從範本到成品被 MCP 查到，五段走一次 |
+| [plugin-service-onboarding.md](interfaces/plugin-service-onboarding.md) | 給 pipeline 提供者：把 plugin 架成服務並註冊到平台的規則 |
+| [compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md) | 給 pipeline 提供者：以平台實跑的 GraphRAG 為例，用四種型別的部件寫 Compose |
+| [graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md) | 平台上實跑的 GraphRAG：樣本 → pipeline → 五個部件 → 經 MCP server 查詢；怎麼跑、怎麼接 MCP 客戶端、限制 |
+| [okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md) | 平台上實跑的另外兩份成品：OKF 與 AAS，各 4 個部件 |
+| [interface-agent-team.md](interfaces/interface-agent-team.md) | 給取用方（Agent 系統開發團隊）：身分、grant、操作、義務（草稿，尚未經雙方確認） |
+
+### pipeline/
+
+| 檔案 | 說明 |
+|---|---|
+| [extract.md](pipeline/extract.md) | Extract 的十一個 plugin、跨格式共用的輸出、標記與表格、原子事實、profile |
 
 ### operations/
 
 | 檔案 | 說明 |
 |---|---|
-| [runbook-ocr.md](operations/runbook-ocr.md) | OCR 服務的概觀、日常檢查、部署與回復、已知故障與處置 |
+| [runbook-ocr.md](operations/runbook-ocr.md) | OCR 服務的概觀、日常檢查、部署與回復、已知故障與處置；第 7 節含 embedding 服務的部署 |
 
 ### testing/
 
 | 檔案 | 說明 |
 |---|---|
 | [testing-strategy.md](testing/testing-strategy.md) | 需求方的規定、測試分層、合成樣本與基準、新增 plugin 時要加的檢查 |
+
+### archive/
+
+| 檔案 | 說明 |
+|---|---|
+| [composite-artifact-impact.md](archive/composite-artifact-impact.md) | 歷史紀錄：D178 的影響盤點與修訂草案。Q5–Q23 已搬到 `design-notes.html` 第 12 節 |
+| [artifact-management-qa.md](archive/artifact-management-qa.md) | 歷史紀錄：搭配 `slides-artifact.html` 的主管問答 |
+| [A1-review-history.md](archive/A1-review-history.md) | 歷史紀錄：A1 0.3-draft 到 0.10-draft 的修正 |
+| [architecture-review-2026-12-06.md](archive/architecture-review-2026-12-06.md) | 歷史紀錄：2026-12-06 架構審查中影響 A1 的五項（D105–D109 已決定） |

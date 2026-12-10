@@ -1,0 +1,6 @@
+# 實體的規則與 core.compose.graphrag 相同（見 kmp.compose）：代號的第一段決定種類，terms 列的詞也當實體。
+# 這幾張表是資料負責人對自己文件的了解，換一批文件時要改。
+kinds: {EX: tool, LT: lot, ALM: alarm, R: rule, PLY: recipe, 8D: report, OCAP: procedure}
+terms: {O-ring: part, CH_PRESS: parameter}
+assets: {tool: Instance, part: Type}   # 當資產的實體種類 -> AAS 的 assetKind（機台是個體，O-ring 是一種零件）
+units: [mTorr/10 min, mTorr, "%", nm, nm/min, hr]   # 表頭或名稱的括號裡出現這些時填進單位

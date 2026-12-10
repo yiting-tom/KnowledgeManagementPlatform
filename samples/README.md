@@ -30,7 +30,7 @@
 | 3 儲存不混放 | `sample-02`、`sample-01` | 分別放進 project A 與 B。兩份講同一件事、有相同的數字，適合檢查內容有沒有跨 project 出現 |
 | 4 撤回立即生效 | `sample-02` | 撤回後，以它的事實查詢應無結果，agent 的記憶中也不應殘留 |
 | 5 審核不被重跑覆蓋 | `sample-02` → `sample-02-v2` | 先修正第 2–9 頁中的某筆內容，再上傳 v2 為取代版；修正應自動沿用 |
-| 6 版本鎖定 | `sample-02` → `sample-02-v2` | 鎖定舊版的消費端，仍讀到 `On-going`；跟隨現行版的讀到 `Done` |
+| 6 版本鎖定 | `sample-02` → `sample-02-v2` | 鎖定舊版的取用方，仍讀到 `On-going`；跟隨現行版的讀到 `Done` |
 | 9 換 plugin | `sample-02` | 以測試框架自有的替換用 Extract plugin（`tests/acceptance/plugins/alt_extract`，只讀原生文字與表格）處理同一份 pptx，不需要 pdf |
 
 測試 7（model 呼叫全經 gateway）與 8（agent 邊界）不依賴特定檔案。

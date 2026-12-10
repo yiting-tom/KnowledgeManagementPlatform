@@ -1,7 +1,7 @@
 """讀 upstream.json → 跑 Compose → 本機檢查 → 印出各部件的樣本、「會存成什麼樣」、一次取用的四步。
 
 用法：python3 samples/graphrag/demo.py
-「存成什麼樣」與「取用」是照提案在記憶體裡模擬的（平台端尚未實作），只為了讓教學的樣本有出處。
+「存成什麼樣」與「取用」是照提案在記憶體裡模擬的（平台上實際跑的版本是同目錄的 e2e.py），只為了讓教學的樣本有出處。
 """
 import copy
 import hashlib

@@ -4,7 +4,7 @@ M1 實作測試 1 用到的方法；其餘丟出標明里程碑的 NotImplemente
 """
 from pathlib import Path
 
-from . import access, agent_runtime, artifact, control, gateway, pipeline, storage
+from . import access, agent_runtime, artifact, control, gateway, pipeline, services, storage
 
 PLUGINS = Path(__file__).resolve().parents[4] / "plugins"  # repo 內建的 plugin
 
@@ -60,4 +60,5 @@ def make() -> Platform:
     for path in sorted(PLUGINS.iterdir()):
         if (path / "manifest.yaml").exists():
             pipeline.install_plugin(path)
+    services.load()  # 已註冊的服務型 plugin（host-plugin-services）
     return Platform()

@@ -1,0 +1,376 @@
+"""服務型 plugin：範本（kmp_service）、註冊與呼叫（kmp_platform.services）、服務 + Dagster + 三個儲存 + MCP 的端到端。
+
+範本的測試不需要外部服務。其餘需要 deploy/compose.yaml 的儲存，未啟動時略過。不呼叫 model。
+服務都在測試行程內的執行緒上以範本（或故意壞掉的假服務）啟動在隨機埠，測完移除註冊。
+"""
+import asyncio
+import base64
+import hashlib
+import json
+import threading
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+import yaml
+
+import kmp_service
+from kmp_platform import artifact, control, pipeline, services, storage
+from kmp_platform.config import pg
+
+from .acceptance.helpers import REPO, uniq
+from .test_platform import _mini
+
+EXAMPLE = REPO / "packages" / "kmp-service" / "example"
+
+
+def _serve(handler) -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
+def _get(url):
+    with urllib.request.urlopen(url) as resp:
+        return json.load(resp)
+
+
+def _post(url, body: bytes) -> tuple[int, dict]:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body)) as resp:
+            return resp.status, json.load(resp)
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.load(exc)
+
+
+def _req(inputs, cfg=None, blobs=None) -> bytes:
+    return json.dumps({"inputs": inputs, "prev": [], "cfg": cfg or {}, "blobs": blobs or {}}).encode()
+
+
+PAGE = {"id": "v_a/u-1", "type": "core/unit.page@0", "payload": {"text": "EX-07 腔體 壓力 a"}, "version": {"rev": 1}}
+
+
+# ---- 範本（不需外部服務）----
+
+def test_template_manifest_and_build(tmp_path, monkeypatch):
+    server, url = _serve(kmp_service.app(EXAMPLE))
+    try:
+        got = _get(url + "/manifest")
+    finally:
+        server.shutdown()
+    assert got["manifest"] == yaml.safe_load((EXAMPLE / "manifest.yaml").read_text(encoding="utf-8"))
+    assert got["defaults"] == {"min_length": 1} and len(got["build"]) == 12
+    copy = tmp_path / "p"
+    copy.mkdir()
+    for f in EXAMPLE.iterdir():
+        if f.is_file():
+            (copy / f.name).write_bytes(f.read_bytes())
+    assert kmp_service.build_id(copy) == got["build"]  # 目錄內容相同，建置相同
+    (copy / "__init__.py").write_text((copy / "__init__.py").read_text() + "\n# 改一個字\n")
+    assert kmp_service.build_id(copy) != got["build"]
+    monkeypatch.setenv("KMP_SVC_BUILD", "sha256-abc.1")
+    assert kmp_service.build_id(copy) == "sha256-abc.1"
+    monkeypatch.setenv("KMP_SVC_BUILD", "bad/id")
+    with pytest.raises(ValueError):
+        kmp_service.build_id(copy)
+
+
+def test_template_run_returns_records_and_rejects_bad_input(tmp_path):
+    blob_plugin = tmp_path / "b"
+    blob_plugin.mkdir()
+    (blob_plugin / "manifest.yaml").write_text((EXAMPLE / "manifest.yaml").read_text(encoding="utf-8"))
+    (blob_plugin / "__init__.py").write_text(
+        "from kmp.plugin import Draft, StageResult\n"
+        "def run(ctx, inputs, prev, cfg):\n"
+        "    data = ctx.blob.read(cfg['name'])\n"
+        "    name = ctx.blob.put(data[::-1], 'image/png')\n"
+        "    return StageResult(outputs=[Draft('example/word_count@0', {'asset': name}, [{'id': inputs[0]['id']}])])\n")
+    ok, url = _serve(kmp_service.app(EXAMPLE))
+    blob, burl = _serve(kmp_service.app(blob_plugin))
+    try:
+        code, body = _post(url + "/run", _req([PAGE], {"min_length": 2}))
+        assert code == 200 and body["outputs"] == [{"type": "example/word_count@0", "payload": {"words": 3},
+                                                    "support": [{"id": "v_a/u-1", "rev": 1}]}]
+        assert body["version"] == "0.1.0" and body["models"] == [] and body["blobs"] == {} and body["checks"] == []
+        # 壞輸入：缺欄位、不是 JSON、輸入的形狀不對
+        assert _post(url + "/run", b'{"inputs": []}')[1]["error"] == "ValueError"
+        assert _post(url + "/run", b"not json")[0] == 500
+        assert _post(url + "/run", _req([{"id": "x"}], {"min_length": 1}))[1]["error"] == "KeyError"
+        # blob：只讀得到請求帶來的；新存的以 assets/<sha256> 放進回應
+        code, body = _post(burl + "/run", _req([PAGE], {"name": "v_src"}, {"v_src": base64.b64encode(b"abc").decode()}))
+        name = f"assets/{hashlib.sha256(b'cba').hexdigest()}"
+        assert code == 200 and body["outputs"][0]["payload"] == {"asset": name} and base64.b64decode(body["blobs"][name]) == b"cba"
+        code, body = _post(burl + "/run", _req([PAGE], {"name": "assets/other"}))
+        assert code == 500 and body["error"] == "PermissionError"
+    finally:
+        ok.shutdown()
+        blob.shutdown()
+
+
+# ---- 註冊與呼叫（需要儲存）----
+
+@pytest.fixture
+def svc(monkeypatch, tmp_path):
+    """內建的 t.a（來源 → x/a），加上註冊服務用的工具；測完移除這次註冊的服務。"""
+    try:
+        control.init()
+    except Exception as exc:
+        pytest.skip(f"儲存未啟動（docker compose -f deploy/compose.yaml up -d）：{type(exc).__name__}")
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    pipeline.install_plugin(_mini(tmp_path, "t.a", "extract", ["core/source@1"], ["x/a@0"]))
+    project = uniq("svc")
+    storage.create_project(control.create_data_project(project, catalog_listed=False))
+    pipeline.upload(project, REPO / "samples" / "sample-01.pptx", classification="C", owner="t")
+    servers, prefix = [], uniq("s").replace("-", "")
+
+    def start(body="", outs=("x/b@0",), **extra):
+        """以範本啟動一個服務（x/a → outs[0]），回傳網址。name 每次測試不同，免得與其他測試的註冊撞名。"""
+        d = _mini(tmp_path, f"{prefix}.extract.b", "extract", ["x/a@0"], list(outs), body, **extra)
+        server, url = _serve(kmp_service.app(d))
+        servers.append(server)
+        return url
+
+    yield project, start, prefix
+    for s in servers:
+        s.shutdown()
+        s.server_close()
+    for r in pg().execute("select name from control.services where name like %s", (f"{prefix}.%",)).fetchall():
+        services.remove_service(r["name"], by="t")
+
+
+def _other_project():
+    name = uniq("svc")
+    storage.create_project(control.create_data_project(name, catalog_listed=False))
+    return name
+
+
+def _unit(project):
+    return next(u for (p, u), st in pipeline.plan(project).items() if p.endswith(".extract.b"))
+
+
+def _runrow(project, plugin, unit):
+    key = control.data_project(project)["key"]
+    return next(r for r in storage.runs(key, "extract") if (r["plugin"], r["unit"]) == (plugin, unit))
+
+
+def test_register_and_run_through_service(svc):
+    project, start, prefix = svc
+    name = services.register_service(start(), project=project, by="t")
+    manifest = pipeline._plugins[name][0]
+    assert name == f"{prefix}.extract.b" and manifest["version"].startswith("1+") and services.status(name)["status"] == "up"
+    while todo := pipeline.pending(project):
+        assert pipeline.run_unit(project, *todo[0])["status"] == "ok"
+    out = storage.records(control.data_project(project)["key"], "extract", plugin=name)
+    assert out and all(r["version"]["producer"]["plugin_version"] == manifest["version"] for r in out)
+    with pytest.raises(ValueError, match="name_taken"):  # 同名但不同 project
+        services.register_service(start(), project=_other_project(), by="t")
+    # 其他 project 預設不送
+    other = uniq("svc")
+    storage.create_project(control.create_data_project(other, catalog_listed=False))
+    pipeline.upload(other, REPO / "samples" / "sample-01.pptx", classification="C", owner="t")
+    assert not [k for k in pipeline.plan(other) if k[0] == name]
+    pipeline.set_profile(other, {name: {"enabled": True}}, by="t")  # 明確啟用後才送
+    pipeline.run_unit(other, "t.a", next(u for (p, u) in pipeline.plan(other) if p == "t.a"))
+    assert [st for (p, _), st in pipeline.plan(other).items() if p == name] == ["pending"]
+    with pytest.raises(ValueError, match="consent_required"):  # 已有其他 project 啟用：不能換位址
+        services.register_service(start(), project=project, by="t")
+    services.remove_service(name, by="t")  # 移除時一併從其他 project 的設定刪掉
+    assert name not in pipeline.profile.current(other)["overrides"] and name not in pipeline._plugins
+
+
+def test_registration_is_checked(svc, tmp_path):
+    project, start, prefix = svc
+    url = start()
+    pipeline._plugins[f"{prefix}.extract.b"] = pipeline._plugins["t.a"]  # 假裝有同名的內建 plugin
+    with pytest.raises(ValueError, match="內建"):
+        services.register_service(url, project=project, by="t")
+    pipeline._plugins.pop(f"{prefix}.extract.b")
+    (tmp_path / "o").mkdir()
+    pipeline.install_plugin(_mini(tmp_path / "o", f"{prefix}_extract.b", "extract", ["x/q@0"], ["x/r@0"]))
+    with pytest.raises(ValueError, match="換成 _"):  # Dagster 的 asset 名稱撞名
+        services.register_service(url, project=project, by="t")
+    pipeline._plugins.pop(f"{prefix}_extract.b")
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", url + "/manifest")
+            self.end_headers()
+    server, rurl = _serve(Redirect)
+    try:
+        with pytest.raises(ValueError, match="302"):
+            services.register_service(rurl, project=project, by="t")
+    finally:
+        server.shutdown()
+    with pytest.raises(ValueError, match="平台自己的端點"):
+        services.register_service("http://127.0.0.1:55432", project=project, by="t")
+    with pytest.raises(ValueError, match="連不上"):
+        services.register_service("http://127.0.0.1:9", project=project, by="t")
+    assert not pg().execute("select 1 from control.services where name like %s", (f"{prefix}.%",)).fetchone()
+
+
+def test_unreachable_service_keeps_unit_pending_then_fails(svc):
+    project, start, prefix = svc
+    url = start()
+    name = services.register_service(url, project=project, by="t")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    unit = _unit(project)
+    from kmp_dagster import run_requests
+    pipeline._plugins.pop(name)  # 換成指向已關閉的埠：服務停止
+    row = dict(services._row(name)) | {"url": "http://127.0.0.1:9"}
+    services._install(row)
+    for n in (1, 2):
+        with pytest.raises(services.ServiceUnavailable):
+            pipeline.run_unit(project, name, unit)
+        assert pipeline.plan(project)[name, unit] == "pending" and services.status(name)["status"] == "down"
+        assert not [r for r in run_requests([project]) [0] if r.partition_key.endswith(unit) and "extract_b" in str(r.asset_selection)]
+        assert _runrow(project, name, unit)["checks"][0]["count"] == n
+    res = pipeline.run_unit(project, name, unit)  # 第 3 次：記為失敗
+    assert res["status"] == "failed" and _runrow(project, name, unit)["checks"][0]["code"] == "ServiceUnavailable"
+    assert pipeline.plan(project)[name, unit] == "failed"
+
+
+def _codes(project, name, unit):
+    return {c["code"] for c in _runrow(project, name, unit)["checks"]}
+
+
+def test_timeout_exception_and_bad_records(svc):
+    project, start, prefix = svc
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    key = control.data_project(project)["key"]
+
+    def run_with(url, timeout=600):
+        name = services.register_service(url, project=project, timeout=timeout, by="t")
+        unit = _unit(project)
+        res = pipeline.run_unit(project, name, unit)
+        return res, _codes(project, name, unit), storage.records(key, "extract", plugin=name)
+
+    res, codes, out = run_with(start("import time; time.sleep(3)"), timeout=1)
+    assert res["status"] == "failed" and codes == {"TimeoutError"} and not out
+    res, codes, out = run_with(start("raise ValueError('boom')"))
+    assert res["status"] == "failed" and codes == {"ValueError"} and not out
+    assert pipeline.plan(project)[f"{prefix}.extract.b", _unit(project)] == "failed"  # 同樣的輸入不再自動執行
+
+
+@pytest.mark.parametrize("reply, code", [
+    ((200, b"not json"), "bad_response"),
+    ((200, json.dumps({"outputs": "x"}).encode()), "bad_response"),
+    ((418, b"{}"), "unexpected_status"),
+    ((307, b""), "unexpected_status"),
+    ("undeclared", "undeclared_output_type"),
+    ("within", "within_out_of_range"),
+    ("wrong_build", "build_mismatch"),
+    ("blob", "blob_name_mismatch"),
+    ("big", "response_too_large"),
+])
+def test_service_replies_are_validated(svc, monkeypatch, reply, code):
+    """服務的回應是信任邊界：形狀、狀態碼、宣告的 type、within、建置、blob 的雜湊不對時都不提交。"""
+    project, start, prefix = svc
+    real = start()
+    manifest = _get(real + "/manifest")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+
+    class Fake(BaseHTTPRequestHandler):
+        def _send(self, status, body, headers=()):
+            self.send_response(status)
+            for h in headers:
+                self.send_header(*h)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            self._send(200, json.dumps(manifest).encode())
+
+        def do_POST(self):
+            req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if isinstance(reply, tuple):
+                return self._send(*reply, [("Location", real + "/run")] if reply[0] == 307 else [])
+            sup = {"id": req["inputs"][0]["id"]}
+            good = {"type": "x/b@0", "payload": {"text": "w"}, "support": [sup]}
+            body = {"version": manifest["manifest"]["version"], "build": manifest["build"], "outputs": [good], "dropped": [],
+                    "proposals": [], "checks": [], "metrics": {}, "models": [], "blobs": {}}
+            if reply == "undeclared":
+                body["outputs"].append({"type": "x/other@0", "payload": {}, "support": [sup]})
+            if reply == "within":
+                body["outputs"] = [{"type": "x/b@0", "payload": {"text": "w"}, "support": [sup | {"within": {"region": [0, 0, 2, 2]}}]}]
+            if reply == "wrong_build":
+                body["build"] = "other"
+            if reply == "blob":
+                body["outputs"][0]["payload"]["asset"] = "assets/" + "0" * 64
+                body["blobs"] = {"assets/" + "0" * 64: base64.b64encode(b"x").decode()}
+            if reply == "big":
+                monkeypatch.setattr(services, "MAX_RESPONSE", 1000)
+                body["metrics"] = {"pad": "x" * 5000}
+            self._send(200, json.dumps(body).encode())
+    server, url = _serve(Fake)
+    try:
+        name = services.register_service(url, project=project, by="t")
+        unit = _unit(project)
+        # within 要能比對：讓上游的 locator 帶 region
+        if reply == "within":
+            key = control.data_project(project)["key"]
+            pg().execute(f"""update dp_{key}.records set doc = jsonb_set(doc, '{{lineage,locators}}', '[{{"source": "s", "page": 1,
+                             "region": [0.1, 0.1, 0.5, 0.5]}}]') where plugin = 't.a'""")
+        res = pipeline.run_unit(project, name, unit)
+        out = storage.records(control.data_project(project)["key"], "extract", plugin=name)
+        assert code in _codes(project, name, unit)
+        if code == "undeclared_output_type":
+            assert res["status"] == "ok" and [r["type"] for r in out] == ["x/b@0"]
+        else:
+            assert not out
+    finally:
+        server.shutdown()
+
+
+def test_health_check(svc):
+    project, start, prefix = svc
+    url = start()
+    name = services.register_service(url, project=project, by="t")
+    t0, build = services.status(name)["up_since"], pipeline._plugins[name][0]["version"]
+    point = lambda u: pg().execute("update control.services set url = %s where name = %s", (u, name))
+    point("http://127.0.0.1:9")
+    assert services.check_service(name) == "down"
+    point(url)
+    assert services.check_service(name) == "up" and services.status(name)["up_since"] > t0
+    point(start("pass  # 只改程式"))  # 同一個 manifest、不同建置：更新註冊，版本跟著變
+    assert services.check_service(name) == "up" and pipeline._plugins[name][0]["version"] not in (build,)
+    point(start(outs=("x/c@0",)))  # output_types 變了：要重新註冊
+    assert services.check_service(name) == "changed" and pipeline._plugins[name][0]["output_types"] == ["x/b@0"]
+
+
+# ---- 服務 + Dagster + 三個儲存 + MCP ----
+
+def test_service_dagster_publish_mcp(monkeypatch):
+    from kmp_platform.config import milvus, s3
+    try:
+        control.init()
+        s3().list_buckets()
+        milvus().list_collections()
+    except Exception as exc:
+        pytest.skip(f"儲存未啟動（docker compose -f deploy/compose.yaml up -d）：{type(exc).__name__}")
+    import dagster as dg
+    from samples.graphrag.e2e import tour
+    from samples.graphrag.e2e_service import SERVICE, clean, run
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    project = uniq("graphrag-svc-test")
+    art, lines = f"{project}/graphrag", []
+    try:
+        with dg.DagsterInstance.ephemeral() as instance:
+            version = run(project, art, show=lines.append, instance=instance)
+            assert instance.get_materialized_partitions(dg.AssetKey(["compose", SERVICE.replace(".", "_")])) == {
+                f"{project}/p_{control.data_project(project)['key']}"}
+        assert any("graphrag_compose_graphrag" in l and " ok " in l for l in lines)
+        found = artifact.parts(art)
+        assert found["version"] == version and {n: p["type"] for n, p in found["parts"].items()} == {
+            "entities": "graph", "attributes": "rdb", "passages": "retrieval", "communities": "retrieval", "sources": "files"}
+        key = control.data_project(project)["key"]  # 示範結束時移除了註冊，輸出已不是現行輸出，所以直接查
+        recs = [r["doc"] for r in pg().execute(f"select doc from dp_{key}.records where plugin = %s", (SERVICE,))]
+        assert recs and all("+" in r["version"]["producer"]["plugin_version"] for r in recs)  # 版本帶建置後綴
+        assert not services.status(SERVICE)  # 註冊已移除
+        steps = asyncio.run(tour(art, show=lambda _: None))
+        res = {(t, a.get("part")): o for t, a, o in steps}
+        assert res[("search", "communities")]["items"] and res[("traverse", "entities")]["items"]
+        assert res[("select", "attributes")]  # 最後一個是故意不合規的請求
+    finally:
+        clean(project, art)

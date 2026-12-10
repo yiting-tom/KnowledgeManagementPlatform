@@ -1,0 +1,207 @@
+"""端到端示範：樣本 → pipeline → GraphRAG、OKF、AAS 三個 Compose → 發佈三份成品 → 經 MCP 查詢。
+說明見 docs/interfaces/graphrag-end-to-end.md 與 docs/interfaces/okf-and-aas-artifacts.md。
+
+與本目錄其他檔案不同，這支要平台套件與 deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus），不呼叫任何 model：
+
+    uv run python samples/graphrag/e2e.py build    # 建 data project graphrag-demo、上傳樣本、跑 pipeline，
+                                                   # 發佈 graphrag-demo/graphrag、graphrag-demo/okf、graphrag-demo/aas
+    uv run python samples/graphrag/e2e.py query    # 以 MCP 客戶端啟動 kmp_platform.mcp_server（stdio），三份成品各查一輪並印出
+    uv run python samples/graphrag/e2e.py clean    # 刪掉上面建的全部資料
+
+不帶參數時：還沒建就先 build，再 query。
+"""
+import asyncio
+import json
+import os
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PROJECT, ARTIFACT = "graphrag-demo", "graphrag-demo/graphrag"
+SAMPLES = ["sample-01.pptx", "sample-02.pptx"]  # sample-03、04 是陷阱樣本，裡面的代號（STYLE-46 等）是測試標記，不是實體
+# Pipeline 只裝不呼叫 model 的 plugin：pptx 原生內容 → 頁單元 → 四個 Compose
+PLUGINS = ["extract_pptx", "extract_blocks", "densify_basic", "compose_chunks", "compose_graphrag", "compose_okf", "compose_aas"]
+PARTS = [  # 成品的部件清單（define-artifact-formats design 7 的宣告形狀；提案）
+    {"name": "entities", "type": "graph", "composer": "core.compose.graphrag"},
+    {"name": "attributes", "type": "rdb", "composer": "core.compose.graphrag"},
+    {"name": "passages", "type": "retrieval", "composer": "core.compose.chunks"},
+    {"name": "communities", "type": "retrieval", "composer": "core.compose.graphrag", "label": "communities"},
+    {"name": "sources", "type": "files", "composer": "core.compose.graphrag"},
+]
+OKF_PARTS = [  # 見 plugins/compose_okf
+    {"name": "bundle", "type": "files", "composer": "core.compose.okf"},
+    {"name": "links", "type": "graph", "composer": "core.compose.okf"},
+    {"name": "search", "type": "retrieval", "composer": "core.compose.okf", "label": "search"},
+    {"name": "catalog", "type": "rdb", "composer": "core.compose.okf"},
+]
+AAS_PARTS = [  # 見 plugins/compose_aas
+    {"name": "structure", "type": "graph", "composer": "core.compose.aas"},
+    {"name": "properties", "type": "rdb", "composer": "core.compose.aas"},
+    {"name": "documents", "type": "files", "composer": "core.compose.aas"},
+    {"name": "descriptions", "type": "retrieval", "composer": "core.compose.aas", "label": "descriptions"},
+]
+
+
+def others(project: str) -> dict[str, list[dict]]:
+    """GraphRAG 以外的兩份成品：{成品名: 部件清單}。"""
+    return {f"{project}/okf": OKF_PARTS, f"{project}/aas": AAS_PARTS}
+
+
+def build(project: str = PROJECT, artifact: str = ARTIFACT, samples=SAMPLES) -> str:
+    """建 project、上傳、跑完 pipeline、發佈三份成品；回傳 GraphRAG 成品的版本。"""
+    from kmp_platform import artifact as registry, control, pipeline, storage
+    control.init()
+    for name in PLUGINS:
+        pipeline.install_plugin(REPO / "plugins" / name)
+    storage.create_project(control.create_data_project(project, catalog_listed=False))
+    for s in samples:
+        pipeline.upload(project, REPO / "samples" / s, classification="C", owner="graphrag-demo")
+    while todo := pipeline.pending(project):
+        if (r := pipeline.run_unit(project, *todo[0]))["status"] != "ok":
+            raise RuntimeError(r)
+    for name, parts in others(project).items():
+        registry.publish_parts(project, name, parts)
+    return registry.publish_parts(project, artifact, PARTS)
+
+
+def clean(project: str = PROJECT, artifact: str = ARTIFACT) -> None:
+    from kmp_platform import artifact as registry, control, storage
+    from kmp_platform.config import pg
+    control.init()
+    for name in [artifact, *others(project)]:
+        registry.drop(name)
+    if dp := control.data_project(project):
+        storage.drop_project(dp["key"])
+        pg().execute("delete from control.data_projects where name = %s", (project,))
+
+
+@asynccontextmanager
+async def _mcp(steps: list, show):
+    """以 MCP 客戶端啟動 kmp_platform.mcp_server（stdio）；yield call(工具, **參數)，每次呼叫記進 steps 並印出。"""
+    from mcp import Client, StdioServerParameters
+    from mcp.client.stdio import get_default_environment
+    env = get_default_environment() | {k: v for k, v in os.environ.items() if k.startswith(("KMP_PG", "KMP_S3", "KMP_MILVUS"))}  # 儲存的連線設定
+    params = StdioServerParameters(command=sys.executable, args=["-m", "kmp_platform.mcp_server"], cwd=str(REPO), env=env)
+    async with Client(params) as client:
+        async def call(tool, **args):
+            res = await client.call_tool(tool, args)
+            out = res.structured_content if not res.is_error else {"error": res.content[0].text}
+            steps.append((tool, args, out))
+            show(f"\n>>> {tool} {json.dumps(args, ensure_ascii=False)}\n{_brief(out)}")
+            return out
+        yield call
+
+
+def _column(shape: dict, part: str, label: str) -> tuple[str, str]:
+    """describe 的結果中，顯示名稱為 label 的欄：（表, 安全欄名）。"""
+    return next((t["table"], c["name"]) for p in shape["items"][0]["content"]["parts"] if p["name"] == part
+                for t in p["tables"] for c in t["columns"] if c.get("label") == label)
+
+
+async def tour(artifact: str = ARTIFACT, show=print) -> list[tuple[str, dict, dict]]:
+    """經 MCP 跑一輪 GraphRAG 式的查詢；後面的請求用前面的結果。回傳 [(工具, 參數, 結果)]。"""
+    steps = []
+    async with _mcp(steps, show) as call:
+        a = {"artifact": artifact}
+        await call("discover")
+        shape = await call("describe", **a)
+        hits = await call("search", **a, part="communities", text="O-ring 更換週期", top_k=3)
+        await call("follow", **a, part="communities", item_id=hits["items"][0]["item_id"], to="entities")
+        await call("traverse", **a, part="entities", start="lot:LT-24107", direction="both")
+        lot = await call("follow", **a, part="entities", key="lot:LT-24107")
+        await call("follow", **a, part="entities", item_id=lot["items"][0]["item_id"], to="attributes")
+        table, column = _column(shape, "attributes", "批號")  # 原表頭「批號」的欄：在 describe 裡以顯示名稱找安全欄名
+        await call("select", **a, part="attributes", table=table, where=[[column, "contains", "LT-"]], limit=3)
+        await call("select", **a, part="attributes", table=_column(shape, "attributes", "Wafer")[0], group_by=["source"],
+                   aggregate=[{"fn": "count", "as": "rows"}])
+        await call("match", **a, part="entities", kind="tool")
+        await call("search", **a, part="passages", text="leak rate", top_k=2)
+        files = await call("list", **a, part="sources")
+        await call("read", **a, part="sources", path=files["items"][0]["content"]["path"])
+        await call("follow", **a, part="communities", key="community:no-such-key")  # 沒有的鍵：ok、沒有項目
+        await call("select", **a, part="attributes", table="no_such_table")  # 不合規的請求：isError
+    return steps
+
+
+async def tour_okf(artifact: str = f"{PROJECT}/okf", show=print) -> list[tuple[str, dict, dict]]:
+    """OKF 的查法：list／read 逐層讀 → search → follow 到檔 → traverse 概念連結 → select catalog。"""
+    steps = []
+    async with _mcp(steps, show) as call:
+        a = {"artifact": artifact}
+        await call("describe", **a)
+        await call("list", **a, part="bundle")
+        await call("read", **a, part="bundle", path="index.md")
+        await call("list", **a, part="bundle", prefix="tool")
+        await call("read", **a, part="bundle", path="tool/index.md")
+        hits = await call("search", **a, part="search", text="EX-06", top_k=3)
+        hit = next((h for h in hits["items"] if h["content"]["key"] == "tool:EX-06"), hits["items"][0])  # BM25 把代號拆開，EX-05 可能排在前面
+        files = await call("follow", **a, part="search", item_id=hit["item_id"], to="bundle")
+        await call("read", **a, part="bundle", path=files["items"][0]["content"]["path"])
+        await call("traverse", **a, part="links", start=hit["content"]["key"], direction="out", node_kinds=["tool", "part"])
+        await call("select", **a, part="catalog", table="concepts", columns=["id", "title", "path", "sources", "pages"],
+                   where=[["type", "=", "tool"]], order_by=[["pages", "desc"]])
+        await call("select", **a, part="catalog", table="concepts", group_by=["type"], aggregate=[{"fn": "count", "as": "concepts"}],
+                   order_by=[["concepts", "desc"]])
+    return steps
+
+
+async def tour_aas(artifact: str = f"{PROJECT}/aas", show=print) -> list[tuple[str, dict, dict]]:
+    """AAS 的查法：search descriptions → follow 到資產 → traverse 到子模型與元素 → select properties → read JSON。"""
+    steps = []
+    async with _mcp(steps, show) as call:
+        a = {"artifact": artifact}
+        await call("describe", **a)
+        hits = await call("search", **a, part="descriptions", text="資產 EX-06 tool", top_k=5)
+        hit = next(h for h in hits["items"] if h["content"]["key"] == "aas:EX-06")  # 資產的那一段；BM25 把代號拆開，別的資產可能排在前面
+        shell = await call("follow", **a, part="descriptions", item_id=hit["item_id"], to="structure")
+        await call("traverse", **a, part="structure", start=shell["items"][0]["content"]["key"], direction="out", depth=2)
+        await call("select", **a, part="properties", table="properties", columns=["asset", "submodel", "id_short", "name", "value", "unit"],
+                   where=[["asset", "=", "EX-06"], ["value_type", "=", "xs:double"]])
+        await call("select", **a, part="properties", table="properties", group_by=["asset"], aggregate=[{"fn": "count", "as": "properties"}])
+        await call("follow", **a, part="structure", key="aas:EX-06")
+        await call("read", **a, part="documents", path="aas.json")
+    return steps
+
+
+def _brief(out: dict, width: int = 160) -> str:
+    """每筆只印 item_id、content（截斷）、locators；長文字截斷。"""
+    if "items" not in out:
+        return _cut(json.dumps(out, ensure_ascii=False), width * 6)
+    lines = [_cut(json.dumps({k: v for k, v in out.items() if k != "items"}, ensure_ascii=False), width)]
+    for i in out["items"][:6]:
+        brief = {k: i[k] for k in ("item_id", "score", "depth") if k in i} | {"content": i["content"]} | (
+            {"refs": i["refs"][:4]} if i.get("refs") else {}) | ({"locators": i["locators"][:2]} if i.get("locators") else {})
+        lines.append("  " + _cut(json.dumps(brief, ensure_ascii=False), width * 2))
+    if len(out["items"]) > 6:
+        lines.append(f"  …共 {len(out['items'])} 筆")
+    return "\n".join(lines)
+
+
+def _cut(s: str, n: int) -> str:
+    return s if len(s) <= n else s[:n] + "…"
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if cmd in ("build", "all"):
+        from kmp_platform import artifact as registry, control
+        control.init()
+        if registry.parts(ARTIFACT):
+            print(f"{ARTIFACT} 已發佈（{registry.parts(ARTIFACT)['version']}）；要重建先跑 clean")
+        else:
+            build()
+            for art in [ARTIFACT, *others(PROJECT)]:
+                found = registry.parts(art)
+                print(f"已發佈 {art}@{found['version']}")
+                for name, p in found["parts"].items():
+                    print(f"  {name}（{p['type']}）：{p['location']}")
+    if cmd in ("query", "all"):
+        asyncio.run(tour())
+        print("\n==== OKF ====")
+        asyncio.run(tour_okf())
+        print("\n==== AAS ====")
+        asyncio.run(tour_aas())
+    if cmd == "clean":
+        clean()
+        print(f"已刪除 {ARTIFACT}、{'、'.join(others(PROJECT))} 的全部位置與 data project {PROJECT}")

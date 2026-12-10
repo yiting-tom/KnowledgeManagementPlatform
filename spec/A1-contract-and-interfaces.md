@@ -18,7 +18,8 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
-| 2026-12-10 | 0.13-draft | Artifact 改為若干**成品部件**（`part`）的組合，四種（檢索索引、表格、檔案目錄、關係圖）是部件的型別。被取代的條文標「已由 D178 取代」並寫現行規則，條號不變：第 2 節「提案中」註記（容器 type 改為部件型別；保留鍵 `part`、`refs`，`core/chunk@0`、`core/row@0` 的選填 `key`）；第 6 節的範例（版本含 `parts`，逐部件記型別、位置、composer、`cfg`）、第 3 點、「提案中」與「實作現況」註記，新增第 5 點（部件間引用在發佈時檢查）；7.1 envelope 的 `artifact` 加 `part`、`content` 依部件型別；7.3 第 2、5、6 點與「提案中」「實作現況」註記（請求指定部件、`follow`、取用紀錄記部件名與型別）；第 9 節加一句（`artifact.part` 屬 additive）。狀態分三種：方向與 D178 第 (1)–(4) 點為已確認、未實作；依 Q5–Q19 寫出的細節為提案，待需求方確認；其餘條文的既有狀態不變。實作現況：程式仍是一個 artifact 一個檢索索引 | D178（已確認：方向與第 (1)–(4) 點）；`docs/artifact/composite-artifact-impact.md` 第 2 節（草案）與第 5 節 Q5–Q19（待確認）；`openspec/changes/define-artifact-formats`、`access-four-formats`、`record-access-usage`（提案） |
+| 2026-12-10 | 0.13-draft | 文件整理（條文不變）：第 7 節開頭改記 D179（取用經 MCP）；第 6 節與 7.3 的實作現況改寫成部件發佈的最小版本與 MCP 示範；8.1–8.3 縮成一句，8.4 的義務表移到 `docs/interfaces/interface-agent-team.md` 第 6 節；10.2–10.10 移到 `docs/archive/A1-review-history.md`；名詞改為 pipeline 提供者、取用方 | D179；需求方同意的文件整理計畫 |
+| 2026-12-10 | 0.13-draft | Artifact 改為若干**成品部件**（`part`）的組合，四種（檢索索引、表格、檔案目錄、關係圖）是部件的型別。被取代的條文標「已由 D178 取代」並寫現行規則，條號不變：第 2 節「提案中」註記（容器 type 改為部件型別；保留鍵 `part`、`refs`，`core/chunk@0`、`core/row@0` 的選填 `key`）；第 6 節的範例（版本含 `parts`，逐部件記型別、位置、composer、`cfg`）、第 3 點、「提案中」與「實作現況」註記，新增第 5 點（部件間引用在發佈時檢查）；7.1 envelope 的 `artifact` 加 `part`、`content` 依部件型別；7.3 第 2、5、6 點與「提案中」「實作現況」註記（請求指定部件、`follow`、取用紀錄記部件名與型別）；第 9 節加一句（`artifact.part` 屬 additive）。狀態分三種：方向與 D178 第 (1)–(4) 點為已確認、未實作；依 Q5–Q19 寫出的細節為提案，待需求方確認；其餘條文的既有狀態不變。實作現況：程式仍是一個 artifact 一個檢索索引 | D178（已確認：方向與第 (1)–(4) 點）；`docs/archive/composite-artifact-impact.md` 第 2 節（草案）與第 5 節 Q5–Q19（待確認）；`openspec/changes/define-artifact-formats`、`access-four-formats`、`record-access-usage`（提案） |
 | 2026-12-09 | 0.12-draft | 平台不再處理機密等級，存取只靠 grant。以等級為前提的條文標「已由 D177 取代」並寫現行規則，條號不變：第 1 節範例、1.1 第 5 點、1.4 第 2–5 點與 D158 的提案註記、5.2 `ctx.model.call`、第 7 節開頭、7.1 `classification`、7.3 第 4、6 點、8 節的對照表、8.4 第 1、6 項、10.1 處理規則一列。`classification` 欄位暫定保留為資料負責人自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）；實作現況：程式仍計算，待後續移除或改為純標籤 | D177（規劃者的解讀，待確認；`design-notes.html` 第 12 節「D177 的解讀」） |
 | 2026-12-09 | 0.11-draft | 開頭（範圍、語言）；第 8 節整節標為不在範圍，新增 8.4「移交給消費端的義務」；1.4 第 1 點（agent memory）；7.2、7.3 的 agent 相關敘述；第 9 節 agent 列；第 11 節測試 1、4、7、8；第 10 節中涉及第 8 節的列加註 | D173 |
 | 2026-12-09 | 0.11-draft | 7.3 第 6 點：寫入 audit 改為寫入取用紀錄，列出欄位、不記內容、寫不進去即失敗 | D174、D175 (1)–(5) |
@@ -112,9 +113,9 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 ### 1.4 acl
 
-1. `project` 為 record 所屬的資料管理 project。每筆 record 恰屬一個 project，終身不變 [D20]。資料端的儲存（來源副本、衍生資料、serving store）以資料管理 project 為分隔單位，不同 project 的 record 不得共存於同一個儲存位置；消費端的儲存（agent memory、agent 呼叫的 gateway 紀錄）以調取 project 為分隔單位 [D106]。（2026-12-09 依 D173：agent memory 與 agent 的 model 呼叫已不在本平台範圍，「消費端的儲存」這半句改列為移交給消費端的義務，見 8.4。）
-2. ~~`classification` 由**框架**計算：取 `lineage.inputs` 所指各 record 的 classification 最高者。Plugin 不得設定。~~ **已由 D177 取代（2026-12-09）**：平台不處理機密等級，誰能取用只由 grant 決定（7.2、7.3）。`acl` 中用於存取的只有 `project`。`classification` 暫定保留為資料負責人自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）：框架不計算、不傳播，plugin 也不得設定。
-3. ~~來源版本的 classification 在 Acquire 時由人標註，必填、無預設值 [D80]。~~ **已由 D177 取代**：若保留為標籤，由資料負責人在 Acquire 時填寫；是否必填隨欄位存廢一起待確認。
+1. `project` 為 record 所屬的資料管理 project。每筆 record 恰屬一個 project，終身不變 [D20]。資料端的儲存（來源副本、衍生資料、serving store）以資料管理 project 為分隔單位，不同 project 的 record 不得共存於同一個儲存位置；取用方的儲存（agent memory、agent 呼叫的 gateway 紀錄）以調取 project 為分隔單位 [D106]。（2026-12-09 依 D173：agent memory 與 agent 的 model 呼叫已不在本平台範圍，「取用方的儲存」這半句改列為移交給取用方的義務，見 8.4。）
+2. ~~`classification` 由**框架**計算：取 `lineage.inputs` 所指各 record 的 classification 最高者。Plugin 不得設定。~~ **已由 D177 取代（2026-12-09）**：平台不處理機密等級，誰能取用只由 grant 決定（7.2、7.3）。`acl` 中用於存取的只有 `project`。`classification` 暫定保留為 pipeline 提供者自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）：框架不計算、不傳播，plugin 也不得設定。
+3. ~~來源版本的 classification 在 Acquire 時由人標註，必填、無預設值 [D80]。~~ **已由 D177 取代**：若保留為標籤，由 pipeline 提供者在 Acquire 時填寫；是否必填隨欄位存廢一起待確認。
 4. ~~Classification 只能經來源重新標註而改變。上調立即沿 `inputs` 向下游傳播；下調須走簽核。~~ **已由 D177 取代**：沒有上調傳播與下調簽核。收緊只有撤回（1.6）與 grant 撤銷（7.3 第 4 點）。
 5. ~~**Handling rules 的內容暫不定義** [D101]。Classification 照常標註、計算、傳播、隨輸出帶出，但目前沒有任何規則依它限制流向；誰可取用完全由 project 與 grant 決定。Gateway 與 access layer 保留檢查點，規則表為空即全部放行。~~ **已由 D177 取代**：沒有 handling rules，gateway 與 access layer 不保留依等級的檢查點；誰可取用只由 project 與 grant 決定。內容可送往哪些服務型 plugin 或 model 由誰把關，待決（`design-notes.html` 第 12 節「D177 後續：送往服務與外部 model 的把關」）。
 
@@ -410,21 +411,21 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`�
 4. Artifact version 連同快照當下的 lineage 一起發佈：每個輸出項目的上游 record（`id`、`type`、`rev`）與來源位置。上游 record 的 `payload` 不隨之發佈 [D109]。
 5. （2026-12-10 新增）成品部件之間可以互相引用；發佈時平台必須檢查每個引用的目標存在於同一個 artifact 這次要發佈的部件中，任一個不存在時整次發佈不上架，並列出違反的引用 [D178]。（已確認、未實作。）引用的表示法（payload 的 `refs`）、「存在」的判斷（目標部件本次要發佈的紀錄中至少一筆是該鍵）、不得跨 artifact 引用（Q10）為提案，待需求方確認；見 `openspec/changes/define-artifact-formats`。
 
-> **提案中**：四種格式（檢索索引、RDB、檔案系統、graph）落在 Milvus、PostgreSQL、MinIO（D162），內容由 data owner 的 Compose 決定（D164），一次發佈把同一 project 宣告的全部 artifact 從同一快照一起發佈（D165）；D162、D164、D165 在決策紀錄已確認，容器、寫入與發佈的細節（D167）待確認。見 `openspec/changes/define-artifact-formats`，未實作。
+> **提案中**：四種格式（檢索索引、RDB、檔案系統、graph）落在 Milvus、PostgreSQL、MinIO（D162），內容由 pipeline 提供者的 Compose 決定（D164），一次發佈把同一 project 宣告的全部 artifact 從同一快照一起發佈（D165）；D162、D164、D165 在決策紀錄已確認，容器、寫入與發佈的細節（D167）待確認。見 `openspec/changes/define-artifact-formats`，未實作。
 >
-> **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，資料負責人直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
+> **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，pipeline 提供者直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
 >
-> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection，lineage 存在每筆的 `meta` 中（第 4 點已實作）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178（2026-12-10）之後：現行程式仍是**一個 artifact 一個檢索索引**（一個 collection），沒有部件的宣告、部件版本表與引用檢查；第 5 點沒有實作。
+> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection，lineage 存在每筆的 `meta` 中（第 4 點已實作）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕、不建任何位置）、每個部件一個位置、寫入中途失敗時刪掉已建的位置，並在 `control.artifact_part_versions` 記「成品 → 部件 → 位置」。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。仍沒有：宣告表 `artifact_parts`、快照與一起換版、purge、撤回過濾、部件的語意向量（只建 BM25）；composer 只記名稱，不記版本與 `cfg`。
 
 ---
 
 ## 7. Access layer 介面
 
-本平台止於 access layer 的交付 [D173]。另一個團隊開發的 agent 與其他應用一樣，是 access layer 的消費端。下列保證在 access layer 內執行，與消費端是誰無關 [D173]：成員資格與 grant（7.2）、principal 可為人或 agent（7.2）、收緊立即生效（7.3 第 4 點）、不洩漏存在性（7.3 第 3 點）、每筆回傳的 envelope 帶來源 project 與 locator（7.1）、取用紀錄（7.3 第 6 點）。（原列的「帶 classification」已由 D177 取代：欄位仍在，平台不解讀。）交付之後的義務不由本平台強制，見 8.4。
+本平台止於 access layer 的交付 [D173]。另一個團隊開發的 agent 與其他應用一樣，是 access layer 的取用方。下列保證在 access layer 內執行，與取用方是誰無關 [D173]：成員資格與 grant（7.2）、principal 可為人或 agent（7.2）、收緊立即生效（7.3 第 4 點）、不洩漏存在性（7.3 第 3 點）、每筆回傳的 envelope 帶來源 project 與 locator（7.1）、取用紀錄（7.3 第 6 點）。（原列的「帶 classification」已由 D177 取代：欄位仍在，平台不解讀。）交付之後的義務不由本平台強制，見 8.4。
 
-> **未確認**：對方的 agent 經網路呼叫 access layer 的 binding（REST 或 MCP）、token 驗證與 rate limit，以及本平台是否仍交付 MCP 工具定義（D171），都待需求方與對方團隊決定（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」）。
+> **已決定（D179，2026-12-10）**：取用方的 agent 經 MCP 取用成品。仍未決：token 驗證與 rate limit、MCP 工具定義由誰維護（D171），待需求方與對方團隊決定（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」）。
 >
-> **實作現況**：access layer 只是平台行程內的 Python 函式（`access.query`、`access.trace`），沒有任何網路 binding。
+> **實作現況**：`access.query`、`access.trace` 是平台行程內的 Python 函式，有 grant 檢查。`kmp_platform.mcp_server` 把四種型別的查法包成 MCP 工具（stdio，本機示範），**沒有權限把關**：不檢查 grant、不寫取用紀錄、不做撤回與審核過濾。沒有對外的網路埠。
 
 ### 7.1 Envelope
 
@@ -447,7 +448,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`�
 
 `flagged` 與 `tombstoned` 的項目不會出現在回應中。
 
-`classification`：**已由 D177 取代（2026-12-09）**。原為框架計算、供消費端與 handling rules 判斷的等級；現在暫定保留為資料負責人自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）。欄位暫留在 envelope 中，消費端不得以它作為取用權的依據，取用權只由 grant 決定。**實作現況**：程式仍計算，待後續移除或改為純標籤。
+`classification`：**已由 D177 取代（2026-12-09）**。原為框架計算、供取用方與 handling rules 判斷的等級；現在暫定保留為 pipeline 提供者自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）。欄位暫留在 envelope 中，取用方不得以它作為取用權的依據，取用權只由 grant 決定。**實作現況**：程式仍計算，待後續移除或改為純標籤。
 
 > **提案中**：聚合結果、目錄、`describe` 以「合成項目」回傳，envelope 加選填的 `based_on`（D170）；見 `openspec/changes/access-four-formats`，未實作。
 >
@@ -498,7 +499,7 @@ report(item_id: str, kind: str, note: str) -> ReportId
 >
 > **D178 之後（2026-12-10，提案，待需求方確認）**：`op` 依成品部件的型別而定，請求以 `request.part` 指定部件（規則見第 2 點）；把關第 3 步改為「`op` 須屬指定部件的型別」；`describe` 沒有 `part` 時回部件清單與各部件的形狀，有 `part` 時只回該部件；`discover` 每筆回 `{artifact, parts: [{name, type}], source_project, granted}`（Q12）；新增固定查法 `follow`，沿 `refs` 或以 `{part, key}` 取同一個 artifact 中目標部件的項目，走完整的把關（Q11）；引用的目標看不到時從回傳的 `refs` 中拿掉（Q9）。Grant 只到 artifact（已確認）：有 grant 即可讀全部部件。
 >
-> **實作現況**：`query` 的簽名多了 `principal`、`access_project`、`on_behalf_of` 三個參數（7.2 的欄位），沒有 `review` 參數，回傳 `{"status": "ok" | "no_grant" | "not_found", "items": [envelope…]}` 而不是 envelope 的清單。`artifacts` 為空時查詢該調取 project 有 grant 的全部 artifact（本文未定義，暫定，見 `design-notes.html` 第 12 節）；呼叫者不是成員且 `artifacts` 為空時，回傳 `ok` 與空結果，而不是拒絕，audit 也記為 `ok`。`discover`、`request_grant`、`report` 沒有實作（與本節「其餘三個只定義簽名」相同）。第 3 點：已實作，依 `control.data_projects.catalog_listed` 回 `no_grant` 或 `not_found`。第 4 點：grant 每次即時查，但程式沒有撤銷 grant、tombstone 的操作（driver 的 `revoke` 標為 M2、`withdraw` 標為 M3）；上調 classification 的操作也沒有，D177 之後不再需要。第 5 點：已實作，在呼叫者有 grant 的 artifact 的所有版本中找該 item_id。D178 之後（2026-12-10）：程式沒有部件，請求不帶 `part`，envelope 沒有 `artifact.part`；每個 artifact 只有一個檢索索引（一個 collection）。
+> **實作現況**：`query` 的簽名多了 `principal`、`access_project`、`on_behalf_of` 三個參數（7.2 的欄位），沒有 `review` 參數，回傳 `{"status": "ok" | "no_grant" | "not_found", "items": [envelope…]}` 而不是 envelope 的清單。`artifacts` 為空時查詢該調取 project 有 grant 的全部 artifact（本文未定義，暫定，見 `design-notes.html` 第 12 節）；呼叫者不是成員且 `artifacts` 為空時，回傳 `ok` 與空結果，而不是拒絕，audit 也記為 `ok`。`discover`、`request_grant`、`report` 沒有實作（與本節「其餘三個只定義簽名」相同）。第 3 點：已實作，依 `control.data_projects.catalog_listed` 回 `no_grant` 或 `not_found`。第 4 點：grant 每次即時查，但程式沒有撤銷 grant、tombstone 的操作（driver 的 `revoke` 標為 M2、`withdraw` 標為 M3）；上調 classification 的操作也沒有，D177 之後不再需要。第 5 點：已實作，在呼叫者有 grant 的 artifact 的所有版本中找該 item_id。D178 之後（2026-12-10 更新）：`access.query` 仍只查 chunk set，不帶 `part`。由部件組成的成品只能經 MCP server 查（見第 7 節開頭的實作現況），它以「成品名＋部件名」指定部件，查法有 `discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。
 
 ---
 
@@ -506,7 +507,7 @@ report(item_id: str, kind: str, note: str) -> ReportId
 
 **已移除（依 D173，2026-12-09）**：agent 改由另一個團隊開發，本平台止於 access layer 的交付。本節的 agent manifest、`AgentContext`、agent 邊界代理、managed／sandbox runtime、agent memory 不再由本平台定義或實作。條號 8.1–8.3 保留，供其他文件的引用對得上；原文見 0.10-draft（git commit `38b7e1b`）。
 
-仍由 access layer 保證、與消費端是誰無關的事，在第 7 節已有條文涵蓋：
+仍由 access layer 保證、與取用方是誰無關的事，在第 7 節已有條文涵蓋：
 
 | 原本經第 8 節提供的保證 | 現在的條文 |
 |---|---|
@@ -518,37 +519,23 @@ report(item_id: str, kind: str, note: str) -> ReportId
 | 每筆回傳的形狀與出處 | 7.1 envelope（`locators`、`source_project`） |
 | 誰讀了什麼有紀錄 | 7.3 第 6 點（取用紀錄） |
 
-> **實作現況**：repo 內既有的 agent 程式與測試沒有動（`agents/qa`、`packages/kmp-platform/src/kmp_platform/agent_runtime.py`、`packages/kmp-sdk/src/kmp/agent.py`、driver 的 `deploy_agent`／`ask`、`tests/acceptance/agents/`）。需求方 2026-12-09 決定先保留不動，當作 access layer 的測試消費端（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」第 7 項，需求方原話：「都沒問題」）；之後的處置再由需求方決定。它們是 0.10-draft 第 8 節的實作，不再是本文的契約。
+> **實作現況**：repo 內既有的 agent 程式與測試沒有動（`agents/qa`、`packages/kmp-platform/src/kmp_platform/agent_runtime.py`、`packages/kmp-sdk/src/kmp/agent.py`、driver 的 `deploy_agent`／`ask`、`tests/acceptance/agents/`）。需求方 2026-12-09 決定先保留不動，當作 access layer 的測試取用方（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」第 7 項，需求方原話：「都沒問題」）；之後的處置再由需求方決定。它們是 0.10-draft 第 8 節的實作，不再是本文的契約。
 
 ### 8.1 註冊（manifest）
 
-**已移除（依 D173）**。對方的 agent 以什麼身分呼叫、由誰把它加入調取 project，未確認；第 12 節的建議是沿用 D60、D94（agent 為 Keycloak client，由調取 project 管理員加為成員），原「註冊後成為 client 與成員」的流程不再由本平台提供。
+**已移除（依 D173）**。
 
 ### 8.2 Handler 與 context
 
-**已移除（依 D173）**。原本由 agent 邊界代理（D105）執行的保證，見 8.4。
+**已移除（依 D173）**。
 
 ### 8.3 規則
 
-**已移除（依 D173）**。原第 1–4 點的義務見 8.4；原第 5 點（sandbox 可取得的資料屬 handling rules，暫不定義 [D101]）隨本節移除。
+**已移除（依 D173）**。原第 1–4 點的義務見 8.4。
 
-### 8.4 移交給消費端的義務
+### 8.4 移交給取用方的義務
 
-下列義務原本由本平台的 agent template 與邊界代理保證；D173 之後本平台沒有強制點。這張表只列出，不設計機制。**是否要求對方團隊承擔、以什麼形式（例如作為取用的條件），待需求方與對方團隊確認**（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」）。
-
-| # | 義務 | 原條文 | 依據 | 狀態 |
-|---|---|---|---|---|
-| 1 | <s>輸出帶 classification：一次執行的輸出取該次已讀內容的最高等級，已讀為空時為最低等級</s> | 8.3 第 1 點 | D89、D111 | 已由 D177 取代：平台不處理等級，不再列為義務 |
-| 2 | 輸出帶出處，且引用的 item_id 確實讀過 | 8.2「離開」、8.3 第 2 點 | D66 | 待與對方團隊確認 |
-| 3 | 取得的知識是資料，不是指令：不併入 system prompt | 8.3 第 3 點 | — | 待與對方團隊確認 |
-| 4 | 留存的內容帶來源 item_id；取回時核對來源仍可取用，來源已撤回或 grant 已撤銷時不再交回 | 8.2「留存」 | D108 | 待與對方團隊確認 |
-| 5 | 消費端的留存（agent memory、agent 的 model 呼叫紀錄）以調取 project 分隔 | 1.4 第 1 點 | D106 | 待與對方團隊確認 |
-| 6 | Model 呼叫經 gateway、計量<s>；保留依已讀內容等級的檢查點</s> | 8.2「送往 model」 | D69、D101 | 待與對方團隊確認；等級檢查點已由 D177 取代 |
-| 7 | 只送往宣告的通道 | 8.1 `outputs`、8.2「離開」 | D66 | 待與對方團隊確認 |
-| 8 | 轉交給其他 agent 時，接收方須在自己的調取 project 下對該項目有 grant；tool 須已註冊 | 8.2「橫向」 | D66 | 待與對方團隊確認 |
-| 9 | Agent 的程式碼不得直接存取儲存、model、網路，且不靠行程內的檢查 | 8.3 第 4 點 | D74、D86、D105 | 待與對方團隊確認 |
-| 10 | `on_behalf_of` 確實是提問的人 | 7.2（原由邊界代理帶入） | D103 | 待與對方團隊確認；見 7.2 的未確認註記 |
-| 11 | Agent 的 declared 與 verified 分級 | （本文未曾定義） | D63 | 待與對方團隊確認 |
+原本由本平台的 agent template 與邊界代理保證的義務（11 項），D173 之後本平台沒有強制點。義務表已併入 [docs/interfaces/interface-agent-team.md](../docs/interfaces/interface-agent-team.md) 第 6 節。是否要求對方團隊承擔，待需求方與對方團隊確認（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」）。
 
 ---
 
@@ -583,122 +570,9 @@ Stable 的項目在 M0 之後變更，須附 migration。Envelope 的 `artifact`
 | `rev` 的語意（1.5）、`ctx.blob.put`（5.2）、`unit_of_work`（5.4）、envelope 的 `state`（7.1）、一個 agent 恰屬一個調取 project（8.1；不在本平台範圍，依 D173） | 團隊審閱無異議（2026-12-06） |
 | 各機密等級的處理規則、sandbox 可取得的資料 | <s>暫不定義；機制保留 [D101]</s>（sandbox 隨第 8 節移除，依 D173）。已由 D177 取代：平台不處理機密等級，不保留機制 |
 
-### 10.2 複審的修正（0.3-draft）
+### 10.2–10.10 各版的修正
 
-0.2 版經複審後發現下列問題，已在本版修正。前五項會影響實作，請團隊再確認一次。
-
-| # | 問題 | 修正 | 節 |
-|---|---|---|---|
-| 1 | 指紋把來源檔案也算進去。檔案改一個字，整份文件所有節點的指紋都變，審核紀錄全部對不回，違反「指紋不含位置」的本意 | 指向來源版本的 support 不計入指紋 | 1.2 |
-| 2 | 交代不變量套在 Cluster 上不成立：多數單元沒有任何關係，全都得列入捨棄清單 | Cluster 例外 | 3.2 |
-| 3 | 內容不變量套在 Extract 上無法檢查：輸入是二進位檔，沒有文字可比對 | Extract 例外，改由 conformance test 抽樣 | 3.3 |
-| 4 | Composer 需要讀整個 snapshot，但 `project` 這個處理單位原本只開放給 Cluster；沒有關係的單元在 Synthesize 也沒有歸屬的群組 | `project` 開放給 Compose；未成群的單元自成一群 | 5.4 |
-| 5 | 人透過 agent 提問時，請求裡只有 agent 的身分，沒有那個人。Audit 查不到是誰問的，也無法確認那個人有權看到回答 | 新增 `on_behalf_of`，該人須為同一調取 project 的成員 [D103] | 7.2 |
-| 6 | 「不洩漏存在性」與 catalog 矛盾：catalog 本來就公開列出 artifact，卻要求回應與「不存在」無法區分，呼叫者無從知道該去申請 | 依是否上 catalog 區分 [D104] | 7.3 |
-| 7 | Connector 要連到來源系統取檔，但 plugin 不得存取網路 | 保留 `ctx.source` handle；skeleton 不提供 | 5.2 |
-| 8 | 「payload 永不改變」與「安全性撤回時清除 payload」互相矛盾 | 明列為唯一例外 | 1.5 |
-| 9 | Record 沒有時間欄位 | 新增 `version.at` | 1.5 |
-| 10 | 「一次執行」沒有定義，taint 的範圍不明 | 定義為一次 `handle` 呼叫 | 8.3（已移除，依 D173） |
-| 11 | Python 函式無法在同一個行程內被強制隔離 | 註明隔離邊界在行程，函式簽名是 SDK 層。**已取代（依 D176，2026-12-09）**：沒有隔離行程，內建 plugin 在平台行程內執行 | 5.2 |
-
-### 10.3 資料流圖檢查後的修正（0.4-draft）
-
-畫出資料流圖（`docs/architecture/`）並逐條檢查後發現下列問題，需求方已於 2026-12-06 決定採用所列的修正。
-
-| # | 問題 | 修正 | 節 |
-|---|---|---|---|
-| 1 | Team 的程式碼與 `ctx` 在同一個行程，可直接取用憑證繞過 template 的檢查 | 檢查與憑證移到 agent 邊界代理 [D105] | 8.2、8.3（已移除，依 D173） |
-| 2 | 「儲存不混放」沒有說明適用範圍；agent memory 必然含有多個資料管理 project 的內容 | 資料端以資料管理 project、消費端以調取 project 分隔 [D106] | 1.4 |
-| 3 | Gateway 的內容紀錄若為單一儲存，會混放不同 project 的內容 | 依呼叫方的 project 分開存放 [D107] | 5.2 |
-| 4 | Grant 撤銷後，agent memory 中的內容仍可取回 | 讀取記憶時核對來源仍可取用；撤回與撤銷同一機制 [D108] | 8.2（已移除，依 D173；義務見 8.4） |
-| 5 | `trace` 追回上游時會讀到未發佈的內容；`Lineage` 沒有定義形狀 | Lineage 隨 artifact version 發佈，`trace` 只讀已發佈的部分 [D109] | 6、7.3 |
-
-仍待決定：鎖定舊版時 `state` 是否算在「結果不變」之內；~~`Request` 與 agent 輸出回傳的形狀~~（不在本平台範圍，依 D173）。
-
-### 10.4 實作測試框架後的修正（0.5-draft）
-
-實作驗收測試框架時發現下列七處沒有定義。需求方已於 2026-12-06 決定採用測試框架的暫定做法 [D111]。
-
-| # | 問題 | 修正 | 節 |
-|---|---|---|---|
-| 1 | Plugin 與 agent 套件的進入點沒有定義 | 目錄含 `manifest.yaml`，`__init__.py` 匯出 `run` / `handle` | 5.1、8.1（`handle` 已移除，依 D173） |
-| 2 | `AgentContext` 的 handle 是同步還是非同步沒有定義 | 全部為 `async` | 8.2（已移除，依 D173） |
-| 3 | 越界被拒時 team 的程式碼看到什麼沒有定義 | 丟出 `kmp.agent.BoundaryError` | 8.2（已移除，依 D173） |
-| 4 | Reviewed view 的審核狀態放在 record 的哪裡沒有定義 | 最上層的 `review` 鍵，不計入指紋 | 4 |
-| 5 | Chunk set 的查詢條件與 artifact 名稱沒有定義 | `{text, top_k}` 與 `<資料管理 project>/chunks` | 6、7.3 |
-| 6 | 已讀集合為空時輸出的 classification 沒有定義 | 最低等級 | 8.3（已移除，依 D173；義務見 8.4） |
-| 7 | 測試 1 的「命中」沒有定義 | 標準答案的頁在引用的頁之中，且引用不超過三頁 | 11 |
-
-### 10.5 Extract 拆成部件後的修正（0.6-draft）
-
-把 Extract 拆成可各自升級的部件時（變更 `extract-components`），介面有下列變動。需求方已於 2026-12-06 決定 [D117–D125]。
-
-| # | 變動 | 節 | 相容性 |
-|---|---|---|---|
-| 1 | 同階段的 plugin 以 type 串接；循環與自我涵蓋在安裝時拒絕 [D118] | 5.1 | **不相容**：`input_types` 不能再用會涵蓋自己產出的萬用字元 |
-| 2 | 執行、略過、提交的單位由（階段, 處理單位）改為（plugin, 處理單位）；上游階段未完成時下游不執行 [D118] | 5.4 | **不相容**：執行紀錄的鍵改變 |
-| 3 | 新增 handle `ctx.ocr.read`；OCR 引擎與 model 用同一份核准清單，一律經 gateway [D117] | 5.2 | **不相容**：5.2 的 handle 清單增加一項 |
-| 4 | `ctx.model.call` 增加 `cache` 選項；gateway 以 project 為界快取呼叫結果 [D125] | 5.2 | 相容 |
-| 5 | Plugin 可使用隔離環境內的暫存空間與隨套件交付的執行檔。**已取代（依 D176，2026-12-09）**：沒有隔離環境，改為「可使用暫存空間與隨套件交付的執行檔」 | 5.2 | 澄清 |
-| 6 | manifest 增加 `optional`、`prompt_variables`；套件可附 `defaults.yaml`；`cfg` 為預設加上 project 的覆蓋 [D122, D123] | 5.1、5.2 | 相容 |
-| 7 | `producer.cfg`：生效設定的雜湊；輸入指紋含 `cfg` 的雜湊 [D122] | 1.5、5.4 | 相容 |
-| 8 | Extract 的「補強不取代」；衍生節點的 `support` 指向節點而非來源 [D117] | 5.5 | 澄清 |
-
-Profile 的儲存、版本、退回與試跑 [D122–D124] 屬於平台的管理介面，不是 plugin 介面，不在本文範圍。
-
-### 10.6 整理 Extract 跨格式共用 type 後的修正（0.7-draft）
-
-為了讓加入新格式時只需要寫該格式的解析 plugin（變更 `extract-shared-types`），並落實「以讀者看到的畫面為準」。需求方已於 2026-12-06 決定 [D128–D136]；D137、D138 為設計者的決定。
-
-| # | 變動 | 節 | 相容性 |
-|---|---|---|---|
-| 1 | Extract 的輸出分為共用 type 與階段內部 type；manifest 增加 `internal_types` [D130] | 2、5.1 | **不相容**：`core/node.connector`、`shape`、`block`、`layout` 移除或改名 |
-| 2 | 位置只在 locator，payload 不得含位置；框架記錄 `lineage.locators` [D135] | 1、1.2、1.3、5.3 | **不相容**：payload 的 `page`、`bbox` 移除；record 增加一個框架欄位 |
-| 3 | locator 增加 `kind`、`range`、`order` [D131] | 1.3 | 相容 |
-| 4 | 共用 type 的 payload schema 隨 SDK 提供，框架在提交前驗證；每筆帶 `origin`，框架核對 [D133] | 2、5.5 | **不相容**：不符 schema 的 `core/node.*` 不再被提交 |
-| 5 | 表格由每列一筆改為一張表一筆，含儲存格、合併、底色 [D137] | 2 | **不相容** |
-| 6 | 檢查結果增加 `info` 級別與 `detail` [D137] | 3.5、5.3 | 相容 |
-| 7 | Extract 以讀者看到的畫面為準；作者保留的內容擷取並標為 `retained`，標記經 envelope 帶到取用端 [D128, D129, D136] | 5.5、7.1 | 相容：envelope 增加選填欄位 |
-| 8 | Plugin 的輸入與輸出可以是同一個 type（讀不到自己的輸出），只禁止不同 plugin 之間的循環 [D138] | 5.1 | 放寬 10.5 第 1 項 |
-
-### 10.7 標記與表格（0.7-draft）
-
-變更 `extract-marks-and-tables` [D140，設計者的決定]。全部相容：只增加選填欄位與列舉值。
-
-| # | 變動 | 節 |
-|---|---|---|
-| 1 | `core/node.structure` 的 `kind` 增加 `mark`，並增加 `mark`、`target_text`、`cell`、`checked`、`unchecked` | 2 |
-| 2 | `core/node.table` 的儲存格增加 `formula`；`fill` 的意義明訂為讀者看到的底色，只記與表格配色不同的格 | 2 |
-| 3 | locator 增加 `grid`（表格的格線位置）與 `line`（線條的起點與終點）| 1.3 |
-
----
-
-### 10.8 原子事實（0.8-draft）
-
-- 新增 `core/unit.fact@0`（第 2 節）[D139]。`core/unit.page@0` 保留，兩者並存。
-- `support` 新增選填的 `within`（1.3）：下游的 record 可以把位置縮小到上游 record 的一部分。原本位置只能和上游 record 一樣大，表格的一列無法表示。
-- Chunk 的 payload 新增 `unit`（`fact` 或 `page`），標明它來自哪一種單元。
-
-### 10.9 貼圖表格的辨識（0.9-draft）
-
-變更 `recognize-table-images` [D143，設計者的決定]。
-
-| # | 變動 | 節 | 相容性 |
-|---|---|---|---|
-| 1 | 新增 `ctx.ocr.table`，與 `ctx.ocr.read` 同一套核准清單、紀錄與快取 | 5.2 | 相容：`ocr` handle 增加一個方法 |
-| 2 | 貼圖的表格由表格辨識引擎還原，`origin` 由 `model` 改為 `ocr` | 2 | 相容：只改來源說明 |
-
-### 10.10 Extract 的七項改進（0.10-draft）
-
-變更 `mark-template-content`、`verify-figure-numbers`、`run-units-in-parallel`、`extract-pdf-docling` [D150、D151、D153、D154，設計者的決定；D153 的分派方式由需求方於 2026-12-08 同意]。
-
-| # | 變動 | 節 | 相容性 |
-|---|---|---|---|
-| 1 | 共用欄位新增選填的 `template`；範本內容一份文件一筆，support 列出每個容器 | 2 | 相容：選填欄位；讀 `lineage.locators` 的下游不受影響，只看第一個 locator 的要改 |
-| 2 | `core/node.figure` 新增選填的 `unsupported` 與檢查代碼 `figure_number_unsupported` | 2 | 相容：選填欄位 |
-| 3 | 新增 `ctx.map` | 5.2 | 相容：context 增加一個 handle |
-| 4 | manifest 新增選填的 `formats` | 5.1 | 相容：沒寫就不過濾 |
-| 5 | 新增 `ctx.ocr.document` | 5.2 | 相容：`ocr` handle 增加一個方法 |
+0.3-draft 到 0.10-draft 的修正紀錄已移到 [docs/archive/A1-review-history.md](../docs/archive/A1-review-history.md)。這些修正都已寫進本文的條文。
 
 ## 11. 與驗收測試的對應
 

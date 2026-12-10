@@ -85,7 +85,31 @@
 
 - 結構條件一律要求 100%，只有測試 1 的命中率是門檻（`KMP_HIT_RATE`，預設 0.8）。引用超過三頁不算命中（`test_acceptance.py` 第 42 行）。`sample-03` 的 14 題與題目的 `accept` 只記錄，不影響通過與否（第 54、43 行）。
 - 假系統 `tests/acceptance/fake.py` **只用來驗證測試框架本身**，不是參考實作。`test_selftest.py` 確認它在門檻 0.2 下通過全部九個測試、植入第 n 種缺陷時第 n 個測試失敗，並確認計分題是改寫過的（字面比對不得全數命中）。
-- 逐題結果寫成 JSON（`KMP_RESULTS` 或暫存目錄）。`python -m tests.acceptance.repeat N <標籤>` 重複執行並彙整到 `out/test1-<標籤>-<n>.json`，用來判斷差異是否超過約 ±1 題的波動（`README.md`）。
+- 逐題結果寫成 JSON（`KMP_RESULTS` 或暫存目錄）。`python -m tests.acceptance.repeat N <標籤>` 重複執行並彙整到 `out/test1-<標籤>-<n>.json`，用來判斷差異是否超過約 ±1 題的波動（見下方「命中率、逐題結果與重複執行」）。
+
+#### 命中率、逐題結果與重複執行
+
+以下兩段在 2026-12-10 從根目錄 `README.md`「執行」逐字搬來。
+
+測試 1 的命中率門檻預設 0.8，可用 `KMP_HIT_RATE` 調整；其餘條件一律要求 100%。計分的 20 題是改寫過的（中文提問，文件多為英文術語），只做字面比對的假系統實測命中 5/20，所以對它要把門檻調低。
+
+測試 1 另外輸出逐題結果（變更 `densify-atomic-facts`）：每題檢索取回的頁、引用的頁、是否命中，寫成 JSON（路徑印在輸出裡，或以 `KMP_RESULTS` 指定），可以分辨「檢索沒取回」與「取回了但引用別頁」。以陷阱樣本 `sample-03` 出的 14 題（`tests/acceptance/data/questions-sample-03.json`）與題目的 `accept`（其他也算正確的頁）只記錄，不影響通過與否。20 題的波動約 ±1 題，比較改動前後要重複執行：
+
+```bash
+KMP_DRIVER=kmp_platform.driver:make uv run python -m tests.acceptance.repeat 3 after   # 執行 3 次，列出每題命中次數與沒中的原因
+uv run python -m tests.acceptance.repeat 0 before                                      # 只彙整既有的結果（out/test1-<標籤>-<n>.json）
+```
+
+#### 為真實系統寫 driver
+
+以下在 2026-12-10 從根目錄 `README.md` 逐字搬來。
+
+1. 在 `kmp_platform` 內寫一個類別，實作 `tests/acceptance/driver.py` 的 `Driver`（24 個方法）。回傳值的形狀寫在該檔開頭。
+2. 提供一個不帶參數的 factory，以 `KMP_DRIVER=<module>:<factory>` 指定。
+3. Driver 只能使用平台對外的介面與唯讀的觀測端點，不得直接寫入儲存；`deploy_agent` 與 `install_plugin` 對待測試框架自有的 agent 與 plugin（`tests/acceptance/agents`、`plugins`），須與對待其他團隊的相同。
+4. 方法可隨里程碑補齊：尚未實作的方法只會讓用到它的測試失敗。
+
+`tests/acceptance/fake.py` 是記憶體內的假系統，**只用來驗證測試框架，不是參考實作**。`test_selftest.py` 確認它通過全部九個測試，且植入第 n 種缺陷時第 n 個測試失敗。它無法真的阻擋網路連線，所以「直接連儲存、model、外部網路失敗」這一項沒有反例的檢驗。
 
 ## 3. 合成樣本
 
@@ -176,9 +200,13 @@ D148 記載標記的誤判（標題下的橫線、圖解裡的圖形）是量到
 
 | 情況 | 測試 1 命中率 | 出處與日期 |
 |---|---|---|
-| 假系統 | 5/20 | 2026-12-09 本機執行；`README.md` |
+| 假系統 | 5/20 | 2026-12-09 本機執行；本文 2.3 |
 | 實際系統，densify-atomic-facts 改動前 | 17/20、19/20、17/20 | design-notes 狀態段（densify-atomic-facts）；`out/test1-before-1..3.json`（2026-12-07 08:06–08:19） |
 | 實際系統，之後的三次 | 16/20、16/20、16/20 | 只有 `out/test1-after-1..3.json`（2026-12-07 22:45–23:07），design-notes 沒有記錄，見第 7 節 |
+
+以 `aird-35b-200k` 實測的數字（2026-12-10 從根目錄 `README.md`「執行平台」逐字搬來）：
+
+- 以 `aird-35b-200k` 實測（Extract 拆成七個部件、檢索為 BM25 加向量）：測試 1 的命中率兩次都是 17/20（門檻 0.8），圖片承載的 10 題都是 10/10。只用 BM25 時三次為 14、16、15／20，未穩定通過。10 頁、19 張圖片的樣本約需 4 分鐘：視覺 model 59 次、OCR 29 次。分析見 `openspec/changes/extract-components/design.md` 的「實測結果」。
 
 ## 6. 新增或修改一個 plugin 時要加的檢查
 

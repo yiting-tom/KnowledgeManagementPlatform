@@ -1,0 +1,16 @@
+# OKF 服務：以範本（packages/kmp-service）把 OKF 的 Compose 啟動成提供者自己 host 的服務。
+# 程式與設定沿用 plugins/compose_okf（__init__.py、defaults.yaml 是指過去的連結）；名稱不能與內建 plugin 相同，所以另取。
+name: graphrag.compose.okf
+version: 0.1.0
+stage: compose
+input_types: ["core/unit.page@0"]
+output_types: ["core/file@0", "core/graph.node@0", "core/graph.edge@0", "core/chunk@0", "core/row@0"]
+deterministic: true
+models: []
+unit_of_work: project
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    kinds: {type: object, additionalProperties: {type: string}}
+    terms: {type: object, additionalProperties: {type: string}}

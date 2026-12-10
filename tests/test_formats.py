@@ -1,0 +1,403 @@
+"""kmp_platform.formats：四種部件型別在「一個位置」上的寫入、固定查法、刪除。
+
+對 deploy/compose.yaml 的三個真服務執行，未啟動時略過。資料全部合成；位置名稱帶 test_ 與隨機字尾，測完刪掉。
+"""
+import hashlib
+import uuid
+
+import pytest
+
+from kmp_platform import control, formats
+from kmp_platform.config import milvus, pg, s3
+
+SRC_A, SRC_B = "v_test0000000a", "v_test0000000b"  # 兩份合成的來源版本
+
+
+def item(rid, type_, payload, *sources, upstream=()):
+    """合成一筆 item：必備欄位照 artifact.item 的形狀。"""
+    ids = [rid, *upstream, *sources]
+    return {"rid": rid, "type": type_, "payload": payload, "classification": "C", "source_project": "test-dp",
+            "review": "auto-passed", "state": "active", "locators": [{"source": s, "page": 1} for s in sources],
+            "lineage": {"records": [{"id": i, "type": "t", "rev": 1} for i in (rid, *upstream)],
+                        "sources": [{"source": s, "locator": {"page": 1}} for s in sources]}, "lineage_ids": ids}
+
+
+@pytest.fixture
+def loc():
+    """回傳 loc(kind) -> 新位置名稱；測試結束時刪掉建過的位置。"""
+    try:
+        control.init()
+        s3().bucket_exists("kmp-test")
+        milvus().list_collections()
+    except Exception as exc:
+        pytest.skip(f"儲存未啟動（docker compose -f deploy/compose.yaml up -d）：{type(exc).__name__}")
+    made = []
+
+    def new(kind):
+        name = f"test_fmt_{uuid.uuid4().hex[:10]}"
+        if kind == "files":
+            bucket = f"test-fmt-{uuid.uuid4().hex[:8]}"
+            s3().make_bucket(bucket)
+            name = f"{bucket}/artifacts/{name}"
+        made.append((kind, name))
+        return name
+    yield new
+    for kind, name in made:
+        if formats.exists(kind, name):
+            formats.drop(kind, name)
+        if kind == "files":
+            bucket = name.split("/")[0]
+            for obj in s3().list_objects(bucket, recursive=True):
+                s3().remove_object(bucket, obj.object_name)
+            s3().remove_bucket(bucket)
+
+
+def rids(result):
+    return sorted(i["item_id"] for i in result["items"])
+
+
+# ---- 檢索索引（Milvus）----
+
+def test_retrieval_crud(loc):
+    where = loc("retrieval")
+    items = [item("p/a-1", "core/chunk@0", {"text": "機台 T-01 良率下降", "key": "c1"}, SRC_A),
+             item("p/a-2", "core/chunk@0", {"text": "機台 T-02 良率上升", "refs": [{"part": "entities", "key": "tool:T-02"}]}, SRC_B),
+             item("p/a-3", "core/chunk@0", {"text": "零件 P-9 是墊片"}, SRC_A, SRC_B)]
+    assert formats.write("retrieval", where, items, dense=[[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]]) == 3
+    with pytest.raises(ValueError, match="位置已存在"):  # 沒有就地修改：同一位置不能再寫
+        formats.write("retrieval", where, items)
+
+    got = formats.search(where, "良率", (), top_k=5)["items"]
+    assert {i["item_id"] for i in got} == {"p/a-1", "p/a-2"} and all("score" in i for i in got)
+    assert got[0]["content"]["text"] and got[0]["source_project"] == "test-dp"
+    assert rids(formats.search(where, "良率", {SRC_B})) == ["p/a-1"]  # 撤回 B：依據 B 的看不到，其餘照舊
+    hybrid = formats.search(where, "良率", {SRC_B}, top_k=5, vector=[0.0, 1.0])  # 混合檢索也套用過濾
+    assert rids(hybrid) == ["p/a-1"]
+    assert formats.get("retrieval", where, "c1", ())["items"][0]["content"] == {"text": "機台 T-01 良率下降", "key": "c1"}
+    assert formats.get("retrieval", where, "c1", {SRC_A})["items"] == []
+    assert formats.search(where, "T-02", ())["items"][0]["content"]["refs"] == [{"part": "entities", "key": "tool:T-02"}]  # 原樣回傳
+    assert formats.describe("retrieval", where, ()) == {"items": 3, "keys": ["key", "refs"]}
+    assert formats.describe("retrieval", where, {SRC_A})["items"] == 1
+    with pytest.raises(ValueError, match="top_k"):
+        formats.search(where, "良率", (), top_k=51)
+
+    assert formats.erase("retrieval", where, [SRC_B]) == 2
+    assert rids(formats.search(where, "良率 墊片", ())) == ["p/a-1"]
+    formats.drop("retrieval", where)
+    assert not formats.exists("retrieval", where)
+
+
+def test_retrieval_rejects_invalid_and_leaves_nothing(loc):
+    where = loc("retrieval")
+    good = item("p/a-1", "core/chunk@0", {"text": "x"}, SRC_A)
+    for bad in (item("p/a-2", "core/chunk@0", {"unit": "page"}, SRC_A),           # 缺 text
+                item("p/a-2", "core/chunk@0", {"text": "x", "page": 3}, SRC_A),   # 位置鍵
+                item("p/a-2", "core/chunk@0", {"text": "x", "refs": "entities"}, SRC_A),  # refs 不是陣列
+                item("p/a-2", "core/chunk@0", {"text": "x", "refs": [{"part": "Bad Part", "key": "k"}]}, SRC_A),
+                item("p/a-2", "core/row@0", {"table": "t", "values": {}}, SRC_A),  # 型別不屬於檢索索引
+                good | {"lineage_ids": [SRC_A]}):                                 # lineage_ids 不含 rid
+        with pytest.raises(ValueError):
+            formats.write("retrieval", where, [good, bad] if bad["rid"] != "p/a-1" else [bad])
+        assert not formats.exists("retrieval", where)
+    with pytest.raises(ValueError, match="rid 重複"):
+        formats.write("retrieval", where, [good, good])
+    with pytest.raises(ValueError, match="位置名稱"):
+        formats.write("retrieval", "Bad-Name; drop", [good])
+
+
+# ---- 表格（PostgreSQL）----
+
+def _rows():
+    return [item("p/a-r1", "core/row@0", {"table": "tools", "key": "T-01", "values": {"tool_id": "T-01", "model": "DEMO-X", "since": 2021, "area": "A"}}, SRC_A),
+            item("p/a-r2", "core/row@0", {"table": "tools", "key": "T-02", "values": {"tool_id": "T-02", "model": "DEMO-Y", "since": 2022, "area": "A"}}, SRC_A),
+            item("p/a-r3", "core/row@0", {"table": "tools", "key": "T-03", "values": {"tool_id": "T-03", "model": "DEMO-X", "since": 2023, "area": "B",
+                                                                                         "extra": {"note": "x"}}}, SRC_B),
+            item("p/a-r4", "core/row@0", {"table": "parts", "values": {"part_id": "P-9", "key": "也可以是欄名"},
+                                          "refs": [{"part": "entities", "key": "part:P-9"}]}, SRC_B)]
+
+
+def test_rdb_crud(loc):
+    where = loc("rdb")
+    assert formats.write("rdb", where, _rows()) == 4
+    assert {r["data_type"] for r in pg().execute("select data_type from information_schema.columns where table_schema = %s "
+                                                 "and table_name = 't_tools' and column_name = 'since'", (where,))} == {"bigint"}
+    got = formats.select(where, {"table": "tools", "columns": ["tool_id", "since"]}, ())
+    assert [i["content"] for i in got["items"]] == [{"table": "tools", "values": {"tool_id": f"T-0{n}", "since": 2020 + n}} for n in (1, 2, 3)]
+    assert got["items"][0]["key"] == "T-01" and got["items"][0]["refs"] == []
+    assert formats.select(where, {"table": "parts"}, ())["items"][0]["content"]["values"] == {"part_id": "P-9", "key": "也可以是欄名"}
+    assert formats.select(where, {"table": "parts"}, ())["items"][0]["refs"] == [{"part": "entities", "key": "part:P-9"}]
+
+    q = lambda **r: formats.select(where, {"table": "tools"} | r, ())
+    assert rids(q(where=[["model", "=", "DEMO-X"], ["since", ">", 2021]])) == ["p/a-r3"]
+    assert rids(q(where=[["tool_id", "in", ["T-01", "T-03"]]])) == ["p/a-r1", "p/a-r3"]
+    assert rids(q(where=[["model", "contains", "demo-y"]])) == ["p/a-r2"]
+    assert rids(q(where=[["extra", "is_null", False]])) == ["p/a-r3"]
+    assert rids(q(where=[["model", "=", "x'; drop table t_tools; --"]])) == []  # 值以參數帶入
+    assert [i["content"]["values"]["tool_id"] for i in q(columns=["tool_id"], order_by=[["since", "desc"]])["items"]] == ["T-03", "T-02", "T-01"]
+    page1 = q(limit=2)
+    assert len(page1["items"]) == 2 and page1["next_offset"] == 2 and "next_offset" not in q(limit=2, offset=2)
+
+    groups = q(group_by=["area"], aggregate=[{"fn": "count", "as": "n"}, {"fn": "avg", "column": "since", "as": "mean"}], order_by=[["area", "asc"]])
+    assert [g["content"] for g in groups["items"]] == [{"table": "tools", "group": {"area": "A"}, "values": {"n": 2, "mean": 2021.5}, "rows": 2},
+                                                       {"table": "tools", "group": {"area": "B"}, "values": {"n": 1, "mean": 2023.0}, "rows": 1}]
+    assert groups["items"][0]["based_on"] == ["p/a-r1", "p/a-r2"] and groups["items"][0]["based_on_count"] == 2
+    hidden_b = formats.select(where, {"table": "tools", "aggregate": [{"fn": "count", "as": "n"}, {"fn": "max", "column": "since", "as": "last"}]}, {SRC_B})
+    assert hidden_b["items"][0]["content"]["values"] == {"n": 2, "last": 2022}  # 撤回在聚合之前
+
+    for bad in ({"table": "nope"}, {"table": "tools", "columns": ["nope"]}, {"table": "tools", "where": [["since", "=", "2021"]]},
+                {"table": "tools", "where": [["model", "like", "%"]]}, {"table": "tools", "where": [["extra", "=", {}]]},
+                {"table": "tools", "aggregate": [{"fn": "median", "column": "since", "as": "m"}]},
+                {"table": "tools", "aggregate": [{"fn": "sum", "column": "model", "as": "m"}]},
+                {"table": "tools", "columns": ["model"], "aggregate": [{"fn": "count", "as": "n"}]},
+                {"table": "tools", "order_by": [["since; drop", "asc"]]}, {"table": "tools", "limit": 101}, {"table": "tools", "sql": "select 1"}):
+        with pytest.raises(ValueError):
+            q(**{k: v for k, v in bad.items() if k != "table"}) if bad["table"] == "tools" else formats.select(where, bad, ())
+
+    assert formats.describe("rdb", where, ()) == {"tables": [
+        {"table": "parts", "rows": 1, "columns": [{"name": "part_id", "type": "text"}, {"name": "key", "type": "text"}]},
+        {"table": "tools", "rows": 3, "columns": [{"name": "tool_id", "type": "text"}, {"name": "model", "type": "text"},
+                                                  {"name": "since", "type": "bigint"}, {"name": "area", "type": "text"},
+                                                  {"name": "extra", "type": "jsonb"}]}]}
+    assert formats.describe("rdb", where, {SRC_B})["tables"] == [  # 只剩 B 的表與欄不出現
+        {"table": "tools", "rows": 2, "columns": [{"name": c, "type": t} for c, t in
+                                                  (("tool_id", "text"), ("model", "text"), ("since", "bigint"), ("area", "text"))]}]
+    assert rids(formats.get("rdb", where, "T-02", ())) == ["p/a-r2"]
+    assert formats.get("rdb", where, "T-03", {SRC_B})["items"] == []
+
+    assert formats.erase("rdb", where, [SRC_B]) == 2
+    assert rids(formats.select(where, {"table": "tools"}, ())) == ["p/a-r1", "p/a-r2"]
+    assert pg().execute(f'select count(*) as n from "{where}".t_parts').fetchone()["n"] == 0  # 資料表的列真的刪掉
+    formats.drop("rdb", where)
+    assert not formats.exists("rdb", where)
+    assert pg().execute("select 1 from pg_namespace where nspname = %s", (where,)).fetchone() is None
+
+
+def test_rdb_rejects_invalid_and_leaves_nothing(loc):
+    where = loc("rdb")
+    mixed = _rows() + [item("p/a-r5", "core/row@0", {"table": "tools", "values": {"since": "2024"}}, SRC_A)]
+    with pytest.raises(ValueError, match="tools 的欄 since 型別不一致"):
+        formats.write("rdb", where, mixed)
+    for bad in ({"table": "Items; drop", "values": {}}, {"table": "items", "values": {}}, {"table": "t", "values": {"rid": 1}},
+                {"table": "t", "values": {"Bad Col": 1}}, {"table": "t" * 49, "values": {}}):
+        with pytest.raises(ValueError):
+            formats.write("rdb", where, _rows() + [item("p/a-r9", "core/row@0", bad, SRC_A)])
+    assert not formats.exists("rdb", where)
+    assert pg().execute("select 1 from pg_namespace where nspname = %s", (where,)).fetchone() is None
+    with pytest.raises(LookupError):  # 不是 formats 建的 schema 不讀也不刪
+        formats.drop("rdb", "control")
+
+
+def test_rdb_column_labels(loc):
+    """欄的顯示名稱（原表頭）：存成欄的註解，describe 回傳 label；欄名仍是安全的識別字。"""
+    where = loc("rdb")
+    sly = "批號'); drop schema public cascade; --"
+    rows = [item(f"p/a-l{n}", "core/row@0", {"table": "lots", "key": lot, "values": {"h_1": lot, "h_2": rate},
+                                              "labels": {"h_1": sly, "h_2": "良率"}}, SRC_A) for n, (lot, rate) in enumerate([("LT-1", "88.5%"), ("LT-2", "95.8%")])]
+    assert formats.write("rdb", where, rows) == 2
+    assert formats.describe("rdb", where, ())["tables"][0]["columns"] == [{"name": "h_1", "type": "text", "label": sly},
+                                                                          {"name": "h_2", "type": "text", "label": "良率"}]
+    assert rids(formats.select(where, {"table": "lots", "where": [["h_1", "=", "LT-2"]]}, ())) == ["p/a-l1"]
+    assert pg().execute("select 1 from pg_namespace where nspname = 'public'").fetchone()  # 名稱照原樣存，不會被當成 SQL
+
+    other = loc("rdb")
+    for labels in ({"h_3": "沒有這欄"}, {"h_1": "日期"}, {"Bad Col": "x"}):  # 欄不存在、同一欄兩個名稱、欄名不合規則
+        bad = item("p/a-l9", "core/row@0", {"table": "lots", "values": {"h_1": "LT-9"}, "labels": labels}, SRC_A)
+        with pytest.raises(ValueError):
+            formats.write("rdb", other, [rows[0], bad])
+    assert not formats.exists("rdb", other)
+
+
+# ---- 檔案目錄（MinIO）----
+
+def test_files_crud(loc):
+    where = loc("files")
+    bucket = where.split("/")[0]
+    png = b"\x89PNG fake"
+    asset = f"assets/{hashlib.sha256(png).hexdigest()}"
+    from io import BytesIO
+    s3().put_object(bucket, asset, BytesIO(png), len(png))
+    long_text = "長" * 150_000
+    files = [item("p/a-f1", "core/file@0", {"path": "doc-a/p1.md", "media_type": "text/markdown", "text": "# 第一頁"}, SRC_A),
+             item("p/a-f2", "core/file@0", {"path": "doc-a/p2.md", "media_type": "text/markdown", "text": long_text}, SRC_A),
+             item("p/a-f3", "core/file@0", {"path": "doc-b/p1.md", "media_type": "text/markdown", "text": "# B",
+                                            "refs": [{"part": "entities", "key": "tool:T-01"}]}, SRC_B),
+             item("p/a-f4", "core/file@0", {"path": "doc-b/p1.png", "media_type": "image/png", "asset": asset}, SRC_B),
+             item("p/a-f5", "core/file@0", {"path": "readme.md", "media_type": "text/markdown", "text": "根目錄"}, SRC_A)]
+    assert formats.write("files", where, files) == 5
+
+    root = formats.list_files(where, ())["items"]
+    assert [i["content"] for i in root] == [{"path": "doc-a", "kind": "dir", "files": 2}, {"path": "doc-b", "kind": "dir", "files": 2},
+                                            {"path": "readme.md", "media_type": "text/markdown", "size": len("根目錄".encode())}]
+    assert root[1]["based_on"] == ["p/a-f3", "p/a-f4"]
+    assert [i["content"]["path"] for i in formats.list_files(where, {SRC_B})["items"]] == ["doc-a", "readme.md"]  # 目錄只由可見路徑推得
+    assert rids(formats.list_files(where, (), "doc-b")) == ["p/a-f3", "p/a-f4"]
+    assert formats.list_files(where, (), limit=2)["next_offset"] == 2
+
+    first = formats.read_file(where, "doc-a/p2.md", ())["items"][0]["content"]
+    rest = formats.read_file(where, "doc-a/p2.md", (), offset=formats.READ_MAX)["items"][0]["content"]
+    assert first["total"] == 150_000 and first["text"] + rest["text"] == long_text
+    assert formats.read_file(where, "doc-b/p1.png", ())["items"][0]["content"] == {"path": "doc-b/p1.png", "media_type": "image/png",
+                                                                                     "size": len(png), "binary": True}
+    got = formats.read_file(where, "doc-b/p1.md", ())["items"][0]
+    assert got["content"]["text"] == "# B" and got["refs"] == [{"part": "entities", "key": "tool:T-01"}] and got["key"] == "doc-b/p1.md"
+    assert formats.read_file(where, "doc-b/p1.md", {SRC_B}) == formats.read_file(where, "no/such.md", ()) == {"items": []}
+    assert rids(formats.get("files", where, "readme.md", ())) == ["p/a-f5"]
+    assert formats.describe("files", where, ()) == {"files": 5} and formats.describe("files", where, {SRC_B}) == {"files": 3}
+    for bad in ("../x", "/x", "a//b", "a/./b"):
+        with pytest.raises(ValueError):
+            formats.read_file(where, bad, ())
+    with pytest.raises(ValueError):
+        formats.list_files(where, (), "../")
+
+    prefix = where.split("/", 1)[1]
+    assert formats.erase("files", where, [SRC_B]) == 2
+    names = {o.object_name for o in s3().list_objects(bucket, f"{prefix}/", recursive=True)}
+    assert f"{prefix}/doc-b/p1.md" not in names and f"{prefix}/doc-b/p1.png" not in names and f"{prefix}/doc-a/p1.md" in names
+    assert [i["content"]["path"] for i in formats.list_files(where, ())["items"]] == ["doc-a", "readme.md"]  # index.json 已改寫
+    formats.drop("files", where)
+    assert not formats.exists("files", where) and not list(s3().list_objects(bucket, f"{prefix}/", recursive=True))
+    assert s3().stat_object(bucket, asset)  # 只刪位置內的東西
+
+
+def test_files_rejects_invalid_and_leaves_nothing(loc):
+    where = loc("files")
+    bucket, prefix = where.split("/", 1)
+    ok = item("p/a-f1", "core/file@0", {"path": "a.md", "media_type": "text/markdown", "text": "x"}, SRC_A)
+    for payload in ({"path": "../a.md"}, {"path": "/a.md"}, {"path": "a//b.md"}, {"path": "a/./b.md"}, {"path": "index.json"},
+                    {"path": "x" * 513}, {"text": None, "asset": "assets/" + "0" * 64}):
+        bad = item("p/a-f2", "core/file@0", ok["payload"] | {"path": "b.md"} | payload, SRC_A)
+        bad["payload"] = {k: v for k, v in bad["payload"].items() if v is not None}
+        with pytest.raises(ValueError):
+            formats.write("files", where, [ok, bad])
+    with pytest.raises(ValueError, match="路徑重複"):
+        formats.write("files", where, [ok, item("p/a-f2", "core/file@0", ok["payload"], SRC_A)])
+    with pytest.raises(ValueError, match="asset 不存在"):
+        formats.write("files", where, [item("p/a-f2", "core/file@0", {"path": "b.png", "media_type": "image/png",
+                                                                       "asset": "assets/" + "0" * 64}, SRC_A)])
+    assert not formats.exists("files", where) and not list(s3().list_objects(bucket, f"{prefix}/", recursive=True))
+    with pytest.raises(ValueError, match="位置"):
+        formats.write("files", f"{bucket}/../x", [ok])
+
+
+# ---- 關係圖（PostgreSQL）----
+
+def _graph(extra=()):
+    node = lambda rid, key, kind, src, **props: item(rid, "core/graph.node@0", {"key": key, "kind": kind, "props": props}, src)
+    edge = lambda rid, f, t, kind, src: item(rid, "core/graph.edge@0", {"from": f, "to": t, "kind": kind}, src)
+    return [node("p/a-n1", "doc:a", "document", SRC_A), node("p/a-n2", "doc:b", "document", SRC_B),
+            node("p/a-n3", "page:a1", "page", SRC_A, no=1), node("p/a-n4", "page:b1", "page", SRC_B, no=1),
+            node("p/a-n5", "topic:yield", "topic", SRC_A), node("p/a-n6", "topic:yield", "topic", SRC_B),  # 同一 key 兩列，不合併
+            edge("p/a-e1", "doc:a", "page:a1", "has_page", SRC_A), edge("p/a-e2", "doc:b", "page:b1", "has_page", SRC_B),
+            edge("p/a-e3", "topic:yield", "page:a1", "about", SRC_A), edge("p/a-e4", "topic:yield", "page:b1", "about", SRC_B),
+            *extra]
+
+
+def test_graph_crud(loc):
+    where = loc("graph")
+    assert formats.write("graph", where, _graph()) == 10
+    assert rids(formats.match(where, (), kind="page")) == ["p/a-n3", "p/a-n4"]
+    assert rids(formats.match(where, {SRC_B}, kind="page")) == ["p/a-n3"]
+    assert rids(formats.match(where, (), props={"no": 1})) == ["p/a-n3", "p/a-n4"]
+    assert formats.match(where, (), kind="page", limit=1)["next_offset"] == 1
+
+    walk = formats.traverse(where, "topic:yield", (), depth=1)["items"]
+    assert sorted(i["item_id"] for i in walk) == ["p/a-e3", "p/a-e4", "p/a-n3", "p/a-n4", "p/a-n5", "p/a-n6"]
+    walk_a = formats.traverse(where, "topic:yield", {SRC_B}, direction="both", depth=2)["items"]
+    assert sorted(i["item_id"] for i in walk_a) == ["p/a-e1", "p/a-e3", "p/a-n1", "p/a-n3", "p/a-n5"]  # 撤回 B 後只走得到 A
+    assert rids(formats.traverse(where, "page:a1", (), direction="in", edge_kinds=["has_page"], depth=5)) == ["p/a-e1", "p/a-n1", "p/a-n3"]
+    assert rids(formats.traverse(where, "topic:yield", (), node_kinds=["document"])) == ["p/a-n5", "p/a-n6"]  # page 不符：不走
+    with pytest.raises(ValueError):
+        formats.traverse(where, "topic:yield", (), depth=6)
+
+    assert formats.describe("graph", where, ()) == {
+        "node_kinds": [{"kind": "document", "count": 2, "props": []}, {"kind": "page", "count": 2, "props": ["no"]},
+                       {"kind": "topic", "count": 2, "props": []}],
+        "edge_kinds": [{"kind": "about", "count": 2, "from_kinds": ["topic"], "to_kinds": ["page"]},
+                       {"kind": "has_page", "count": 2, "from_kinds": ["document"], "to_kinds": ["page"]}]}
+    assert rids(formats.get("graph", where, "topic:yield", ())) == ["p/a-n5", "p/a-n6"]
+    assert rids(formats.get("graph", where, "topic:yield", {SRC_B})) == ["p/a-n5"]
+
+    assert formats.erase("graph", where, [SRC_B]) == 5
+    assert pg().execute(f'select count(*) as n from "{where}".edges').fetchone()["n"] == 2
+    formats.drop("graph", where)
+    assert not formats.exists("graph", where)
+
+
+def test_graph_cycle_and_truncation(loc, monkeypatch):
+    where = loc("graph")
+    ring = [item(f"p/a-n{i}", "core/graph.node@0", {"key": f"k{i}", "kind": "k"}, SRC_A) for i in range(4)]
+    ring += [item(f"p/a-e{i}", "core/graph.edge@0", {"from": f"k{i}", "to": f"k{(i + 1) % 4}", "kind": "next"}, SRC_A) for i in range(4)]
+    formats.write("graph", where, ring)
+    got = formats.traverse(where, "k0", (), depth=5)  # 成環：深度有上限，查詢會結束
+    assert len(got["items"]) == 8 and "truncated" not in got
+    monkeypatch.setattr(formats, "TRAVERSE_MAX", 3)
+    got = formats.traverse(where, "k0", (), depth=5)
+    assert len(got["items"]) == 3 and got["truncated"] is True
+
+
+def test_graph_rejects_invalid_and_leaves_nothing(loc):
+    where = loc("graph")
+    dangling = item("p/a-e9", "core/graph.edge@0", {"from": "doc:a", "to": "tool:T-99", "kind": "x"}, SRC_A)
+    with pytest.raises(ValueError, match="懸空的邊 p/a-e9"):
+        formats.write("graph", where, _graph([dangling]))
+    for bad in (item("p/a-n9", "core/graph.node@0", {"kind": "tool"}, SRC_A),  # 缺 key
+                item("p/a-e9", "core/graph.edge@0", {"from": "doc:a", "to": "doc:b", "kind": "x", "refs": []}, SRC_A)):  # 邊帶 refs
+        with pytest.raises(ValueError):
+            formats.write("graph", where, _graph([bad]))
+    assert not formats.exists("graph", where)
+
+
+# ---- GraphRAG：四個位置各寫一次、各查一次 ----
+
+UPSTREAM = [  # 合成的上游（概念同 samples/graphrag/upstream.json，內容另造）：(id, 來源, 文字)
+    ("v_test000000d1/u-01", "v_test000000d1", "機台清單：T-01，型號 DEMO-X，示範區 A"),
+    ("v_test000000d1/u-02", "v_test000000d1", "機台清單：T-02，型號 DEMO-Y，示範區 A"),
+    ("v_test000000d2/u-01", "v_test000000d2", "T-01 更換了零件 P-9"),
+    ("v_test000000d2/u-02", "v_test000000d2", "T-02 也使用零件 P-9"),
+]
+
+
+def _compose():
+    """像 Compose 一樣，從上游造出四個部件的紀錄，再補上必備欄位。"""
+    up = {u: (src, text) for u, src, text in UPSTREAM}
+    rec = lambda n, type_, payload, *ups: item(f"p_test/a-{n:02d}", type_, payload, *sorted({up[u][0] for u in ups}), upstream=ups)
+    tools = {"T-01": ("DEMO-X", "v_test000000d1/u-01"), "T-02": ("DEMO-Y", "v_test000000d1/u-02")}
+    uses = {"T-01": "v_test000000d2/u-01", "T-02": "v_test000000d2/u-02"}
+    rows = [rec(n, "core/row@0", {"table": "tools", "key": t, "values": {"tool_id": t, "model": m}}, u) for n, (t, (m, u)) in enumerate(tools.items())]
+    graph = [rec(10 + n, "core/graph.node@0", {"key": f"tool:{t}", "kind": "tool", "refs": [{"part": "attributes", "key": t}]}, tools[t][1], uses[t])
+             for n, t in enumerate(tools)]
+    graph += [rec(12, "core/graph.node@0", {"key": "part:P-9", "kind": "part"}, *uses.values())]
+    graph += [rec(13 + n, "core/graph.edge@0", {"from": f"tool:{t}", "to": "part:P-9", "kind": "uses"}, uses[t]) for n, t in enumerate(tools)]
+    passages = [rec(20 + n, "core/chunk@0", {"text": text, "key": u}, u) for n, (u, _, text) in enumerate(UPSTREAM)]
+    communities = [rec(30, "core/chunk@0", {"text": "機台 T-01、T-02 透過零件 P-9 相連", "key": "community:P-9",
+                                            "refs": [{"part": "entities", "key": "part:P-9"}]}, *up)]
+    files = [rec(40 + n, "core/file@0", {"path": f"tools/{t}.md", "media_type": "text/markdown", "text": f"# {t}\n型號 {m}",
+                                         "refs": [{"part": "entities", "key": f"tool:{t}"}]}, u) for n, (t, (m, u)) in enumerate(tools.items())]
+    return {"attributes": ("rdb", rows), "entities": ("graph", graph), "passages": ("retrieval", passages),
+            "communities": ("retrieval", communities), "pages": ("files", files)}
+
+
+def test_graphrag_parts_round_trip(loc):
+    where = {}
+    for part, (kind, items) in _compose().items():
+        where[part] = loc(kind)
+        assert formats.write(kind, where[part], items) == len(items)
+
+    hidden = {"v_test000000d2"}  # 撤回維修紀錄那份
+    assert rids(formats.search(where["passages"], "零件 P-9", ())) == ["p_test/a-22", "p_test/a-23"]
+    assert formats.search(where["passages"], "零件 P-9", hidden)["items"] == []
+    summary = formats.search(where["communities"], "P-9", ())["items"][0]
+    assert summary["content"]["refs"] == [{"part": "entities", "key": "part:P-9"}]
+    target = summary["content"]["refs"][0]  # 照 refs 到 entities 以鍵取（日後 follow 的做法）
+    assert rids(formats.get("graph", where["entities"], target["key"], ())) == ["p_test/a-12"]
+    tools = formats.traverse(where["entities"], "part:P-9", (), direction="in")["items"]
+    assert sorted(i["content"]["key"] for i in tools if "key" in i["content"]) == ["part:P-9", "tool:T-01", "tool:T-02"]
+    attr = next(i for i in tools if i["content"].get("key") == "tool:T-01")["refs"][0]
+    assert formats.get("rdb", where["attributes"], attr["key"], ())["items"][0]["content"] == {"table": "tools", "values": {"tool_id": "T-01", "model": "DEMO-X"}}
+    assert formats.select(where["attributes"], {"table": "tools", "aggregate": [{"fn": "count", "as": "n"}]}, hidden)["items"][0]["content"]["values"] == {"n": 2}
+    assert formats.read_file(where["pages"], "tools/T-02.md", ())["items"][0]["content"]["text"].startswith("# T-02")
+    assert formats.describe("graph", where["entities"], hidden) == {"node_kinds": [], "edge_kinds": []}  # 節點都依據 d2
+
+    for part, (kind, _) in _compose().items():
+        formats.drop(kind, where[part])
+        assert not formats.exists(kind, where[part])

@@ -1,5 +1,7 @@
 # 成品改為「部件的組合」：影響盤點與修訂草案
 
+> **歷史紀錄**（2026-12-10 封存）：D178 的修訂工作已完成。決策與理由見 `design-notes.html` D178。Q5–Q23 的選項、建議與理由已逐字搬到 `design-notes.html` 第 12 節「D178 的待確認點」。規範細節見 `openspec/changes/define-artifact-formats/`。現況見 `docs/artifact/artifact-management.md` 第 6 節。
+
 > 2026-12-10 整理。給規劃者與需求方看的工作文件。
 >
 > **現況（2026-12-10）**：已依本文改寫了 A1（0.13-draft）、四份提案（`define-artifact-formats`、`access-four-formats`、`record-access-usage`、`review-before-publish`）、`artifact-management.md`、`data-model.md` 與 ER 圖、`docs/architecture/` 的圖、`explorer.html`、投影片。已確認的部分寫成「已確認、未實作」，依第 5 節建議寫的細節標為提案；程式（`packages/`）與測試沒有改。第 2 節已與提案對齊（有出入時以提案為準）；第 3 節的逐檔清單保留作紀錄，所列項目都已完成。需求方回覆第 5 節後，再依答覆修改提案並實作。

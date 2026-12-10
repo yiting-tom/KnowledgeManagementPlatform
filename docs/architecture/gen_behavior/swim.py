@@ -6,10 +6,10 @@ LX = 40  # 泳道左緣
 def swim1():
     p = Page("泳道 1 文件從上傳到可被取用")
     y = title(p, LX, 20, 2000, "泳道圖 1：文件從上傳到可被取用",
-              "一份文件由誰交給誰，直到消費端查得到。依據：pipeline.py、driver.py、artifact.py、access.py；已確認未實作：A1 connector、Dagster 排程（D114、D156）、四種部件型別、成品是部件的組合（D162–D166、D178）、取用紀錄（D174、D175）；提案：review-before-publish（D146）、每個 plugin 一個 Dagster asset（D159）。")
+              "一份文件由誰交給誰，直到取用方查得到。依據：pipeline.py、driver.py、artifact.py、access.py；四種部件型別與成品是部件的組合（D162–D166、D178）有最小版本：artifact.publish_parts、formats.py；已確認未實作：A1 connector、Dagster 排程（D114、D156）、成品內同一快照、取用紀錄（D174、D175）；提案：review-before-publish（D146）、每個 plugin 一個 Dagster asset（D159）。")
     lanes = [("來源系統", 110, False), ("資料管理者", 120, False), ("Pipeline 服務\n（Acquire 與各階段）", 130, False),
              ("Pipeline 服務\n（發佈）", 140, False), ("審核", 110, False), ("Serving store", 130, False),
-             ("Access layer", 120, False), ("消費端\n（Agent 系統、其他團隊的應用）", 120, False),
+             ("Access layer", 120, False), ("取用方\n（Agent 系統、其他團隊的應用）", 120, False),
              ("取用紀錄\n（access_log schema）", 110, C)]
     s = Swim(p, y + 10, lanes, 13, x0=LX)
     A = s.box(0, 0, "connector 列舉、取得來源項目（A1 契約；現以手動上傳暫代）", prop=C)
@@ -24,7 +24,7 @@ def swim1():
     I = s.box(1, 7, "發佈：publish(project, <project>/chunks)")
     J = s.box(3, 7, "讀 Compose 的現行輸出、沿 support 算 lineage；review 一律寫 auto-passed")
     K = s.box(5, 8, "Milvus：每個版本一個 collection（BM25；有設定時加向量）")
-    K2 = s.box(5, 9, "表格、關係圖（PostgreSQL）、檔案目錄（MinIO）部件：逐部件寫入，成品內同一快照（D178）", prop=C)
+    K2 = s.box(5, 9, "表格、關係圖（PostgreSQL）、檔案目錄（MinIO）部件：publish_parts 逐部件寫入（最小版本）；成品內同一快照（D178）未實作")
     L = s.box(3, 9, "寫 artifact_versions，移動 current")
     R = s.box(4, 8, "提案：審核者審候選版本 approve／reject／correct", prop=True)
     Pre = s.box(7, 8, "前提：調取 project 已有 grant（見泳道圖 3）", note=True)
@@ -62,8 +62,8 @@ def swim1():
 def swim2():
     p = Page("泳道 2 Plugin 服務接入與執行")
     y = title(p, LX, 20, 2000, "泳道圖 2：Plugin 服務的接入、健康檢查與執行",
-              "服務擁有者自架服務、平台呼叫與監控已確認（D156、D157）；註冊、健康檢查與呼叫的細節為提案（D158、D159、D161）。依據：提案 host-plugin-services（spec、design 第 6、8、9 節）、run-on-dagster（spec）、docs/architecture/responsibilities.md。呼叫結果的細節見序列圖 3。")
-    lanes = [("服務擁有者\n（資料管理 project\n的負責人）", 130, False), ("Dagster", 170, C), ("Pipeline 服務", 220, False),
+              "pipeline 提供者自架服務、平台呼叫與監控已確認（D156、D157）；註冊、健康檢查與呼叫的細節為提案（D158、D159、D161）。依據：提案 host-plugin-services（spec、design 第 6、8、9 節）、run-on-dagster（spec）、docs/architecture/responsibilities.md。呼叫結果的細節見序列圖 3。")
+    lanes = [("pipeline 提供者\n（資料管理 project\n的負責人）", 130, False), ("Dagster", 170, C), ("Pipeline 服務", 220, False),
              ("Plugin 服務", 130, C), ("Control plane\n（控制資料庫）", 120, False)]
     s = Swim(p, y + 10, lanes, 12, x0=LX)
     a1 = s.box(0, 0, "以範本啟動服務（D156）：python -m kmp_service <plugin 目錄>", prop=C)
@@ -111,7 +111,7 @@ def swim2():
     p.edge(d10, ok, "200", P_, exit=(0.5, 0), entry=(0, 0.5))
     p.edge(d10, fl, "失敗", P_, exit=(1, 0.5), entry=(0, 0.5))
     p.edge(d10, dn, "連不上", P_, exit=(0.5, 1), entry=(0, 0.5))
-    legend(p, LX, s.bottom + 20, 640, ["Plugin 服務在平台之外，由服務擁有者架設（D156、D157）", "原有的機密等級上限判斷依 D177 移除；送哪些 project 的內容由誰把關待決"])
+    legend(p, LX, s.bottom + 20, 640, ["Plugin 服務在平台之外，由 pipeline 提供者架設（D156、D157）", "原有的機密等級上限判斷依 D177 移除；送哪些 project 的內容由誰把關待決"])
     return p
 
 
@@ -119,7 +119,7 @@ def swim3():
     p = Page("泳道 3 取用授權")
     y = title(p, LX, 20, 2000, "泳道圖 3：取用授權（申請、核准、取用、撤銷）",
               "依據：control.py、access.py、driver.py（revoke 標 M2 未實作）；A1 7.2、7.3；design-notes 2.4、2.5（D6、D18、D79、D94）；提案 access-four-formats（discover，D168–D172）。申請、簽核、撤銷、失效是 A1 已定、尚未實作。")
-    lanes = [("申請方\n（Agent 開發團隊、其他團隊）", 120, False), ("消費端\n（Agent 系統、其他團隊的應用）", 120, False),
+    lanes = [("申請方\n（Agent 開發團隊、其他團隊）", 120, False), ("取用方\n（Agent 系統、其他團隊的應用）", 120, False),
              ("Access layer", 120, False), ("Control plane", 150, False), ("簽核系統", 110, False),
              ("資料管理者\n（指定簽核人員）", 130, False)]
     s = Swim(p, y + 10, lanes, 12, x0=LX)
@@ -168,7 +168,7 @@ def swim4():
               "依據：A1 1.6、5.2（ctx.blob.put）、7.1、7.3 第 4 點；design-notes 2.3、3.6（D23、D79、D81）；D163（查詢時以 lineage_ids 排除、安全性撤回實際刪除）。driver.withdraw 標 M3、revoke 標 M2，皆未實作。")
     lanes = [("來源系統", 110, False), ("資料管理者", 120, False), ("Pipeline 服務\n（撤回傳播）", 130, False),
              ("衍生資料", 140, False), ("Serving store", 130, False), ("Access layer", 130, False),
-             ("消費端\n（Agent 系統、其他團隊的應用）", 120, False)]
+             ("取用方\n（Agent 系統、其他團隊的應用）", 120, False)]
     s = Swim(p, y + 10, lanes, 8, x0=LX)
     s0 = s.box(0, 0, "來源端刪除（connector 偵測）", prop=C)
     p1 = s.box(2, 0, "產生撤回提議（D81）", prop=C)

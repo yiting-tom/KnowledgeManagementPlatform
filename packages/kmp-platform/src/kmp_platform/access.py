@@ -2,9 +2,7 @@
 
 每次請求即時查成員資格與 grant，只讀 serving store（Milvus），每次呼叫都寫 audit（A1 7.2、7.3）。
 """
-from pymilvus import AnnSearchRequest, RRFRanker
-
-from . import artifact, control, gateway
+from . import artifact, control, formats, gateway
 from .config import milvus
 
 
@@ -14,13 +12,9 @@ def _is_caller(principal: str, access_project: str, on_behalf_of: str | None) ->
 
 def _search(access_project: str, found: dict, text: str, top_k: int) -> list[dict]:
     """該版本發佈時有建向量索引就做混合檢索（BM25 加向量，以 RRF 合併）[D127]，否則只用 BM25。"""
-    if not found["embed_model"]:
-        return milvus().search(found["collection"], data=[text], anns_field="sparse", limit=top_k, output_fields=["meta"])[0]
-    vector = gateway.embed(access_project, found["embed_model"], [text])[0]  # 用建索引時的同一個 model
-    wide = top_k * 4  # 兩路各取寬一點再合併
-    return milvus().hybrid_search(found["collection"], [AnnSearchRequest([text], "sparse", {}, limit=wide),
-                                                        AnnSearchRequest([vector], "dense", {}, limit=wide)],
-                                  RRFRanker(), limit=top_k, output_fields=["meta"])[0]
+    vector = gateway.embed(access_project, found["embed_model"], [text])[0] if found["embed_model"] else None  # 用建索引時的同一個 model
+    top_k = min(max(top_k, 1), formats.TOP_K_MAX)  # 型別層的上限 50（access-four-formats design 7）
+    return formats.search(found["collection"], text, (), top_k, vector=vector)["items"]  # ponytail: 撤回過濾（hidden）屬 define-artifact-formats 2.3
 
 
 def query(principal: str, access_project: str, artifacts: list[str], request: dict, *, on_behalf_of: str | None = None) -> dict:
@@ -38,9 +32,9 @@ def query(principal: str, access_project: str, artifacts: list[str], request: di
             status, hits = ("no_grant" if listed else "not_found"), []
             break
         if text := request.get("text"):
-            for hit in _search(access_project, found, text, top_k):
-                envelope = hit["entity"]["meta"]["envelope"]
-                hits.append((hit["distance"], {**envelope, "artifact": {"name": found["name"], "version": found["version"]}}))
+            for envelope in _search(access_project, found, text, top_k):
+                score = envelope.pop("score")
+                hits.append((score, {**envelope, "artifact": {"name": found["name"], "version": found["version"]}}))
     items = [e for _, e in sorted(hits, key=lambda h: -h[0])[:top_k]]
     control.audit(principal, access_project, on_behalf_of, "query", status, [i["item_id"] for i in items])
     return {"status": status, "items": items}
@@ -52,7 +46,7 @@ def trace(principal: str, access_project: str, item_id: str) -> dict:
     if control.is_member(access_project, principal):
         for name in control.grants(access_project):
             for v in artifact.versions(name):
-                if rows := milvus().get(v["collection"], ids=[item_id], output_fields=["meta"]):
+                if v["collection"] and (rows := milvus().get(v["collection"], ids=[item_id], output_fields=["meta"])):  # 部件組成的成品沒有 collection
                     lineage = rows[0]["meta"]["lineage"]
     control.audit(principal, access_project, None, "trace", "ok" if lineage else "not_found", [item_id] if lineage else [])
     return lineage or {"records": [], "sources": []}
