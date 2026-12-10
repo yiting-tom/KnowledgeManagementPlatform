@@ -11,7 +11,7 @@
 - [x] 2.1 `deploy/ocr/server.py`：`/table` 取格線與底色的程式抽成函式；加 `POST /document`（單頁 PDF，回傳設計第 3 點的形狀），兩個 docling PDF converter（關閉／開啟 OCR）延後載入，與 `/table` 共用鎖；`GET /` 多回報 `document_engine`
 - [x] 2.2 服務端判斷：畫面比較標出 `visible: false`（門檻 1%）；沒有看得到的文字或亂碼過多的頁改走 OCR，回傳 `ocr: true`
 - [x] 2.3 81.18 重啟 OCR 服務（port 8765）；確認 `/ocr`、`/table` 的回傳與之前相同，`/document` 對樣本各頁的結果與試驗相同
-- [x] 2.4 服務的 pdfium 全部進同一把鎖（文字層讀取另持 docling 的 `pypdfium2_lock`）；先用舊版在試驗埠重現崩潰，再以並行測試（16 執行緒，`/document` 夾雜 `/ocr`、`/table`，數輪）確認不死、結果與逐一送出時相同；部署前備份成 `server.py.bak-before-pdfium-lock`
+- [x] 2.4 服務的 pdfium 全部進同一把鎖（文字層讀取另持 docling 的 `pypdfium2_lock`）；先用舊版在試驗埠嘗試重現崩潰（已載入模型時 16 執行緒 5 輪、冷啟動 3 次，都**未**重現，見 design 的 Risks），再以並行測試（16 執行緒，`/document` 夾雜 `/ocr`、`/table`，數輪）確認新版不死、結果與逐一送出時相同；崩潰當時的觸發條件沒有找到，鎖是從原理上排除 pdfium 被同時呼叫；部署前備份成 `server.py.bak-before-pdfium-lock`
 
 ## 3. Gateway、SDK、pipeline
 

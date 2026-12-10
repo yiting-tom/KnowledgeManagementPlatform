@@ -9,8 +9,12 @@
 | `sample-01.pptx` | 9 頁，一頁一種元素，簡單的對照組 | `python3 gen_sample.py` |
 | `sample-02.pptx` | 10 頁，貼近真實文件：一頁多種元素、15 種來源的貼圖、中英夾雜與縮寫、圖形群組、半透明區塊、上色表格 | `python3 gen_sample02.py` |
 | `sample-02-v2.pptx` | `sample-02` 的改版（關係：取代）。只改第 1、10 頁的文字；第 2–9 頁不動 | `python3 gen_variants.py`（須先產生 sample-02） |
-| `sample-03.pptx` | 11 頁，pptx 的陷阱樣本。第 1–6 頁：原生結構與畫面不一致的情況（畫布外、隱藏、裁切、旋轉、遮蓋、母片、背景、圖片填滿、EMF、備忘稿、合併儲存格、散佈圖、SmartArt）。第 7–8 頁：疊在其他元素上的標記（圈、底線、框、色塊、箭頭、小貼圖的勾）與方格勾選（文字裡的方格、另外畫的方格、儲存格裡的方格）。第 9–11 頁：嵌入的活頁簿、表格的截圖、套用樣式的表格（佈景主題色）、31 列 × 10 欄有空白格的大表格。`expected.json` 逐項列出必須出現與不得出現的文字、預期的檢查結果，以及預期的標記與表格（`marks`、`tables`） | `python3 gen_sample03.py` |
-| `*.expected.json` | 標準答案：每頁應被擷取到的事實、所在頁、載體種類（`kind`）、貼圖來源（`carrier`） | 同上 |
+| `sample-03.pptx` | 12 頁，pptx 的陷阱樣本。第 1–6 頁：原生結構與畫面不一致的情況（畫布外、隱藏、裁切、旋轉、遮蓋、母片、背景、圖片填滿、EMF、備忘稿、合併儲存格、散佈圖、SmartArt）。第 7–8 頁：疊在其他元素上的標記（圈、底線、框、色塊、箭頭、小貼圖的勾）與方格勾選（文字裡的方格、另外畫的方格、儲存格裡的方格）。第 9–11 頁：嵌入的活頁簿、表格的截圖、套用樣式的表格（佈景主題色）、31 列 × 10 欄有空白格的大表格。第 12 頁：標示的意義（紅底的格與表格下方的圖例、沒有說明的螢光標示、純裝飾的配色，D145）。`expected.json` 逐項列出必須出現與不得出現的文字、預期的檢查結果，以及預期的標記、表格與標示（`marks`、`tables`、`highlights`） | `python3 gen_sample03.py` |
+| `sample-04.pptx` | 6 頁，範本內容的樣本（D154）：母片上的標誌、機密標示、文件編號、背景圖；版面配置上的裝飾與部門標示；投影片上的頁尾、日期、頁碼版位（有的頁有填、有的沒有）；一頁自己的背景圖、一頁蓋住母片標誌、一頁隱藏背景圖形。`expected.json` 的 `template` 列出每筆範本內容應出現在哪幾頁 | `python3 gen_sample04.py` |
+| `sample-pdf-01.pdf`、`sample-pdf-01-scan.pdf` | 5 頁的 PDF（D153）：標題與內文、陷阱（白色字、被圖片蓋住的字）、兩層清單、註腳、雙欄版面、內嵌圖片與圖說、有合併儲存格的表格、跨頁且無框線的表格、頁首頁尾、中英混排。掃描版是每頁以 150 dpi 轉成影像再包成 PDF，沒有文字層。`sample-pdf-01.expected.json` 兩版共用 | `uv run python samples/gen_pdf01.py`（需要 LibreOffice、Pillow、pypdfium2；重新產生時內容相同、位元組不同） |
+| `table-shots/` | 13 張表格截圖（`*.png`），表格周圍有導覽列、工具列、篩選列、標題、註腳、側欄、第二張表等表格以外的內容，用來量表格辨識框出的範圍（D149）。每張圖的答案在同名的 `.json`（表格的範圍與各列內容） | `python3 gen_table_shots.py` |
+| `*.expected.json` | 標準答案：每頁應被擷取到的事實、所在頁、載體種類（`kind`）、貼圖來源（`carrier`）；`sample-03`、`sample-04`、`sample-pdf-01` 另有各自的陷阱與預期項目 | 同各樣本 |
+| `sample-01.extract.json`、`sample-02.extract.json`、`sample-03.extract.json` | Extract 的逐項答案（D148）：原生文字、表格、圖表、圖片等應被擷取的項目，供 `tests/conformance/extract_score.py` 評分 | 不是程式產生：由 python-pptx 讀出初稿後對照各自的產生腳本逐項校對；`tests/test_extract_score.py` 核對它與 pptx 沒有脫節 |
 
 需要 `python-pptx`、`Pillow`、`matplotlib`、`openpyxl`（`sample-03` 的嵌入活頁簿），以及 macOS 的黑體字型（路徑在 `gen_sample.py` 的 `CJK_FONT`，換機器時要改）。
 

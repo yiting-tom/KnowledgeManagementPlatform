@@ -32,7 +32,7 @@ def _cached(project: str, name: str, key_parts: list[str], cache: bool, send):
     return result, hit is not None
 
 
-RETRY_WAITS = (2, 10)  # 秒；逾時、連不上、429、5xx 各再試一次
+RETRY_WAITS = (2, 10)  # 秒；逾時、連不上、429、5xx 最多重試兩次（共三次嘗試），兩次之間依序等這兩個秒數
 
 
 def _post(url: str, data: bytes, headers: dict) -> dict:

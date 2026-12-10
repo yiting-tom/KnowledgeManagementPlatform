@@ -1,5 +1,12 @@
 ## Context
 
+> **2026-12-09 加註：本提案（D146，仍是提案）與之後已確認的決定衝突，尚未整合，實作前須先由需求方決定**（`design-notes.html` 第 12 節「審核者與發佈流程」）：
+> 1. 本提案要 access layer「每次讀取與提交都寫 audit」；D174 已確認 access layer 不再寫 `control.audit`，取用只記在取用紀錄 `access_log`（`record-access-usage`）。
+> 2. 本提案讓審核者經 access layer 讀寫；D109（已確認）的理由寫明「審核者查看 record 屬於資料管理端的操作，不經 access layer」，`docs/architecture/` 的容器表也把審核疊加層放在 Pipeline 服務、access layer 對 serving store 唯讀。`review.submit` 是寫入，會讓 access layer 第一次有寫入資料管理端儲存的權限。
+> 3. 本提案與 `define-artifact-formats`（D165 已確認：一次發佈帶齊同一快照的全部 artifact）都改寫 `artifact.publish`：本提案拆成候選與定稿，該提案改成一次發佈多種格式並比對快照；兩者如何合併沒有設計（候選是一個 artifact 還是一次發佈的全部 artifact、候選版本的容器與清除、定稿時的快照比對）。
+> 4. 審核者是誰：本提案是調取 project 的 `reviewer` 角色；design-notes 2.1 的資料管理 project 角色是「管理員、指定簽核人員」，另有文件用「負責人」「資料管理者」，對應未定（2.1 的名詞對照）。
+
+
 已確認的決定：審核結果放在獨立的疊加層，下游讀 reviewed view（D41）；審核強度由資料管理 project 依階段設定（D42）；三態 `human-reviewed` / `auto-passed` / `flagged`，預設排除 `flagged`（D43）；政策為 `all` 時只有 `human-reviewed` 對外（D44）；artifact 是發佈邊界，未審完的中間層不外露（D52）；版本不可變、`current` 指標經明確的動作移動（D78）；每個請求綁定單一調取 project（D59）；access layer 是唯一的讀取路徑與 PEP（D57）。
 
 目前的實作：`artifact.publish` 直接讀 Compose 的現行輸出，`review` 寫死；`control.members` 沒有角色；驗收框架的介面有 `correct(data_project, target_id, value, reviewer)`，尚未實作。
@@ -26,7 +33,7 @@
 ### 1. 審核者是調取 project 的角色，經 access layer 讀寫
 選項：（a）審核者是資料管理 project 的成員，直接讀內部的 record ／（b）審核者是調取 project 的成員，角色為 `reviewer`，經 access layer 讀候選版本、提交審核。採（b），依需求方的方向。
 
-理由：access layer 已經是唯一依呼叫者判定權限的地方，audit 也在那裡；（a）等於開第二條讀取路徑，還要為它重做權限與紀錄。審核通常由內容的負責單位以外的人做（領域專家、品保），他們本來就不該是資料管理 project 的成員；用調取 project 表達「這一組人，為了審核這個用途，可以看這份內容」，與 D59 的 need-to-know 一致。資料的擁有團隊要自己審時，為自己建一個審核用的調取 project 即可。
+理由（2026-12-09 加註：「audit 也在那裡」已因 D174 不成立，且與 D109 衝突，見開頭的註記）：access layer 已經是唯一依呼叫者判定權限的地方，audit 也在那裡；（a）等於開第二條讀取路徑，還要為它重做權限與紀錄。審核通常由內容的負責單位以外的人做（領域專家、品保），他們本來就不該是資料管理 project 的成員；用調取 project 表達「這一組人，為了審核這個用途，可以看這份內容」，與 D59 的 need-to-know 一致。資料的擁有團隊要自己審時，為自己建一個審核用的調取 project 即可。
 
 `control.members` 加 `role`（`member` / `reviewer`）。提交審核需要 `reviewer`；一般成員即使有 grant 也不能提交。
 
@@ -70,7 +77,7 @@ D52 規定未發佈的中間層不外露，而審核者必須在發佈前看到�
 D42 是「依階段」設定政策；目前可審的只有 Densify 單元一層，所以先是 project 層級的一個值，欄位設計成之後可以依階段展開。
 
 ### 7. 審核操作
-Access layer 新增三個操作，都要求呼叫者是有審核 grant 的調取 project 的 `reviewer`，都寫 audit：
+Access layer 新增三個操作，都要求呼叫者是有審核 grant 的調取 project 的 `reviewer`，都寫 audit（2026-12-09 加註：D174 後應為取用紀錄；`review.submit` 是寫入，與 access layer 唯讀衝突，見開頭的註記）：
 
 - `review.list(artifact, *, status)`：候選版本的項目，可依狀態篩選（先看 `flagged`）。
 - `trace`（既有）：項目的上游與來源位置，供審核頁顯示來源頁面。

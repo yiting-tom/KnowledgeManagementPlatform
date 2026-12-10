@@ -4,7 +4,7 @@ Extract 的 plugin 以 type 串接（D118），只讀共用層（D130）。pptx 
 
 現在每個 `input_types` 含 `core/source@1` 的 plugin 都會收到每一份來源；框架沒有「哪個 plugin 處理哪種格式」的概念。上傳 PDF 時 `render` 把它當 pptx 存檔交給 LibreOffice、`pptx` 用 python-pptx 開啟，兩者都失敗，文件停在 Extract。`core/source@1` 的 payload 有 `filename`，沒有媒體類型。
 
-PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 docling 2.155.0（`~/kmp-ocr/.venv`：版面模型 heron、TableFormer、RapidOCR、pypdfium2 5.15、opencv），OCR 服務的 `/table` 已用它（D143）。Plugin 在本機的隔離環境執行，模型一律在 81.18 上跑，所以 PDF 的版面分析要經服務。
+PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 docling 2.155.0（`~/kmp-ocr/.venv`：版面模型 heron、TableFormer、RapidOCR、pypdfium2 5.15、opencv），OCR 服務的 `/table` 已用它（D143）。Plugin 在本機的隔離環境執行，模型一律在 81.18 上跑，所以 PDF 的版面分析要經服務。（2026-12-09 加註：D176 已拿掉 plugin 的隔離行程，內建 plugin 在平台行程內執行；「模型一律在 81.18」不受影響，本設計的結論不變。）
 
 ## Goals / Non-Goals
 
@@ -127,7 +127,7 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 ## 考慮過、不採用的方案
 
 - **只用 pypdfium2 取文字，不用 docling**：拿得到字與座標，但段落、閱讀順序、雙欄、表格的列欄與合併格、頁首頁尾都要自己寫版面分析，品質不會比版面模型好，也處理不了掃描頁。
-- **docling 直接在 plugin 內執行**：違反「模型一律在 81.18」，plugin 的隔離環境也要裝 torch（數 GB）。
+- **docling 直接在 plugin 內執行**：違反「模型一律在 81.18」，plugin 的隔離環境也要裝 torch（數 GB；D176 之後是平台行程的環境）。
 - **另開一個 PDF 服務**：多一個行程、一個位址、一份環境；docling 與模型已經在 OCR 服務裡（D143 第 3 點的理由相同）。
 - **頁面影像由服務回傳**：多傳數百 KB／頁，plugin 本來就有 pypdfium2。
 - **其他解析器（MinerU、marker 等）**：不安裝新套件；docling 已在 81.18。

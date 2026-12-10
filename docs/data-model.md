@@ -1,0 +1,647 @@
+# 資料模型
+
+| | |
+|---|---|
+| 狀態 | 初稿（2026-12-09），整理已實作的程式，不新增規則 |
+| 依據 | `packages/kmp-sdk/src/kmp/`（`contract.py`、`types.py`、`plugin.py`）、`packages/kmp-platform/src/kmp_platform/`（`control.py`、`storage.py`、`pipeline.py`、`gateway.py`、`artifact.py`、`access.py`、`profile.py`、`agent_runtime.py`）、`plugins/*/manifest.yaml`、`spec/A1-contract-and-interfaces.md` 0.12-draft、`design-notes.html`（決策編號 Dn） |
+| 範圍 | 系統裡存了哪些東西、長什麼樣、彼此怎麼關聯。只描述 M1 已實作的；提案中的集中在第 12 節 |
+
+## 1. 存放位置
+
+| 儲存 | 名稱 | 內容 | 分隔單位 | 出處 |
+|---|---|---|---|---|
+| PostgreSQL schema | `control` | 使用者、兩種 project、成員、grant、audit、gateway 紀錄、project 設定、artifact 與版本。不含知識內容 | 全平台一個 | `control.py` 的 `DDL` |
+| PostgreSQL schema | `dp_<key>` | 該 project 的 record、執行紀錄、gateway 的呼叫快取 | 每個資料管理 project 一個 | `storage.create_project` |
+| MinIO bucket | `dp-<key>` | 來源副本與 asset 的位元組 | 每個資料管理 project 一個 | `storage.create_project` |
+| Milvus collection | `dp_<key>_<雜湊前 10 碼>` | 一個 artifact version 的 chunk、索引、envelope 與 lineage | 每個 artifact version 一個 | `artifact.publish` |
+
+`<key>` 是資料管理 project 名稱的 `sha1` 前 12 碼，只含十六進位字元，所以可以直接組進 schema、bucket、collection 的名稱（`control.create_data_project`）。這對應 A1 1.4 第 1 點「不同 project 的 record 不得共存於同一個儲存位置」與 D73、D106。
+
+連線位址來自環境變數，預設值對應 `deploy/compose.yaml`（`config.py`）。
+
+## 2. Record
+
+Pipeline 每一層的每一筆輸出都是一筆 record，結構相同（A1 第 1 節，D21、D24）。型別宣告在 `kmp.contract.Record`。框架只解讀下列欄位，不解讀 `payload`。
+
+| 欄位 | 內容 | 誰填 | 出處 |
+|---|---|---|---|
+| `id` | 見 2.1 | 框架 | A1 1.1；`pipeline._execute` |
+| `type` | `<namespace>/<name>@<major>`，例如 `core/node.text@0` | Plugin（`Draft.type`） | A1 第 2 節 |
+| `payload` | 依 type 的內容，見第 3 節 | Plugin（`Draft.payload`） | A1 第 2 節；`kmp.types` |
+| `lineage.support` | 本筆內容的依據：`[{id, rev, locator?, within?}]` | Plugin（`Draft.support`），框架移除不在輸入中的引用 | A1 1.3、3.1 |
+| `lineage.inputs` | 這次實際交給 plugin 的全部輸入的 id | 框架 | A1 第 1 節，D38、D87 |
+| `lineage.locators` | 沿 support 走到來源版本所得的位置，各帶 `source`（來源版本 id） | 框架 | A1 1.3，D135；`pipeline._locators` |
+| `acl.project` | 所屬資料管理 project 的名稱，終身不變 | 框架 | A1 1.4，D20 |
+| `acl.classification` | 原為機密等級；D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）之後暫定為資料負責人自填的標籤，平台不解讀（待確認）。程式現況見第 8 節 | 框架（來源版本由上傳者標註） | A1 1.4 |
+| `version.rev` | 從 1 起算 | 框架 | A1 1.5 |
+| `version.at` | 寫入該 rev 的時間（ISO 8601，到秒） | 框架 | A1 1.5 |
+| `version.producer` | `{plugin, plugin_version, cfg, model?}` | 框架；`model` 為 gateway 回報的名稱 | A1 1.5，D69、D122 |
+| `version.fingerprint` | 見 2.2 | 框架 | A1 1.2 |
+| `state` | `active` | 框架 | A1 1.6 |
+
+Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都由框架填寫（`kmp.plugin.Draft`、A1 5.3）。
+
+### 2.1 id
+
+- **來源版本**：`v_<12 碼十六進位>`，上傳時隨機產生，與檔案內容無關（`pipeline.upload`；A1 1.1 第 6 點）。
+- **其他 record**：`<處理單位>/<層代號>-<雜湊前 8 碼>`。層代號依階段：`n` extract、`u` densify、`r` cluster、`k` synthesize、`a` compose（`pipeline.LAYER`）。雜湊為 `sha256(type ‖ canonical(payload) ‖ 排序後的 support id)`。同一個處理單位內雜湊相同時加序號 `.2`、`.3`（`pipeline._execute`；A1 1.1 第 3、4 點）。
+- **處理單位**：`unit_of_work: document` 時是來源版本的 id；`project` 時是 `p_<key>`（`pipeline.plan`）。例如 `v_3ebc02f6a41e/n-1a2b3c4d`。
+
+`canonical` 是 `json.dumps(sort_keys=True, ensure_ascii=False, separators=(",", ":"))`，程式註明它只近似 RFC 8785（`pipeline.canonical`）。
+
+### 2.2 指紋
+
+- 來源版本：`sha256:<檔案的 sha256>`（`pipeline.upload`）。
+- 其他 record：`sha256:` 加上 `sha256(canonical(payload) ‖ 排序後的上游指紋 ‖ type)`，上游只算 support 所指、且不是 `core/source` 的 record（`pipeline.fingerprint`；A1 1.2）。
+- payload 不得含位置（`page`、`bbox`、`region`、`shape_id`、`locator`），由 `kmp.types` 的 schema 擋下，所以插入一頁不改變後面內容的指紋（`kmp.types.POSITION_KEYS`；D135）。
+
+### 2.3 lineage 與位置
+
+`support` 指向來源版本時必帶 `locator`；指向上游 record 時可帶 `within`，把位置縮小到上游的一部分（例如表格的一列，D139）。
+
+| locator 欄位 | 內容 |
+|---|---|
+| `page` | 必填。容器的序號，從 1 起算 |
+| `kind` | `page`、`slide`、`sheet`、`document`；未填視為 `page`。pptx 寫 `slide`，PDF 寫 `page` |
+| `region` | `[x0, y0, x1, y1]`，正規化到 0–1 |
+| `range` | 儲存格範圍，例如 `B2:D9` |
+| `order` | 容器內的閱讀順序 |
+| `anchor` | 格式原生的定位，框架不解讀。pptx 為圖形路徑（`shape:17`、`group:3/…`、`master/…`、`layout/…`、`notes`、`background`）；PDF 為 docling 的 `ref` |
+| `grid` | 表格的格線 `{xs, ys}`（D140） |
+| `line` | 線條的起點與終點（D140） |
+
+（`kmp.contract.Locator`；A1 1.3）
+
+`lineage.locators` 由框架在提交時計算：直接指向來源的 support 取它的 locator，其餘取上游 record 已算好的 `locators`；同一來源、同一容器有多個不同區域時只留到容器；帶 `within` 時以它的值取代並去掉 `grid`（`pipeline._locators`）。`lineage.locators` 與 `inputs` 不計入 id 與指紋。
+
+### 2.4 rev 與重跑
+
+同一個 id 再次產生時：`lineage`、`acl`、`producer` 都相同就原樣保留舊的那一筆；任一不同就寫入新的 rev，`payload` 不變（`pipeline._execute`；A1 1.5 第 2 點）。舊 rev 留在表中。
+
+## 3. Payload 的類型
+
+### 3.1 各類型的產生者與讀取者
+
+「讀取者」依各 plugin manifest 的 `input_types`。Plugin 讀不到自己的輸出（`pipeline._inputs`）。
+
+| type | 階段 | 產生者 | 讀取者 | Schema |
+|---|---|---|---|---|
+| `core/source@1` | acquire | 平台的上傳（`producer.plugin` 記為 `core.acquire.upload`） | `core.extract.render`、`core.extract.pptx`（只收 pptx）、`core.extract.pdf`（只收 pdf） | 無 |
+| `core/node.page_image@0` | extract | `render`（pptx）、`pdf` | `pptx`（只用來看表格的格線與底色，列為 dropped）、`ocr`、`marks`、`page` | `kmp.types` |
+| `core/node.container@0` | extract | `pptx`、`pdf` | 沒有 plugin 宣告要讀；合格檢查用它確認每個容器都有一筆 | `kmp.types` |
+| `core/node.text@0` | extract | `pptx`、`pdf` | `blocks`、`figure`、`highlight`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.table@0` | extract | `pptx`（原生表格與嵌入的活頁簿）、`pdf`、`table_image`（`origin: ocr`） | `blocks`、`highlight`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.chart@0` | extract | `pptx` | `blocks`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.picture@0` | extract | `pptx`、`pdf` | `blocks`、`ocr`、`figure_type`、`figure`、`table_image`、`marks`、`page` | `kmp.types` |
+| `core/node.ocr@0` | extract | `ocr` | `figure`、`table_image`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.figure_type@0` | extract | `figure_type` | `figure`、`table_image` | `kmp.types` |
+| `core/node.figure@0` | extract | `figure`；`page`（`figure_type: page`，頁面上沒有元素對應的內容） | `page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.structure@0` | extract | `blocks`（`origin: program`：flow、cell、group、contain）、`marks`（`kind: mark`）、`highlight`（`kind: emphasis` 帶意義）、`page`（`origin: model`） | `figure`、`highlight`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `pptx/connector@0` | extract（階段內部） | `pptx` | `blocks`、`marks`、`page` | 無 |
+| `pptx/shape@0` | extract（階段內部） | `pptx` | `blocks`、`marks`、`page` | 無 |
+| `core/unit.page@0` | densify | `core.densify.basic` | `core.compose.chunks` | 無 |
+| `core/unit.fact@0` | densify | `core.densify.facts`（選用） | `core.compose.chunks` | `kmp.types` |
+| `core/chunk@0` | compose | `core.compose.chunks` | 平台的發佈（`artifact.publish`） | 無 |
+
+表中 Extract plugin 省略前綴 `core.extract.`。Cluster 與 Synthesize 目前沒有 plugin，資料原樣通過：`_inputs` 往前找到最近一個有 plugin 的階段（D33）。`core.compose.chunks` 也宣告讀 `core/knowledge.*@0`，但沒有任何 plugin 產生它。
+
+階段內部 type（manifest 的 `internal_types`）不交給其他階段；其他階段的 plugin 宣告要讀時安裝即被拒絕（`pipeline._check_internal`、`_inputs`；D130）。
+
+### 3.2 共用欄位
+
+`kmp.types` 的每個 schema（`core/node.*`、`core/unit.fact`）都要求或允許：
+
+| 欄位 | 值 | 意義 |
+|---|---|---|
+| `origin` | `native`、`ocr`、`model`、`program` | 內容的來源。框架核對：`native` 的 support 必須都指向來源版本；`ocr`、`model` 必須在這次執行中經 gateway 呼叫過 model 或引擎，否則 error `origin_mismatch`（`pipeline._execute`；D133） |
+| `visibility` | `visible`、`retained` | `retained` 時必填 `retained_as` |
+| `retained_as` | `hidden_container`、`notes`、`comment`、`revision`、`hidden_range` | 作者保留、但不在畫面上的內容（D129）。目前 `pptx` 會產生 `hidden_container`（隱藏的投影片）與 `notes`（備忘稿），下游 plugin 沿用上游的值 |
+| `template` | `master`、`layout`、`placeholder` | 每頁重複的範本內容；一份文件一筆，support 列出每一頁（D154） |
+
+`pptx/connector`、`pptx/shape` 不帶 `origin`。
+
+### 3.3 各類型的欄位
+
+`kmp.types.SCHEMAS` 是 `core/node.*` 與 `core/unit.fact` 的權威定義，這裡只列重點；沒有 schema 的類型依產生它的程式。
+
+| type | 欄位 |
+|---|---|
+| `core/source@1` | `blob`（`sources/<id>`）、`filename`、`sha256`、`owner`、`supersedes`（被取代的來源版本 id 或 null） |
+| `core/node.text` | `text`、`role`（`title`、`heading`、`body`、`list_item`、`caption`、`footnote`、`header`、`footer`、`note`、`comment`）、`level`、`spans`（`start`、`end`、`marks`、`color`、`highlight`、`link`） |
+| `core/node.table` | `rows`、`cols`、`header_rows`、`cells`（`row`、`col`、`rowspan`、`colspan`、`text`、`header`、`fill`、`spans`、`formula`）、`text` |
+| `core/node.picture` | `asset`、`media_type`、`alt`、`name`、`cell`（圖片疊在或填在哪一格） |
+| `core/node.chart` | `text`、`kind`、`title`、`axes`、`series` |
+| `core/node.container` | `kind`、`title`、`name`、`width`、`height` |
+| `core/node.page_image` | `asset`、`media_type`、`width`、`height` |
+| `core/node.ocr` | `target`（被辨識的 record id）、`target_type`、`lines`（`text`、`bbox`、`confidence`）、`text` |
+| `core/node.figure_type` | `target`、`figure_type`（類型清單在 `extract_figure_type/defaults.yaml`） |
+| `core/node.figure` | `target`、`text`、`figure_type`、`unsupported`（描述裡在該圖 OCR 中找不到依據的數值，D150） |
+| `core/node.structure` | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`（record id）、`edges`、`cells`、`note`、`container`；`mark` 另有 `mark`、`target_text`、`cell`、`checked`、`unchecked`（D140）；`emphasis` 可有 `meaning`、`signal`、`basis`（`legend`、`context`）、`evidence`，帶 `meaning` 時 `basis` 必填、`basis: legend` 時 `evidence` 必填（D145） |
+| `pptx/connector@0` | `from`、`to`（兩端圖形的 anchor）、`directed`、`from_text`、`to_text`；線條兩端記在 locator 的 `line` |
+| `pptx/shape@0` | `name`、`geometry`、`covers`（是否為遮蓋用的不透明矩形） |
+| `core/unit.page@0` | `text`（一頁的可讀文字） |
+| `core/unit.fact@0` | `text`、`topic`、`origin`（`model` 或 `program`）（D139） |
+| `core/chunk@0` | `text`、`unit`（`page` 或 `fact`，D142） |
+
+位置一律不在 payload，只在 locator（A1 1.2 第 2 點）。
+
+## 4. 資料管理 project 的儲存（`dp_<key>`）
+
+| 表 | 欄位 | 用途 |
+|---|---|---|
+| `records` | `seq`（遞增序號）、`id`、`rev`、`stage`、`plugin`、`unit`、`live`、`doc`（整筆 record 的 JSON）；主鍵 `(id, rev)` | 所有階段的 record，包含舊 rev。`live` 表示「現行輸出」：提交時先把該（plugin, 處理單位）的全部列設為非現行，再把這次的輸出設為現行。讀取依 `seq`，也就是提交的順序 |
+| `runs` | `plugin`、`unit`、`stage`、`input_fp`、`status`（`ok`、`failed`）、`checks`（JSON 陣列）、`at`；主鍵 `(plugin, unit)` | 每個（plugin, 處理單位）最近一次執行的輸入指紋、狀態與檢查結果 |
+| `call_cache` | `key`、`response`、`at` | Gateway 的呼叫結果，見 6.3 |
+
+（`storage.create_project`、`storage.commit`）
+
+一個（plugin, 處理單位）的輸出、執行狀態與檢查結果在同一個交易內提交（`storage.commit`；A1 5.4 第 3 點）。被 project 設定關閉的選用 plugin，既有輸出全部設為非現行，執行紀錄刪除（`storage.retire`）。
+
+## 5. Blob 與 asset
+
+| 種類 | 名稱 | 寫入者 | 讀取方式 |
+|---|---|---|---|
+| 來源副本 | `sources/<來源版本 id>`，逐位元保存，媒體類型記為 `application/octet-stream` | `pipeline.upload` | Plugin 以 `ctx.blob.read(<來源版本 id>)`，只限本次輸入中的來源 |
+| Asset | `assets/<內容的 sha256>` | Plugin 以 `ctx.blob.put(bytes, media_type)`，回傳值放進 payload 的 `asset` | Plugin 以 `ctx.blob.read("assets/…")`，任何 asset 都可讀 |
+
+（`pipeline._execute` 的 `read_blob`、`put_blob`）
+
+Asset 依內容命名，所以同一 project 內位元組相同的影像只存一份，多筆 record 可以指向同一個 asset。現有的 asset 是頁面影像（`page_image`）與圖片（`picture`，存的是套用裁切、旋轉、翻轉、遮蓋後的樣子，D128）。
+
+## 6. 處理單位、輸入指紋與狀態
+
+### 6.1 處理單位
+
+由 manifest 的 `unit_of_work` 決定：`document`（一個來源版本）或 `project`（`p_<key>`）。`group` 在型別中有定義，但 `plan` 目前沒有處理它（程式註記：Cluster 有 plugin 時再做，D114）。Manifest 有 `formats` 時，副檔名不符的文件對該 plugin 視為沒有輸入（`pipeline._inputs`；D153）。
+
+### 6.2 輸入指紋
+
+`sha256(plugin 名稱 ‖ plugin 版本 ‖ 生效設定的雜湊 ‖ 排序後的「id@rev:指紋」)`，對象是這次交給 plugin 的全部輸入（`pipeline._input_fp`；A1 5.4 第 5 點）。存在 `runs.input_fp`，不是 record 的欄位。
+
+### 6.3 呼叫快取
+
+Gateway 對資料管理 project 的呼叫以 `sha256(model 或引擎名稱 ‖ 內容)` 為鍵，存在該 project 的 `call_cache`（`gateway._cached`；D125）：
+
+| 呼叫 | 鍵的內容 |
+|---|---|
+| `ctx.model.call` | messages 與 options 的 JSON |
+| `ctx.ocr.read` | 影像的 sha256、媒體類型 |
+| `ctx.ocr.table`、`ctx.ocr.document` | 同上，再加端點路徑（`/table`、`/document`） |
+| embedding | 文字 |
+
+`cache=False` 或 `refresh` 時不讀快取，但結果照樣寫回。每個 project 最多 50,000 筆，超過時刪掉最舊的（`storage.CACHE_MAX`）。呼叫方不是資料管理 project（例如 agent 以調取 project 呼叫）時不快取。
+
+### 6.4 待處理、完成、失敗
+
+完成與失敗存在 `runs.status`；待處理不存，每次由 `pipeline.plan()` 依目前的 record 與 `runs` 算出：
+
+| `plan` 的狀態 | 條件 |
+|---|---|
+| `ok` | 有執行紀錄且輸入指紋相同、狀態為 `ok`；或沒有輸入（上次沒有失敗時） |
+| `failed` | 輸入指紋與上次相同，而上次失敗（同樣的輸入不再重跑） |
+| `pending` | 輸入或設定變了，可以執行 |
+| `wait` | 同階段在前的 plugin 還是 `pending` 或 `wait` |
+| `dead` | 同階段在前的非選用 plugin `failed` 或 `dead` |
+
+上游階段有非選用 plugin 不是 `ok` 的處理單位，下游階段的 plugin 不列入計畫（A1 5.4 第 3a 點）。選用的 plugin 失敗不擋同階段在後的 plugin，後者只是讀不到它的輸出（D141）。`pipeline.pending()` 回傳 `pending` 與 `wait` 的項目。
+
+Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一筆 error（代碼為例外的類別名稱），上次的輸出維持現行（`pipeline._execute`）。
+
+## 7. 檢查結果的代碼
+
+檢查結果存在 `runs.checks`，每筆 `{level, code, target, detail?}`，不附在 record 上。級別的意義見 A1 3.5：error 該筆不提交或單位失敗；warning 保留 record；info 只記錄，不改變審核狀態與執行狀態（D137）。M1 沒有審核，envelope 的 `review` 一律為 `auto-passed`（`artifact.publish`），所以 warning 目前不影響發佈。
+
+### 框架發出的（`pipeline._execute`）
+
+| 代碼 | 級別 | target | 意義 |
+|---|---|---|---|
+| `support_not_in_inputs` | warning | 處理單位 | support 引用了不在本次輸入中的 id，已移除（A1 3.1） |
+| `empty_support` | error | 處理單位 | 移除後 support 為空，該筆不提交 |
+| `payload_schema` | error | 處理單位 | 共用 type 的 payload 不符 `kmp.types`，該筆不提交 |
+| `origin_mismatch` | error | 處理單位 | `origin` 與實際不符，該筆不提交 |
+| `input_unaccounted` | warning | 輸入的 id | 輸入既沒有被引用，也不在 dropped 中（A1 3.2；Cluster 除外） |
+| 例外的類別名稱 | error | 處理單位 | Plugin 丟出例外，該單位失敗 |
+
+### Plugin 發出的
+
+| 代碼 | 級別 | 發出者 | 意義 |
+|---|---|---|---|
+| `excluded_off_canvas`、`excluded_hidden`、`excluded_occluded` | info | `extract_pptx` | 畫布外、標為隱藏、被完全蓋住的內容不產出；detail 為頁與個數（D128） |
+| `unsupported_smartart`、`unsupported_embedded`、`unsupported_graphic`、`unsupported_equation`、`unsupported_animation`、`unsupported_comment`、`unsupported_image` | warning | `extract_pptx` | 讀不到、但必須讓人知道的內容 |
+| `partly_occluded` | warning | `extract_pptx` | 文字、表格、圖表或圖片被部分蓋住，或被非矩形的圖形蓋到 |
+| `group_rotated` | warning | `extract_pptx` | 群組有旋轉，成員位置照未旋轉處理 |
+| `excluded_invisible` | info | `extract_pdf` | 讀者看不到的文字（白色字、被蓋住的字）不產出 |
+| `pdf_page_not_parsed` | warning | `extract_pdf` | 一頁解析失敗；該頁仍有 `page_image` 與 `container` |
+| `unsupported_comment` | warning | `extract_pdf` | 頁面上有註解 |
+| `ocr_low_confidence` | warning | `extract_ocr` | 有文字行的信心值低於設定的門檻 |
+| `figure_not_seen` | error | `extract_figure` | 重問後視覺 model 仍回答看不到圖片，該張不產出描述 |
+| `ocr_not_covered` | warning | `extract_figure` | 描述漏掉 OCR 讀到的數字或英數詞 |
+| `figure_number_unsupported` | warning | `extract_figure` | 描述裡的數值在該圖 OCR 中沒有依據；detail 列出數值（D150） |
+| `table_not_read` | warning | `extract_table_image` | 引擎沒有找到表格 |
+| `table_ocr_not_covered` | warning | `extract_table_image` | 表格範圍內的 OCR 文字行不在表格裡 |
+| `mark_unresolved` | warning | `extract_marks` | 標記的回答重問後仍不通過核對，不產出（D140） |
+| `highlight_unresolved` | warning | `extract_highlight` | 標示的裁決重問後仍不通過核對，不產出（D145） |
+| `highlight_unknown` | info | `extract_highlight` | Model 判定意義不明 |
+| `page_not_read` | info | `extract_page` | 這一頁沒有需要整頁解讀的訊號，未呼叫 model（D152） |
+| `layout_bad_ref` | warning | `extract_page` | 重問後整頁解讀的關係仍引用不存在的元素，已丟掉 |
+| `table_header_unclear` | warning | `densify_facts` | 判斷不出表頭，整張表保留為一筆 |
+| `fact_rejected` | warning | `densify_facts` | 有事實未通過核對，不產出 |
+| `no_fact` | error | `densify_facts` | 一頁有內容但沒有任何事實通過核對 |
+
+## 8. 機密等級（實作現況；設計已由 D177 改變）
+
+**設計**：D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）。`classification` 暫定保留為資料負責人自填的標籤，平台不解讀（D177 解讀，待確認；另一選項是整個移除）；取最高、傳遞、依等級限制都已取消。**實作現況**：程式仍計算，待後續移除或改為純標籤。以下照實描述程式現在的行為，不是現行設計。
+
+- **定義**：四級，由高到低 `A`、`B`、`C`、`property`（design-notes 1.1 前提；`kmp.contract.CLASSIFICATION_ORDER`）。
+- **來源**：上傳時必填，值須為四者之一；`owner` 也必填（`pipeline.upload`；A1 1.4 第 3 點，D80）。
+- **傳遞**：每筆輸出的 `acl.classification` 是這次交給 plugin 的全部輸入中最高的一級，所以同一個（plugin, 處理單位）的輸出等級相同（`pipeline._execute`；A1 1.4 第 2 點）。等級改變時寫入新的 rev。設計上已取消（D177）。
+- **發佈**：envelope 的 `classification` 取 chunk 的 `acl.classification`（`artifact.publish`）。
+- **Agent 的輸出**：取該次執行已讀集合中最高的一級，沒有讀任何項目時為 `property`（`agent_runtime.ask`）。這是 0.10-draft A1 8.3 的實作；該條已移除（D173），義務改列 A1 8.4 第 1 項，該項在 0.12-draft 又由 D177 取代（不再是義務）；`agent_runtime` 依需求方 2026-12-09 的決定先保留不動。
+- **Handling rules**：程式中沒有任何規則依等級限制流向；誰可取用只由 project 與 grant 決定。D101 原本保留的「依等級的處理規則」機制已由 D177 取消。
+
+## 9. Control plane 的表（schema `control`）
+
+表之間沒有外鍵，關聯只在程式中（`control.py` 的 `DDL`）。
+
+| 表 | 欄位 | 用途 |
+|---|---|---|
+| `users` | `name` | 使用者名稱。目前只由 `create_user` 寫入，成員表不參照它 |
+| `data_projects` | `name`、`key`（唯一）、`catalog_listed` | 資料管理 project。`catalog_listed` 為 false 時，沒有 grant 的查詢回 `not_found` 而不是 `no_grant`，不洩漏存在（`access.query`；A1 7.3） |
+| `access_projects` | `name` | 調取 project |
+| `members` | `access_project`、`principal` | 調取 project 的成員。Principal 可以是人，也可以是部署後的 agent（`agent_<名稱>_<8 碼>`，`agent_runtime.deploy`） |
+| `grants` | `access_project`、`artifact` | 調取 project 可以讀哪個 artifact（名稱） |
+| `audit` | `seq`、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`（`query`、`trace`）、`status`、`items`（item id 陣列） | Access layer 每次呼叫一筆（`control.audit` 函式定義在 `control.py`，呼叫者只有 `access.query`、`access.trace`）。D174 已確認 access layer 改寫取用紀錄 `access_log.records`、不再寫這裡（未實作，見第 12 節） |
+| `gateway_log` | `seq`、`at`、`project`、`model`、`cached` | 每次 gateway 呼叫一筆（含命中快取的）。`project` 可以是資料管理 project 或調取 project。不記送出的內容 |
+| `profiles` | `project`、`version`、`overrides`、`base`、`changed`、`by`、`at`；主鍵 `(project, version)` | 資料管理 project 的設定，每次修改一個新版本（D122–D124）。`overrides` 只記改過的項目；`base` 記每個被覆蓋項目當時預設值的雜湊，用來找出「平台之後改了預設」的項目；`changed` 是這次改了哪些路徑 |
+| `artifacts` | `name`、`project`、`current` | Artifact 與它目前的版本。M1 只有 `<資料管理 project>/chunks` |
+| `artifact_versions` | `name`、`version`、`collection`、`at`、`embed_model` | 每次發佈一筆。`version` 為 `<發佈日期>.<該 artifact 的第幾個版本>`；`embed_model` 為建向量索引所用的 model，沒有時只用 BM25 |
+
+## 10. 發佈後的資料
+
+`artifact.publish` 取 Compose 的現行、`active` 的 `core/chunk`，建一個 Milvus collection：
+
+| 欄位 | 內容 |
+|---|---|
+| `id` | chunk 的 record id，也就是 envelope 的 `item_id` |
+| `text` | chunk 的文字，超過 60,000 位元組時只索引前段 |
+| `sparse` | BM25 稀疏向量，由 `text` 計算 |
+| `dense` | 選填。有 embedding 服務時的稠密向量（D127） |
+| `meta.envelope` | A1 7.1 的 envelope，不含 `artifact`（查詢時才補上 `{name, version}`）。`review` 固定為 `auto-passed`；`retained` 由平台沿 support 收集上游的 `retained_as`（D136） |
+| `meta.lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，不含上游的 payload（A1 6 第 4 點，D109）。`trace` 只讀這一份 |
+
+Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動 `artifacts.current`。查詢以 `name` 跟隨 `current`，或以 `name@version` 鎖定（`artifact.resolve`）。
+
+## 11. 關係圖
+
+整個系統的資料，含已實作與提案中的。關係都只在程式中以名稱或 id 相連，資料庫中沒有外鍵。圖只列鍵與說明關係所需的欄位，完整欄位見第 4、5、9、10 節的表。
+
+圖檔：[`er-diagram.drawio`](er-diagram.drawio)（四頁，可在 draw.io 編輯），各頁匯出為：
+
+| 頁 | 內容 | 圖檔 |
+|---|---|---|
+| 1 總覽 | 23 個實體、33 條關係，只列名稱 | [`er-1-overview.png`](er-1-overview.png) |
+| 2 資料管理 project 內 | schema `dp_<key>` 與 bucket `dp-<key>` | [`er-2-data-project.png`](er-2-data-project.png) |
+| 3 Control plane | schema `control` | [`er-3-control-plane.png`](er-3-control-plane.png) |
+| 4 Artifact 的四種格式 | 每個 artifact version 的位置 | [`er-4-artifact-formats.png`](er-4-artifact-formats.png) |
+
+![總覽](er-1-overview.png)
+
+**畫法**（全專案統一的三種標示，架構圖用同一套）：藍底實線框為已實作；綠底綠色虛線框（`#2E7D32`）為已確認、尚未實作（D162–D166 四種格式、D174／D175 (1)–(5) 取用紀錄、D156／D157 服務的註冊與呼叫）；橘底橘色虛線框為提案、待需求方確認（D158、D159、D161、D167、D168–D172、D175 (6)）。表上另外新增、狀態與表不同的欄位以該狀態的顏色加「＋」標出（例如已實作的 `artifact_versions` 上，`snapshot` 為綠色、`purged_at` 為橘色）；未實作的關係依狀態畫成綠色或橘色虛線。灰框是其他頁的實體，只為畫出跨頁的關係。線端為 crow's foot：恰一筆、零或一筆、零或多筆、一或多筆。
+
+**照實畫、不硬畫成關係的地方**：
+
+- `control.users` 沒有被任何表參照：`members.principal`、`audit.principal`、`profiles.by` 都是自由文字，不檢查是否在 `users` 中。
+- `control.gateway_log.project` 是呼叫方的 project 名稱，可能是資料管理 project，也可能是調取 project（agent 查詢時），所以不畫成對任一種 project 的關係。
+- `grants.artifact` 寫入時不檢查 artifact 是否存在，所以 grant 對 artifact 是零或一筆；`audit.access_project` 是呼叫方給的值，所以 audit 對調取 project 也是零或一筆。
+- 只以 id 相連的關係（Milvus entity 的 `id`、提案中的 `items.rid`、`index.json` 的 `rid`）對到該 id 在 `records` 中的每個 rev，所以 `records` 那端畫成一或多筆。
+- `lineage_ids`（提案）含 `rid`、全部上游 record id 與來源版本 id，是多對多的引用，只在圖說中說明，不畫線。
+
+下列 Mermaid 與 drawio 出自同一份定義，實體與關係相同；Mermaid 只有實線與虛線兩種，以 `..`（虛線）表示尚未實作的關係（已確認或提案），實體名稱帶「（已確認、未實作）」或「（提案）」，欄位說明前加同樣的字樣。
+
+### 11.1 總覽
+
+```mermaid
+erDiagram
+    DATA_PROJECT ||--o{ RECORD : "schema dp_#lt;key#gt;"
+    DATA_PROJECT ||--o{ RUN : "schema dp_#lt;key#gt;"
+    DATA_PROJECT ||--o{ CALL_CACHE : "schema dp_#lt;key#gt;"
+    DATA_PROJECT ||--o{ BLOB : "bucket dp-#lt;key#gt;"
+    DATA_PROJECT ||--o{ PROFILE : "profiles.project"
+    DATA_PROJECT ||--o{ ARTIFACT : "artifacts.project"
+    ARTIFACT ||--|{ ARTIFACT_VERSION : "name"
+    ARTIFACT |o--|| ARTIFACT_VERSION : "current"
+    ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection"
+    PUBLISHED_ITEM }o--|{ RECORD : "id = chunk 的 id"
+    RECORD }o--o{ RECORD : "lineage.support、inputs"
+    RECORD }o--o| BLOB : "payload.blob、asset"
+    RUN |o--o{ RECORD : "plugin、unit"
+    ACCESS_PROJECT ||--o{ MEMBER : "members.access_project"
+    ACCESS_PROJECT ||--o{ GRANT : "grants.access_project"
+    GRANT }o--o| ARTIFACT : "artifact 名稱"
+    ACCESS_PROJECT |o--o{ AUDIT : "audit.access_project"
+    DATA_PROJECT ||..o{ SERVICE : "services.project（註冊者）"
+    PROFILE }o..o{ SERVICE : "overrides 的 enabled"
+    SERVICE |o..o{ RUN : "runs.plugin = name"
+    DATA_PROJECT ||..o{ SNAPSHOT : "schema dp_#lt;key#gt;"
+    SNAPSHOT }o..|| RECORD : "id、rev"
+    ARTIFACT_VERSION }o..o{ SNAPSHOT : "snapshot"
+    ARTIFACT_VERSION ||..o{ ITEMS : "location = schema"
+    ITEMS ||..o| T_ROW : "rid"
+    ITEMS ||..o| NODES : "rid"
+    ITEMS ||..o| EDGES : "rid"
+    EDGES }o..|{ NODES : "from = key"
+    EDGES }o..|{ NODES : "to = key"
+    ITEMS }o..|{ RECORD : "rid = record id"
+    ARTIFACT_VERSION ||..o{ INDEX_ENTRY : "location = 前綴"
+    INDEX_ENTRY ||..|| FILE_OBJECT : "path"
+    INDEX_ENTRY }o..|{ RECORD : "rid = record id"
+    DATA_PROJECT["control.data_projects"]
+    ACCESS_PROJECT["control.access_projects"]
+    USER["control.users"]
+    MEMBER["control.members"]
+    GRANT["control.grants"]
+    AUDIT["control.audit"]
+    GATEWAY_LOG["control.gateway_log"]
+    PROFILE["control.profiles"]
+    ARTIFACT["control.artifacts"]
+    ARTIFACT_VERSION["control.artifact_versions"]
+    SERVICE["control.services（已確認、未實作）"]
+    RECORD["dp_#lt;key#gt;.records"]
+    RUN["dp_#lt;key#gt;.runs"]
+    CALL_CACHE["dp_#lt;key#gt;.call_cache"]
+    SNAPSHOT["dp_#lt;key#gt;.snapshots（已確認、未實作）"]
+    BLOB["bucket dp-#lt;key#gt; 物件"]
+    PUBLISHED_ITEM["Milvus dp_#lt;key#gt;_#lt;h#gt; entity"]
+    ITEMS["schema dp_#lt;key#gt;_#lt;h#gt;.items（已確認、未實作）"]
+    T_ROW["schema dp_#lt;key#gt;_#lt;h#gt;.t_#lt;表名#gt; 的列（已確認、未實作）"]
+    NODES["schema dp_#lt;key#gt;_#lt;h#gt;.nodes（已確認、未實作）"]
+    EDGES["schema dp_#lt;key#gt;_#lt;h#gt;.edges（已確認、未實作）"]
+    INDEX_ENTRY["artifacts/#lt;h#gt;/ index.json 的項目（已確認、未實作）"]
+    FILE_OBJECT["artifacts/#lt;h#gt;/ 檔案物件（已確認、未實作）"]
+```
+
+### 11.2 資料管理 project 內
+
+```mermaid
+erDiagram
+    DATA_PROJECT ||--o{ RECORD : "schema dp_#lt;key#gt;"
+    DATA_PROJECT ||--o{ RUN : "schema dp_#lt;key#gt;"
+    DATA_PROJECT ||--o{ CALL_CACHE : "schema dp_#lt;key#gt;"
+    DATA_PROJECT ||--o{ BLOB : "bucket dp-#lt;key#gt;"
+    RECORD }o--o{ RECORD : "lineage.support、inputs"
+    RECORD }o--o| BLOB : "payload.blob、asset"
+    RUN |o--o{ RECORD : "plugin、unit"
+    SERVICE |o..o{ RUN : "runs.plugin = name"
+    DATA_PROJECT ||..o{ SNAPSHOT : "schema dp_#lt;key#gt;"
+    SNAPSHOT }o..|| RECORD : "id、rev"
+    DATA_PROJECT["control.data_projects"] {
+        text name PK
+        text key UK "sha1 前 12 碼"
+        boolean catalog_listed
+    }
+    RECORD["dp_#lt;key#gt;.records"] {
+        text id PK
+        int rev PK
+        text plugin
+        text unit "處理單位"
+        boolean live "現行輸出"
+        jsonb doc "整筆 record"
+    }
+    RUN["dp_#lt;key#gt;.runs"] {
+        text plugin PK
+        text unit PK
+        text input_fp "輸入指紋"
+        text status "ok、failed；提案加 unavailable（D161）"
+        jsonb checks
+    }
+    CALL_CACHE["dp_#lt;key#gt;.call_cache"] {
+        text key PK
+        jsonb response
+    }
+    SNAPSHOT["dp_#lt;key#gt;.snapshots（已確認、未實作）"] {
+        text snapshot PK "s_ 加雜湊"
+        text id PK
+        int rev
+    }
+    BLOB["bucket dp-#lt;key#gt; 物件"] {
+        text name PK "sources/id 或 assets/sha256"
+    }
+    SERVICE["control.services（已確認、未實作）"]
+```
+
+### 11.3 Control plane
+
+```mermaid
+erDiagram
+    DATA_PROJECT ||--o{ PROFILE : "profiles.project"
+    DATA_PROJECT ||--o{ ARTIFACT : "artifacts.project"
+    ARTIFACT ||--|{ ARTIFACT_VERSION : "name"
+    ARTIFACT |o--|| ARTIFACT_VERSION : "current"
+    ACCESS_PROJECT ||--o{ MEMBER : "members.access_project"
+    ACCESS_PROJECT ||--o{ GRANT : "grants.access_project"
+    GRANT }o--o| ARTIFACT : "artifact 名稱"
+    ACCESS_PROJECT |o--o{ AUDIT : "audit.access_project"
+    DATA_PROJECT ||..o{ SERVICE : "services.project（註冊者）"
+    PROFILE }o..o{ SERVICE : "overrides 的 enabled"
+    USER["control.users"] {
+        text name PK
+    }
+    GATEWAY_LOG["control.gateway_log"] {
+        bigint seq PK
+        text project "資料管理或調取 project"
+        text model
+        boolean cached
+    }
+    ACCESS_PROJECT["control.access_projects"] {
+        text name PK
+    }
+    MEMBER["control.members"] {
+        text access_project PK
+        text principal PK "人或 agent，不參照 users"
+    }
+    GRANT["control.grants"] {
+        text access_project PK
+        text artifact PK "artifact 名稱，不檢查存在"
+    }
+    AUDIT["control.audit"] {
+        bigint seq PK
+        text principal
+        text access_project "呼叫方給的值"
+        text operation "query 或 trace"
+        jsonb items "item id 陣列"
+    }
+    DATA_PROJECT["control.data_projects"] {
+        text name PK
+        text key UK "sha1 前 12 碼"
+        boolean catalog_listed
+    }
+    PROFILE["control.profiles"] {
+        text project PK "資料管理 project"
+        int version PK
+        jsonb overrides "提案：服務的啟用也記在這裡"
+        text by
+    }
+    ARTIFACT["control.artifacts"] {
+        text name PK
+        text project "資料管理 project"
+        text current "目前的 version"
+        text format "已確認、未實作：retrieval、rdb、files、graph（D165）"
+        text composer "已確認、未實作：D164"
+    }
+    ARTIFACT_VERSION["control.artifact_versions"] {
+        text name PK
+        text version PK
+        text collection "提案改名 location（D167）"
+        text embed_model
+        text snapshot "已確認、未實作：A1 第 6 節、D165"
+        jsonb composer "已確認、未實作：plugin、plugin_version"
+        jsonb cfg "已確認、未實作：A1 第 6 節"
+        timestamptz purged_at "提案：舊版清除（D167）"
+    }
+    SERVICE["control.services（已確認、未實作）"] {
+        text name PK "全平台唯一"
+        text url
+        text project "註冊它的資料管理 project"
+        text max_classification "提案：D177 取消（原 D158）"
+        text build "提案：D161"
+        text status "健康狀態"
+        timestamptz up_since
+    }
+```
+
+### 11.4 Artifact 的四種格式
+
+```mermaid
+erDiagram
+    ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection"
+    PUBLISHED_ITEM }o--|{ RECORD : "id = chunk 的 id"
+    ARTIFACT_VERSION }o..o{ SNAPSHOT : "snapshot"
+    ARTIFACT_VERSION ||..o{ ITEMS : "location = schema"
+    ITEMS ||..o| T_ROW : "rid"
+    ITEMS ||..o| NODES : "rid"
+    ITEMS ||..o| EDGES : "rid"
+    EDGES }o..|{ NODES : "from = key"
+    EDGES }o..|{ NODES : "to = key"
+    ITEMS }o..|{ RECORD : "rid = record id"
+    ARTIFACT_VERSION ||..o{ INDEX_ENTRY : "location = 前綴"
+    INDEX_ENTRY ||..|| FILE_OBJECT : "path"
+    INDEX_ENTRY }o..|{ RECORD : "rid = record id"
+    ARTIFACT_VERSION["control.artifact_versions"] {
+        text name PK
+        text version PK
+        text collection "提案改名 location（D167）"
+        text embed_model
+        text snapshot "已確認、未實作：A1 第 6 節、D165"
+        jsonb composer "已確認、未實作：plugin、plugin_version"
+        jsonb cfg "已確認、未實作：A1 第 6 節"
+        timestamptz purged_at "提案：舊版清除（D167）"
+    }
+    PUBLISHED_ITEM["Milvus dp_#lt;key#gt;_#lt;h#gt; entity"] {
+        varchar id PK "chunk 的 record id"
+        varchar text
+        json meta "envelope 與 lineage"
+        array lineage_ids "已確認、未實作：D163"
+    }
+    ITEMS["schema dp_#lt;key#gt;_#lt;h#gt;.items（已確認、未實作）"] {
+        text rid "主鍵提案未寫"
+        text classification "自填標籤（D177）"
+        text review
+        text state
+        jsonb lineage "另有 locators、retained"
+        array lineage_ids
+    }
+    T_ROW["schema dp_#lt;key#gt;_#lt;h#gt;.t_#lt;表名#gt; 的列（已確認、未實作）"] {
+        text rid
+        any custom_columns "由 values 推得"
+    }
+    NODES["schema dp_#lt;key#gt;_#lt;h#gt;.nodes（已確認、未實作）"] {
+        text rid
+        text key "可重複"
+        text kind
+        jsonb props
+    }
+    EDGES["schema dp_#lt;key#gt;_#lt;h#gt;.edges（已確認、未實作）"] {
+        text rid
+        text from "節點的 key"
+        text to "節點的 key"
+        text kind
+        jsonb props
+    }
+    INDEX_ENTRY["artifacts/#lt;h#gt;/ index.json 的項目（已確認、未實作）"] {
+        text path
+        text rid
+        text classification "標籤（D177）；餘同 items"
+    }
+    FILE_OBJECT["artifacts/#lt;h#gt;/ 檔案物件（已確認、未實作）"] {
+        text path "text 或複製來的 asset"
+    }
+    RECORD["dp_#lt;key#gt;.records"]
+    SNAPSHOT["dp_#lt;key#gt;.snapshots（已確認、未實作）"]
+```
+
+### 11.5 依 C4 元件分頁
+
+圖檔：[`er-by-component.drawio`](er-by-component.drawio)（15 頁）。以 `architecture/architecture.drawio` 第 2、4、6 頁的容器與元件為單位，一個元件一頁，讓 C4 圖上的方塊能對到它的資料。「擁有」是程式中負責寫入的元件，畫出全部欄位（含上面各圖省略的 `at`、`stage`、`seq` 等）；別人擁有、它只讀或經他人寫入的實體畫成灰底的參照框，只列鍵與它對該實體做什麼。三種標示同上：藍色實線＝已實作、綠色虛線＝已確認未實作、橘色虛線＝提案。Dagster 只畫 asset、分割、執行三個概念並標「Dagster 自管」。
+
+| 頁 | 元件（C4 頁） | 擁有 | 圖檔 |
+|---|---|---|---|
+| 1 對照表 | 全部元件與儲存方塊的對照 | — | [`er-c-01-index.png`](er-c-01-index.png) |
+| 2 Control plane | 容器（第 2 頁） | `users`、`data_projects`、`access_projects`、`members`、`grants`（`audit` 表在 schema `control`，但只有 access layer 寫，見第 4 頁） | [`er-c-02-control-plane.png`](er-c-02-control-plane.png) |
+| 3 Model gateway | 容器（第 2 頁） | `gateway_log` | [`er-c-03-gateway.png`](er-c-03-gateway.png) |
+| 4 Access layer | 容器（第 2 頁） | `audit`（經 `control.audit` 函式寫入；D174 後不再寫） | [`er-c-04-access-layer.png`](er-c-04-access-layer.png) |
+| 5 取用紀錄 | 第 2 頁的取用紀錄（已確認、未實作；access layer 直接寫入的資料儲存，不是獨立行程） | `access_log.records`（欄位見 `record-access-usage` design 2） | [`er-c-05-access-log.png`](er-c-05-access-log.png) |
+| 6 Dagster | 容器（第 2 頁；以 Dagster 排程已確認 D112–D115，本頁的 asset 粒度為提案 D159） | asset、分割、執行（Dagster 自管） | [`er-c-06-dagster.png`](er-c-06-dagster.png) |
+| 7 上傳入口 | Pipeline 服務（第 4 頁） | 無 | [`er-c-07-upload.png`](er-c-07-upload.png) |
+| 8 Stage runtime | Pipeline 服務（第 4 頁） | 無 | [`er-c-08-stage-runtime.png`](er-c-08-stage-runtime.png) |
+| 9 Handle 服務 | Pipeline 服務（第 4 頁） | 無 | [`er-c-09-handle.png`](er-c-09-handle.png) |
+| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity；提案的 `snapshots` 與三種新格式 | [`er-c-10-publish.png`](er-c-10-publish.png) |
+| 11 儲存介面 | Pipeline 服務（第 4 頁） | `records`、`runs`、`call_cache`、bucket 的物件 | [`er-c-11-storage.png`](er-c-11-storage.png) |
+| 12 服務註冊與健康檢查 | Pipeline 服務（第 4 頁；已確認 D156、未實作） | `services` | [`er-c-12-service-registry.png`](er-c-12-service-registry.png) |
+| 13 服務代理 | Pipeline 服務（第 4 頁；已確認 D156、未實作，協定為提案 D161） | 無 | [`er-c-13-service-proxy.png`](er-c-13-service-proxy.png) |
+| 14 Project 的設定 | 第 4 頁沒有這個元件；第 6 頁標為 [Control plane] | `profiles` | [`er-c-14-profile.png`](er-c-14-profile.png) |
+| 15 Extract 階段 | 第 6 頁的 plugin | 無 | [`er-c-15-extract.png`](er-c-15-extract.png) |
+
+沒有持久資料、不另立一頁的元件：契約與不變量（只計算，結果存進 `records.doc`）、審核疊加層（未實作）、撤回傳播（未實作）、內建 plugin（只經 `ctx`）。
+
+**重新產生**：兩個 drawio 檔與 11.1–11.4 的 Mermaid 出自 `gen_er_diagram.py` 的同一份實體定義；欄位帶第六個值 `D` 的只畫在本檔的擁有者頁。
+
+```sh
+python3 docs/gen_er_diagram.py docs/er-diagram.drawio <Mermaid 暫存檔> docs/er-by-component.drawio
+# 匯出第 N 頁（從 0 起算），與 er-*.png 相同方式
+/Applications/draw.io.app/Contents/MacOS/draw.io -x -f png -s 2 -p N -o docs/er-c-NN-<簡稱>.png docs/er-by-component.drawio
+```
+
+## 12. 已確認或提案中、尚未實作
+
+下列變更會改變資料模型，程式中還沒有。狀態分兩種（與第 11 節的圖相同）：**已確認、未實作**（需求方已決定，等實作）；**提案**（設計者的建議，待需求方確認）。同一個變更裡兩種都有時分開寫。前三項已畫進第 11 節的圖。
+
+- **`openspec/changes/define-artifact-formats`**（D162–D167）。
+  - **已確認、未實作**（D162–D166）：四種 artifact 格式，各有一個容器：`retrieval`（Milvus collection `dp_<key>_<h>`，即現有的）、`rdb` 與 `graph`（PostgreSQL schema `dp_<key>_<h>`）、`files`（bucket `dp-<key>` 的前綴 `artifacts/<h>/`）（D162）；消費端一律經 access layer，查詢時依發佈時記下的 lineage（`lineage_ids`）排除已撤回的資料（D163）；內容由 Compose 以 `core/chunk@0`、`core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0` 交出，平台發佈時寫入（D164）；一個 artifact 一種格式，一次發佈把同一 project 宣告的全部 artifact 從同一個快照一起發佈（D165，所以 `artifacts` 加 `format`、`composer`，`artifact_versions` 加 `snapshot`、`composer`、`cfg`，後三者本來就在 A1 第 6 節）；只開固定的查詢操作（D166）。
+  - **提案**（D167，設計者決定，待確認）：容器內的切法與命名——`rdb` 的 `items` 與 `t_<table>`、`graph` 的 `items`、`nodes`、`edges`，`files` 的 `index.json`；`<h>` 為 `sha1(<artifact 名稱>@<version>)` 前 10 碼；每筆資料的必備欄位 `rid`、`classification`（D177 之後為自填標籤，平台不解讀，待確認）、`review`、`state`、`locators`、`lineage`、`lineage_ids`、`retained`（選填）；`artifact_versions` 的 `collection` 改名 `location`、加 `purged_at`（舊版清除）；每個資料管理 project 加 `snapshots(snapshot, id, rev)`，主鍵 `(snapshot, id)`，發佈後比對快照（該變更的 `design.md` 第 4、8、9、10 節）。補上第 13 節第 10 點。
+- **`openspec/changes/host-plugin-services`**（D156–D161）。
+  - **已確認、未實作**（D156、D157）：服務註冊到平台、由平台呼叫與監控，所以有服務註冊表 `control.services`（`name` 全平台唯一、`url`、`project` 註冊它的資料管理 project、`manifest`、`defaults`、`status`、`up_since`、`by`、`at`）；服務內用什麼 model 平台不管。
+  - **提案**（D158、D161）：`max_classification`（D158 的等級上限；已由 D177 取消，圖上標「D177 取消」）、`build` 與 `<version>+<build>`、`timeout`；其他 project 的啟用寫在該 project 的設定 `profiles.overrides` 的 `{<name>: {enabled: true}}`（D158）；`runs.status` 加 `unavailable`，並累計以同一指紋連不上的次數（提案沒有寫欄位名）（D161）。服務型 plugin 的 `producer.plugin_version` 記為 `<version>+<build>`，不是新欄位（`design.md` 第 3、8、9 節）。
+- **`openspec/changes/record-access-usage`**（D174、D175）——**已確認、未實作**（D175 (1)–(5)）：新增 PostgreSQL schema `access_log`、一張只追加的表 `access_log.records`：`seq`（主鍵）、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`artifacts`、`resolved`（`{name, version, format}`）、`request`（原樣，含查詢文字與條件值）、`status`、`items`（回傳的 item_id）、`item_count`、`bytes`、`duration_ms`、`classifications`（等級分布；已由 D177 取消，圖上標「D177 取消」）。不記回傳的內容、錯誤文字、憑證。Access layer 每次呼叫直接同步寫入一筆（不是獨立行程），寫不進去時該次取用失敗；之後不再寫 `control.audit`（該表保留，留給 control plane 自己的管理操作）。這一版與其他 schema 同一個資料庫帳號（該變更的 `design.md` 第 3 節）。**提案／待決**（D175 (6)）：誰能讀、保留多久。畫在 `er-by-component.drawio` 第 5 頁，未畫進 `er-diagram.drawio`。
+- **`openspec/changes/access-four-formats`**（D168–D172）——**提案**：存取層對四種格式的操作（`query` 以 `request.op` 區分、`discover`、`describe`、合成項目的 `based_on`、分頁的 cursor）。只有回應的形狀，沒有新的儲存；它讀的是 `define-artifact-formats` 的容器與 `access_log`。未畫進圖。
+- **`openspec/changes/review-before-publish`**（D146）——**提案**：新增審核紀錄表、`control.members.role`、`control.grants.purpose` 與 artifact version 的狀態（該變更的 `design.md`）。A1 第 4 節的審核紀錄與 reviewed view 目前也還沒有實作。這個提案與已確認的 D174、D109 衝突（見該變更 proposal 開頭的註記與 `design-notes.html` 第 12 節），未畫進圖。
+- **`openspec/changes/cluster-semantic-groups`**——**提案**：Cluster 產出 `core/relation@1`（`kind: related`，帶 `members`、`label`、`note`），chunk 加 `topic`（D144）。是 payload 的類型，不是新的儲存，未畫進圖。
+
+`openspec/changes/run-on-dagster` 在平台這一側只加兩個讀取用的入口（`control.data_projects()`、`pipeline.pending_runs()`），沒有新的儲存；Dagster 自己的資料庫不在本文範圍（以 Dagster 排程已確認，D112–D115；每個 plugin 一個 asset 為提案，D159）。
+
+## 13. 發現的不一致
+
+以程式為準撰寫上文；下列是 A1、文件與程式對不上的地方。
+
+1. **type 的版本格式。** A1 第 2 節第 1 點規定 `<namespace>/<name>@<major>.<minor>`，第 1 節範例為 `core/unit.fact@0.1`；程式與所有 manifest 只用 major（`@0`、`@1`）。（2026-12-09 已修正：A1 改為 `@<major>`，見 A1 修訂紀錄）
+2. **Schema 驗證的範圍。** A1 第 2 節第 3 點寫「非 `core/` 的 type 在 type registry 實作前不驗證」，讀起來 `core/` 的 type 都會驗證；實際上 `kmp.types.SCHEMAS` 沒有 `core/source@1`、`core/unit.page@0`、`core/chunk@0` 的 schema，框架不驗證這三種。
+3. **`core/source@1` 與前一版的關係。** A1 第 2 節的表寫「與前一版的關係（取代／延續）」；payload 只有 `supersedes`，沒有「延續」。
+4. **`state`。** A1 1.6 定義 `active`、`stale`、`tombstoned`；程式只寫入 `active`。上傳時給了 `supersedes`，舊版本也不會變成 `stale`。
+5. **內容不變量與重試。** A1 3.3（輸出的數字必須出現在 support 中）與 3.5（未通過時讓 plugin 重試一次）沒有實作，`pipeline.py` 第 346 行的註記說明延到 M3。
+6. **`proposals` 與 `metrics`。** A1 5.3 的 `StageResult.proposals`、`metrics` 由 plugin 回傳，但框架不讀也不存。
+7. **`ctx.blob.read` 的參數。** A1 5.2 寫 `ctx.blob.read(record_id)` 讀「來源副本或 asset」；程式中 asset 以 payload 裡的 asset 名稱（`assets/<sha256>`）讀取，不是 record id，而且任何 asset 都可讀，不限本次輸入。
+8. **`ctx.log`、`ctx.metric`。** A1 5.2 列為「記錄與指標」；程式中是不做任何事的函式。
+9. **Gateway 的內容紀錄。** A1 5.2 寫 gateway 記錄送出的內容並依呼叫方的 project 分開存放（D69、D107）；`control.gateway_log` 只有 `project`、`model`、`cached`。`gateway.py` 開頭註明這屬於 M2。
+10. **Artifact version 的欄位。** A1 第 6 節的 artifact version 有 `snapshot`、`composer`、`cfg`；`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`。
+11. **`README.md` 的 warning 清單**（「跨格式共用的輸出」一節）沒有列出 `extract_pptx` 也會發出的 `unsupported_graphic` 與 `group_rotated`。（2026-12-09 已照程式修正）
+12. **Extract 的 plugin 數。** `README.md` 的目錄結構寫 `extract_*（九個）`，`docs/architecture/README.md` 4.3 寫「十個 plugin」；`plugins/` 下實際有 11 個 `extract_*`，`README.md`「Extract 的部件」也寫十一個。（2026-12-09 已照程式修正）
+13. **`gateway.py` 的重試註解。** 第 35 行寫「各再試一次」；`RETRY_WAITS` 有兩個值，暫時性失敗最多重試兩次（共三次嘗試），與 `README.md` 的「重試兩次」一致。（2026-12-09 已照程式修正）

@@ -1,0 +1,118 @@
+## ADDED Requirements
+
+### Requirement: 四種格式的取用操作
+Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供下列操作，以 `request.op` 區分，沒有 `op` 時為 `search`：四種格式皆有 `describe`；`retrieval` 有 `search`（`{text, top_k}`，不變）；`rdb` 有 `select`；`files` 有 `list` 與 `read`；`graph` 有 `match` 與 `traverse`。`op` 與 artifact 的格式不符時 SHALL 回 `bad_request`。`search` 以外的操作 MUST 恰好指定一個 artifact。`search` 的 `artifacts` 為空時 SHALL 只查呼叫者有 grant 的 `retrieval` artifact。Access layer MUST NOT 接受任意 SQL、圖查詢語言或發出儲存服務的網址。
+
+#### Scenario: 對 RDB artifact 送檢索
+- **WHEN** 對一個 `rdb` artifact 送 `{"text": "良率"}`
+- **THEN** 回 `bad_request`，沒有項目，audit 有一筆 status 為 `bad_request` 的紀錄
+
+#### Scenario: 既有的檢索不受影響
+- **WHEN** 只有 `<project>/chunks` 的 project 以 `{"text", "top_k"}` 查詢
+- **THEN** 回傳的項目與本 change 之前相同
+
+### Requirement: RDB 的結構化查詢
+`select` SHALL 接受 `table`、`columns`、`where`、`group_by`、`aggregate`、`order_by`、`limit`、`cursor`。表、欄、別名 MUST 以該版本 schema 的實際欄位驗證，值 MUST 以參數帶入。運算子 SHALL 限於 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`contains`、`is_null`；聚合函式 SHALL 限於 `count`、`sum`、`avg`、`min`、`max`。沒有分組與聚合時每列回傳一筆，`content` 為 `{table, values}`；有時每組回傳一筆合成項目。
+
+#### Scenario: 不存在的欄
+- **WHEN** 有 grant 的呼叫者以 `where: [["qty", "=", 1]]` 查詢一個沒有 `qty` 欄的表
+- **THEN** 回 `bad_request`，`error` 指出 `qty`
+
+#### Scenario: 值不會成為 SQL
+- **WHEN** 條件的值為 `"x'; drop table t_pages; --"`
+- **THEN** 查詢正常執行並回傳 0 筆，`t_pages` 仍在
+
+### Requirement: 檔案系統的列目錄與讀檔
+`list(prefix)` SHALL 回傳該層的檔案（每個一筆，`content` 為 `{path, media_type, size}`）與子目錄（每個一筆合成項目）。目錄 SHALL 只由可見的檔案路徑推得。`read(path, offset)` SHALL 回傳最多 100,000 字元與全文字元數；`asset` 檔 SHALL 只回傳中繼資料。
+
+#### Scenario: 撤回後目錄消失
+- **WHEN** `sample-02` 的來源被撤回後對根目錄 `list`
+- **THEN** 只出現 `sample-01` 的目錄，`sample-02` 的目錄與檔案路徑都不出現
+
+#### Scenario: 分段讀取
+- **WHEN** 以 `offset: 0` 讀一個 150,000 字元的檔，再以 `offset: 100000` 讀
+- **THEN** 兩次的 `text` 接起來等於全文，`total` 皆為 150000
+
+### Requirement: Graph 的查找與遍歷
+`match` SHALL 依 `kind` 與 `props`（包含比對）回傳節點列。`traverse` SHALL 由 `start` 對到的所有可見節點列出發，依 `direction`、`edge_kinds`、`node_kinds` 沿邊走，`depth` MUST 介於 1 與 5 之間，元素超過 200 個時停止並回 `truncated: true`。遍歷 MUST 只經過可見的節點與邊；一條邊 SHALL 只在它本身可見、且另一端有可見的節點時回傳與延伸。
+
+#### Scenario: 不經過已撤回的節點
+- **WHEN** `sample-02` 撤回後，由兩份文件共用的 `topic` key 出發以深度 2 遍歷
+- **THEN** 只回傳 `sample-01` 的頁節點與邊，沒有任何一筆的 `lineage_ids` 含 `sample-02` 的來源版本
+
+#### Scenario: 深度超過上限
+- **WHEN** 以 `depth: 6` 呼叫 `traverse`
+- **THEN** 回 `bad_request`
+
+### Requirement: 探索
+`describe` SHALL 回傳一筆合成項目，描述該 artifact 的形狀：`retrieval` 的筆數與自訂鍵、`rdb` 的表與欄與型別與列數、`files` 的檔案數、`graph` 的節點與邊的種類與數目。形狀 MUST 只由呼叫者可見的資料算出。`discover(filter)` SHALL 回傳該調取 project 有 grant 的 artifact 與其他已上 catalog 的 artifact 的名稱、格式、持有的 project、是否有 grant；未上 catalog 且沒有 grant 的 artifact MUST NOT 出現；`discover` MUST NOT 回傳形狀。
+
+#### Scenario: 已撤回的表不出現在形狀中
+- **WHEN** 一個表的所有列都依據 `sample-02`，`sample-02` 撤回後呼叫 `describe`
+- **THEN** 該表不在 `tables` 中
+
+#### Scenario: 未上 catalog 的 artifact
+- **WHEN** 沒有 grant 的調取 project 呼叫 `discover`
+- **THEN** 結果中沒有未上 catalog 的 artifact；已上 catalog 者出現且 `granted` 為 false
+
+### Requirement: 每筆結果必帶的資訊
+每個操作 SHALL 回傳 `{status, items, next_cursor?, truncated?, error?}`，`items` 的每一筆 SHALL 是 A1 7.1 的 envelope，帶 `item_id`、`artifact`（含解析到的 `version`）、`content`、`classification`、`source_project`、`review`、`state`、`locators`。一般項目的 `item_id` SHALL 為該筆資料的 `rid`，`classification` SHALL 為發佈時記下的值，access layer MUST NOT 依來源目前值重算（D177，2026-12-09：平台不再處理機密等級，存取只靠 grant）；平台不解讀這個欄位。
+
+#### Scenario: 每筆都回指來源
+- **WHEN** 對 `sample-02` 發佈的 `rdb`、`files`、`graph` artifact 各做一次 `select`、`list`、`match`
+- **THEN** 每一筆的 `locators` 都含 `sample-02` 的來源版本 id，`artifact.version` 為 `current` 的版本
+
+### Requirement: 合成項目
+聚合的一組、子目錄、`describe` 的結果 SHALL 以合成項目回傳：`item_id` 為 `<artifact>@<version>/a-<雜湊>`（同一版本、同一請求相同）；`classification` 為 `null`；`review` 為參與者的最低者；有參與者為 `stale` 時 `state` 為 `stale`；`locators` 為參與者的合併並去重到（來源, 容器）；`based_on` 列出參與者的 `item_id`，最多 1000 個；`based_on_count` 為參與者總數。`trace` 對合成項目 SHALL 回 `not_found`。
+
+#### Scenario: 聚合不合成等級
+- **WHEN** 同一組有一列依據 `classification` 為 C 的來源、一列依據 B 的來源，以 `count` 聚合
+- **THEN** 該組的 `classification` 為 `null`，`based_on` 含兩列的 id
+
+#### Scenario: 合成項目追溯到參與的列
+- **WHEN** 呼叫者對一個聚合結果的 `item_id` 呼叫 `trace`，再對其 `based_on` 中的一個 id 呼叫 `trace`
+- **THEN** 前者回 `not_found`，後者回傳該列的 lineage
+
+### Requirement: 把關的順序
+每個操作 SHALL 依序：(1) 檢查成員資格與 grant，不符時依是否上 catalog 回 `no_grant` 或 `not_found`；(2) 解析版本，已清除者回 `purged`；(3) 驗證 `op` 與參數；(4) 排除 `lineage_ids` 與已撤回 id 有交集、`flagged`、以及 `review="human-reviewed"` 時非 `human-reviewed` 的資料；(5) 套用呼叫者的條件；(6) 分組、聚合、推得目錄、統計形狀；(7) 排序與分頁；(8) 寫取用紀錄（D174，見 `record-access-usage`；access layer 不另寫 audit）。第 4 步 MUST 在容器的查詢中、第 5、6 步之前套用，對跟隨與鎖定的版本相同。參數驗證 MUST 在 grant 檢查之後。
+
+#### Scenario: 聚合不含已撤回的列
+- **WHEN** `t_pages` 有 `sample-01` 的 9 列與 `sample-02` 的 10 列，`sample-02` 撤回後以 `count` 聚合
+- **THEN** 結果為 9，跟隨 `current` 與鎖定舊版的結果相同
+
+#### Scenario: 沒有 grant 時探不到欄名
+- **WHEN** 沒有 grant 的呼叫者對一個已上 catalog 的 `rdb` artifact 用不存在的欄名查詢
+- **THEN** 回 `no_grant`，回應不含任何欄名
+
+#### Scenario: Grant 撤銷立即生效
+- **WHEN** 取得第一頁的 `next_cursor` 後撤銷 grant，再以該 cursor 取下一頁
+- **THEN** 回 `no_grant` 或 `not_found`，沒有項目
+
+### Requirement: Audit
+（D174：取用的紀錄改記在取用紀錄容器，欄位與寫入方式以 `record-access-usage` 為準，本 requirement 的「audit」即指該紀錄。）每次 `query`、`discover`、`trace` 呼叫 SHALL 寫一筆取用紀錄，含 principal、access_project、on_behalf_of、操作（`query.<op>`、`discover`、`trace`）、status、回傳的 `item_id`；合成項目另記它列出的 `based_on`。被拒、`bad_request`、`too_large`、`timeout` MUST 同樣記錄。
+
+#### Scenario: 被拒的呼叫也有紀錄
+- **WHEN** 沒有 grant 的呼叫者呼叫 `knowledge.select`
+- **THEN** 取用紀錄新增一筆操作為 `query.select`、status 為 `no_grant`、`item_id` 為空的紀錄
+
+### Requirement: 大小、分頁與時限
+`select`、`list`、`match` 的 `limit` SHALL 預設 20、上限 100；有下一頁時 SHALL 回傳不透明的 `next_cursor`，其中鎖定第一頁解析到的版本；帶 cursor 的請求與第一頁不同時 SHALL 回 `bad_request`。每一頁 MUST 重走全部把關步驟。`search` 的 `top_k` 上限 50。序列化後超過 1 MB 的回應 SHALL 回 `too_large` 且不含項目。單次呼叫超過 10 秒 SHALL 中止並回 `timeout`。
+
+#### Scenario: 翻頁期間發佈新版
+- **WHEN** 跟隨 `current` 取得第一頁後發佈新版本，再以 `next_cursor` 取第二頁
+- **THEN** 第二頁的 `artifact.version` 與第一頁相同，兩頁沒有重複的 `item_id`
+
+#### Scenario: 查詢逾時
+- **WHEN** 以 monkeypatch 讓容器查詢耗時超過 10 秒
+- **THEN** 回 `timeout`，audit 有對應的紀錄
+
+### Requirement: 工具定義
+`kmp-sdk` SHALL 提供 `kmp.access.TOOLS`：九個依 MCP 規格（2026-07-28）Tool 形狀的定義——`knowledge.discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`trace`——各有 `name`、`title`、`description`、根為 `type: "object"` 且 `additionalProperties: false` 的 `inputSchema`、`outputSchema` 與 `readOnlyHint: true` 的 `annotations`，順序固定。參數 MUST NOT 含 principal、access_project、on_behalf_of。`kmp.access.to_call(name, arguments)` SHALL 把工具呼叫轉成對應的 access 操作與參數。本 requirement 是否仍由本平台交付待需求方確認（D171、D173：agent 改由另一個團隊開發）；原有的「agent template 的 `ctx.knowledge` 提供 `discover`」隨 agent template 劃出範圍，不列入。
+
+#### Scenario: 身分由呼叫端帶入
+- **WHEN** 以 `to_call("knowledge.select", {...})` 取得操作與參數後，以呼叫者的 principal、access_project、on_behalf_of 呼叫 access layer
+- **THEN** 取用紀錄的 principal 與 on_behalf_of 為呼叫端帶入的身分，回傳與直接以同樣參數呼叫 `query` 相同
+
+#### Scenario: 參數不合 schema
+- **WHEN** 以多一個鍵 `access_project` 的參數呼叫 `to_call("knowledge.list", …)`
+- **THEN** 被拒絕，沒有呼叫 access layer

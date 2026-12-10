@@ -1,10 +1,10 @@
 # Knowledge Management Platform
 
-公司的知識管理平台與 agent 標準化。設計見 `design-notes.html`（含決策紀錄），規範見 `spec/A1-contract-and-interfaces.md`，架構圖見 `docs/architecture/`。
+公司的知識管理平台：把各資料管理 project 的文件經 pipeline 整理成可追溯的知識，發佈成 artifact，消費端（含另一個團隊開發的 agent）一律經 access layer 取用。Agent 與其標準化自 2026-12-09 起由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由資料負責人簽核的 grant 決定（D177，2026-12-09；細節的解讀待需求方確認）。設計見 `design-notes.html`（含決策紀錄），規範見 `spec/A1-contract-and-interfaces.md`，架構圖見 `docs/architecture/`。
 
-目前的程式碼：SDK 的介面宣告、驗收測試框架、平台的 M1 最小切片（從上傳 pptx 到問答引用到頁），拆成七個部件的 Extract（變更 `extract-components`），以及 Extract 跨格式共用的輸出與合格檢查（變更 `extract-shared-types`）。
+目前的程式碼：SDK 的介面宣告、驗收測試框架、平台的 M1 最小切片（從上傳 pptx 到問答引用到頁），拆成部件的 Extract（變更 `extract-components` 拆成七個，之後陸續增加，現有 11 個 `extract_*` plugin，見下），以及 Extract 跨格式共用的輸出與合格檢查（變更 `extract-shared-types`）。
 
-**M1 不提供的保證**：plugin 與 agent 和平台在同一個行程內執行，沒有隔離；沒有 Keycloak、審核、撤回、版本鎖定、agent memory；全平台共用一把 gateway key。這些屬於 M2、M3，對應的八個驗收測試目前會以 `NotImplementedError` 失敗。
+**M1 不提供的保證**：沒有 Keycloak、審核、撤回、版本鎖定、agent memory；全平台共用一把 gateway key。這些屬於 M2、M3，對應的八個驗收測試目前會以 `NotImplementedError` 失敗。內建 plugin 在平台行程內執行、沒有隔離，這不是待補的缺口：2026-12-09 已決定不以隔離為設計目標，改由平台團隊審核內建 plugin（D176）；其他團隊的 plugin 改為各自架服務（D156）。Repo 內既有的 agent 程式（`agents/qa`、`agent_runtime`）依需求方決定先保留不動，當作 access layer 的測試消費端。
 
 ## 目錄結構
 
@@ -15,11 +15,11 @@ samples/              合成的測試資料（不含任何真實資料）
 packages/
   kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access
   kmp-platform/       平台本體 kmp_platform.*（M1：control、storage、gateway、pipeline、artifact、access、agent_runtime、driver）
-plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（九個，見下）、densify_basic（頁單元）、densify_facts（原子事實）、compose_chunks
+plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個，見下）、densify_basic（頁單元）、densify_facts（原子事實）、compose_chunks
 agents/<name>/        每個 agent 一個目錄，只依賴 kmp-sdk：qa
 tests/
   acceptance/         九個驗收測試（F1）
-  conformance/        plugin 的准入測試（B7，尚未建立）
+  conformance/        plugin 的准入檢查與各項改進的核對腳本（B7）：extract（合格檢查）、extract_score、table_shots 等，見下
 deploy/               compose.yaml：開發機用的 PostgreSQL、MinIO、Milvus；ocr/、embed/：81.x 上的 OCR 與 embedding 服務
 ```
 
@@ -54,7 +54,7 @@ KMP_DRIVER=<module>:<factory> uv run pytest tests/acceptance -m m1   # 對真實
 
 測試 1 的命中率門檻預設 0.8，可用 `KMP_HIT_RATE` 調整；其餘條件一律要求 100%。計分的 20 題是改寫過的（中文提問，文件多為英文術語），只做字面比對的假系統實測命中 5/20，所以對它要把門檻調低。
 
-測試 1 另外輸出逐題結果（變更 `densify-atomic-facts`）：每題檢索取回的頁、引用的頁、是否命中，寫成 JSON（路徑印在輸出裡，或以 `KMP_RESULTS` 指定），可以分辨「檢索沒取回」與「取回了但引用別頁」。以陷阱樣本 `sample-03` 出的 12 題（`tests/acceptance/data/questions-sample-03.json`）與題目的 `accept`（其他也算正確的頁）只記錄，不影響通過與否。20 題的波動約 ±1 題，比較改動前後要重複執行：
+測試 1 另外輸出逐題結果（變更 `densify-atomic-facts`）：每題檢索取回的頁、引用的頁、是否命中，寫成 JSON（路徑印在輸出裡，或以 `KMP_RESULTS` 指定），可以分辨「檢索沒取回」與「取回了但引用別頁」。以陷阱樣本 `sample-03` 出的 14 題（`tests/acceptance/data/questions-sample-03.json`）與題目的 `accept`（其他也算正確的頁）只記錄，不影響通過與否。20 題的波動約 ±1 題，比較改動前後要重複執行：
 
 ```bash
 KMP_DRIVER=kmp_platform.driver:make uv run python -m tests.acceptance.repeat 3 after   # 執行 3 次，列出每題命中次數與沒中的原因
@@ -112,7 +112,7 @@ Extract 的輸出分兩層。下游各階段只讀共用層，所以加入新格
 - **作者保留的內容**：隱藏的投影片與備忘稿照常擷取，標 `visibility: retained`。發佈時平台沿 lineage 收集，寫進 envelope 的 `retained`。
 - **圖片描述可調整**：`core.extract.figure` 的設定有 `max_tokens`（回覆長度上限）與 `reasoning`（是否先推理再回答，預設關閉），整體或各圖片類型都可以由 project 覆蓋。開啟推理時推理的字數也算在 `max_tokens` 內。
 - **暫時性的失敗會重試**：gateway 對逾時、連不上、429、5xx 重試兩次。
-- **讀不到的內容留下 warning**：`unsupported_smartart`、`unsupported_embedded`（xlsx 以外的嵌入物件）、`unsupported_equation`、`unsupported_animation`、`unsupported_comment`、`unsupported_image`；文字或表格被部分蓋住、或被非矩形的圖形蓋到記 `partly_occluded`。
+- **讀不到的內容留下 warning**：`unsupported_smartart`、`unsupported_embedded`（xlsx 以外的嵌入物件）、`unsupported_equation`、`unsupported_animation`、`unsupported_comment`、`unsupported_image`、`unsupported_graphic`（SmartArt、嵌入物件以外讀不到的圖形框）；文字或表格被部分蓋住、或被非矩形的圖形蓋到記 `partly_occluded`；群組有旋轉時記 `group_rotated`（成員的位置照未旋轉處理）。
 
 ### 標記與表格（變更 `extract-marks-and-tables`，D140）
 
@@ -226,7 +226,7 @@ curl http://192.168.81.18:8765/        # {"engine": "rapidocr-3.10.0", "table_en
 - 81.x 沒有對外網路：套件從該機的 wheel 目錄離線安裝，缺的 wheel 由 mac 下載後推過去，細節寫在 `start.sh` 開頭。
 - 服務以 `nohup` 啟動，主機重開機後要再執行一次 `~/kmp-ocr/start.sh`。紀錄在 `~/kmp-ocr/server.log`，不含影像與辨識出的文字。
 - 筆電可以直接連到 81.18:8765。連不到的環境改用 `ssh -L 8765:192.168.81.18:8765 mac`，並把 `KMP_OCR_URL` 設為 `http://127.0.0.1:8765`。
-- 引擎名稱帶版本（`rapidocr-3.10.0`），寫在 `plugins/extract_ocr` 的 `manifest.yaml` 與 `defaults.yaml`；表格引擎（`docling-tableformer-2.155.0`）寫在 `plugins/extract_table_image` 的兩個檔案。換引擎或升版時兩處一起改，快取會自然失效。
+- 引擎名稱帶版本（`rapidocr-3.10.0`），寫在 `plugins/extract_ocr` 的 `manifest.yaml` 與 `defaults.yaml`；表格引擎（`docling-tableformer-2.155.0-trim1`）寫在 `plugins/extract_table_image` 的兩個檔案。換引擎或升版時兩處一起改，快取會自然失效。
 
 ### Embedding 服務與混合檢索
 
