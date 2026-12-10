@@ -1,0 +1,17 @@
+{"_note": "全部虛構的示範資料。真實的 record 另有 lineage.support、acl、version.producer 等欄位，Compose 用不到，這裡省略。",
+ "project": "demo-fab",
+ "records": [
+  {"id": "v_000000000d01/u-000000a1", "type": "core/unit.fact@0", "payload": {"origin": "program", "text": "機台清單：機台編號：T-01；型號：DEMO-X；區域：示範區 A；啟用年份：2021", "topic": "機台清單"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d01", "page": 1}]}},
+  {"id": "v_000000000d01/u-000000a2", "type": "core/unit.fact@0", "payload": {"origin": "program", "text": "機台清單：機台編號：T-02；型號：DEMO-Y；區域：示範區 A；啟用年份：2022", "topic": "機台清單"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d01", "page": 1}]}},
+  {"id": "v_000000000d01/u-000000a3", "type": "core/unit.fact@0", "payload": {"origin": "program", "text": "機台清單：機台編號：T-03；型號：DEMO-X；區域：示範區 B；啟用年份：2023", "topic": "機台清單"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d01", "page": 1}]}},
+  {"id": "v_000000000d02/u-000000b1", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "T-01 更換了零件 P-9。", "topic": "維修紀錄"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d02", "page": 1}]}},
+  {"id": "v_000000000d02/u-000000b2", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "T-02 也使用零件 P-9。", "topic": "維修紀錄"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d02", "page": 1}]}},
+  {"id": "v_000000000d02/u-000000b3", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "T-01 上的 P-9 磨耗比 T-02 上的快。", "topic": "維修紀錄"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d02", "page": 2}]}},
+  {"id": "v_000000000d02/u-000000b4", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "T-03 使用零件 P-4。", "topic": "維修紀錄"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d02", "page": 2}]}},
+  {"id": "v_000000000d02/u-000000b5", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "本文件是教學用的虛構範例。", "topic": "維修紀錄"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d02", "page": 3}]}},
+  {"id": "v_000000000d02/u-000000b6", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "T-02 停機檢查時一併清潔了 P-9。", "topic": "維修紀錄"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d02", "page": 3}]}},
+  {"id": "v_000000000d03/u-000000c1", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "零件 P-9 是示範用的墊片。", "topic": "零件說明"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d03", "page": 1}]}},
+  {"id": "v_000000000d03/u-000000c2", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "零件 P-4 是示範用的閥門。", "topic": "零件說明"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d03", "page": 1}]}},
+  {"id": "v_000000000d03/u-000000c3", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "更換墊片前要先停機。", "topic": "零件說明"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d03", "page": 2}]}},
+  {"id": "v_000000000d03/u-000000c4", "type": "core/unit.fact@0", "payload": {"origin": "model", "text": "P-4 由示範供應商 DEMO-S 提供。", "topic": "零件說明"}, "version": {"rev": 1}, "state": "active", "lineage": {"locators": [{"source": "v_000000000d03", "page": 2}]}}
+ ]}

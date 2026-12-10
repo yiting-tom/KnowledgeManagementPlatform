@@ -61,6 +61,7 @@
 |---|---|
 | [interface-agent-team.md](interfaces/interface-agent-team.md) | 平台與 Agent 系統開發團隊之間的介面（草稿，尚未經雙方確認） |
 | [plugin-service-onboarding.md](interfaces/plugin-service-onboarding.md) | 給資料管理 project 負責人：把 plugin 架成服務並註冊到平台 |
+| [compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md) | 給要寫自己 Compose 的資料負責人：以 GraphRAG 為例，用四種基本型別組成成品（部件、`refs`、本機檢查）；依提案撰寫，平台端尚未實作。可執行的範例在 [`samples/graphrag/`](../samples/graphrag/) |
 
 ### operations/
 

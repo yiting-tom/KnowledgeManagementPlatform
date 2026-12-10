@@ -826,7 +826,7 @@ const ER={
 };
 const ER_ALL=['er-1-overview.png','er-c-01-index.png'];
 /* 導覽 ②（索引 1）：第 1 步開成品管理系統全圖，第 2 步開成品組成圖，講完四種型別之後的一步開成品 CRUD */
-const TBTN={1:{0:[['lb','diagrams/artifact/artifact-1-overview.png','看成品管理系統全圖']],1:[['lb','diagrams/artifact/artifact-6-composition.png','看一份成品的組成（GraphRAG 例子）']],6:[['crud','','看一份成品（多個部件）怎麼新增、讀取、更新、刪除']]}};
+const TBTN={1:{0:[['lb','diagrams/artifact/artifact-1-overview.png','看成品管理系統全圖']],1:[['lb','diagrams/artifact/artifact-6-composition.png','看一份成品的組成（GraphRAG 例子）'],['k','docs/interfaces/compose-guide-graphrag.md','看怎麼自己寫：資料負責人的 Compose 教學（GraphRAG 例子）']],6:[['crud','','看一份成品（多個部件）怎麼新增、讀取、更新、刪除']]}};
 /* 導覽 ②（索引 1）裡講版本、四種型別、取用紀錄的步驟 → ER 圖 */
 const TER={1:{0:['er-4-artifact-formats.png'],2:['er-4-artifact-formats.png'],3:['er-4-artifact-formats.png'],4:['er-4-artifact-formats.png'],5:['er-4-artifact-formats.png'],
   7:['er-c-10-publish.png'],9:['er-c-10-publish.png'],13:['er-c-10-publish.png','er-3-control-plane.png'],19:['er-c-05-access-log.png'],20:['er-c-05-access-log.png']}};
@@ -1027,9 +1027,9 @@ window.addEventListener('resize',()=>{ if(crudOpen)crudv.style.setProperty('--cr
 /* ---------- 文件與原始檔（文字由 explorer-docs.js 提供；那個檔不存在時退回一般相對連結） ---------- */
 const KD=window.KMP_DOCS||null, KW=window.KMP_DRAWIO||null, EXP='docs/architecture/explorer.html';
 const DP={AR:'docs/architecture/README.md',RS:'docs/architecture/responsibilities.md',TM:'docs/architecture/threat-model.md',AM:'docs/artifact/artifact-management.md',QA:'docs/artifact/artifact-management-qa.md',CA:'docs/artifact/composite-artifact-impact.md',
- DM:'docs/data-model/data-model.md',IA:'docs/interfaces/interface-agent-team.md',PO:'docs/interfaces/plugin-service-onboarding.md',RB:'docs/operations/runbook-ocr.md',TS:'docs/testing/testing-strategy.md',
+ DM:'docs/data-model/data-model.md',IA:'docs/interfaces/interface-agent-team.md',PO:'docs/interfaces/plugin-service-onboarding.md',CG:'docs/interfaces/compose-guide-graphrag.md',RB:'docs/operations/runbook-ocr.md',TS:'docs/testing/testing-strategy.md',
  A1:'spec/A1-contract-and-interfaces.md',IX:'docs/README.md'};
-const DNAME={AR:'架構說明',RS:'責任分界',TM:'威脅模型',AM:'成品管理系統設計說明',QA:'成品管理系統主管問答',CA:'成品改為部件組合的影響盤點',DM:'資料模型',IA:'與 Agent 團隊的介面',PO:'自架加工服務接入指南',RB:'OCR 服務營運手冊',TS:'測試策略',A1:'共用契約與介面規範（A1）',IX:'文件索引'};
+const DNAME={AR:'架構說明',RS:'責任分界',TM:'威脅模型',AM:'成品管理系統設計說明',QA:'成品管理系統主管問答',CA:'成品改為部件組合的影響盤點',DM:'資料模型',IA:'與 Agent 團隊的介面',PO:'自架加工服務接入指南',CG:'Compose 教學（GraphRAG 例子）',RB:'OCR 服務營運手冊',TS:'測試策略',A1:'共用契約與介面規範（A1）',IX:'文件索引'};
 const DN={}; for(const a in DP)DN[DP[a]]=DNAME[a];
 /* docs/README.md 的六個分類，加上 docs 之外的共用契約與索引本身 */
 const CATS=[['architecture','架構','架構圖、威脅模型、責任分界'],['data-model','資料模型','資料模型與 ER 圖'],['artifact','成品','成品的交付、存放、取用'],['interfaces','給其他團隊的介面','依讀者選一份'],
@@ -1044,7 +1044,7 @@ const DREF={
  consumerTeam:[['AR','1-系統情境c4-第-1-層'],['IA','31-要成為可取用的對象需要三件事'],['IA','第-3-項開通流程']],
  user:[['AR','1-系統情境c4-第-1-層']],
  svcOwner:[['RS','1-三個角色'],['RS','2-責任表'],['RS','3-沒有人負責或無法指派的缺口'],['PO','1-這份指南在講什麼']],
- pluginSvc:[['PO','4-步驟二用範本啟動服務'],['PO','5-協定'],['TM','2-信任邊界'],['TM','3-威脅清單'],['AR','3-資料流與信任邊界']],
+ pluginSvc:[['PO','4-步驟二用範本啟動服務'],['PO','5-協定'],['TM','2-信任邊界'],['TM','3-威脅清單'],['AR','3-資料流與信任邊界'],['CG','4-第二步寫-compose']],
  svcModel:[['TM','t4-服務把內容送往平台未核准的-model'],['TM','t5-服務留存記錄或轉用收到的內容'],['TM','t17-送往服務的內容沒有依內容的把關'],['AR','3-資料流與信任邊界']],
  agent:[['IA','1-這份文件在講什麼'],['IA','2-範圍與責任分界'],['IA','6-移交給貴團隊的義務'],['IA','7-未決事項']],
  apps:[['AR','1-系統情境c4-第-1-層'],['A1','7-access-layer-介面']],
@@ -1064,7 +1064,7 @@ const DREF={
  accessLog:[['AM','54-取用紀錄'],['AM','79-取用紀錄誰能讀保留多久'],['IA','54-每次取用都會被記錄'],['AR','2-容器c4-第-2-層']],
  upload:[['AR','41-pipeline-服務'],['AR','已知落差現行程式與設計原則不一致之處']],
  review:[['A1','4-審核疊加層'],['AR','41-pipeline-服務']],
- publish:[['AM','3-交付介面寫入側'],['AM','4-系統內部的資料管理'],['CA','23-版本current快照清除撤回抹除'],['A1','6-artifact-與發佈'],['AR','41-pipeline-服務']],
+ publish:[['AM','3-交付介面寫入側'],['AM','4-系統內部的資料管理'],['CA','23-版本current快照清除撤回抹除'],['A1','6-artifact-與發佈'],['AR','41-pipeline-服務'],['CG','6-第四步自己先檢查'],['CG','7-發佈之後存成什麼樣']],
  withdraw:[['AM','45-撤回如何生效'],['AM','76-撤回的傳播方式'],['A1','16-state']],
  builtin:[['AR','43-extract-階段'],['A1','5-pipeline-plugin-介面'],['TS','6-新增或修改一個-plugin-時要加的檢查']],
  runtime:[['AR','41-pipeline-服務'],['A1','54-處理單位與執行'],['DM','61-處理單位'],['DM','64-待處理完成失敗']],
@@ -1078,12 +1078,12 @@ const DREF={
  densify:[['AR','43-extract-階段'],['A1','55-各階段的補充'],['A1','108-原子事實08-draft']],
  cluster:[['A1','55-各階段的補充'],['A1','2-type-registry']],
  synth:[['A1','55-各階段的補充'],['A1','2-type-registry']],
- compose:[['AM','33-四種型別的部件各交什麼'],['CA','21-宣告'],['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位'],['AM','36-宣告成品']],
+ compose:[['AM','33-四種型別的部件各交什麼'],['CA','21-宣告'],['AM','32-data-owner-為什麼不需要也不能自己連線'],['AM','34-平台補上的必備欄位'],['AM','36-宣告成品'],['CG','4-第二步寫-compose'],['CG','5-第三步接上連結']],
  p1:[['AM','35-發佈前檢查什麼不合格會怎樣']],
  p2:[['AM','42-同一份快照']],
  p3:[['A1','6-artifact-與發佈'],['AM','43-三個儲存各放什麼怎麼命名']],
  p4:[['AM','43-三個儲存各放什麼怎麼命名'],['CA','22-儲存與命名'],['AM','35-發佈前檢查什麼不合格會怎樣']],
- pRef:[['CA','24-部件間引用'],['AM','104-部件間引用在新增讀取更新刪除時的行為'],['AM','35-發佈前檢查什麼不合格會怎樣'],['TM','t25-部件間引用透露已撤回項目的存在']],
+ pRef:[['CA','24-部件間引用'],['AM','104-部件間引用在新增讀取更新刪除時的行為'],['AM','35-發佈前檢查什麼不合格會怎樣'],['TM','t25-部件間引用透露已撤回項目的存在'],['CG','5-第三步接上連結']],
  p5:[['AM','46-發佈中途失敗'],['AM','77-發佈跨三個儲存不是原子操作']],
  p6:[['AM','41-版本與-current'],['AM','44-舊版保留與清除'],['A1','6-artifact-與發佈']],
  p7:[['AM','8-設計中不合理或不連貫的地方'],['AM','710-其他建議納入的題目']],
@@ -1091,7 +1091,7 @@ const DREF={
  fTable:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異'],['AM','74-固定操作夠不夠用']],
  fFiles:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異']],
  fGraph:[['AM','11-四種基本型別三個儲存成品是它們的組合'],['AM','103-每種型別的部件的差異']],
- fCompose:[['CA','11-例子一個-graphrag-成品內容全為虛構'],['CA','2-修訂後的模型草案'],['CA','24-部件間引用'],['CA','5-待需求方確認的問題'],['AM','104-部件間引用在新增讀取更新刪除時的行為'],['AM','10-一份成品多個部件怎麼新增讀取更新刪除crud-對照']],
+ fCompose:[['CA','11-例子一個-graphrag-成品內容全為虛構'],['CA','2-修訂後的模型草案'],['CA','24-部件間引用'],['CA','5-待需求方確認的問題'],['AM','104-部件間引用在新增讀取更新刪除時的行為'],['AM','10-一份成品多個部件怎麼新增讀取更新刪除crud-對照'],['CG','1-你要做出什麼'],['CG','3-第一步設計部件'],['CG','8-取用方怎麼用']],
  aOps:[['AM','51-固定操作'],['CA','25-取用介面'],['IA','42-現在已實作的操作'],['IA','43-提案中的操作提案待確認'],['A1','73-操作']],
  a1:[['AM','52-把關順序'],['IA','3-身分與授權'],['IA','52-不洩漏項目是否存在已實作'],['A1','72-請求']],
  a2:[['IA','53-版本'],['AM','41-版本與-current']],
