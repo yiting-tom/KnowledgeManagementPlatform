@@ -1,6 +1,6 @@
 ## Why
 
-貼圖的表格現在由視覺 model 轉成 JSON（D140 第 4 點）。一張表一次 model 呼叫，大表格會被 `max_tokens` 截斷，model 也會抄錯字；底色另外用影像取樣，格線數目和 model 回答的列欄數對不上時就整張不取。表格結構辨識是有專用模型的問題：結構由 TableFormer 判定，文字由 OCR 讀出，框線與底色由 OpenCV 從影像取得，整個過程不需要生成式 model，較快，文字也不會被改寫。81.18 的 `~/ke-docling` 已有 docling 2.155、TableFormer 與版面模型，不需要另外下載。
+貼圖的表格現在由視覺 model 轉成 JSON（D140 第 4 點）。一張表一次 model 呼叫，大表格會被 `max_tokens` 截斷，model 也會抄錯字；底色另外用影像取樣，格線數目和 model 回答的列欄數對不上時就整張不取。表格結構辨識是有專用模型的問題：結構由 TableFormer 判定，文字由 OCR 讀出，框線與底色由 OpenCV 從影像取得，整個過程不需要生成式 model，較快，文字也不會被改寫。`<OCR_HOST>` 的 `~/ke-docling` 已有 docling 2.155、TableFormer 與版面模型，不需要另外下載。
 
 ## What Changes
 

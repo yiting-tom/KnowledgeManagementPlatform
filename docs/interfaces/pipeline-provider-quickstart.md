@@ -29,10 +29,20 @@ uv run python samples/graphrag/e2e_service.py clean  # 刪掉示範的資料
 2. 建 data project `graphrag-svc-demo`，把三個服務註冊給它。
 3. 上傳 `sample-01.pptx`、`sample-02.pptx`。
 4. 評估 Dagster 的觸發用 sensor，執行它請求的 asset，直到沒有請求。
-5. 發佈三份成品：`graphrag-svc-demo/graphrag`（5 個部件）、`graphrag-svc-demo/okf`（4 個）、`graphrag-svc-demo/aas`（4 個）。
-6. 以 MCP 客戶端啟動 `kmp_platform.mcp_server`，三份成品各查一輪。
+5. 發佈五份成品：`graphrag-svc-demo/graphrag`（5 個部件）、`okf`（4 個）、`aas`（4 個）、`naive-rag`（1 個）、`hybrid-rag`（2 個）。
+6. 以 MCP 客戶端啟動 `kmp_platform.mcp_server`，GraphRAG、OKF、AAS 三份成品各查一輪。
+
+Naive RAG 與 Hybrid Search RAG 的三種查法（`keyword`、`vector`、`hybrid`）要另外執行 `uv run python samples/graphrag/rag.py service --fake`。說明見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。
 
 結束時停掉三個服務、移除註冊。成品與 data project 留著，`clean` 才刪。
+
+要在 Dagster 介面上看結果時，改用 `keep`：
+
+1. 照第 2.3 節設定 `DAGSTER_HOME`、`KMP_PLUGINS`、`KMP_DAGSTER_PROJECTS=graphrag-svc-demo`，啟動 `dagster dev`。
+2. 執行 `uv run python samples/graphrag/e2e_service.py keep`。執行紀錄寫進 `DAGSTER_HOME` 的 instance。三個服務與註冊在腳本結束後留著。
+3. 在介面上按 Reload definitions。Lineage 頁出現三個服務型 Compose 的 asset，Runs 頁有 10 次執行。
+
+要停掉時，`kill` 腳本印出的三個 pid，再對每個服務執行 `python -m kmp_dagster remove <名稱>`。註冊留著時，`tests/test_services.py` 的 `test_service_dagster_publish_mcp` 會失敗（`name_taken`），因為它要註冊同名的服務。介面各頁的意義見 `slides-developer.html` 的「Dagster」一節。
 
 實際輸出（節錄，2026-12-10，三個服務都註冊時的一次執行）：
 
@@ -181,6 +191,8 @@ from kmp_platform import artifact, control
 from samples.graphrag.e2e_service import PARTS
 control.init(); print(artifact.publish_parts('my-project', 'my-project/graphrag', PARTS))"
 ```
+
+有設定 `KMP_EMBED_URL` 時，`publish_parts` 為每個 retrieval 部件建 dense 向量，並記下 model。這些部件可以用 MCP `search` 的 `mode=vector` 或 `mode=hybrid` 查。沒有設定時只能用預設的 `mode=keyword`。
 
 MCP 客戶端的設定與工具見 [`graphrag-end-to-end.md`](graphrag-end-to-end.md) 第 2 節。
 

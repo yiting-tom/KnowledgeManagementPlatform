@@ -1,7 +1,7 @@
 """OCR 服務 /table 的範圍裁切（deploy/ocr/server.py 的 trim）[D149]。
 
 trim 只用 numpy；服務的其他相依套件（cv2、rapidocr、docling）在這裡以空的模組代替，不載入模型。
-範圍是版面模型在 81.18 上對 samples/table-shots/ 實際框出的範圍（tests/conformance/table_shots.py 改動前的紀錄）。
+範圍是版面模型在 <OCR_HOST> 上對 samples/table-shots/ 實際框出的範圍（tests/conformance/table_shots.py 改動前的紀錄）。
 """
 import importlib.util
 import sys

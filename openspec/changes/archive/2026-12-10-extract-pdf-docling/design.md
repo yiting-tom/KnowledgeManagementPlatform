@@ -4,7 +4,7 @@ Extract 的 plugin 以 type 串接（D118），只讀共用層（D130）。pptx 
 
 現在每個 `input_types` 含 `core/source@1` 的 plugin 都會收到每一份來源；框架沒有「哪個 plugin 處理哪種格式」的概念。上傳 PDF 時 `render` 把它當 pptx 存檔交給 LibreOffice、`pptx` 用 python-pptx 開啟，兩者都失敗，文件停在 Extract。`core/source@1` 的 payload 有 `filename`，沒有媒體類型。
 
-PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 docling 2.155.0（`~/kmp-ocr/.venv`：版面模型 heron、TableFormer、RapidOCR、pypdfium2 5.15、opencv），OCR 服務的 `/table` 已用它（D143）。Plugin 在本機的隔離環境執行，模型一律在 81.18 上跑，所以 PDF 的版面分析要經服務。（2026-12-09 加註：D176 已拿掉 plugin 的隔離行程，內建 plugin 在平台行程內執行；「模型一律在 81.18」不受影響，本設計的結論不變。）
+PDF 只有字元與座標，沒有段落、表格、閱讀順序。`<OCR_HOST>` 上有 docling 2.155.0（`~/kmp-ocr/.venv`：版面模型 heron、TableFormer、RapidOCR、pypdfium2 5.15、opencv），OCR 服務的 `/table` 已用它（D143）。Plugin 在本機的隔離環境執行，模型一律在 `<OCR_HOST>` 上跑，所以 PDF 的版面分析要經服務。（2026-12-09 加註：D176 已拿掉 plugin 的隔離行程，內建 plugin 在平台行程內執行；「模型一律在 `<OCR_HOST>`」不受影響，本設計的結論不變。）
 
 ## Goals / Non-Goals
 
@@ -40,7 +40,7 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 ### 3. 服務介面：`POST /document`，一次一頁
 選項：(a) 整份 PDF 一次送出；(b) plugin 切成單頁 PDF，一頁一次。
 
-採 (b)。整份送出時，一份 200 頁的掃描檔要數十分鐘，超過 gateway 的單次逾時（600 秒），而且一頁失敗整份重來。一頁一次：每次呼叫的時間有上限（試驗最慢的一頁 34 秒，是在 81.18 滿載時，見「試驗結果」），失敗只影響那一頁，快取以頁為單位。試驗中整份與逐頁的結果完全相同（docling 的版面分析本來就逐頁做）。
+採 (b)。整份送出時，一份 200 頁的掃描檔要數十分鐘，超過 gateway 的單次逾時（600 秒），而且一頁失敗整份重來。一頁一次：每次呼叫的時間有上限（試驗最慢的一頁 34 秒，是在 `<OCR_HOST>` 滿載時，見「試驗結果」），失敗只影響那一頁，快取以頁為單位。試驗中整份與逐頁的結果完全相同（docling 的版面分析本來就逐頁做）。
 
 - 請求：body 是單頁 PDF 的位元組，`Content-Type: application/pdf`，`X-Engine: docling-2.155.0`。
 - 快取鍵：gateway 既有的（引擎、內容雜湊、端點）。pypdfium2 每次存檔會寫入隨機的 `/ID`，試驗中同一頁切兩次只有 `/ID` 不同；plugin 存檔後把 `/ID` 的十六進位字元換成 0（長度不變，xref 位移不受影響），同一頁的位元組因此穩定。
@@ -127,14 +127,14 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 ## 考慮過、不採用的方案
 
 - **只用 pypdfium2 取文字，不用 docling**：拿得到字與座標，但段落、閱讀順序、雙欄、表格的列欄與合併格、頁首頁尾都要自己寫版面分析，品質不會比版面模型好，也處理不了掃描頁。
-- **docling 直接在 plugin 內執行**：違反「模型一律在 81.18」，plugin 的隔離環境也要裝 torch（數 GB；D176 之後是平台行程的環境）。
+- **docling 直接在 plugin 內執行**：違反「模型一律在 `<OCR_HOST>`」，plugin 的隔離環境也要裝 torch（數 GB；D176 之後是平台行程的環境）。
 - **另開一個 PDF 服務**：多一個行程、一個位址、一份環境；docling 與模型已經在 OCR 服務裡（D143 第 3 點的理由相同）。
 - **頁面影像由服務回傳**：多傳數百 KB／頁，plugin 本來就有 pypdfium2。
-- **其他解析器（MinerU、marker 等）**：不安裝新套件；docling 已在 81.18。
+- **其他解析器（MinerU、marker 等）**：不安裝新套件；docling 已在 `<OCR_HOST>`。
 
-## 試驗結果（81.18，`~/kmp-pdf-trial/`，2026-12-07）
+## 試驗結果（`<OCR_HOST>`，`~/kmp-pdf-trial/`，2026-12-07）
 
-樣本 `samples/sample-pdf-01.pdf`（5 頁，LibreOffice 由 flat ODT 轉出）與掃描版 `sample-pdf-01-scan.pdf`（每頁 150 dpi 影像，無文字層）。答案在 `sample-pdf-01.expected.json`。環境 `~/kmp-ocr/.venv`（docling 2.155.0），`OMP_NUM_THREADS=8`；試驗期間 81.18 有其他工作，load average 27–124（32 核），耗時以範圍表示，括號內是 load average 超過 100 時的一次。比對程式只比較 JSON，不呼叫 model。
+樣本 `samples/sample-pdf-01.pdf`（5 頁，LibreOffice 由 flat ODT 轉出）與掃描版 `sample-pdf-01-scan.pdf`（每頁 150 dpi 影像，無文字層）。答案在 `sample-pdf-01.expected.json`。環境 `~/kmp-ocr/.venv`（docling 2.155.0），`OMP_NUM_THREADS=8`；試驗期間 `<OCR_HOST>` 有其他工作，load average 27–124（32 核），耗時以範圍表示，括號內是 load average 超過 100 時的一次。比對程式只比較 JSON，不呼叫 model。
 
 | 項目 | 文字版（逐頁，不開 OCR） | 掃描版（逐頁，開 OCR） |
 |---|---|---|
@@ -159,7 +159,7 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 - [實際文件的版面比合成樣本複雜（多欄混排、跨欄標題、側欄、浮動圖框）] → 第二階段以 conformance 腳本逐項核對樣本；之後有可分享的合成樣本再加頁。docling 的閱讀順序錯時，整頁解讀仍看得到頁面影像。
 - [表頭的跨列格被判成單格] → 文字仍在，`header_rows` 由連續的表頭列決定；Densify 的「同上」處理不到這一格。
 - [掃描頁慢（一般 2–17 秒一頁，滿載時 34 秒），整份文件逐頁序列化] → 100 頁的掃描檔約 10–30 分鐘；結果依頁快取，重跑不再付出。吞吐不夠時服務改成多行程。
-- [服務常駐記憶體增加約 1–2 GB] → converter 延後載入；81.18 有 1 TB。
+- [服務常駐記憶體增加約 1–2 GB] → converter 延後載入；`<OCR_HOST>` 有 1 TB。
 - [以副檔名分派] → 見第 2 點的 ponytail。
 - [文字層亂碼的判斷只看 U+FFFD 與私用區] → 字型對應錯誤但仍是合法字元的情況偵測不到；之後可比對 OCR 結果。
 - [pdfium 不是 thread-safe] → 第一版部署時，服務的文字層讀取（開檔、轉圖、畫面比較）在鎖外，docling 的轉換在鎖內；兩個 `/document` 同時進來時，正式服務在 libpdfium.so 裡 segfault，整個 OCR 服務消失，pptx 的 `/ocr`、`/table` 也跟著失敗（2026-12-08，兩次）。修法：
@@ -172,7 +172,7 @@ PDF 只有字元與座標，沒有段落、表格、閱讀順序。81.18 上有 
 
 ## Migration Plan
 
-1. 81.18 更新 OCR 服務（加 `/document`），重啟；`/ocr`、`/table` 的回傳不變，既有快取有效。
+1. `<OCR_HOST>` 更新 OCR 服務（加 `/document`），重啟；`/ocr`、`/table` 的回傳不變，既有快取有效。
 2. 平台加 `formats` 與 `ctx.ocr.document`；`render`、`pptx` 的 manifest 加 `formats: ["pptx"]` 並升版（輸入指紋改變，已處理的 pptx 會重跑一次，結果相同、走快取）。
 3. 安裝 `core.extract.pdf`。回復：移除這個 plugin；`formats` 對 pptx 沒有行為上的影響。
 

@@ -14,7 +14,7 @@
 4. [`packages/kmp-service/README.md`](../packages/kmp-service/README.md)：服務範本要改哪些檔。
 5. [interfaces/plugin-service-onboarding.md](interfaces/plugin-service-onboarding.md)：服務與註冊的規則、平台檢查什麼。
 6. [interfaces/compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md)：用四種型別的部件寫 Compose。
-7. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)、[interfaces/okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md)：三份實跑的成品。
+7. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)、[interfaces/okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md)、[interfaces/naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md)：五份實跑的成品。
 8. 查細節時：[architecture/responsibilities.md](architecture/responsibilities.md)、A1 第 3、5 節。
 
 **取用方**（用 agent 讀成品）：
@@ -22,7 +22,8 @@
 1. 根目錄 `README.md` 的「平台核心」。
 2. [interfaces/interface-agent-team.md](interfaces/interface-agent-team.md)：身分、grant、可用的操作、義務。
 3. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)：怎麼接 MCP 客戶端。
-4. 查細節時：[artifact/artifact-management.md](artifact/artifact-management.md) 第 10 節（每種型別能怎麼查）、A1 第 7 節（envelope）。
+4. [interfaces/naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md)：`search` 的三種 mode（`keyword`、`vector`、`hybrid`）。
+5. 查細節時：[artifact/artifact-management.md](artifact/artifact-management.md) 第 10 節（每種型別能怎麼查）、A1 第 7 節（envelope）。
 
 **平台開發者**：
 
@@ -127,6 +128,7 @@
 | [compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md) | 給 pipeline 提供者：以平台實跑的 GraphRAG 為例，用四種型別的部件寫 Compose |
 | [graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md) | 平台上實跑的 GraphRAG：樣本 → pipeline → 五個部件 → 經 MCP server 查詢；怎麼跑、怎麼接 MCP 客戶端、限制 |
 | [okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md) | 平台上實跑的另外兩份成品：OKF 與 AAS，各 4 個部件 |
+| [naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md) | 平台上實跑的 Naive RAG（1 個部件）與 Hybrid Search RAG（2 個部件）；MCP `search` 的三種 mode 與比較結果 |
 | [interface-agent-team.md](interfaces/interface-agent-team.md) | 給取用方（Agent 系統開發團隊）：身分、grant、操作、義務（草稿，尚未經雙方確認） |
 
 ### pipeline/

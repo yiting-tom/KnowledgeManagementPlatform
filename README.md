@@ -12,11 +12,13 @@
 6. 取用方的 agent 用 MCP 取用成品（D179）。
 7. Grant、發佈把關、取用紀錄之後再做。
 
-現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
+現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
 
 - grant 的簽核與撤銷、發佈把關與審核、取用紀錄、撤回過濾。
 - 快照與同一 project 的成品一起換版、部件的宣告表。
-- 服務的身分驗證、部件的語意向量。
+- 服務的身分驗證。
+
+向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。
 
 範圍：agent 由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由 grant 決定（D177）。內建 plugin 在平台行程內執行，不以隔離為設計目標，由平台團隊審核（D176）。其他團隊的 plugin 各自架服務（D156）。
 
@@ -26,8 +28,8 @@
 
 | 你是 | 依序讀 |
 |---|---|
-| pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 7. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md) |
-| 取用方 | 1. 本頁「平台核心」 2. [`docs/interfaces/interface-agent-team.md`](docs/interfaces/interface-agent-team.md) 3. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)（怎麼接 MCP 客戶端） 4. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 第 10 節（每種型別能怎麼查） |
+| pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 7. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md)、[`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md) |
+| 取用方 | 1. 本頁「平台核心」 2. [`docs/interfaces/interface-agent-team.md`](docs/interfaces/interface-agent-team.md) 3. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)（怎麼接 MCP 客戶端） 4. [`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md)（`search` 的三種 mode） 5. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 第 10 節（每種型別能怎麼查） |
 | 平台開發者 | 1. 本頁 2. [`slides-developer.html`](slides-developer.html)（pipeline 怎麼開發、資料實際怎麼存） 3. [`design-notes.html`](design-notes.html)：先看名詞對照與決策索引 4. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 5. [`docs/architecture/README.md`](docs/architecture/README.md)，再開 [`explorer.html`](docs/architecture/explorer.html) 6. [`docs/data-model/data-model.md`](docs/data-model/data-model.md) 7. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 8. `openspec/changes/` 中進行中的變更 |
 | 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html) |
 
@@ -90,8 +92,8 @@ KMP_DRIVER=<module>:<factory> uv run pytest tests/acceptance -m m1   # 對真實
 docker compose -f deploy/compose.yaml up -d      # PostgreSQL :55432、MinIO :59000、Milvus :19530，只綁本機
 export KMP_GATEWAY_URL=https://<LiteLLM 的位址>   # 不含 /v1
 export KMP_GATEWAY_KEY=<key>                     # 只放環境變數，不要寫進檔案
-export KMP_OCR_URL=http://192.168.81.18:8765     # OCR 服務，見 docs/operations/runbook-ocr.md
-export KMP_EMBED_URL=http://192.168.81.18:8766   # embedding 服務；不設定時檢索只用 BM25
+export KMP_OCR_URL=http://<OCR_HOST>:8765     # OCR 服務，見 docs/operations/runbook-ocr.md
+export KMP_EMBED_URL=http://<OCR_HOST>:8766   # embedding 服務；不設定時檢索只用 BM25
 KMP_DRIVER=kmp_platform.driver:make uv run pytest -m m1 -s
 docker compose -f deploy/compose.yaml down -v    # 清除，含資料
 ```

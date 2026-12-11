@@ -31,7 +31,7 @@ from rapidocr import RapidOCR
 ENGINE = f"rapidocr-{version('rapidocr')}"  # 名稱帶版本：換引擎或升版時，gateway 的快取與 plugin 的設定都會跟著換
 TABLE_ENGINE = f"docling-tableformer-{version('docling')}-trim1"  # 字尾：/table 的後處理改變時加一，gateway 不會拿到舊的快取；plugin 的 engine 要一起改 [D149]
 DOCUMENT_ENGINE = f"docling-{version('docling')}"
-MODELS = Path.home() / "ke-docling" / "models"  # 版面模型與 TableFormer；81.x 沒有對外網路，不下載
+MODELS = Path.home() / "ke-docling" / "models"  # 版面模型與 TableFormer；內部主機沒有對外網路，不下載
 _ocr, _lock = RapidOCR(), threading.Lock()  # ponytail: 一次辨識一張；吞吐不夠時改成多個行程
 _docling, _table_lock, _pdf = None, threading.Lock(), {}  # /document 的 converter：{是否 OCR: converter}。docling 與 pdfium 一律在 _table_lock 內
 

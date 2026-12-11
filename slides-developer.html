@@ -66,6 +66,7 @@
   .cols.c3 { grid-template-columns: repeat(3, 1fr); }
   .cols.w { grid-template-columns: 1.35fr 1fr; }
   .cols.n { grid-template-columns: 1fr 1.35fr; }
+  .cols.s { grid-template-columns: 1.9fr 1fr; }
   .cols > div { min-width: 0; }
   table.d { border-collapse: collapse; font-size: .56em; width: 100%; }
   table.d th, table.d td { border-bottom: 1px solid var(--line); padding: .28em .55em; text-align: left; vertical-align: top; }
@@ -95,13 +96,21 @@
   ol.steps li code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .86em; overflow-wrap: anywhere; }
   ol.steps li b { font-weight: 650; }
 
+  /* 擷圖：框與編號以圖的百分比定位 */
+  .shot { position: relative; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; vertical-align: top; }
+  .shot img { display: block; max-width: 100%; max-height: 64vh; width: auto; height: auto; }
+  .shot .mk { position: absolute; border: 2.5px solid var(--acc2); border-radius: 5px; }
+  .shot .mk::before { content: attr(data-no); position: absolute; left: -.7em; top: -.7em; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--acc2); color: #fff; font: 700 13px/1.4em system-ui,sans-serif; text-align: center; }
+  .no { display: inline-block; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--acc2); color: #fff; font-weight: 700; font-size: .9em; line-height: 1.4em; text-align: center; margin-right: .4em; font-style: normal; }
+  .card .no { font-size: .85em; }
+
   /* 講者備忘：按 N 切換 */
   aside.notes { display: none; position: absolute; left: 6vw; right: 6vw; bottom: 5vh; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--acc2); border-radius: 8px; padding: .7em 1em; font-size: .62em; color: var(--fg); box-shadow: 0 4px 20px rgba(0,0,0,.12); z-index: 5; }
   aside.notes::before { content: "講者備忘"; display: block; color: var(--acc2); font-weight: 650; margin-bottom: .2em; }
   body.notes aside.notes { display: block; }
   .hint { position: fixed; left: 1.2vw; bottom: 1vh; font-size: 11px; color: var(--mute); opacity: .6; }
 
-  @media (max-width: 800px) { .map { display: none; } html { scroll-snap-type: none; } section { height: auto; min-height: 100vh; } .cols, .cols.c3, .cols.w, .cols.n { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) { .map { display: none; } html { scroll-snap-type: none; } section { height: auto; min-height: 100vh; } .cols, .cols.c3, .cols.w, .cols.n, .cols.s { grid-template-columns: 1fr; } }
   @media print { html { scroll-snap-type: none; } section { page-break-after: always; } @page { size: 16in 9in; margin: 0; } .hint { display: none; } }
 </style>
 </head>
@@ -129,10 +138,11 @@
     <div><b>2 Pipeline</b>階段、Dagster、服務協定</div><i>→</i>
     <div><b>3 四種型別</b>存在哪、怎麼查</div><i>→</i>
     <div><b>4 開發步驟</b>從範本到查詢</div><i>→</i>
-    <div><b>5 三份成品</b>GraphRAG、OKF、AAS</div><i>→</i>
-    <div><b>6 查詢與限制</b>一次查詢落到哪</div>
+    <div><b>5 五份成品</b>GraphRAG、OKF、AAS、兩種 RAG</div><i>→</i>
+    <div><b>6 Dagster</b>從介面到儲存</div><i>→</i>
+    <div><b>7 查詢與限制</b>一次查詢落到哪</div>
   </div>
-  <p class="cap">投影片裡的資料、程式與指令都取自 repo 與本機示範的實際執行。示範的 data project 是 <code>graphrag-demo</code>。內容是合成樣本。按 N 看講者備忘。</p>
+  <p class="cap">投影片裡的資料、程式與指令都取自 repo 與本機示範的實際執行。示範的 data project 是 <code>graphrag-demo</code>，第 6 段是 <code>graphrag-svc-demo</code>。內容是合成樣本。按 N 看講者備忘。</p>
   <aside class="notes">這份給要寫 pipeline 的工程師。路線是 top-down：先看整條路，再看 pipeline 怎麼跑、四種型別存在哪，接著是開發步驟，然後用同一個版型看 GraphRAG、OKF、AAS 三份成品，最後追一次查詢到資料庫，並照實列出限制。所有資料塊都來自本機的 graphrag-demo，指令與程式都是 repo 裡的真實檔案。</aside>
 </section>
 
@@ -225,18 +235,19 @@
 </section>
 
 <section data-sec="0">
-  <h2>這份投影片由上往下走：先看整條路，再看三份成品，最後追一次查詢到資料庫</h2>
+  <h2>這份投影片由上往下走：先看整條路，再看五份成品，接著從 Dagster 介面走到儲存，最後追一次查詢到資料庫</h2>
   <table class="d big">
     <tr><th>段落</th><th>回答的問題</th><th>張</th></tr>
     <tr><td><b>1 全貌</b></td><td>整條路長什麼樣？誰負責哪一段？</td><td>1–4</td></tr>
     <tr><td><b>2 Pipeline</b></td><td>資料經過哪些階段？Dagster 怎麼排？服務收發什麼？</td><td>5–9</td></tr>
     <tr><td><b>3 四種型別</b></td><td>每種型別存在哪個儲存？共同欄位是什麼？成品怎麼登記？</td><td>10–12</td></tr>
     <tr><td><b>4 開發步驟</b></td><td>從範本到被 MCP 查到要做哪幾步？Compose 回傳什麼？</td><td>13–16</td></tr>
-    <tr><td><b>5 三份成品</b></td><td>GraphRAG、OKF、AAS 各用哪些部件？資料庫裡長什麼樣？怎麼查？</td><td>17–31</td></tr>
-    <tr><td><b>6 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>32–36</td></tr>
+    <tr><td><b>5 五份成品</b></td><td>GraphRAG、OKF、AAS 各用哪些部件？資料庫裡長什麼樣？怎麼查？兩種 RAG 的三種查法差在哪？</td><td>17–34</td></tr>
+    <tr><td><b>6 Dagster</b></td><td>Dagster 介面上的每個畫面對到哪個平台概念？一次執行寫進哪張表？</td><td>35–41</td></tr>
+    <tr><td><b>7 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>42–46</td></tr>
   </table>
-  <p class="cap">三份成品用同一個版型：部件圖 → Compose 規則 → 資料庫裡的內容 → 一次查詢。</p>
-  <aside class="notes">第 5 段最長。GraphRAG、OKF、AAS 各五張，版型相同，方便對照：先看部件與連結，再看 Compose 的規則與真實程式，接著看資料庫裡的實際內容，最後是一次 MCP 查詢的請求與回傳。</aside>
+  <p class="cap">GraphRAG、OKF、AAS 用同一個版型：部件圖 → Compose 規則 → 資料庫裡的內容 → 一次查詢。Naive RAG 與 Hybrid Search RAG 用三張：部件清單 → 資料庫裡的內容 → 三種查法的比較。</p>
+  <aside class="notes">第 5 段最長。GraphRAG、OKF、AAS 各五張，版型相同，方便對照：先看部件與連結，再看 Compose 的規則與真實程式，接著看資料庫裡的實際內容，最後是一次 MCP 查詢的請求與回傳。之後三張是 Naive RAG 與 Hybrid Search RAG：它們沒有新的 Compose，重點是向量與三種查法。</aside>
 </section>
 
 <!-- ============ 2 Pipeline ============ -->
@@ -368,21 +379,21 @@
       <div class="lbl">實際的 materialize 清單 · <span>e2e_service.py</span></div>
       <table class="d">
         <tr><th>asset</th><th>分割</th><th>狀態</th><th>outputs</th></tr>
-        <tr><td class="m">extract/core_extract_pptx</td><td class="m">graphrag-svc-demo/v_6012bb4c81b5</td><td>ok</td><td>85</td></tr>
-        <tr><td class="m">extract/core_extract_pptx</td><td class="m">graphrag-svc-demo/v_43feba537134</td><td>ok</td><td>253</td></tr>
-        <tr><td class="m">extract/core_extract_blocks</td><td class="m">graphrag-svc-demo/v_6012bb4c81b5</td><td>ok</td><td>4</td></tr>
-        <tr><td class="m">extract/core_extract_blocks</td><td class="m">graphrag-svc-demo/v_43feba537134</td><td>ok</td><td>40</td></tr>
-        <tr><td class="m">densify/core_densify_basic</td><td class="m">graphrag-svc-demo/v_6012bb4c81b5</td><td>ok</td><td>9</td></tr>
-        <tr><td class="m">densify/core_densify_basic</td><td class="m">graphrag-svc-demo/v_43feba537134</td><td>ok</td><td>10</td></tr>
+        <tr><td class="m">extract/core_extract_pptx</td><td class="m">graphrag-svc-demo/v_5e35d80a63bb</td><td>ok</td><td>85</td></tr>
+        <tr><td class="m">extract/core_extract_pptx</td><td class="m">graphrag-svc-demo/v_9a771682f59a</td><td>ok</td><td>253</td></tr>
+        <tr><td class="m">extract/core_extract_blocks</td><td class="m">graphrag-svc-demo/v_5e35d80a63bb</td><td>ok</td><td>4</td></tr>
+        <tr><td class="m">extract/core_extract_blocks</td><td class="m">graphrag-svc-demo/v_9a771682f59a</td><td>ok</td><td>40</td></tr>
+        <tr><td class="m">densify/core_densify_basic</td><td class="m">graphrag-svc-demo/v_5e35d80a63bb</td><td>ok</td><td>9</td></tr>
+        <tr><td class="m">densify/core_densify_basic</td><td class="m">graphrag-svc-demo/v_9a771682f59a</td><td>ok</td><td>10</td></tr>
         <tr><td class="m">compose/core_compose_chunks</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>19</td></tr>
         <tr class="hl"><td class="m">compose/graphrag_compose_aas</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>214</td></tr>
         <tr class="hl"><td class="m">compose/graphrag_compose_graphrag</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>103</td></tr>
         <tr class="hl"><td class="m">compose/graphrag_compose_okf</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>ok</td><td>169</td></tr>
       </table>
-      <p class="note">共 10 次執行，2.5 秒。底色三列是服務型的 asset：Dagster 送 <code>POST /run</code> 給提供者的服務。</p>
+      <p class="note">共 10 次執行，4.0 秒。底色三列是服務型的 asset：Dagster 送 <code>POST /run</code> 給提供者的服務。</p>
     </div>
   </div>
-  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py</code> 的 [4] 段（跑完已用 <code>clean</code> 清掉 graphrag-svc-demo）。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py keep</code> 的 [4] 段（2026-12-11）。這 10 次執行在 Dagster 介面上的樣子見第 35–38 張。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
   <aside class="notes">右邊是 e2e_service.py 實際的 materialize 清單。兩份來源各跑一次 Extract 與 Densify，Compose 以整個 project 為一格。底色三列的 Compose 是提供者的服務，不是內建 plugin，Dagster 的 asset 以 kinds 標成 service。服務不在線時 kmp_trigger 不送它的執行，回來之後沒提交的格會再送一次。</aside>
 </section>
 
@@ -1314,9 +1325,338 @@ meta  content: {key, part: "search", refs: [{"key": "tool/EX-05.md", "part": "bu
   <aside class="notes">以文字檢索時 EX-05 排在 EX-06 前面，原因同 OKF：BM25 把代號拆開。沿 refs 到外殼，往外走兩步得到子模型與元素，共 55 筆點與邊。第 4 步的 before_w41 是另一個已知缺陷：名稱取自那一行的開頭，沒有說明是什麼量，上一行才寫「CP yield (%) by tool」，context 欄只帶頁標題。</aside>
 </section>
 
-<!-- ============ 6 查詢、對照、限制 ============ -->
+<!-- ============ 5b Naive RAG 與 Hybrid Search RAG ============ -->
 
 <section data-sec="7">
+  <h2>Naive RAG 與 Hybrid Search RAG 不寫新的 Compose，只宣告部件清單，向量由平台在發佈時建</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">部件清單 · <span>samples/graphrag/e2e.py</span></div>
+<pre class="code">NAIVE_PARTS = [{"name": "chunks", "type": "retrieval", "composer": "core.compose.chunks"}]  <i># 每頁一段；只用向量查</i>
+HYBRID_PARTS = NAIVE_PARTS + [{"name": "sources", "type": "files", "composer": "core.compose.graphrag"}]</pre>
+      <table class="d" style="margin-top:.6em">
+        <tr><th>成品</th><th>部件</th><th>型別</th><th>筆數</th><th>內容</th></tr>
+        <tr><td><code>naive-rag</code></td><td><code>chunks</code></td><td>retrieval</td><td>19 段</td><td>頁的文字加 dense 向量</td></tr>
+        <tr><td><code>hybrid-rag</code></td><td><code>chunks</code></td><td>retrieval</td><td>19 段</td><td>同上，查時可合併關鍵字與向量</td></tr>
+        <tr><td><code>hybrid-rag</code></td><td><code>sources</code></td><td>files</td><td>2 個檔</td><td>每份來源文件一個 <code>&lt;來源 id&gt;.md</code></td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em">服務加 Dagster 的路徑用同一份清單。<code>core.compose.graphrag</code> 換成服務 <code>graphrag.compose.graphrag</code>。</p>
+    </div>
+    <div>
+      <div class="lbl">發佈時平台多做的事 · <span>artifact.publish_parts</span></div>
+<pre class="code">items = [item(project, key, r) for r in chosen[p["name"]]]
+model[p["name"]] = gateway.embed_model() if p["type"] == "retrieval" and items else None
+vectors = gateway.embed(project, model[p["name"]], [i["payload"]["text"] for i in items]) if model[p["name"]] else None
+formats.write(p["type"], loc[p["name"]], items, dense=vectors)
+<i># 之後把 model 記進 control.artifact_part_versions.embed_model</i></pre>
+      <ol class="steps" style="margin-top:.6em">
+        <li><b>選紀錄</b><span>取 composer 的現行紀錄，變成 item</span></li>
+        <li><b>建向量</b><span>有 <code>KMP_EMBED_URL</code> 時，每段呼叫一次 Embedding 服務</span></li>
+        <li><b>寫入</b><span>一個 collection：BM25 稀疏向量加 dense 向量</span></li>
+        <li><b>記 model</b><span>查詢時用同一個 model 轉換問句</span></li>
+      </ol>
+    </div>
+  </div>
+  <p class="src">程式：<code>samples/graphrag/e2e.py</code>、<code>packages/kmp-platform/src/kmp_platform/artifact.py</code> 的 <code>publish_parts</code>。決策 D180。</p>
+  <aside class="notes">兩份成品沒有新的 plugin。chunks 取內建切塊 core.compose.chunks 的輸出，sources 取 GraphRAG 的 Compose 已經寫好的來源檔。向量不是 Compose 的工作，是平台在發佈時做的。GraphRAG、OKF、AAS 的檢索部件也照同一個規則：有設定 KMP_EMBED_URL 時就會有向量。代價是 chunks 沒有 refs 指到 sources，代理要從 locators 的來源 id 組出檔名。</aside>
+</section>
+
+<section data-sec="7">
+  <h2>chunks 是一個 Milvus collection，比 passages 多一個 dense 欄位，model 記在 control 的部件表</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">naive-rag 的 chunks · <span>collection dp_3591cf44de95_2f7b7d21a6（19 列）</span></div>
+<pre class="code">id          p_3591cf44de95/a-b5d6e3f9
+text        後續行動
+            項目: O-ring 更換週期由 6 個月縮短為 4 個月 | …
+            項目: 壓力上限警報由 85 調整為 80 mTorr | 負責單位: 製程課 | …
+<em>dense       1024 維：[-0.028, -0.031, -0.028, 0.026, -0.015, -0.063, …]</em>
+lineage_ids [p_3591cf44de95/a-b5d6e3f9, v_25bcdd02a30c/u-48cc8b97, …]（6 個）
+meta        {"envelope": {…, content{text, unit}, locators:
+              [{"kind": "slide", "page": 9, "source": "v_25bcdd02a30c"}]}, …}</pre>
+      <div class="lbl" style="margin-top:.6em">索引 · <span>describe_index</span></div>
+<pre class="code">sparse  SPARSE_INVERTED_INDEX  metric BM25   <i># 由 text 算出</i>
+<em>dense   AUTOINDEX              metric IP     # 向量已正規化，內積即 cosine</em></pre>
+    </div>
+    <div>
+      <div class="lbl">control.artifact_part_versions · <span>PostgreSQL</span></div>
+      <table class="d">
+        <tr><th>name</th><th>part</th><th>location</th><th>embed_model</th></tr>
+        <tr class="hl"><td class="m">graphrag-demo/naive-rag</td><td class="m">chunks</td><td class="m">dp_3591cf44de95_2f7b7d21a6</td><td class="m">bge-m3</td></tr>
+        <tr class="hl"><td class="m">graphrag-demo/hybrid-rag</td><td class="m">chunks</td><td class="m">dp_3591cf44de95_1da1364181</td><td class="m">bge-m3</td></tr>
+        <tr><td class="m">graphrag-demo/hybrid-rag</td><td class="m">sources</td><td class="m">dp-3591cf44de95/artifacts/5360ba01db</td><td class="m">（空）</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.7em">hybrid-rag 的 sources · <span>MinIO dp-3591cf44de95/artifacts/5360ba01db/</span></div>
+<pre class="code">index.json             39501
+v_25bcdd02a30c.md       2341   <i># sample-01</i>
+v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
+      <div class="card hi" style="margin-top:.6em"><b>bge-m3 向量</b>內部主機上的 Embedding 服務產生向量。collection 的 <code>dense</code> 是 1024 維</div>
+    </div>
+  </div>
+  <p class="src">資料：以 <code>kmp_platform.config.milvus()</code>、<code>pg()</code>、<code>s3()</code> 查 <code>describe_collection</code>、<code>query</code>、<code>artifact_part_versions</code>、<code>list_objects</code>（graphrag-demo，2026-12-11.1）。</p>
+  <aside class="notes">與第 20 張的 passages 比，chunks 多了 dense 欄位與它的索引，其餘欄位相同。兩份成品的 chunks 是同一批紀錄，各寫一個 collection。第二次寫入的向量來自 project 的快取。embed_model 為空的部件沒有向量，MCP 會拒絕用 vector 或 hybrid 查它。</aside>
+</section>
+
+<section data-sec="7">
+  <h2>同一個問題用三種 mode 查：keyword 與 hybrid 把答案頁排第一，vector 把它排第三</h2>
+<pre class="code"><b>&gt;&gt;&gt; search</b> {"artifact": "graphrag-demo/hybrid-rag", "part": "chunks", "text": "壓力上限警報要調成多少？", "top_k": 3, "mode": "keyword" | "vector" | "hybrid"}</pre>
+  <table class="d big">
+    <tr><th>名次</th><th>keyword（BM25）</th><th>vector（bge-m3，內積）</th><th>hybrid（RRF 合併）</th></tr>
+    <tr><td>1</td><td class="hl" style="background:var(--soft)">5.9934 sample-01 第 9 頁 後續行動</td><td>0.6346 sample-01 第 6 頁 監控系統畫面</td><td style="background:var(--soft)">0.0323 sample-01 第 9 頁 後續行動</td></tr>
+    <tr><td>2</td><td>4.8193 sample-01 第 5 頁 異常處理流程</td><td>0.6031 sample-01 第 5 頁 異常處理流程</td><td>0.0323 sample-01 第 5 頁 異常處理流程</td></tr>
+    <tr><td>3</td><td>3.8245 sample-01 第 2 頁 摘要</td><td style="background:var(--soft)">0.5894 sample-01 第 9 頁 後續行動</td><td>0.0320 sample-01 第 6 頁 監控系統畫面</td></tr>
+  </table>
+  <div class="cols">
+    <div class="cards">
+      <div class="card hi"><b>預設不變</b>不給 <code>mode</code> 時是 <code>keyword</code>。<code>naive-rag</code> 不給 mode 得到與左欄相同的三筆</div>
+      <div class="card hi"><b>沒有向量的部件</b><code>graphrag/passages</code> 以 vector 查：<code>bad_request: 部件 passages 發佈時沒有建向量，只能用 mode=keyword</code></div>
+    </div>
+    <div class="cards">
+      <div class="card hi"><b>讀整份文件</b>命中段落的 <code>locators[0].source</code> 是 <code>v_25bcdd02a30c</code> → <code>read</code> <code>sources</code> 的 <code>v_25bcdd02a30c.md</code>（1277 字）</div>
+      <div class="card wb"><b>不能推論整體品質</b>這是一個問題、19 筆資料的結果。三種 mode 的前 3 名都來自 sample-01</div>
+    </div>
+  </div>
+  <p class="src">資料：設定 <code>KMP_EMBED_URL</code> 後執行 <code>uv run python samples/graphrag/rag.py</code> 的輸出（2026-12-11，bge-m3）。服務加 Dagster 的路徑（<code>graphrag-svc-demo</code>）用 bge-m3 查得相同的名次與分數。答案在 sample-01 第 9 頁「壓力上限警報由 85 調整為 80 mTorr」。</p>
+  <aside class="notes">三種 mode 的分數尺度不同，不能互相比較。hybrid 兩邊各取 top_k 乘 4 筆，用 Milvus 的 RRFRanker 依名次合併，和 access.query 的混合檢索相同。問句的向量由 MCP server 呼叫 Embedding 服務取得，用部件上記的 model。服務回報的 model 不同時回傳錯誤，所以用假向量發佈的部件不會被真的 bge-m3 誤查。</aside>
+</section>
+
+<!-- ============ 6 Dagster：從介面到底層 ============ -->
+
+<section data-sec="8">
+  <h2>Lineage 頁：一個 plugin 是一個 asset，依階段分組，服務型的標成 service</h2>
+  <div class="cols s">
+    <div>
+      <div class="shot"><img src="docs/assets/dagster/lineage.png" alt="Dagster 的 Global asset lineage 頁：acquire、extract、densify、compose 四組，共 8 個 asset">
+        <span class="mk" data-no="1" style="left:.5%;top:29%;width:17.2%;height:32%"></span>
+        <span class="mk" data-no="2" style="left:21.5%;top:29%;width:56.8%;height:32%"></span>
+        <span class="mk" data-no="3" style="left:82.8%;top:11%;width:15.9%;height:63.5%"></span>
+        <span class="mk" data-no="4" style="left:22.6%;top:46.6%;width:15.2%;height:3.6%"></span>
+      </div>
+    </div>
+    <div class="cards">
+      <div class="card"><i class="no">1</i><b>acquire（虛線）</b><code>core_acquire_upload</code>。上傳由平台的 API 做，Dagster 不執行它<small>程式裡是 <code>dg.AssetSpec</code>，只用來畫圖</small></div>
+      <div class="card"><i class="no">2</i><b>extract、densify</b>三個內建 plugin，標 Python。它們在平台的行程裡執行</div>
+      <div class="card wb"><i class="no">3</i><b>compose 的三個 service</b>提供者的服務 <code>graphrag.compose.okf</code>、<code>.graphrag</code>、<code>.aas</code>。第四個 <code>core_compose_chunks</code> 是內建</div>
+      <div class="card"><i class="no">4</i><b>Partitions 列</b>extract 是 66% filled，compose 是 33% filled。下一張說明</div>
+      <p class="note">asset 是 Dagster 管理的一份資料產物。這裡一個 asset 對應一個 plugin。asset key 是 <code>[&lt;階段&gt;, &lt;名稱的 . 換成 _&gt;]</code>。</p>
+    </div>
+  </div>
+  <p class="src">擷圖：<code>dagster dev</code>（1.13.32）的 Lineage 頁，已按 Expand all groups，收起左側導覽（2026-12-11）。服務註冊之後按 Reload definitions，三個 service 才出現。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
+  <aside class="notes">這一節從 Dagster 介面往下走到儲存。Lineage 頁是全貌：四組對應四個階段，箭頭只是畫圖用的上游關係，真正決定要不要執行的是平台的 plan。三個標 service 的 asset 來自 control.services 的註冊。e2e_service.py 預設結束時會移除註冊，所以要用 keep 跑，再重新載入定義，才看得到它們。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>分割是「project／處理單位」：Extract 每份文件一格，Compose 整個 project 一格</h2>
+  <div class="cols s">
+    <div>
+      <div class="shot"><img src="docs/assets/dagster/partition.png" alt="graphrag_compose_graphrag 的 Partitions 頁：三個分割，選取 p_cd6b2b572ce7，下方是 materialization 的 metadata">
+        <span class="mk" data-no="1" style="left:.3%;top:28.5%;width:25%;height:16%"></span>
+        <span class="mk" data-no="2" style="left:77.8%;top:15%;width:21.8%;height:5%"></span>
+        <span class="mk" data-no="3" style="left:44.3%;top:35.5%;width:6.4%;height:5%"></span>
+        <span class="mk" data-no="4" style="left:26.3%;top:51.3%;width:73%;height:37.2%"></span>
+      </div>
+      <table class="d" style="margin-top:.6em">
+        <tr><th>分割鍵</th><th>處理單位</th><th>執行的 asset</th></tr>
+        <tr><td class="m">graphrag-svc-demo/v_5e35d80a63bb</td><td>sample-01.pptx 的來源版本</td><td>extract 2 個、densify 1 個</td></tr>
+        <tr><td class="m">graphrag-svc-demo/v_9a771682f59a</td><td>sample-02.pptx 的來源版本</td><td>extract 2 個、densify 1 個</td></tr>
+        <tr class="hl"><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td><td>整個 project</td><td>compose 4 個</td></tr>
+      </table>
+    </div>
+    <div class="cards">
+      <div class="card"><i class="no">1</i><b>三個分割</b>所有 asset 共用一個動態分割 <code>kmp_units</code>。sensor 遇到新的處理單位時加入</div>
+      <div class="card"><i class="no">2</i><b>1 格有、2 格缺</b>Compose 的單位是 project，兩個文件格不在平台的 plan 裡，所以一直是 Missing</div>
+      <div class="card"><i class="no">3</i><b>Run</b>這一格由 run <code>7bd4c2e3</code> 產生。第 37、38 張看它</div>
+      <div class="card hi"><i class="no">4</i><b>metadata</b>平台的 <code>run_unit</code> 回傳的七個值。<code>outputs 103</code> 是提交的紀錄筆數</div>
+      <p class="note">分割（partition）：Dagster 把一個 asset 切成多格，每格各自 materialize。materialize：執行一格並記下結果。8 個 asset × 3 格，這次執行了 10 格。</p>
+    </div>
+  </div>
+  <p class="src">擷圖：asset <code>compose/graphrag_compose_graphrag</code> 的 Partitions 頁。來源版本與檔名的對應：<code>dp_cd6b2b572ce7.records</code> 中 <code>core.acquire.upload</code> 的兩筆。</p>
+  <aside class="notes">分割鍵是平台組的：project 名稱加處理單位 id。document 單位是來源版本 v_，project 單位是 p_ 加 project 的 key。lineage 頁的 66% 與 33% 就是這裡的格數：extract 3 格有 2 格，compose 3 格有 1 格。acquire 沒有分割的計算，所以沒有百分比。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>Runs 頁：一次示範是 10 次執行，每次只跑一個 asset 的一格</h2>
+  <div class="cols s">
+    <div>
+      <div class="shot"><img src="docs/assets/dagster/runs.png" alt="Dagster 的 Runs 頁：10 次執行，都成功">
+        <span class="mk" data-no="1" style="left:4.6%;top:19.5%;width:29%;height:79.5%"></span>
+        <span class="mk" data-no="2" style="left:39.5%;top:16.8%;width:13.2%;height:80%"></span>
+        <span class="mk" data-no="3" style="left:67.3%;top:16.8%;width:10.4%;height:80%"></span>
+      </div>
+    </div>
+    <div>
+      <table class="d">
+        <tr><th>run</th><th>asset</th><th>處理單位</th><th>outputs</th></tr>
+        <tr><td class="m">61be69da</td><td class="m">extract/core_extract_pptx</td><td class="m">v_5e35…</td><td>85</td></tr>
+        <tr><td class="m">d11c9a70</td><td class="m">extract/core_extract_pptx</td><td class="m">v_9a77…</td><td>253</td></tr>
+        <tr><td class="m">ac1239a2</td><td class="m">extract/core_extract_blocks</td><td class="m">v_5e35…</td><td>4</td></tr>
+        <tr><td class="m">b59d1a33</td><td class="m">extract/core_extract_blocks</td><td class="m">v_9a77…</td><td>40</td></tr>
+        <tr><td class="m">eb15e27f</td><td class="m">densify/core_densify_basic</td><td class="m">v_5e35…</td><td>9</td></tr>
+        <tr><td class="m">a8e4e0ec</td><td class="m">densify/core_densify_basic</td><td class="m">v_9a77…</td><td>10</td></tr>
+        <tr><td class="m">f7a1151e</td><td class="m">compose/core_compose_chunks</td><td class="m">p_cd6b…</td><td>19</td></tr>
+        <tr><td class="m">55ea257c</td><td class="m">compose/graphrag_compose_aas</td><td class="m">p_cd6b…</td><td>214</td></tr>
+        <tr class="hl"><td class="m">7bd4c2e3</td><td class="m">compose/graphrag_compose_graphrag</td><td class="m">p_cd6b…</td><td>103</td></tr>
+        <tr><td class="m">e31b6f12</td><td class="m">compose/graphrag_compose_okf</td><td class="m">p_cd6b…</td><td>169</td></tr>
+      </table>
+      <div class="cards" style="margin-top:.5em">
+        <div class="card"><i class="no">1</i><b>partition 標籤</b>每次執行帶一個分割鍵</div>
+        <div class="card wb"><i class="no">2</i><i class="no">3</i><b>示範腳本的痕跡</b><code>e2e_service.py</code> 在自己的行程裡評估 sensor，再以 <code>dg.materialize</code> 執行。所以 Target 是 <code>__ephemeral_asset_job__</code>，Launched by 是 Manually launched</div>
+      </div>
+    </div>
+  </div>
+  <p class="src">擷圖：Runs 頁（新的在上）。右表的 asset 取自 GraphQL <code>runsOrError</code> 的 <code>stepKeysToExecute</code>，outputs 取自腳本的 [4] 段。10 次共 4.0 秒。由 daemon 執行 <code>kmp_trigger</code> 時的畫面沒有擷取。</p>
+  <aside class="notes">一次執行就是一個 asset 的一格，所以 2 份文件乘 3 個文件階段的 asset 是 6 次，加上 project 格的 4 個 Compose 是 10 次。正式使用時 kmp_trigger 由 dagster dev 的 daemon 每 30 秒評估，Launched by 會是 sensor。這次沒有用 daemon 跑，所以沒有那個畫面。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>一次執行的事件紀錄：STEP_START 到 STEP_SUCCESS 之間，平台送 POST /run 並提交 103 筆</h2>
+  <div class="cols">
+    <div>
+      <div class="shot"><img src="docs/assets/dagster/run-events.png" alt="run 7bd4c2e3 的事件紀錄：RUN_START 到 RUN_SUCCESS">
+        <span class="mk" data-no="1" style="left:33.4%;top:3.6%;width:46.4%;height:3.6%"></span>
+        <span class="mk" data-no="2" style="left:21.2%;top:14%;width:73.6%;height:7.8%"></span>
+        <span class="mk" data-no="3" style="left:21.2%;top:63%;width:73.6%;height:19.3%"></span>
+        <span class="mk" data-no="4" style="left:21.2%;top:83.3%;width:56%;height:3%"></span>
+      </div>
+    </div>
+    <div>
+      <table class="d">
+        <tr><th>標記</th><th>事件</th><th>平台在做什麼</th></tr>
+        <tr><td><i class="no">1</i></td><td>標題列</td><td>這一格：分割 <code>graphrag-svc-demo/p_cd6b2b572ce7</code>，asset <code>compose/graphrag_compose_graphrag</code></td></tr>
+        <tr><td><i class="no">2</i></td><td class="m">ENGINE_EVENT</td><td>Dagster 為這次執行起一個行程（pid 22401）</td></tr>
+        <tr><td></td><td class="m">STEP_START</td><td>asset 函式以 <code>split</code> 把分割鍵拆成 project 與單位</td></tr>
+        <tr class="hl"><td></td><td><i>（Dagster 看不到）</i></td><td><code>run_unit</code> 送 <code>POST /run</code> 給 <code>127.0.0.1:8091</code> 的服務，驗證回應，提交紀錄</td></tr>
+        <tr><td><i class="no">3</i></td><td class="m">ASSET_MATERIALIZATION</td><td>metadata 是 <code>run_unit</code> 的回傳值</td></tr>
+        <tr><td><i class="no">4</i></td><td class="m">STEP_SUCCESS</td><td>249 ms。整個 run 約 0.3 秒</td></tr>
+      </table>
+<pre class="code" style="margin-top:.6em"><i># kmp_dagster/__init__.py 的 asset 函式（節錄）</i>
+project, unit = split(context.partition_key)
+res = pipeline.run_unit(project, name, unit)
+meta = {"project": project} | {k: res[k] for k in
+  ("plugin", "stage", "unit", "status", "outputs", "checks")}
+if res["status"] != "ok":
+    raise dg.Failure(description=f"{name} {unit}：<i>check code</i>")
+return dg.MaterializeResult(metadata=meta)</pre>
+    </div>
+  </div>
+  <p class="src">擷圖：run <code>7bd4c2e3</code> 的頁面。上方的標題列與下方的事件表是同一頁的兩塊，中間的時間軸已裁掉。服務的位址取自 <code>control.services</code>。</p>
+  <aside class="notes">事件表裡只看到 Dagster 的事件。POST /run、驗證、提交都發生在 STEP_START 與 STEP_OUTPUT 之間，Dagster 看不到細節，只拿到 run_unit 的回傳值。metadata 刻意只放名稱、狀態與筆數，不放內容。失敗時 description 只放 check 的 code。stdout 與 stderr 的分頁沒有擷取。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>這次執行只寫 PostgreSQL：data project 的 schema 多了 103 筆紀錄與一列執行狀態</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">執行狀態 · <span>schema dp_cd6b2b572ce7</span></div>
+<pre class="code">select plugin, unit, stage, status, jsonb_array_length(checks)
+from dp_cd6b2b572ce7.runs where plugin = 'graphrag.compose.graphrag';
+<b>graphrag.compose.graphrag | p_cd6b2b572ce7 | compose | ok | 0</b></pre>
+      <div class="lbl" style="margin-top:.6em">提交的紀錄 · <span>依 type 計數</span></div>
+<pre class="code">select doc->>'type', count(*) from dp_cd6b2b572ce7.records
+where plugin = 'graphrag.compose.graphrag' group by 1;
+<b>core/graph.edge@0 43 · core/row@0 28 · core/graph.node@0 18
+core/chunk@0 12 · core/file@0 2</b>        <i># 合計 103</i></pre>
+      <table class="d" style="margin-top:.5em">
+        <tr><th>id</th><th>type</th><th>key 或 path</th></tr>
+        <tr><td class="m">p_cd6b2b572ce7/a-d96eee83</td><td class="m">core/graph.node@0</td><td class="m">doc:v_5e35d80a63bb</td></tr>
+        <tr><td class="m">p_cd6b2b572ce7/a-8691ab1e</td><td class="m">core/graph.edge@0</td><td class="m">alarm:ALM-2031 → parameter:CH_PRESS</td></tr>
+        <tr><td class="m">p_cd6b2b572ce7/a-e943f318</td><td class="m">core/row@0</td><td class="m">v_5e35d80a63bb/p4/r1</td></tr>
+        <tr><td class="m">p_cd6b2b572ce7/a-34b0c7c8</td><td class="m">core/chunk@0</td><td class="m">community:v_5e35d80a63bb/p4</td></tr>
+        <tr><td class="m">p_cd6b2b572ce7/a-b9488f29</td><td class="m">core/file@0</td><td class="m">v_5e35d80a63bb.md</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="lbl">同一個 project 的其他位置 · <span>這次執行有沒有寫</span></div>
+      <table class="d">
+        <tr><th>位置</th><th>內容</th><th>誰寫的</th><th>這次</th></tr>
+        <tr class="hl"><td class="m">dp_cd6b2b572ce7.records</td><td>908 筆，12 組 plugin × 單位</td><td>每次執行的提交</td><td>103 筆</td></tr>
+        <tr class="hl"><td class="m">dp_cd6b2b572ce7.runs</td><td>12 列</td><td>每次執行，加上上傳</td><td>1 列</td></tr>
+        <tr><td class="m">dp_cd6b2b572ce7.call_cache</td><td>68 列</td><td>發佈時 Embedding 呼叫的快取</td><td>沒有</td></tr>
+        <tr><td class="m">MinIO dp-cd6b2b572ce7/sources/</td><td>2 個 pptx</td><td>上傳</td><td>沒有</td></tr>
+        <tr><td class="m">MinIO dp-cd6b2b572ce7/assets/</td><td>21 個檔</td><td><code>core.extract.pptx</code> 以 <code>ctx.blob.put</code> 寫的 PNG</td><td>沒有</td></tr>
+        <tr><td>Milvus</td><td>6 個 collection</td><td>發佈時才建（下一張）</td><td>沒有</td></tr>
+      </table>
+      <div class="card hi" style="margin-top:.6em"><b>12 列對 10 次執行</b>runs 表多出兩列 <code>core.acquire.upload</code>。上傳由平台的 API 做，不是 Dagster 的執行</div>
+      <div class="card" style="margin-top:.4em"><b>Dagster 自己的紀錄</b>run 與事件存在 <code>$DAGSTER_HOME/history/</code> 的 SQLite。平台的 plan 不讀它</div>
+    </div>
+  </div>
+  <p class="src">資料：2026-12-11 以 <code>psql</code> 查 <code>dp_cd6b2b572ce7</code>，以 <code>kmp_platform.config.s3()</code> 列出 bucket <code>dp-cd6b2b572ce7</code>。<code>cd6b2b572ce7</code> 是 <code>control.data_projects</code> 中 graphrag-svc-demo 的 key。</p>
+  <aside class="notes">Compose 的執行只把紀錄寫進 data project 的工作區，也就是 PostgreSQL 的 records 與 runs。MinIO 的 sources 是上傳寫的，assets 是 Extract 寫的圖，都不是這次執行。call_cache 的 68 列是發佈時建向量的快取：communities 12、passages 19、OKF search 18、AAS descriptions 19，合計 68。chunks 與 passages 的文字相同，所以用快取。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>Dagster 之後：發佈把紀錄寫成部件，MCP 依登記找到部件的位置</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">發佈 · <span>不是 Dagster 的 asset，Lineage 與 Runs 頁都沒有它</span></div>
+<pre class="code">registry.publish_parts("graphrag-svc-demo", "graphrag-svc-demo/graphrag", PARTS)
+<b>→ 2026-12-11.1</b></pre>
+      <div class="lbl" style="margin-top:.6em">control.artifact_part_versions · <span>graphrag-svc-demo/graphrag@2026-12-11.1</span></div>
+      <table class="d">
+        <tr><th>part</th><th>type</th><th>location</th><th>embed_model</th></tr>
+        <tr><td class="m">attributes</td><td class="m">rdb</td><td class="m">dp_cd6b2b572ce7_d533377b0e</td><td class="m"></td></tr>
+        <tr><td class="m">communities</td><td class="m">retrieval</td><td class="m">dp_cd6b2b572ce7_8074ec8250</td><td class="m">bge-m3</td></tr>
+        <tr><td class="m">entities</td><td class="m">graph</td><td class="m">dp_cd6b2b572ce7_5ca5df602d</td><td class="m"></td></tr>
+        <tr class="hl"><td class="m">passages</td><td class="m">retrieval</td><td class="m">dp_cd6b2b572ce7_233ea99e75</td><td class="m">bge-m3</td></tr>
+        <tr><td class="m">sources</td><td class="m">files</td><td class="m">dp-cd6b2b572ce7/artifacts/9f9b331a61</td><td class="m"></td></tr>
+      </table>
+      <table class="d" style="margin-top:.5em">
+        <tr><th>儲存</th><th>五份成品的部件</th><th>例</th></tr>
+        <tr><td>PostgreSQL</td><td>6 個 schema（rdb 3、graph 3）</td><td class="m">entities：nodes、edges、items 三張表</td></tr>
+        <tr><td>Milvus</td><td>6 個 collection（retrieval）</td><td class="m">passages：19 筆，dense 1024 維</td></tr>
+        <tr><td>MinIO</td><td>4 個前綴（files）</td><td class="m">sources：index.json、兩個 .md</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="lbl">取用方經 MCP 查詢 · <span>kmp_platform.mcp_server，stdio</span></div>
+<pre class="code"><b>&gt;&gt;&gt; search</b> {"artifact": "graphrag-svc-demo/graphrag", "part": "passages",
+            "text": "壓力上限警報要調成多少？", "mode": "vector"}
+  1. score 0.6346  v_5e35d80a63bb 第 6 頁  監控系統畫面
+  2. score 0.6031  v_5e35d80a63bb 第 5 頁  異常處理流程
+  3. score 0.5894  v_5e35d80a63bb 第 9 頁  後續行動
+  <i>…共 5 筆</i>
+
+<b>&gt;&gt;&gt; select</b> {"artifact": "graphrag-svc-demo/graphrag", "part": "attributes",
+            "table": "tbl_55a617ae", "where": [["h_1efbb1", "contains", "LT-"]], "limit": 3}
+  {"status": "ok", "next_offset": 3}
+  LT-24107 88.5% · LT-24122 95.8% · LT-24150 96.9%   <i># 第 4 頁的批號表</i></pre>
+      <div class="cards" style="margin-top:.6em">
+        <div class="card hi"><b>真實向量</b>五份成品的 6 個檢索部件都記 <code>embed_model = bge-m3</code>。向量由內部主機上的 Embedding 服務產生</div>
+        <div class="card hi"><b>三種 mode 的比較</b><code>hybrid-rag</code> 的 keyword、vector、hybrid 前 3 名與 graphrag-demo 相同，分數也相同</div>
+      </div>
+    </div>
+  </div>
+  <p class="src">資料：<code>e2e_service.py keep</code> 的 [5]、[6] 段，<code>rag.tour_rag("graphrag-svc-demo")</code> 的輸出，<code>artifact.parts</code> 與 <code>formats.describe</code>（2026-12-11）。成品留在資料庫：graphrag、okf、aas、naive-rag、hybrid-rag，都是 2026-12-11.1。</p>
+  <aside class="notes">發佈是 Dagster 之外的一步，現在由 Python 呼叫 artifact.publish_parts。它讀 records 的現行紀錄，依部件清單分給部件，各寫進一個位置，再把位置登記到 control 的三張表。MCP 每次查詢先讀登記表，再到位置查。graphrag-demo 的 passages 沒有向量，以 vector 查會回錯誤。這個 project 發佈時有設定 Embedding，所以 passages 也有向量。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>從介面到底層的對照：每個 Dagster 畫面對到平台的一個概念與一個儲存位置</h2>
+  <table class="d big">
+    <tr><th>Dagster 介面</th><th>平台的概念</th><th>儲存位置</th><th>這次的實例</th></tr>
+    <tr><td>Lineage 的群組</td><td>階段</td><td><code>records.stage</code>、<code>runs.stage</code></td><td class="m">compose</td></tr>
+    <tr><td>asset（標 service）</td><td>plugin（註冊的服務）</td><td><code>control.services</code> 一列</td><td class="m">compose/graphrag_compose_graphrag → graphrag.compose.graphrag</td></tr>
+    <tr><td>acquire（虛線）</td><td>上傳</td><td>MinIO <code>dp-&lt;key&gt;/sources/</code>、runs 的 upload 列</td><td class="m">sources/v_5e35d80a63bb</td></tr>
+    <tr><td>分割</td><td>data project ＋ 處理單位</td><td>schema <code>dp_&lt;key&gt;</code>，<code>unit</code> 欄</td><td class="m">graphrag-svc-demo/p_cd6b2b572ce7</td></tr>
+    <tr class="hl"><td>一次 run</td><td>一次 <code>run_unit</code></td><td><code>dp_&lt;key&gt;.runs</code> 一列</td><td class="m">7bd4c2e3 → (graphrag.compose.graphrag, p_cd6b2b572ce7, ok)</td></tr>
+    <tr class="hl"><td>metadata 的 outputs</td><td>提交的紀錄</td><td><code>dp_&lt;key&gt;.records</code></td><td class="m">103 筆</td></tr>
+    <tr><td>run 的事件紀錄</td><td>Dagster 自己的紀錄</td><td><code>$DAGSTER_HOME/history/</code></td><td class="m">runs/7bd4c2e3-….db</td></tr>
+    <tr><td><i>（不在介面上）</i></td><td>發佈：成品、版本、部件</td><td><code>control.artifact*</code> 三張表</td><td class="m">graphrag-svc-demo/graphrag@2026-12-11.1</td></tr>
+    <tr><td><i>（不在介面上）</i></td><td>部件的位置</td><td>PostgreSQL schema、Milvus collection、MinIO 前綴</td><td class="m">dp_cd6b2b572ce7_233ea99e75（passages）</td></tr>
+  </table>
+  <div class="cols" style="margin-top:.4em">
+    <pre class="code sm">DAGSTER_HOME=$HOME/.kmp-dagster KMP_EMBED_URL=… \
+  uv run python samples/graphrag/e2e_service.py keep   <i># 留下三個服務與註冊</i>
+<i># 介面上按 Reload definitions，就是這一節的畫面</i></pre>
+    <p class="note">要自己看時，照 <code>pipeline-provider-quickstart.md</code> 第 1 節的 <code>keep</code> 步驟。<code>KMP_DAGSTER_PROJECTS=graphrag-svc-demo</code>。停掉時 <code>kill</code> 腳本印出的三個 pid，再對每個服務執行 <code>python -m kmp_dagster remove &lt;名稱&gt;</code>。</p>
+  </div>
+  <p class="src">最後兩列不在 Dagster 介面上：發佈與 MCP 都在 Dagster 之外。第 42 張起追一次 MCP 查詢到 SQL。</p>
+  <aside class="notes">讀介面的順序與儲存的層次一一對應：群組是階段，asset 是 plugin，分割是 project 加單位，run 是一次 run_unit，metadata 是提交的筆數。Dagster 只排程與呈現，紀錄的真本在 data project 的 schema。發佈與查詢不經過 Dagster。下一段從 MCP 的一次查詢往下追到 SQL。</aside>
+</section>
+
+<!-- ============ 7 查詢、對照、限制 ============ -->
+
+<section data-sec="9">
   <h2>MCP 收到請求後先讀登記表，把「成品名＋部件名」換成一個位置</h2>
   <div class="cols">
     <div>
@@ -1354,7 +1694,7 @@ formats.select("dp_3591cf44de95_35be22b487", request, hidden=())</pre>
   <aside class="notes">每一次工具呼叫都先做這兩句查詢。沒有給版本時跟 current，給了「名稱@版本」就鎖定。只有一個該型別的部件時 part 可以省略。部件的型別與查法不合時回 isError，文字以 bad_request 開頭。這裡沒有任何權限檢查：MCP server 直接讀登記與儲存，所以只供本機示範。</aside>
 </section>
 
-<section data-sec="7">
+<section data-sec="9">
   <h2>位置確定後平台對 PostgreSQL 下一句 SQL，結果補上成品資訊就是回傳的 envelope</h2>
   <div class="cols n">
     <div>
@@ -1404,7 +1744,7 @@ order by i.rid limit 4 offset 0</pre>
   <aside class="notes">表名與欄名都以位置的實際欄位驗證，值一律以參數帶入。欄加 c_ 前綴，因為欄名可能與 items 的欄同名。hidden 目前固定為空，所以撤回過濾的條件永遠成立。envelope 的 artifact 欄是 mcp_server 補上的：名稱、解析到的版本、部件。</aside>
 </section>
 
-<section data-sec="7">
+<section data-sec="9">
   <h2>三份成品用同樣的四種型別，差在主體與典型的查法</h2>
   <table class="d big">
     <tr><th></th><th>GraphRAG</th><th>OKF</th><th>AAS</th></tr>
@@ -1421,7 +1761,7 @@ order by i.rid limit 4 offset 0</pre>
   <aside class="notes">三份成品來自同樣的 19 筆頁單元。平台不認識 GraphRAG、OKF、AAS 這些名字，也不做樣板：每份成品就是一份部件清單。差別在於 Compose 怎麼把頁單元排成部件，以及取用方先從哪個部件進入。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="10">
   <h2>平台這一側：整條路跑得通，但權限、發佈與版本的規則都還沒做</h2>
   <div class="cols">
     <div class="cards">
@@ -1432,7 +1772,7 @@ order by i.rid limit 4 offset 0</pre>
     <div class="cards">
       <div class="card todo"><b>發佈是人工步驟</b>沒有發佈指令，用 Python 呼叫 <code>artifact.publish_parts</code><small>發佈不在 Dagster 裡（run-on-dagster 的設計）</small></div>
       <div class="card todo"><b>服務沒有身分驗證，也沒有加密</b>平台無法確認回應來自註冊的服務。註冊也沒有權限檢查</div>
-      <div class="card todo"><b>沒有語意搜尋</b>檢索索引只建 BM25，沒有建向量索引</div>
+      <div class="card todo"><b>向量只手動驗證過一次</b>兩條路徑都用 bge-m3 跑過（2026-12-11）。自動測試只用假向量</div>
     </div>
   </div>
   <p class="lg"><span class="k ds"></span>未實作</p>
@@ -1440,7 +1780,7 @@ order by i.rid limit 4 offset 0</pre>
   <aside class="notes">示範證明了這條路走得通：服務、註冊、Dagster、發佈、三個儲存、MCP。但正式取用必須先有 grant 與取用紀錄，撤回過濾要接上 hidden，發佈要有指令與宣告表。服務的身分驗證也要在服務出現在其他主機之前補上。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="10">
   <h2>內容這一側：實體與摘要都是規則式，兩種格式還沒有對照官方規格驗證</h2>
   <div class="cols">
     <div class="cards">
@@ -1464,7 +1804,7 @@ order by i.rid limit 4 offset 0</pre>
 <div class="hint">← → 換頁 · N 講者備忘</div>
 <script>
   // 頁碼與段落導覽
-  const SECS = ['全貌', 'Pipeline', '型別', '開發', 'GraphRAG', 'OKF', 'AAS', '查詢與對照', '限制'];
+  const SECS = ['全貌', 'Pipeline', '型別', '開發', 'GraphRAG', 'OKF', 'AAS', 'RAG', 'Dagster', '查詢與對照', '限制'];
   const slides = [...document.querySelectorAll('section')];
   slides.forEach((s, i) => {
     s.dataset.n = i + 1; s.dataset.t = slides.length;

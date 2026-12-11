@@ -2,7 +2,7 @@
 
 `core.extract.figure` 對分類為 `table` 的圖片多問一次視覺 model，要求輸出 `{"header_rows", "rows"}`，再用 Pillow 從圖片找格線、取每格底色（`_fills`）。實測的問題：大表格的回覆被截斷；model 讀錯字時只能靠 OCR 比對數字發現；格線數與列欄數不符時底色整張放棄；合併儲存格只能「在每一格重複填入」，還原不了。
 
-81.18 上原型 KE 留下的 `~/ke-docling` 有 docling 2.155.0、docling-ibm-models 4.0.5、TableFormer（`docling-models` v2.3.0）、版面模型 heron、opencv-python-headless 5.1、rapidocr 3.10.0、torch 2.15 CPU 的 wheel 與模型檔。現有的 OCR 服務（`deploy/ocr/server.py`，RapidOCR）也在 81.18。
+`<OCR_HOST>` 上原型 KE 留下的 `~/ke-docling` 有 docling 2.155.0、docling-ibm-models 4.0.5、TableFormer（`docling-models` v2.3.0）、版面模型 heron、opencv-python-headless 5.1、rapidocr 3.10.0、torch 2.15 CPU 的 wheel 與模型檔。現有的 OCR 服務（`deploy/ocr/server.py`，RapidOCR）也在 `<OCR_HOST>`。
 
 ## Goals / Non-Goals
 
@@ -21,10 +21,10 @@
 寫入 `design-notes.html` 的 D143。
 
 ### 1. 引擎用 docling 的 TableFormer
-選項：rapid_table（ONNX，輕）／ docling TableFormer。採 docling：wheel 與模型已經在 81.18，不必再經 mac 下載；它連同版面模型一起處理「圖片裡除了表格還有標題或說明」的情況。rapid_table 留作備案：TableFormer 在中文截圖上的結構正確率不夠時再換，服務的端點與回傳形狀不變。
+選項：rapid_table（ONNX，輕）／ docling TableFormer。採 docling：wheel 與模型已經在 `<OCR_HOST>`，不必再經 `<JUMP_HOST>` 下載；它連同版面模型一起處理「圖片裡除了表格還有標題或說明」的情況。rapid_table 留作備案：TableFormer 在中文截圖上的結構正確率不夠時再換，服務的端點與回傳形狀不變。
 
 ### 2. 經 docling 的公開介面呼叫
-選項：`DocumentConverter` 以影像為輸入（版面 → TableFormer → OCR 對字）／ 直接呼叫 docling-ibm-models 的預測器並自己組輸入。採前者：介面穩定，對字的邏輯不必自己寫。風險是版面模型沒把圖片認成表格時得不到結果，所以工作 1.1 先在 81.18 用 `sample-03` 的表格截圖試跑；落空的比例高時，改成把整張圖當作表格範圍直接交給 TableFormer。
+選項：`DocumentConverter` 以影像為輸入（版面 → TableFormer → OCR 對字）／ 直接呼叫 docling-ibm-models 的預測器並自己組輸入。採前者：介面穩定，對字的邏輯不必自己寫。風險是版面模型沒把圖片認成表格時得不到結果，所以工作 1.1 先在 `<OCR_HOST>` 用 `sample-03` 的表格截圖試跑；落空的比例高時，改成把整張圖當作表格範圍直接交給 TableFormer。
 
 ### 3. 放在既有的 OCR 服務，不另開服務
 `server.py` 加 `POST /table`，docling 在第一次呼叫時才載入。一個行程、一個環境、一個位址（`KMP_OCR_URL`）。OCR 的引擎名稱仍是 `rapidocr-3.10.0`，既有快取不失效。表格引擎的名稱為 `docling-tableformer-<docling 版本>`，升版時快取與設定跟著換。
@@ -62,7 +62,7 @@
 
 ## Migration Plan
 
-1. 81.18 上重建 OCR 服務的環境並重啟；`/ocr` 的行為不變。
+1. `<OCR_HOST>` 上重建 OCR 服務的環境並重啟；`/ocr` 的行為不變。
 2. 安裝新 plugin，`core.extract.figure` 升版移除轉表格。既有由 model 轉出的表格在重跑後由新 plugin 的輸出取代。
 3. 回復：還原兩個 plugin 的版本即可，服務多出的端點不影響舊版。
 

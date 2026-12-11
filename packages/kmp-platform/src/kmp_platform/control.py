@@ -25,6 +25,7 @@ alter table control.artifact_versions add column if not exists embed_model text;
 alter table control.artifact_versions alter column collection drop not null;  -- 由部件組成的成品：位置記在下一張表
 create table if not exists control.artifact_part_versions (name text not null, version text not null, part text not null, type text not null,
   location text not null, composer text not null, label text, primary key (name, version, part));
+alter table control.artifact_part_versions add column if not exists embed_model text;  -- 只有 retrieval；發佈時沒有向量為 null
 create table if not exists control.services (name text primary key, url text not null, project text not null, timeout int not null,
   manifest jsonb not null, defaults jsonb not null, build text not null, status text not null, up_since timestamptz,
   by text not null, at timestamptz not null default now());  -- 服務型 plugin 的註冊表（host-plugin-services design 8）

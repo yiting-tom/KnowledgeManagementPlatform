@@ -30,7 +30,7 @@ flowchart LR
     CTRL[("控制資料庫<br/>control.services、control.profiles")]
     DATA[("各 data project 的<br/>來源副本、衍生資料")]
     GW["Model gateway"]
-    POCR["平台的 OCR 服務<br/>81.18:8765"]
+    POCR["平台的 OCR 服務<br/>#lt;OCR_HOST#gt;:8765"]
   end
   subgraph S["服務（pipeline 提供者，每個服務各一個邊界）"]
     SVC["kmp-service 範本 + plugin"]
@@ -67,7 +67,7 @@ flowchart LR
 |---|---|---|---|
 | 註冊指令、Pipeline 服務（含服務代理與內建 plugin）、Dagster、控制資料庫、各 project 的儲存、gateway | 平台 | 儲存的讀寫、控制資料庫、gateway 的金鑰 | run-on-dagster design 第 6 點；host-plugin-services design 第 8 節 |
 | 內建 plugin | 平台，與 Pipeline 服務同一個行程，沒有隔離 | 行程內可取得 Pipeline 服務的一切 | D160 的代價：「內建 plugin 仍沒有 D74 的隔離」；2026-12-09 起隔離不再是設計目標，改靠平台團隊審核內建 plugin 的程式 |
-| 平台的 OCR 服務 | 平台（由平台團隊部署在 81.18），但沒有驗證、綁在 `0.0.0.0` | 無 | `deploy/ocr/server.py` 最後一行；`README.md`「OCR 服務」 |
+| 平台的 OCR 服務 | 平台（由平台團隊部署在 `<OCR_HOST>`），但沒有驗證、綁在 `0.0.0.0` | 無 | `deploy/ocr/server.py` 最後一行；`README.md`「OCR 服務」 |
 | 範本、plugin、服務的日誌與暫存 | pipeline 提供者 | 服務自己的 model 金鑰；沒有任何平台憑證 | design 第 1、5 節：「請求 MUST NOT 含憑證」 |
 | 服務自選的 model 與 OCR | pipeline 提供者選定，可能在公司外 | — | D157 |
 
@@ -422,7 +422,7 @@ D177 之後平台不依機密等級管控，本表原有的「機密等級」欄
 
 以下無法從 repo 確認，本文沒有假設答案。
 
-1. 平台與各服務之間的網路拓撲：服務是否都在公司內網、是否與平台同網段、是否可能在 81.x 之外（design Open Questions 第 3 項）。T1–T3、T15 的嚴重度取決於此。
+1. 平台與各服務之間的網路拓撲：服務是否都在公司內網、是否與平台同網段、是否可能在內部主機之外（design Open Questions 第 3 項）。T1–T3、T15 的嚴重度取決於此。
 2. 公司對內網明文傳送內容、以及內容送往公司外服務的規範。T3、T4、T17 的處置取決於此；D177 之後平台不分等級，規範只能整體套用。
 3. 公司是否有強制的機密分級政策（例如文件上必須帶等級標示）。有的話，平台是否仍須保存並顯示 `classification` 標籤（D177 待確認點 (d)）；平台不據以管控。原本的「各等級可以送往哪些環境的定義」依 D177 不再需要。
 4. 註冊指令實際由誰執行：平台團隊代為執行，或交給 pipeline 提供者（需要給他平台資料庫的連線設定）。T14 的處置以前者為前提。

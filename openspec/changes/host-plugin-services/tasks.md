@@ -22,8 +22,8 @@
 ## 3. 等價性（只跑 Extract）
 
 - [ ] 3.1 假系統：兩個 project，一個只安裝內建的 `extract_pptx`，另一個不安裝它、改以範本啟動同一個目錄並註冊為服務；對 `samples/sample-01.pptx` 只跑 Extract，逐筆比對 id、type、payload、support。檢驗：測試通過；差異只有 `producer.plugin_version`
-- [ ] 3.2 實際系統：複製選用的 `plugins/extract_table_image` 並把 manifest 的 name 改為 `svc.extract.table_image`，在 81.18 以範本啟動（`KMP_SVC_OCR_URL` 指向同機的 OCR 服務）。Project A 照常；project B 在設定中關閉內建的 `core.extract.table_image`，並註冊這個服務。兩個 project 都上傳 `sample-02.pptx`、只跑 Extract；兩邊的表格 record 依 support 配對比對 payload，記下總耗時與每次請求的大小。再上傳 `sample-pdf-01-scan.pdf` 量最大的一次請求大小
-- [ ] 3.3 實際系統：A、B 都再上傳 `sample-03.pptx`，Extract 進行中停止 81.18 上的服務，確認服務型 plugin 的單位沒有提交、仍為待處理；重啟後健康檢查為 `up`，補跑後的表格 record 與 project A 相同
+- [ ] 3.2 實際系統：複製選用的 `plugins/extract_table_image` 並把 manifest 的 name 改為 `svc.extract.table_image`，在 `<OCR_HOST>` 以範本啟動（`KMP_SVC_OCR_URL` 指向同機的 OCR 服務）。Project A 照常；project B 在設定中關閉內建的 `core.extract.table_image`，並註冊這個服務。兩個 project 都上傳 `sample-02.pptx`、只跑 Extract；兩邊的表格 record 依 support 配對比對 payload，記下總耗時與每次請求的大小。再上傳 `sample-pdf-01-scan.pdf` 量最大的一次請求大小
+- [ ] 3.3 實際系統：A、B 都再上傳 `sample-03.pptx`，Extract 進行中停止 `<OCR_HOST>` 上的服務，確認服務型 plugin 的單位沒有提交、仍為待處理；重啟後健康檢查為 `up`，補跑後的表格 record 與 project A 相同
 - [ ] 3.4 全部單元測試通過；`openspec validate --all --strict` 通過。**2026-12-10**：本機假系統的全部測試通過（178 通過，1 個既有失敗 `test_1_answers_cite_pages`），`openspec validate --all --strict` 通過；3.1–3.3、3.5 還沒做
 - [ ] 3.5 量測 project 單位的請求大小（`define-artifact-formats` design 第 12 節）：假系統只安裝內建的 `extract_pptx` 與 `densify_basic`，Compose 改以範本啟動 `plugins/compose_chunks`（`unit_of_work: project`，非選用所以不能只在設定中關閉）並註冊，上傳 `sample-01.pptx`、`sample-02.pptx` 跑到 Compose。檢驗：Compose 那一次 `POST /run` 的請求大小、其中 `prev` 所佔的大小，與同一批文件 Extract 最大的一次請求大小並列記入 design 的 Risks；只記錄，不設門檻
 

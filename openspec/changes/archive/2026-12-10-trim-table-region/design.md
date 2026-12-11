@@ -75,6 +75,6 @@ Gateway 的快取鍵是（引擎名稱、影像雜湊、媒體類型、端點）
 
 ## Migration Plan
 
-1. 81.18 另開 `~/kmp-trim-trial/` 與 port 8798 試驗，合成樣本與 `table_images` 的四張表都比對過後，備份並更新 `~/kmp-ocr/server.py`，重啟 8765；確認 `/ocr` 對同一張圖回傳不變。
+1. `<OCR_HOST>` 另開 `~/kmp-trim-trial/` 與 port 8798 試驗，合成樣本與 `table_images` 的四張表都比對過後，備份並更新 `~/kmp-ocr/server.py`，重啟 8765；確認 `/ocr` 對同一張圖回傳不變。
 2. 同時更新 `core.extract.table_image` 的引擎名稱（0.2.0）。引擎名稱不符時服務回 400，所以兩者必須一起換。
 3. 回復：還原 `server.py` 的備份與 plugin 的版本。

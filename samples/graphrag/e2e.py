@@ -1,10 +1,12 @@
-"""端到端示範：樣本 → pipeline → GraphRAG、OKF、AAS 三個 Compose → 發佈三份成品 → 經 MCP 查詢。
-說明見 docs/interfaces/graphrag-end-to-end.md 與 docs/interfaces/okf-and-aas-artifacts.md。
+"""端到端示範：樣本 → pipeline → GraphRAG、OKF、AAS 三個 Compose → 發佈五份成品 → 經 MCP 查詢。
+說明見 docs/interfaces/graphrag-end-to-end.md、okf-and-aas-artifacts.md、naive-and-hybrid-rag-artifacts.md。
+Naive RAG 與 Hybrid Search RAG 兩份成品的三種查法比較在 rag.py。
 
-與本目錄其他檔案不同，這支要平台套件與 deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus），不呼叫任何 model：
+與本目錄其他檔案不同，這支要平台套件與 deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus），不呼叫生成 model。
+有設定 KMP_EMBED_URL 時，發佈會呼叫 embedding 服務，為檢索索引部件建向量：
 
     uv run python samples/graphrag/e2e.py build    # 建 data project graphrag-demo、上傳樣本、跑 pipeline，
-                                                   # 發佈 graphrag-demo/graphrag、graphrag-demo/okf、graphrag-demo/aas
+                                                   # 發佈 graphrag-demo/graphrag、okf、aas、naive-rag、hybrid-rag
     uv run python samples/graphrag/e2e.py query    # 以 MCP 客戶端啟動 kmp_platform.mcp_server（stdio），三份成品各查一輪並印出
     uv run python samples/graphrag/e2e.py clean    # 刪掉上面建的全部資料
 
@@ -41,15 +43,19 @@ AAS_PARTS = [  # 見 plugins/compose_aas
     {"name": "documents", "type": "files", "composer": "core.compose.aas"},
     {"name": "descriptions", "type": "retrieval", "composer": "core.compose.aas", "label": "descriptions"},
 ]
+# Naive RAG 與 Hybrid Search RAG：沿用既有 Compose 的輸出，不另寫 plugin。見 docs/interfaces/naive-and-hybrid-rag-artifacts.md
+NAIVE_PARTS = [{"name": "chunks", "type": "retrieval", "composer": "core.compose.chunks"}]  # 每頁一段；只用向量查
+HYBRID_PARTS = NAIVE_PARTS + [{"name": "sources", "type": "files", "composer": "core.compose.graphrag"}]  # 加上每份來源文件一個檔
 
 
 def others(project: str) -> dict[str, list[dict]]:
-    """GraphRAG 以外的兩份成品：{成品名: 部件清單}。"""
-    return {f"{project}/okf": OKF_PARTS, f"{project}/aas": AAS_PARTS}
+    """GraphRAG 以外的成品：{成品名: 部件清單}。"""
+    return {f"{project}/okf": OKF_PARTS, f"{project}/aas": AAS_PARTS, f"{project}/naive-rag": NAIVE_PARTS,
+            f"{project}/hybrid-rag": HYBRID_PARTS}
 
 
 def build(project: str = PROJECT, artifact: str = ARTIFACT, samples=SAMPLES) -> str:
-    """建 project、上傳、跑完 pipeline、發佈三份成品；回傳 GraphRAG 成品的版本。"""
+    """建 project、上傳、跑完 pipeline、發佈全部成品；回傳 GraphRAG 成品的版本。"""
     from kmp_platform import artifact as registry, control, pipeline, storage
     control.init()
     for name in PLUGINS:
@@ -77,12 +83,13 @@ def clean(project: str = PROJECT, artifact: str = ARTIFACT) -> None:
 
 
 @asynccontextmanager
-async def _mcp(steps: list, show):
-    """以 MCP 客戶端啟動 kmp_platform.mcp_server（stdio）；yield call(工具, **參數)，每次呼叫記進 steps 並印出。"""
+async def _mcp(steps: list, show, args=("-m", "kmp_platform.mcp_server")):
+    """以 MCP 客戶端啟動 kmp_platform.mcp_server（stdio）；yield call(工具, **參數)，每次呼叫記進 steps 並印出。
+    args 是給 python 的參數；rag.py 用它啟動接上假向量的同一個 server。"""
     from mcp import Client, StdioServerParameters
     from mcp.client.stdio import get_default_environment
-    env = get_default_environment() | {k: v for k, v in os.environ.items() if k.startswith(("KMP_PG", "KMP_S3", "KMP_MILVUS"))}  # 儲存的連線設定
-    params = StdioServerParameters(command=sys.executable, args=["-m", "kmp_platform.mcp_server"], cwd=str(REPO), env=env)
+    env = get_default_environment() | {k: v for k, v in os.environ.items() if k.startswith(("KMP_PG", "KMP_S3", "KMP_MILVUS", "KMP_EMBED"))}  # 儲存與 embedding 的連線設定
+    params = StdioServerParameters(command=sys.executable, args=list(args), cwd=str(REPO), env=env)
     async with Client(params) as client:
         async def call(tool, **args):
             res = await client.call_tool(tool, args)

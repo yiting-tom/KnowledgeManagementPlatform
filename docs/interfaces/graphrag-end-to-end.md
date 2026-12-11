@@ -24,7 +24,7 @@ uv run python samples/graphrag/e2e.py               # 還沒建就先建（約 1
 uv run python samples/graphrag/e2e.py clean         # 刪掉示範建的全部資料
 ```
 
-也可以分開跑 `build`、`query`。`build` 建 data project `graphrag-demo`、上傳兩份樣本、跑完 pipeline、發佈 `graphrag-demo/graphrag`；重跑 `build` 時若已發佈就略過，要重建先 `clean`。同一支腳本也發佈 OKF 與 AAS 兩份成品（`graphrag-demo/okf`、`graphrag-demo/aas`）並各查一輪，見 [`okf-and-aas-artifacts.md`](okf-and-aas-artifacts.md)。連線設定照 `config.py` 的環境變數（`KMP_PG_DSN`、`KMP_S3_*`、`KMP_MILVUS_URI`）與預設值。
+也可以分開跑 `build`、`query`。`build` 建 data project `graphrag-demo`、上傳兩份樣本、跑完 pipeline、發佈 `graphrag-demo/graphrag`；重跑 `build` 時若已發佈就略過，要重建先 `clean`。同一支腳本也發佈 OKF 與 AAS 兩份成品（`graphrag-demo/okf`、`graphrag-demo/aas`）並各查一輪，見 [`okf-and-aas-artifacts.md`](okf-and-aas-artifacts.md)。它也發佈 Naive RAG 與 Hybrid Search RAG 兩份成品（`graphrag-demo/naive-rag`、`graphrag-demo/hybrid-rag`）。三種查法的比較由 `samples/graphrag/rag.py` 執行，見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。連線設定照 `config.py` 的環境變數（`KMP_PG_DSN`、`KMP_S3_*`、`KMP_MILVUS_URI`）與預設值。
 
 只用 `sample-01`、`sample-02`：`sample-03`、`sample-04` 是陷阱樣本，裡面的 `STYLE-46`、`MERGED-29` 等是測試標記，會被當成實體。
 
@@ -53,13 +53,13 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 |---|---|---|
 | `discover` | — | `text`、`type`（選填） |
 | `describe` | 全部 | `part`（選填，不給時列出全部部件的形狀） |
-| `search` | retrieval | `text`、`top_k`（1–50）；不給 `part` 時查全部檢索索引部件 |
+| `search` | retrieval | `text`、`top_k`（1–50）、`mode`（`keyword` 預設、`vector`、`hybrid`）；不給 `part` 時查全部檢索索引部件。`vector`、`hybrid` 只用於發佈時有建向量的部件 |
 | `select` | rdb | `table`、`columns`、`where`、`group_by`、`aggregate`、`order_by`、`limit`、`offset` |
 | `list`、`read` | files | `prefix`、`limit`、`offset`；`path`、`offset` |
 | `match`、`traverse` | graph | `kind`、`props`；`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`（1–5） |
 | `follow` | 全部 | `key`（在 `part` 中依鍵取），或 `item_id` 加 `to`（沿 `part` 中那一筆的 `refs` 走到 `to`） |
 
-不合規的請求回 `isError`，文字以 `bad_request:` 或 `not_found:` 開頭。
+不合規的請求回 `isError`，文字以 `bad_request:` 或 `not_found:` 開頭。Embedding 服務連不上時，`search` 的 `vector`、`hybrid` 回 `unavailable:`。
 
 ## 3. 從樣本導出了什麼
 

@@ -21,7 +21,7 @@
 - [ ] 3.4 內容不外流：樣本含已知字串、一個 plugin 丟出含該字串的例外，掃描 instance 的事件紀錄與 metadata 找不到
 - [x] 3.5 全部單元測試通過；`openspec validate --all --strict` 通過。**2026-12-10**：完成（178 通過，1 個既有失敗 `test_1_answers_cite_pages`）
 - [ ] 3.6 實際系統只跑 Extract：本機 `dagster dev`，上傳 `sample-02.pptx`；不開觸發用的 sensor，在介面上選取 Extract 的所有 asset 與該文件的分割一次物化（Dagster 依 asset 的上下游排序，所以也檢驗了第 1 點的上下游是否與平台的順序一致）。確認各 plugin 依序完成、可以只重跑一格；Extract 的 record 與 `driver.run_pipeline` 的 Extract 結果相同；記下總耗時與每次執行的啟動耗時。**2026-12-10**：部分：本機 `dagster dev` 開 sensor 跑完 GraphRAG 示範（`sample-01`、`sample-02`，8 次執行全部成功）。只跑 Extract 的比對與耗時量測還沒做
-- [ ] 3.7 實際系統：`host-plugin-services` 完成後，以其 tasks 3.2 的 `svc.extract.table_image`（81.18）走一次 `register` → 介面上出現 → 執行 → 停止服務 → 健康檢查 sensor 顯示 `down` → 重啟後補跑
+- [ ] 3.7 實際系統：`host-plugin-services` 完成後，以其 tasks 3.2 的 `svc.extract.table_image`（`<OCR_HOST>`）走一次 `register` → 介面上出現 → 執行 → 停止服務 → 健康檢查 sensor 顯示 `down` → 重啟後補跑
 - [ ] 3.8 （待需求方決定，見 `design-notes.html` 第 12 節「架構審查（2026-12-09）」第 9 項）同一格並行：先以測試重現——兩個執行緒對同一（plugin, 處理單位）以不同輸入各自 `run_unit`，交錯提交，檢查 `records` 中該格現行的輸出是否只有一組；重現後在 `storage.commit` 開頭取 advisory lock 並重比輸入指紋。檢驗：同一測試只剩一組現行輸出，另一次記為放棄提交
 
 ## 4. 文件

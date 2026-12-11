@@ -1,7 +1,7 @@
 ## 1. 樣本與可行性試驗（第一階段）
 
 - [x] 1.1 `samples/gen_pdf01.py`：flat ODT 經 LibreOffice 轉出 `sample-pdf-01.pdf`（多頁、標題與內文、兩層清單、註腳、雙欄、內嵌圖片與圖說、有合併格與標紅格的表格、無框線跨頁表格、頁首頁尾、中英混排、陷阱頁：白色字與被圖片蓋住的字），掃描版 `sample-pdf-01-scan.pdf`，答案 `sample-pdf-01.expected.json`（每段所在的頁由文字層找出）
-- [x] 1.2 81.18 的 `~/kmp-pdf-trial/`：以 `~/kmp-ocr/.venv` 的 docling 轉文字版與掃描版，整份與逐頁、開與不開 OCR；記錄每頁耗時、載入時間、常駐記憶體、單頁 PDF 的位元組是否穩定
+- [x] 1.2 `<OCR_HOST>` 的 `~/kmp-pdf-trial/`：以 `~/kmp-ocr/.venv` 的 docling 轉文字版與掃描版，整份與逐頁、開與不開 OCR；記錄每頁耗時、載入時間、常駐記憶體、單頁 PDF 的位元組是否穩定
 - [x] 1.3 比對答案：文字正確率、角色、閱讀順序（雙欄）、表格逐格、圖片、頁首頁尾、陷阱；以 `/table` 的方法取儲存格底色
 - [x] 1.4 本機驗證「畫面比較」判斷看不到的文字（完整轉圖與移除文字物件後的轉圖相減），與 `/ID` 歸零後單頁 PDF 位元組穩定
 - [x] 1.5 依結果修正設計：加入看不到的文字、隱形文字層走 OCR、清單重排、底色沿用 `/table`
@@ -10,7 +10,7 @@
 
 - [x] 2.1 `deploy/ocr/server.py`：`/table` 取格線與底色的程式抽成函式；加 `POST /document`（單頁 PDF，回傳設計第 3 點的形狀），兩個 docling PDF converter（關閉／開啟 OCR）延後載入，與 `/table` 共用鎖；`GET /` 多回報 `document_engine`
 - [x] 2.2 服務端判斷：畫面比較標出 `visible: false`（門檻 1%）；沒有看得到的文字或亂碼過多的頁改走 OCR，回傳 `ocr: true`
-- [x] 2.3 81.18 重啟 OCR 服務（port 8765）；確認 `/ocr`、`/table` 的回傳與之前相同，`/document` 對樣本各頁的結果與試驗相同
+- [x] 2.3 `<OCR_HOST>` 重啟 OCR 服務（port 8765）；確認 `/ocr`、`/table` 的回傳與之前相同，`/document` 對樣本各頁的結果與試驗相同
 - [x] 2.4 服務的 pdfium 全部進同一把鎖（文字層讀取另持 docling 的 `pypdfium2_lock`）；先用舊版在試驗埠嘗試重現崩潰（已載入模型時 16 執行緒 5 輪、冷啟動 3 次，都**未**重現，見 design 的 Risks），再以並行測試（16 執行緒，`/document` 夾雜 `/ocr`、`/table`，數輪）確認新版不死、結果與逐一送出時相同；崩潰當時的觸發條件沒有找到，鎖是從原理上排除 pdfium 被同時呼叫；部署前備份成 `server.py.bak-before-pdfium-lock`
 
 ## 3. Gateway、SDK、pipeline

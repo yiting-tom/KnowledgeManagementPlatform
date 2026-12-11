@@ -4,7 +4,7 @@
 - M1 的範圍依 design-notes 10.4：B1–B5、C2、D1、E1、E4 的最小版本，其餘可為最簡實作。
 - D75 規定設計階段不做選型。需求方於 2026-12-06 指定 LiteLLM（D110），並提出 Dagster、PostgreSQL、Milvus、MinIO 作為候選。
 - 可用的 LiteLLM 位於內部網路，經 VPN 連線；目前列出的 model 有具視覺能力的對話 model，沒有 embedding model。
-- Model 只能在 81.11、81.18、81.19 上執行；開發機只跑平台與儲存。
+- Model 只能在 `<HOST_C>`、`<OCR_HOST>`、`<MODEL_HOST>` 上執行；開發機只跑平台與儲存。
 
 ## Goals / Non-Goals
 
@@ -94,7 +94,7 @@ Schema 是邏輯上的分隔，同一個資料庫帳號讀得到全部。M2 的�
 
 ## Risks / Trade-offs
 
-- [BM25 對改寫後的題目命中率不足 0.8] → 先量。不足時的順序：調整 Densify 的單元大小 → 請需求方在 81.x 上部署 embedding model 並改為混合檢索。
+- [BM25 對改寫後的題目命中率不足 0.8] → 先量。不足時的順序：調整 Densify 的單元大小 → 請需求方在內部主機上部署 embedding model 並改為混合檢索。
 - [LiteLLM 的 model 名稱或可用性變動] → Model 名稱可由 `cfg` 覆寫；gateway 的錯誤原樣回報為該處理單位失敗。
 - [M1 沒有隔離，被誤認為已具備邊界保證] → README 與 driver 的未實作方法都標明里程碑；測試 8 在 M1 不會通過。
 - [Milvus 在開發機占用資源偏高] → 使用 standalone 模式；真的不可行時以 Milvus Lite 代替，介面相同。
@@ -109,5 +109,5 @@ Schema 是邏輯上的分隔，同一個資料庫帳號讀得到全部。M2 的�
 1. 公司的 k8s 環境是否允許每個步驟一個 pod 並依 project 給憑證（D115）。不影響 M1。
 2. PostgreSQL 以 schema 分隔是否符合 D73 的本意，或須每個 project 一個資料庫與角色。
 3. LiteLLM 的 key 由誰核發；M2 需要可建立 virtual key 的權限。
-4. 是否在 81.x 上部署 embedding model，以及由誰加入 LiteLLM 的設定。
+4. 是否在內部主機上部署 embedding model，以及由誰加入 LiteLLM 的設定。
 5. Extract 與問答各用哪一個 model。

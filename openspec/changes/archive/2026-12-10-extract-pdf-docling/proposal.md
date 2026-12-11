@@ -1,6 +1,6 @@
 ## Why
 
-Extract 目前只收 pptx。公司文件有大量 PDF（規格、報告、掃描的表單），上傳後 `core.extract.render` 與 `core.extract.pptx` 都把它當 pptx 讀而失敗，整份文件停在 Extract。Extract 的輸出已分成跨格式共用層與格式專屬層（D128–D138），下游只讀共用層，所以加入 PDF 只需要一個 PDF 的解析 plugin，加上「哪個 plugin 處理哪種來源」的最小機制。PDF 沒有段落、表格、閱讀順序這些結構，要靠版面模型推斷；81.18 上已有 docling 2.155（版面模型 heron、TableFormer、RapidOCR），`/table` 已在用它（D143）。
+Extract 目前只收 pptx。公司文件有大量 PDF（規格、報告、掃描的表單），上傳後 `core.extract.render` 與 `core.extract.pptx` 都把它當 pptx 讀而失敗，整份文件停在 Extract。Extract 的輸出已分成跨格式共用層與格式專屬層（D128–D138），下游只讀共用層，所以加入 PDF 只需要一個 PDF 的解析 plugin，加上「哪個 plugin 處理哪種來源」的最小機制。PDF 沒有段落、表格、閱讀順序這些結構，要靠版面模型推斷；`<OCR_HOST>` 上已有 docling 2.155（版面模型 heron、TableFormer、RapidOCR），`/table` 已在用它（D143）。
 
 ## What Changes
 

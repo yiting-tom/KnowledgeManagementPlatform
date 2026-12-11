@@ -14,7 +14,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import formats
+from . import formats, gateway
 from . import artifact as registry  # 工具的參數叫 artifact，模組換個名字免得被遮住
 
 HIDDEN = ()  # ponytail: 撤回過濾沒有接上（define-artifact-formats 2.3、5）；接上時由登記的撤回集合算出
@@ -72,18 +72,36 @@ def describe(artifact: str, part: str | None = None) -> dict[str, Any]:
         raise ToolError(f"not_found: 沒有這個成品：{artifact}")
     names = [part] if part else list(found["parts"])
     shapes = [{"name": n, "type": found["parts"][n]["type"]}
+              | ({"embed_model": m} if (m := found["parts"][n].get("embed_model")) else {})
               | _run(formats.describe, found["parts"][n]["type"], found["parts"][n]["location"], HIDDEN) for n in names]
     return {"status": "ok", "artifact": {"name": found["name"], "version": found["version"]}, "items": [{"content": {"parts": shapes}}]}
 
 
-@server.tool(description="在檢索索引（retrieval）部件中以文字查（BM25 關鍵字）。不給 part 時查該成品全部檢索索引部件並依分數合併。")
-def search(artifact: str, text: str, part: str | None = None, top_k: int = 5) -> dict[str, Any]:
+MODES = ("keyword", "vector", "hybrid")
+
+
+@server.tool(description="在檢索索引（retrieval）部件中以文字查。mode：keyword（BM25 關鍵字，預設）、vector（向量）、"
+                         "hybrid（關鍵字與向量以 RRF 合併）。vector、hybrid 只用於發佈時有建向量的部件（describe 會列出 embed_model）。"
+                         "不給 part 時查該成品全部檢索索引部件並依分數合併；不同 mode 的分數不能互相比較。")
+def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mode: str = "keyword") -> dict[str, Any]:
+    if mode not in MODES:
+        raise ToolError(f"bad_request: mode 須為 {'、'.join(MODES)}：{mode}")
     found = registry.parts(artifact)
     if not found:
         raise ToolError(f"not_found: 沒有這個成品：{artifact}")
     names = [_open(artifact, part, "retrieval")[1]] if part else [n for n, p in found["parts"].items() if p["type"] == "retrieval"]
+    vectors = {}  # 同一個 model 的問句向量只算一次
+    if mode != "keyword":
+        if bad := [n for n in names if not found["parts"][n].get("embed_model")]:
+            raise ToolError(f"bad_request: 部件 {'、'.join(bad)} 發佈時沒有建向量，只能用 mode=keyword")
+        try:
+            for model in {found["parts"][n]["embed_model"] for n in names}:
+                vectors[model] = gateway.embed("mcp", model, [text])[0]  # 用發佈時的同一個 model；呼叫方不是資料管理 project，不快取
+        except (RuntimeError, OSError) as exc:
+            raise ToolError(f"unavailable: 無法把問句轉成向量（embedding 服務）：{exc}") from None
     hits = [{**i, "artifact": {"name": found["name"], "version": found["version"], "part": n}}
-            for n in names for i in _run(formats.search, found["parts"][n]["location"], text, HIDDEN, top_k)["items"]]
+            for n in names for i in _run(formats.search, found["parts"][n]["location"], text, HIDDEN, top_k,
+                                         vector=vectors.get(found["parts"][n]["embed_model"]), keyword=mode != "vector")["items"]]
     return {"status": "ok", "items": sorted(hits, key=lambda i: -i["score"])[:top_k]}
 
 

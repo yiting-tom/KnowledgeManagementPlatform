@@ -423,14 +423,17 @@ def refs_of(kind: str, location: str, rid: str, hidden) -> list[dict] | None:
 
 # ---- R：檢索索引 ----
 
-def search(location: str, text: str, hidden, top_k: int = 5, *, vector: list[float] | None = None) -> dict:
-    """BM25；給了查詢向量（且位置有建 dense）時與向量檢索以 RRF 合併 [D127]。每筆另帶 `score`。"""
+def search(location: str, text: str, hidden, top_k: int = 5, *, vector: list[float] | None = None, keyword: bool = True) -> dict:
+    """BM25；給了查詢向量（且位置有建 dense）時與向量檢索以 RRF 合併 [D127]；另給 keyword=False 時只用向量。每筆另帶 `score`。"""
     _location("retrieval", location)
     if not (isinstance(top_k, int) and 1 <= top_k <= TOP_K_MAX):
         raise ValueError(f"top_k 須為 1–{TOP_K_MAX}")
     expr, params = _mfilter(hidden)
     if vector is None:
         hits = milvus().search(location, data=[text], anns_field="sparse", limit=top_k, output_fields=["meta"],
+                               filter=expr, filter_params=params)[0]
+    elif not keyword:
+        hits = milvus().search(location, data=[vector], anns_field="dense", limit=top_k, output_fields=["meta"],
                                filter=expr, filter_params=params)[0]
     else:
         wide = top_k * 4  # 兩路各取寬一點再合併

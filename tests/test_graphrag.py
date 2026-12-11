@@ -10,10 +10,11 @@ import re
 import pytest
 import yaml
 
-from kmp_platform import artifact, control, pipeline
+from kmp_platform import artifact, control, gateway, pipeline
 from kmp_platform.config import milvus, pg, s3
 from kmp.compose import column_names
 from kmp.types import IDENT
+from samples.graphrag import rag
 from samples.graphrag.e2e import PARTS, build, clean, others, tour, tour_aas, tour_okf
 
 from .acceptance.helpers import REPO, uniq
@@ -95,8 +96,11 @@ def _locations(key):
             sorted(o.object_name for o in s3().list_objects(f"dp-{key}", "artifacts/")))
 
 
-def test_samples_to_mcp(stores):
+def test_samples_to_mcp(stores, monkeypatch):
     project, art = stores
+    monkeypatch.setenv("KMP_EMBED_URL", rag.FAKE_URL)  # 假向量：retrieval 部件發佈時建向量，不連 embedding 服務
+    monkeypatch.setenv("KMP_EMBED_MODEL", rag.FAKE_MODEL)
+    monkeypatch.setattr(gateway, "_post", lambda url, data, headers: rag.fake_post(data))
     version = build(project, art)
     found = artifact.parts(art)
     assert found["version"] == version and {n: p["type"] for n, p in found["parts"].items()} == {p["name"]: p["type"] for p in PARTS}
@@ -127,6 +131,7 @@ def test_samples_to_mcp(stores):
     assert res[("follow", "communities")][1]["items"] == []  # 不存在的鍵：沒有項目
 
     _okf_and_aas(project)
+    _rag(project)
 
     # 弄壞一個 ref：整次發佈被拒，不留任何位置，current 不變
     key = control.data_project(project)["key"]
@@ -138,9 +143,24 @@ def test_samples_to_mcp(stores):
     assert _locations(key) == before and artifact.parts(art)["version"] == version
 
 
+def _rag(project):
+    """Naive RAG 與 Hybrid Search RAG：三種 mode 經 MCP 都查得到；不給 mode 時與 keyword 相同。"""
+    naive, hybrid = rag.rag_artifacts(project)
+    assert {n: (p["type"], p["embed_model"]) for n, p in artifact.parts(naive)["parts"].items()} == {"chunks": ("retrieval", rag.FAKE_MODEL)}
+    assert {n: p["type"] for n, p in artifact.parts(hybrid)["parts"].items()} == {"chunks": "retrieval", "sources": "files"}
+    res = {}
+    for tool, args, out in asyncio.run(rag.tour_rag(project, show=lambda _: None, fake=True)):
+        res.setdefault((tool, args["artifact"], args.get("mode")), []).append(out)
+    for mode in rag.MODES:
+        assert len(res[("search", hybrid, mode)][0]["items"]) == 3, mode
+    ranked = lambda out: [(i["item_id"], i["score"]) for i in out["items"]]
+    assert ranked(res[("search", naive, None)][0]) == ranked(res[("search", hybrid, "keyword")][0])  # 兩份成品的 chunks 是同一批段落
+    assert res[("read", hybrid, None)][0]["items"][0]["content"]["text"].startswith("# ")  # 段落出處的來源檔
+
+
 def _okf_and_aas(project):
     """OKF 與 AAS 兩份成品：各型別查得到，refs 走得通。"""
-    okf, aas = others(project)
+    okf, aas = list(others(project))[:2]
     assert {n: p["type"] for n, p in artifact.parts(okf)["parts"].items()} == {"bundle": "files", "links": "graph", "search": "retrieval",
                                                                                "catalog": "rdb"}
     assert {n: p["type"] for n, p in artifact.parts(aas)["parts"].items()} == {"structure": "graph", "properties": "rdb",

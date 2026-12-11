@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 在 81.x 上啟動 OCR 服務（重複執行會先停掉舊的）。放在 ~/kmp-ocr/ 下執行。
-# 81.x 沒有對外網路，套件只能從本機的 wheel 目錄安裝：
-#   $KMP_OCR_WHEELS      該機已有的 wheel 目錄（81.18 是 ~/ke-docling/wheels：docling、torch CPU、opencv、rapidocr 與其相依套件）
-#   wheels/              由 mac 下載後推過來（onnxruntime、flatbuffers、protobuf 的 linux x86_64 cp312 wheel）
+# 在內部主機 <OCR_HOST> 上啟動 OCR 服務（重複執行會先停掉舊的）。放在 ~/kmp-ocr/ 下執行。
+# <OCR_HOST> 沒有對外網路，套件只能從本機的 wheel 目錄安裝：
+#   $KMP_OCR_WHEELS      該機已有的 wheel 目錄（<OCR_HOST> 上是 ~/ke-docling/wheels：docling、torch CPU、opencv、rapidocr 與其相依套件）
+#   wheels/              由跳板主機下載後推過來（onnxruntime、flatbuffers、protobuf 的 linux x86_64 cp312 wheel）
 # 模型：RapidOCR（PP-OCRv6 small）包在它的 wheel 裡；版面模型與 TableFormer 由 server.py 從 ~/ke-docling/models 讀取 [D143]。
 set -euo pipefail
 cd "$(dirname "$0")"

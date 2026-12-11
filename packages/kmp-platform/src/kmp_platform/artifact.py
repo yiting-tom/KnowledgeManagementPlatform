@@ -88,8 +88,8 @@ def versions(name: str) -> list[dict]:
 
 # ---- 由部件組成的成品（D178）：最小的發佈與解析 ----
 # 只做：依部件清單選紀錄、部件間引用的存在性檢查、每部件一個位置、記下「成品 → 部件 → 位置」。
-# 不做（define-artifact-formats design 7、8、11）：宣告表 artifact_parts、快照與 S1/S2 比對、跨成品一起換版、purge、撤回過濾、
-# 向量索引（只建 BM25）。composer 只記名稱，不記 plugin_version 與 cfg。
+# 不做（define-artifact-formats design 7、8、11）：宣告表 artifact_parts、快照與 S1/S2 比對、跨成品一起換版、purge、撤回過濾。
+# composer 只記名稱，不記 plugin_version 與 cfg。有設定 embedding 服務時，retrieval 部件另建 dense 向量，model 記在部件上。
 
 def _key(kind: str, payload: dict) -> str | None:
     """部件內可被 refs 指到的鍵（design 13）：檔案是 path，其他是 payload 的 key（邊沒有鍵）。"""
@@ -116,16 +116,19 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     version = _next_version(name)
     h = {n: hashlib.sha1(f"{name}@{version}/{n}".encode()).hexdigest()[:10] for n in names}
     loc = {n: f"dp-{key}/artifacts/{h[n]}" if kind[n] == "files" else f"dp_{key}_{h[n]}" for n in names}
-    done = []
+    done, model = [], {}
     try:
         for p in parts:
-            formats.write(p["type"], loc[p["name"]], [item(project, key, r) for r in chosen[p["name"]]])
+            items = [item(project, key, r) for r in chosen[p["name"]]]
+            model[p["name"]] = gateway.embed_model() if p["type"] == "retrieval" and items else None
+            vectors = gateway.embed(project, model[p["name"]], [i["payload"]["text"] for i in items]) if model[p["name"]] else None
+            formats.write(p["type"], loc[p["name"]], items, dense=vectors)
             done.append(p["name"])
         with pg().transaction():
             pg().execute("insert into control.artifact_versions (name, version, collection) values (%s, %s, null)", (name, version))
             for p in parts:
-                pg().execute("insert into control.artifact_part_versions values (%s, %s, %s, %s, %s, %s, %s)",
-                             (name, version, p["name"], p["type"], loc[p["name"]], p["composer"], p.get("label")))
+                pg().execute("insert into control.artifact_part_versions values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                             (name, version, p["name"], p["type"], loc[p["name"]], p["composer"], p.get("label"), model[p["name"]]))
             pg().execute("""insert into control.artifacts values (%s, %s, %s)
                             on conflict (name) do update set current = excluded.current""", (name, project, version))
     except Exception:
@@ -136,12 +139,13 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
 
 
 def parts(ref: str) -> dict | None:
-    """`name` 或 `name@version` -> {name, version, project, parts: {部件: {type, location}}}。沒有部件紀錄的版本（chunk set）為 None。"""
+    """`name` 或 `name@version` -> {name, version, project, parts: {部件: {type, location, embed_model}}}。
+    沒有部件紀錄的版本（chunk set）為 None。embed_model 為 None 表示該部件沒有 dense 向量。"""
     found = resolve(ref)
-    rows = found and list(pg().execute("select part, type, location from control.artifact_part_versions where name = %s and version = %s "
-                                       "order by part", (found["name"], found["version"])))
+    rows = found and list(pg().execute("select part, type, location, embed_model from control.artifact_part_versions "
+                                       "where name = %s and version = %s order by part", (found["name"], found["version"])))
     return {"name": found["name"], "version": found["version"], "project": found["project"],
-            "parts": {r["part"]: {"type": r["type"], "location": r["location"]} for r in rows}} if rows else None
+            "parts": {r["part"]: {"type": r["type"], "location": r["location"], "embed_model": r["embed_model"]} for r in rows}} if rows else None
 
 
 def catalog() -> list[dict]:

@@ -2,7 +2,7 @@
 
 M1 的框架以 `(stage, unit)` 為執行與提交的單位，每個階段只取第一個 plugin。每筆 record 已有 producer、輸入指紋與 lineage。原型 KE（`../KE/`）有可運作的 pptx 處理：`blocks.py`（連接線、儲存格圖片）、`vlm.py` 與 `image_prompts.yaml`（圖片先分類再描述）。決策依據為 D117–D125。
 
-限制：model 一律在 81.x 執行；gateway 的金鑰只能用 `aird-35b` 與 `aird-35b-200k`；不得使用真實資料。
+限制：model 一律在內部主機執行；gateway 的金鑰只能用 `aird-35b` 與 `aird-35b-200k`；不得使用真實資料。
 
 ## Goals / Non-Goals
 
@@ -63,7 +63,7 @@ M1 的框架以 `(stage, unit)` 為執行與提交的單位，每個階段只取
 
 替代方案：把 OCR 做成另一類「capability」並另設宣告欄位。不採用，因為核准清單、計量、稽核、快取都與 model 相同，沒有理由維護兩套。
 
-OCR 服務：81.x 上一個小型 HTTP 服務，引擎先用 RapidOCR（CPU 執行，不佔 GPU；KE 在 81.x 的環境已裝過）。引擎名稱帶版本，寫在 profile，之後可換。部署在哪一台於實作時依三台的 CPU 與記憶體負載決定，動手前回報。
+OCR 服務：內部主機上一個小型 HTTP 服務，引擎先用 RapidOCR（CPU 執行，不佔 GPU；KE 在內部主機的環境已裝過）。引擎名稱帶版本，寫在 profile，之後可換。部署在哪一台於實作時依三台的 CPU 與記憶體負載決定，動手前回報。
 
 ### 6. 快取放在 gateway，以 project 為界
 每個資料管理 project 的 schema 新增 `call_cache(key, response, at)`。`key = sha256(model ‖ canonical(messages 或影像雜湊) ‖ canonical(options))`。命中時不對外呼叫，但仍記入 `gateway_log` 並標示 `cached`。
@@ -92,7 +92,7 @@ OCR 服務：81.x 上一個小型 HTTP 服務，引擎先用 RapidOCR（CPU 執�
 - **LibreOffice 轉圖與 PowerPoint 的版面有差異，缺字型時更明顯** → 整頁解讀只輸出關係、不輸出文字，失真的影響限於關係判斷；樣本以目視確認一次。
 - **OCR 也會錯** → OCR 與描述並存，不一致記 warning，不自動擇一。
 - **RapidOCR 對小字與中英混排的品質未知** → 引擎可換；先以樣本中的圖片記錄結果，包含 M1 讀錯的 `LCL`。
-- **筆電到 81.x 的 OCR 服務連線途徑未確認** → 實作第一步先確認；不通時經 `ssh mac` 轉送連接埠。
+- **筆電到 `<OCR_HOST>` 的 OCR 服務連線途徑未確認** → 實作第一步先確認；不通時經 `ssh <JUMP_HOST>` 轉送連接埠。
 - **測試 1 的命中率目前剛好在門檻** → 新的 Extract 產出更多 node，`densify_basic` 仍以頁合併，檢索結果可能變動。實作後以相同題目實測並回報，不調門檻。
 - **`(plugin, unit)` 的執行紀錄是資料表變更** → 開發環境直接重建；沒有需要保留的資料。
 

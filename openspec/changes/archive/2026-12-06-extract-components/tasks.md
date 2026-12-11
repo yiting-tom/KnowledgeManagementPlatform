@@ -21,9 +21,9 @@
 
 ## 4. OCR 服務
 
-- [x] 4.1 查看 81.11、81.18、81.19 的 CPU 與記憶體負載，選定一台並回報後再部署
-- [x] 4.2 `deploy/ocr/`：RapidOCR 的 HTTP 服務與啟動腳本；模型檔由 mac 下載後推到 81.x
-- [x] 4.3 確認平台到 OCR 服務的連線途徑；不通時經 `ssh mac` 轉送，寫入 README
+- [x] 4.1 查看 `<HOST_C>`、`<OCR_HOST>`、`<MODEL_HOST>` 的 CPU 與記憶體負載，選定一台並回報後再部署
+- [x] 4.2 `deploy/ocr/`：RapidOCR 的 HTTP 服務與啟動腳本；模型檔由 `<JUMP_HOST>` 下載後推到 `<OCR_HOST>`
+- [x] 4.3 確認平台到 OCR 服務的連線途徑；不通時經 `ssh <JUMP_HOST>` 轉送，寫入 README
 - [x] 4.4 以樣本中的圖片驗證一次，記錄 M1 讀錯的 `LCL` 的 OCR 結果
 
 ## 5. Profile
@@ -62,7 +62,7 @@
 
 ## 9. 混合檢索（D127：為了讓 7.2 過關而追加）
 
-- [x] 9.1 `deploy/embed/`：bge-m3（ONNX）的 HTTP 服務、啟動腳本、由 mac 下載模型檔的腳本；部署在 81.18:8766
+- [x] 9.1 `deploy/embed/`：bge-m3（ONNX）的 HTTP 服務、啟動腳本、由 `<JUMP_HOST>` 下載模型檔的腳本；部署在 `<OCR_HOST>:8766`
 - [x] 9.2 `gateway.embed`：轉送 `KMP_EMBED_URL`、核對 model 名稱、以 project 為界快取
 - [x] 9.3 `artifact.publish` 建稠密向量索引並把 model 記在 artifact version；`access.query` 以 RRF 合併 BM25 與向量；未設定時只用 BM25，附測試
 - [x] 9.4 以混合檢索重跑 7.2 並回報：兩次全新 project 都是 17/20，通過

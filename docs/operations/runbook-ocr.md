@@ -4,20 +4,36 @@
 |---|---|
 | 狀態 | 初稿（2026-12-09），待團隊審閱 |
 | 依據 | `deploy/ocr/server.py`、`deploy/ocr/start.sh`、`README.md`「OCR 服務」、`design-notes.html` D143、D149、D153 及其後的並行問題紀錄、`openspec/changes/` 下 `recognize-table-images`、`trim-table-region`、`extract-pdf-docling` 的 design 與 tasks |
-| 機器上的核對 | **本版完全未在機器上核對。** 撰寫時（2026-12-09）從筆電連 mac 跳板兩次都逾時（`ssh: connect to host … port 22: Operation timed out`），81.18 上的行程、埠、檔案、校驗碼與日誌都沒有看到。下文凡是描述 81.18 現況的內容，都只是 repo 與設計紀錄寫的，標為「未在機器上核對」 |
-| 範圍 | 81.18:8765 的 OCR 服務。Embedding 服務（81.18:8766，`deploy/embed/`）只有第 7.2 節的部署說明，其餘各節不涵蓋它 |
+| 機器上的核對 | **本版完全未在機器上核對。** 撰寫時（2026-12-09）從筆電連跳板主機 `<JUMP_HOST>` 兩次都逾時（`ssh: connect to host … port 22: Operation timed out`），`<OCR_HOST>` 上的行程、埠、檔案、校驗碼與日誌都沒有看到。下文凡是描述 `<OCR_HOST>` 現況的內容，都只是 repo 與設計紀錄寫的，標為「未在機器上核對」 |
+| 範圍 | `<OCR_HOST>:8765` 的 OCR 服務。Embedding 服務（`<OCR_HOST>:8766`，`deploy/embed/`）只有第 7.2 節的部署說明，其餘各節不涵蓋它 |
 
-81.18 上的操作分兩類。**唯讀**（看行程、埠、檔案、日誌、`GET /`）隨時可做。**會改變服務的**（重啟、換檔、在試驗埠起服務、送會觸發推論的請求）要先取得需求方同意；D153 的部署就是在「需求方於 2026-12-08 允許重啟 81.18 的 OCR 服務」之後才做的。
+`<OCR_HOST>` 上的操作分兩類。**唯讀**（看行程、埠、檔案、日誌、`GET /`）隨時可做。**會改變服務的**（重啟、換檔、在試驗埠起服務、送會觸發推論的請求）要先取得需求方同意；D153 的部署就是在「需求方於 2026-12-08 允許重啟 `<OCR_HOST>` 的 OCR 服務」之後才做的。
+
+### 佔位符
+
+本文不寫內部主機的實際位址與帳號。指令裡用下列佔位符。執行前把佔位符換成實際值。
+
+| 佔位符 | 代表什麼 | 對應的環境變數 |
+|---|---|---|
+| `<OCR_HOST>` | 跑 OCR 服務與 Embedding 服務的內部主機（IP 或主機名稱）。這台主機沒有對外網路 | `KMP_OCR_HOST` |
+| `<USER>` | 登入 `<OCR_HOST>` 用的帳號 | `KMP_REMOTE_USER` |
+| `<JUMP_HOST>` | 跳板主機在你的 ssh 設定裡的別名。只有它能連到 `<OCR_HOST>` | `KMP_JUMP_HOST` |
+| `<MODEL_HOST>` | 跑對話 model（LiteLLM 後面的 aird-35b）的內部主機 | 無。repo 的程式不連它 |
+| `<HOST_C>` | 第三台內部主機。設計紀錄只在選主機時提到它 | 無。repo 的程式不連它 |
+
+設計紀錄與 openspec 泛指這三台時寫「內部主機」。
+
+實際的值由團隊內部文件提供。不要把實際的值寫進 repo。`deploy/embed/fetch.sh` 從上表的環境變數讀這些值。平台讀 `KMP_OCR_URL`（`http://<OCR_HOST>:8765`）與 `KMP_EMBED_URL`（`http://<OCR_HOST>:8766`）。
 
 ## 1. 服務概觀
 
 | 項目 | 內容 | 出處 |
 |---|---|---|
-| 機器 | 81.18（`192.168.81.18`），沒有對外網路，只能由 mac 單向連入 | `README.md`、`start.sh` |
+| 機器 | `<OCR_HOST>`，沒有對外網路，只能由跳板主機單向連入 | `README.md`、`start.sh` |
 | 埠 | 8765（`server.py` 的預設值；`start.sh` 可用 `KMP_OCR_PORT` 改） | `server.py` 第 312 行、`start.sh` 第 14 行 |
 | 執行方式 | `nohup` 背景行程，`ThreadingHTTPServer` 綁 `0.0.0.0`。不是 systemd 服務，主機重開機後不會自己起來 | `start.sh`、`README.md` |
 | 運算 | CPU，不用 GPU | `server.py` 開頭 |
-| 呼叫者 | 只有平台的 gateway（`packages/kmp-platform/src/kmp_platform/gateway.py` 的 `ocr`、`table`、`document`），位址取自 `KMP_OCR_URL`（`http://192.168.81.18:8765`）。開發時 `tests/conformance/table_shots.py` 會直接呼叫 `/table` | `gateway.py`、`README.md` |
+| 呼叫者 | 只有平台的 gateway（`packages/kmp-platform/src/kmp_platform/gateway.py` 的 `ocr`、`table`、`document`），位址取自 `KMP_OCR_URL`（`http://<OCR_HOST>:8765`）。開發時 `tests/conformance/table_shots.py` 會直接呼叫 `/table` | `gateway.py`、`README.md` |
 
 ### 端點
 
@@ -52,12 +68,12 @@
 
 **以下全部未在機器上核對**，是 repo 與設計紀錄所寫的位置。
 
-| 路徑（81.18，使用者 `sysadmin`） | 內容 | 出處 |
+| 路徑（`<OCR_HOST>`，使用者 `<USER>`） | 內容 | 出處 |
 |---|---|---|
 | `~/kmp-ocr/server.py` | 線上執行的服務程式，應與 repo 的 `deploy/ocr/server.py` 相同 | `README.md` |
 | `~/kmp-ocr/start.sh` | 啟動腳本 | `README.md` |
 | `~/kmp-ocr/.venv/` | 服務的 Python 環境，由 `start.sh` 建立 | `start.sh` |
-| `~/kmp-ocr/wheels/` | 由 mac 下載後推過來的 wheel（onnxruntime、flatbuffers、protobuf，linux x86_64 cp312） | `start.sh` |
+| `~/kmp-ocr/wheels/` | 由跳板主機下載後推過來的 wheel（onnxruntime、flatbuffers、protobuf，linux x86_64 cp312） | `start.sh` |
 | `~/kmp-ocr/server.log` | 服務的標準輸出與錯誤輸出（`start.sh` 每次啟動以 `>` 覆寫） | `start.sh` |
 | `~/ke-docling/wheels/` | 原型 KE 留下的 wheel：docling、torch CPU、opencv、rapidocr 與相依套件 | `start.sh` |
 | `~/ke-docling/models/` | 版面模型與 TableFormer | `server.py`、`start.sh` |
@@ -84,20 +100,20 @@
 
 ## 3. 日常檢查
 
-以下指令都是唯讀的。81.18 經 mac 跳板連線：`ssh mac 'ssh sysadmin@192.168.81.18 "…"'`。
+以下指令都是唯讀的。`<OCR_HOST>` 經跳板主機 `<JUMP_HOST>` 連線：`ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "…"'`。
 
 ### 服務是否在跑
 
 ```bash
-# 從筆電（README.md 記載筆電可直接連 81.18:8765）
-curl http://192.168.81.18:8765/
+# 從筆電（README.md 記載筆電可直接連 <OCR_HOST>:8765）
+curl http://<OCR_HOST>:8765/
 # 預期：{"engine": "rapidocr-3.10.0", "table_engine": "docling-tableformer-2.155.0-trim1", "document_engine": "docling-2.155.0"}
 
-# 筆電連不到時，經 mac 轉送（README.md）
-ssh -L 8765:192.168.81.18:8765 mac      # 另開一個終端機後：curl http://127.0.0.1:8765/
+# 筆電連不到時，經 <JUMP_HOST> 轉送（README.md）
+ssh -L 8765:<OCR_HOST>:8765 <JUMP_HOST>      # 另開一個終端機後：curl http://127.0.0.1:8765/
 
-# 在 81.18 上看行程與埠
-ssh mac 'ssh sysadmin@192.168.81.18 "pgrep -af kmp-ocr/server.py; ss -ltnp | grep 8765"'
+# 在 <OCR_HOST> 上看行程與埠
+ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "pgrep -af kmp-ocr/server.py; ss -ltnp | grep 8765"'
 ```
 
 `GET /` 不做推論，可以隨時送。不要用 `POST` 端點做健康檢查：每個 `POST` 都會觸發推論。
@@ -110,7 +126,7 @@ ssh mac 'ssh sysadmin@192.168.81.18 "pgrep -af kmp-ocr/server.py; ss -ltnp | gre
 # repo 端
 shasum -a 256 deploy/ocr/server.py deploy/ocr/start.sh
 # 線上
-ssh mac 'ssh sysadmin@192.168.81.18 "sha256sum ~/kmp-ocr/server.py ~/kmp-ocr/start.sh ~/kmp-ocr/server.py.bak-before-*"'
+ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "sha256sum ~/kmp-ocr/server.py ~/kmp-ocr/start.sh ~/kmp-ocr/server.py.bak-before-*"'
 ```
 
 撰寫時 repo（未提交的工作區與 commit `38b7e1b` 相同）的校驗碼：
@@ -120,16 +136,18 @@ ssh mac 'ssh sysadmin@192.168.81.18 "sha256sum ~/kmp-ocr/server.py ~/kmp-ocr/sta
 | `deploy/ocr/server.py` | `1c26635cf96be8bc5f800b09f5e813b1d5c96b32ec3f88f3d17438cfab7f366a` |
 | `deploy/ocr/start.sh` | `aeb2d29f41b4a3bf02406f2741df66e39edb9a9697cf7821b460bcf1e5716787` |
 
+2026-12-10 遮掉內部主機資訊時改了 `deploy/ocr/start.sh` 開頭的註解與 `deploy/ocr/server.py` 第 34 行的註解。所以現在 repo 的兩個檔的校驗碼都與上表不同。上表仍是 commit `38b7e1b` 的值。程式碼本身沒有改。
+
 線上檔的校驗碼未取得（連線失敗）。檔案相同仍不代表行程載入的是這一版：換檔後沒有重啟，行程跑的是舊程式。要確認行程的啟動時間晚於檔案的修改時間：
 
 ```bash
-ssh mac 'ssh sysadmin@192.168.81.18 "ps -o pid,lstart,args -p \$(pgrep -f kmp-ocr/server.py); ls -l --time-style=full-iso ~/kmp-ocr/server.py"'
+ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "ps -o pid,lstart,args -p \$(pgrep -f kmp-ocr/server.py); ls -l --time-style=full-iso ~/kmp-ocr/server.py"'
 ```
 
 ### 看日誌
 
 ```bash
-ssh mac 'ssh sysadmin@192.168.81.18 "tail -n 100 ~/kmp-ocr/server.log"'
+ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "tail -n 100 ~/kmp-ocr/server.log"'
 ```
 
 `server.log` 的內容是啟動時的一行 `rapidocr-3.10.0 / docling-tableformer-2.155.0-trim1 listening on :8765`，以及 `http.server` 預設的每筆請求紀錄（來源位址、時間、方法、路徑、狀態碼）。不含影像與辨識出的文字。每次執行 `start.sh` 會覆寫這個檔，重啟前若要保留，先另存。
@@ -142,7 +160,7 @@ ssh mac 'ssh sysadmin@192.168.81.18 "tail -n 100 ~/kmp-ocr/server.log"'
 
 | # | 步驟 | 影響 | 依據 |
 |---|---|---|---|
-| 1 | 取得需求方同意（重啟 81.18:8765、在試驗埠跑模型） | — | D153 |
+| 1 | 取得需求方同意（重啟 `<OCR_HOST>:8765`、在試驗埠跑模型） | — | D153 |
 | 2 | 部署前，對線上服務記錄一份基準回應：同一批影像送 `/ocr`、`/table` 存下 JSON（D153 用 31 張圖，共 62 項回應） | 推論 | D153 |
 | 3 | 在另一個目錄與埠起新版試跑（D149：`~/kmp-trim-trial/`、port 8798），對試驗埠跑第 5 節的檢驗腳本，與線上的數字比較 | 推論；不影響 8765 | `trim-table-region` design Migration Plan 第 1 點 |
 | 4 | 備份線上程式：`cp ~/kmp-ocr/server.py ~/kmp-ocr/server.py.bak-before-<變更名>` | — | D149、D153 的備份檔命名 |
@@ -155,7 +173,7 @@ ssh mac 'ssh sysadmin@192.168.81.18 "tail -n 100 ~/kmp-ocr/server.log"'
 步驟 5 的指令（`README.md`，從 repo 根目錄執行）：
 
 ```bash
-COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh mac "ssh sysadmin@192.168.81.18 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
+COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh <JUMP_HOST> "ssh <USER>@<OCR_HOST> 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
 ```
 
 中斷的長度：`start.sh` 停掉舊行程到新行程開始聽埠之間（套件已裝好時 `uv pip install` 不重裝）。之後第一個 `/table`、`/document` 請求要再付一次模型載入（見第 1 節）。gateway 對連不上會隔 2 秒、10 秒各重試一次，短暫中斷通常被重試吸收；這是依程式推論，沒有量測過。
@@ -169,8 +187,8 @@ COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh mac "ssh sysa
 依 `trim-table-region` design 的回復步驟「還原 `server.py` 的備份與 plugin 的版本」：
 
 ```bash
-ssh mac 'ssh sysadmin@192.168.81.18 "cd ~/kmp-ocr && cp server.py.bak-before-<變更名> server.py && ./start.sh"'   # 中斷
-curl http://192.168.81.18:8765/
+ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "cd ~/kmp-ocr && cp server.py.bak-before-<變更名> server.py && ./start.sh"'   # 中斷
+curl http://<OCR_HOST>:8765/
 ```
 
 換回之後注意：
@@ -208,7 +226,7 @@ curl http://192.168.81.18:8765/
 | 已做的修正 | 服務端：文字層讀取與 docling 轉換放進同一把 `_table_lock`，文字層讀取另持 docling 的 `pypdfium2_lock`（不可重入，轉換前放開）；pdfium 物件在鎖內關閉。plugin 端：`plugins/extract_pdf` 碰 pdfium 的地方持模組內的鎖 `PDFIUM` |
 | 修正的驗證與限制 | 舊版在試驗埠上以 16、10、32 條並行連線冷啟動 3 次、已載入 5 輪，**都沒有重現崩潰**，所以沒有實測證明修正擋住了當時的觸發條件；鎖只是從原理上排除 pdfium 被同時呼叫。新版冷啟動 1 輪、已載入 2 輪（每輪 66 件）結果與逐一送出相同、錯誤 0；部署後沒有新的 segfault（D153 之後的並行問題紀錄、`extract-pdf-docling` design） |
 | 症狀 | 8765 突然不回應（連線被拒）；`pgrep` 找不到行程；平台端 PDF 每頁記 `pdf_page_not_parsed`，detail 是 `RemoteDisconnected` 或 `Connection refused`，pptx 的 `core.extract.ocr`、`core.extract.table_image` 執行失敗 |
-| 怎麼確認 | 行程是被 signal 殺掉的，Python 不會留下 traceback，`server.log` 只會停在最後一筆請求。崩潰記在 kernel log，搜尋 `segfault` 與 `libpdfium`：`ssh mac 'ssh sysadmin@192.168.81.18 "journalctl -k --since today \| grep -i segfault"'` 或 `dmesg -T \| grep -i segfault`。這兩個指令在 81.18 上是否需要 root、2026-12-08 當時用哪個指令認出，紀錄沒有寫（見「未確認」） |
+| 怎麼確認 | 行程是被 signal 殺掉的，Python 不會留下 traceback，`server.log` 只會停在最後一筆請求。崩潰記在 kernel log，搜尋 `segfault` 與 `libpdfium`：`ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "journalctl -k --since today \| grep -i segfault"'` 或 `dmesg -T \| grep -i segfault`。這兩個指令在 `<OCR_HOST>` 上是否需要 root、2026-12-08 當時用哪個指令認出，紀錄沒有寫（見「未確認」） |
 | 處置 | 先保存 `server.log`（`start.sh` 會覆寫它）與 kernel log 的那幾行；取得同意後執行 `~/kmp-ocr/start.sh` 重啟（中斷已經發生，重啟是恢復）；確認 `GET /`；平台端重跑受影響的文件 |
 | 何時通報 | 修正後只要再出現一次 segfault 就通報：代表鎖沒有擋住，或有另一條路徑同時呼叫 pdfium。通報時附 kernel log 那一行、崩潰前後的 `server.log`、當時在跑的 project 與文件 |
 
@@ -216,7 +234,7 @@ curl http://192.168.81.18:8765/
 
 | | |
 |---|---|
-| 症狀 | `curl http://192.168.81.18:8765/` 連線被拒；平台端 `core.extract.ocr`、`core.extract.table_image` 的執行狀態為 `failed`（check 的 code 是例外名稱，例如 `URLError`），沿用上一次的輸出；`core.extract.pdf` 每頁記 `pdf_page_not_parsed`，但狀態仍為 ok（見 7.2） |
+| 症狀 | `curl http://<OCR_HOST>:8765/` 連線被拒；平台端 `core.extract.ocr`、`core.extract.table_image` 的執行狀態為 `failed`（check 的 code 是例外名稱，例如 `URLError`），沿用上一次的輸出；`core.extract.pdf` 每頁記 `pdf_page_not_parsed`，但狀態仍為 ok（見 7.2） |
 | 怎麼確認 | `pgrep -af kmp-ocr/server.py` 沒有結果；`server.log` 最後幾行有無 traceback；kernel log 有無 segfault（6.1）；`uptime` 看主機是否重開過（重開後服務不會自己起來） |
 | 處置 | 取得同意後執行 `~/kmp-ocr/start.sh`，確認 `GET /` |
 | 何時通報 | 行程消失但找不到原因、或同一天內第二次發生時 |
@@ -225,19 +243,19 @@ curl http://192.168.81.18:8765/
 
 | | |
 |---|---|
-| 背景 | gateway 每次呼叫逾時 600 秒；逾時、連不上、429、5xx 各隔 2 秒、10 秒重試，共最多 3 次。服務的 docling 工作一次一件，排隊的請求會等前面的做完。單頁 `/document` 試驗最慢 34 秒（81.18 滿載時），需要裁切的 `/table` 每張約 8–15 秒 |
+| 背景 | gateway 每次呼叫逾時 600 秒；逾時、連不上、429、5xx 各隔 2 秒、10 秒重試，共最多 3 次。服務的 docling 工作一次一件，排隊的請求會等前面的做完。單頁 `/document` 試驗最慢 34 秒（`<OCR_HOST>` 滿載時），需要裁切的 `/table` 每張約 8–15 秒 |
 | 症狀 | Extract 遠比平常慢；最後以 `TimeoutError` 失敗（PDF 是該頁 `pdf_page_not_parsed`） |
-| 怎麼確認 | `uptime` 看 load average（試驗期間 81.18 有其他工作，load average 27–124，32 核）；`server.log` 看請求是否仍陸續完成 |
+| 怎麼確認 | `uptime` 看 load average（試驗期間 `<OCR_HOST>` 有其他工作，load average 27–124，32 核）；`server.log` 看請求是否仍陸續完成 |
 | 處置 | 服務仍在處理就等它做完；不要為了解決慢而重啟（會中斷其他請求，且要再付一次載入）。結果有快取，重跑時已完成的頁不再送出 |
-| 何時通報 | 單一請求超過 600 秒逾時，或 81.18 的負載長時間使 Extract 無法完成時 |
+| 何時通報 | 單一請求超過 600 秒逾時，或 `<OCR_HOST>` 的負載長時間使 Extract 無法完成時 |
 
 ### 6.4 VPN 或跳板中斷
 
 | | |
 |---|---|
-| 症狀 | 從筆電 `curl` 81.18:8765 或 `ssh mac` 都逾時。平台在筆電上跑時，gateway 對 OCR 的呼叫會先等連線逾時再重試，現象與 6.2 相同（`ocr`、`table_image` 失敗，PDF 每頁 `pdf_page_not_parsed`、狀態 ok） |
-| 怎麼確認 | `ssh mac 'echo ok'` 也逾時，就是網路而不是服務的問題（本文撰寫時的情況：`ssh: connect to host … port 22: Operation timed out`） |
-| 處置 | 不要反覆重試；等連線恢復後先 `GET /` 確認服務本身沒事，再重跑受影響的文件。此時不能對 81.18 做任何事，也看不到它的狀態 |
+| 症狀 | 從筆電 `curl <OCR_HOST>:8765` 或 `ssh <JUMP_HOST>` 都逾時。平台在筆電上跑時，gateway 對 OCR 的呼叫會先等連線逾時再重試，現象與 6.2 相同（`ocr`、`table_image` 失敗，PDF 每頁 `pdf_page_not_parsed`、狀態 ok） |
+| 怎麼確認 | `ssh <JUMP_HOST> 'echo ok'` 也逾時，就是網路而不是服務的問題（本文撰寫時的情況：`ssh: connect to host … port 22: Operation timed out`） |
+| 處置 | 不要反覆重試；等連線恢復後先 `GET /` 確認服務本身沒事，再重跑受影響的文件。此時不能對 `<OCR_HOST>` 做任何事，也看不到它的狀態 |
 | 何時通報 | 需要部署或排除服務故障、但連線長時間無法恢復時 |
 
 ## 7. 已知限制與未決事項
@@ -256,11 +274,11 @@ curl http://192.168.81.18:8765/
 
 ## 未確認
 
-1. 81.18 上的一切現況：行程是否在跑、埠、`~/kmp-ocr/` 的檔案清單、線上 `server.py` 的校驗碼是否等於 repo 的 `1c26635c…`、三個備份檔是否都在、`server.log` 的內容。撰寫時連線失敗，**全部未在機器上核對**。
+1. `<OCR_HOST>` 上的一切現況：行程是否在跑、埠、`~/kmp-ocr/` 的檔案清單、線上 `server.py` 的校驗碼是否等於 repo 的 `1c26635c…`、三個備份檔是否都在、`server.log` 的內容。撰寫時連線失敗，**全部未在機器上核對**。
 2. `GET /` 目前實際回傳的值（本文寫的是 `README.md` 記載的預期值）。
 3. `~/kmp-pdf-trial/` 與並行測試的試驗埠是否已清除；並行測試用的埠號。
 4. `recognize-table-images`（加 `/table`）部署前是否留有備份。
-5. 2026-12-08 的 segfault 是用哪個指令、從哪裡認出的；81.18 上 `sysadmin` 能否不經 root 讀 `dmesg` 或 `journalctl -k`。
+5. 2026-12-08 的 segfault 是用哪個指令、從哪裡認出的；`<OCR_HOST>` 上 `<USER>` 能否不經 root 讀 `dmesg` 或 `journalctl -k`。
 6. 試驗服務的環境怎麼建（另建 `.venv` 或共用 `~/kmp-ocr/.venv`；試驗目錄有沒有 `wheels/`）。
 7. 部署前後 62 項回應比對與 16 執行緒並行測試所用的程式不在 repo 裡，指令無法給出。
 8. 重啟造成的中斷實際多長、gateway 的重試是否足以吸收，沒有量測。
@@ -272,17 +290,17 @@ curl http://192.168.81.18:8765/
 
 ### 7.1 OCR 服務
 
-OCR 是 81.18 上的一個小型 HTTP 服務（`deploy/ocr/`，RapidOCR 3.10、PP-OCRv6 small，CPU 執行），只由平台的 gateway 呼叫，位址由 `KMP_OCR_URL` 提供。`POST /ocr` 讀字；`POST /table` 辨識表格（docling 2.155 的版面模型與 TableFormer，模型讀 `~/ke-docling/models`，第一次呼叫時才載入，之後一張約 1.5–4 秒）（D143）；`POST /document` 解析一頁 PDF（docling 2.155），回傳版面項目：角色、位置、層級、表格、圖說（D153）。讀者看不到的文字（白色字、被蓋住的字）以畫面比較判斷——同一頁轉兩次圖，一次移除文字，文字範圍內改變的像素不到 1% 就標為看不到，plugin 不產出並記 info `excluded_invisible`。看得到的字不到一半、或亂碼達一成的頁改用整頁 OCR。一頁解析失敗記 warning `pdf_page_not_parsed`，該頁仍有 `page_image` 與 `container`；頁面上有註解記 `unsupported_comment`。PDF 給不出文字顏色、粗體、上下標、標題層級、替代文字與圖表的原始資料；跨頁表格不合併。
+OCR 是 `<OCR_HOST>` 上的一個小型 HTTP 服務（`deploy/ocr/`，RapidOCR 3.10、PP-OCRv6 small，CPU 執行），只由平台的 gateway 呼叫，位址由 `KMP_OCR_URL` 提供。`POST /ocr` 讀字；`POST /table` 辨識表格（docling 2.155 的版面模型與 TableFormer，模型讀 `~/ke-docling/models`，第一次呼叫時才載入，之後一張約 1.5–4 秒）（D143）；`POST /document` 解析一頁 PDF（docling 2.155），回傳版面項目：角色、位置、層級、表格、圖說（D153）。讀者看不到的文字（白色字、被蓋住的字）以畫面比較判斷——同一頁轉兩次圖，一次移除文字，文字範圍內改變的像素不到 1% 就標為看不到，plugin 不產出並記 info `excluded_invisible`。看得到的字不到一半、或亂碼達一成的頁改用整頁 OCR。一頁解析失敗記 warning `pdf_page_not_parsed`，該頁仍有 `page_image` 與 `container`；頁面上有註解記 `unsupported_comment`。PDF 給不出文字顏色、粗體、上下標、標題層級、替代文字與圖表的原始資料；跨頁表格不合併。
 
 ```bash
-# 部署或更新（從筆電經 mac 推到 81.18，再啟動）
-COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh mac "ssh sysadmin@192.168.81.18 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
-curl http://192.168.81.18:8765/        # {"engine": "rapidocr-3.10.0", "table_engine": "docling-tableformer-2.155.0-trim1", "document_engine": "docling-2.155.0"}
+# 部署或更新（從筆電經 <JUMP_HOST> 推到 <OCR_HOST>，再啟動）
+COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh <JUMP_HOST> "ssh <USER>@<OCR_HOST> 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
+curl http://<OCR_HOST>:8765/        # {"engine": "rapidocr-3.10.0", "table_engine": "docling-tableformer-2.155.0-trim1", "document_engine": "docling-2.155.0"}
 ```
 
-- 81.x 沒有對外網路：套件從該機的 wheel 目錄離線安裝，缺的 wheel 由 mac 下載後推過去，細節寫在 `start.sh` 開頭。
+- `<OCR_HOST>` 沒有對外網路：套件從該機的 wheel 目錄離線安裝，缺的 wheel 由跳板主機下載後推過去，細節寫在 `start.sh` 開頭。
 - 服務以 `nohup` 啟動，主機重開機後要再執行一次 `~/kmp-ocr/start.sh`。紀錄在 `~/kmp-ocr/server.log`，不含影像與辨識出的文字。
-- 筆電可以直接連到 81.18:8765。連不到的環境改用 `ssh -L 8765:192.168.81.18:8765 mac`，並把 `KMP_OCR_URL` 設為 `http://127.0.0.1:8765`。
+- 筆電可以直接連到 `<OCR_HOST>:8765`。連不到的環境改用 `ssh -L 8765:<OCR_HOST>:8765 <JUMP_HOST>`，並把 `KMP_OCR_URL` 設為 `http://127.0.0.1:8765`。
 - 引擎名稱帶版本（`rapidocr-3.10.0`），寫在 `plugins/extract_ocr` 的 `manifest.yaml` 與 `defaults.yaml`；表格引擎（`docling-tableformer-2.155.0-trim1`）寫在 `plugins/extract_table_image` 的兩個檔案。換引擎或升版時兩處一起改，快取會自然失效。
 
 ### 7.2 Embedding 服務與混合檢索
@@ -291,15 +309,16 @@ Embedding 服務只有本節的說明，本文其他節不涵蓋它。
 
 發佈 artifact 時，平台為每個 chunk 建稠密向量；查詢時 BM25 與向量兩路各取候選，以 RRF 合併（D127）。用的 model 記在 artifact version 上，查詢時用同一個；沒有設定 `KMP_EMBED_URL` 時發佈的版本只用 BM25。
 
-Embedding 是 81.18 上的另一個小型 HTTP 服務（`deploy/embed/`，`BAAI/bge-m3` 的 ONNX 版，1024 維，CPU 執行），只由平台的 gateway 呼叫，結果以 project 為界快取。
+Embedding 是 `<OCR_HOST>` 上的另一個小型 HTTP 服務（`deploy/embed/`，`BAAI/bge-m3` 的 ONNX 版，1024 維，CPU 執行），只由平台的 gateway 呼叫，結果以 project 為界快取。
 
 ```bash
-# 模型檔：由 mac 下載後直接推到 81.18（約 2.2 GB，可續傳）
+# 模型檔：由 <JUMP_HOST> 下載後直接推到 <OCR_HOST>（約 2.2 GB，可續傳）
+export KMP_JUMP_HOST=<JUMP_HOST> KMP_OCR_HOST=<OCR_HOST> KMP_REMOTE_USER=<USER>   # fetch.sh 需要，沒設會停下
 B=https://huggingface.co/BAAI/bge-m3/resolve/main/onnx
-for f in tokenizer.json model.onnx model.onnx_data; do deploy/embed/fetch.sh $B/$f /home/sysadmin/kmp-embed/bge-m3/$f; done
+for f in tokenizer.json model.onnx model.onnx_data; do deploy/embed/fetch.sh $B/$f /home/<USER>/kmp-embed/bge-m3/$f; done
 # 部署或更新
-COPYFILE_DISABLE=1 tar cf - -C deploy/embed start.sh server.py | ssh mac "ssh sysadmin@192.168.81.18 'mkdir -p ~/kmp-embed && cd ~/kmp-embed && tar xf - && ./start.sh'"
-curl http://192.168.81.18:8766/        # {"model": "bge-m3", "dim": 1024}
+COPYFILE_DISABLE=1 tar cf - -C deploy/embed start.sh server.py | ssh <JUMP_HOST> "ssh <USER>@<OCR_HOST> 'mkdir -p ~/kmp-embed && cd ~/kmp-embed && tar xf - && ./start.sh'"
+curl http://<OCR_HOST>:8766/        # {"model": "bge-m3", "dim": 1024}
 ```
 
 - 與 OCR 服務相同：以 `nohup` 啟動，主機重開機後要再執行 `~/kmp-embed/start.sh`；不保存、不記錄送來的文字。

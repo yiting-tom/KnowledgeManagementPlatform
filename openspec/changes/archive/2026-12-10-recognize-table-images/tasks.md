@@ -1,6 +1,6 @@
 ## 1. 辨識服務
 
-- [x] 1.1 在 81.18 用 `~/ke-docling` 的環境試跑 docling：輸入 `sample-03` 的表格截圖，確認版面模型認得出表格、TableFormer 的列欄與合併儲存格正確；記下落空的情況與每張耗時，決定設計第 2 點走哪一條路
+- [x] 1.1 在 `<OCR_HOST>` 用 `~/ke-docling` 的環境試跑 docling：輸入 `sample-03` 的表格截圖，確認版面模型認得出表格、TableFormer 的列欄與合併儲存格正確；記下落空的情況與每張耗時，決定設計第 2 點走哪一條路
 - [x] 1.2 `deploy/ocr/server.py` 加 `POST /table`：docling 延後載入，回傳設計第 5 點的形狀
 - [x] 1.3 OpenCV 取格線與每格底色；儲存格範圍向格線對齊；沒有框線時用引擎的範圍
 - [x] 1.4 `start.sh` 改由 `~/ke-docling/wheels` 建環境、模型讀 `~/ke-docling/models`；重啟後確認 `/ocr` 的回傳與之前相同

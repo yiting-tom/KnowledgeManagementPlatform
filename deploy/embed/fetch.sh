@@ -1,11 +1,18 @@
 #!/bin/bash
-# fetch.sh URL REMOTE_PATH [HOST]：由 mac 直接下載（不經筆電）並串流到 81.x（預設 192.168.81.18），可續傳。
-# mac's LAN DNS blocks huggingface.co, so hosts are resolved via 1.1.1.1 and pinned with --resolve,
+# fetch.sh URL REMOTE_PATH [HOST]：由跳板主機直接下載（不經筆電）並串流到內部主機，可續傳。
+# 需要的環境變數（實際值見團隊內部文件，不寫進 repo）：
+#   KMP_JUMP_HOST    跳板主機的 ssh 別名
+#   KMP_REMOTE_USER  內部主機的帳號
+#   KMP_OCR_HOST     內部主機（沒給 HOST 參數時用它）
+# The jump host's LAN DNS blocks huggingface.co, so hosts are resolved via 1.1.1.1 and pinned with --resolve,
 # trying every IP from several public resolvers until one accepts a TLS connection: answers rotate between
 # CloudFront edge sets and some (3.169.x) time out from this LAN.
-ssh mac bash -s -- "$1" "$2" "${3:-192.168.81.18}" <<'MAC'
-url=$1; dst=$2; host=$3
-R() { ssh sysadmin@$host "$1"; }  # only ever fed by a pipe or </dev/null below
+: "${KMP_JUMP_HOST:?請設定 KMP_JUMP_HOST（跳板主機的 ssh 別名）}"
+: "${KMP_REMOTE_USER:?請設定 KMP_REMOTE_USER（內部主機的帳號）}"
+host=${3:-${KMP_OCR_HOST:?請設定 KMP_OCR_HOST（內部主機），或給第三個參數 HOST}}
+ssh "$KMP_JUMP_HOST" bash -s -- "$1" "$2" "$host" "$KMP_REMOTE_USER" <<'REMOTE'
+url=$1; dst=$2; host=$3; user=$4
+R() { ssh "$user@$host" "$1"; }  # only ever fed by a pipe or </dev/null below
 pin() {  # host -> "--resolve host:443:ip" for a reachable ip; last good ip cached in /tmp/pin.<host>
   c=/tmp/pin.$1
   for round in 1 2 3 4 5 6; do
@@ -30,4 +37,4 @@ for try in 1 2 3 4 5 6; do
   echo "retry $try $dst $have/$total"; sleep 10
 done
 echo "FAIL $dst"; exit 1
-MAC
+REMOTE
