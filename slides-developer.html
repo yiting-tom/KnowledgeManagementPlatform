@@ -137,7 +137,7 @@
   <div class="road">
     <div><b>1 全貌</b>整條路與分工</div><i>→</i>
     <div><b>2 Pipeline</b>階段、Dagster、服務協定</div><i>→</i>
-    <div><b>3 四種型別</b>存在哪、怎麼查</div><i>→</i>
+    <div><b>3 四種型別</b>存在哪、能做什麼</div><i>→</i>
     <div><b>4 開發步驟</b>從範本到查詢</div><i>→</i>
     <div><b>5 五份成品</b>GraphRAG、OKF、AAS、兩種 RAG</div><i>→</i>
     <div><b>6 Dagster</b>從介面到儲存</div><i>→</i>
@@ -241,11 +241,11 @@
     <tr><th>段落</th><th>回答的問題</th><th>張</th></tr>
     <tr><td><b>1 全貌</b></td><td>整條路長什麼樣？誰負責哪一段？</td><td>1–4</td></tr>
     <tr><td><b>2 Pipeline</b></td><td>資料經過哪些階段？Dagster 怎麼排？服務收發什麼？</td><td>5–9</td></tr>
-    <tr><td><b>3 四種型別</b></td><td>每種型別存在哪個儲存？共同欄位是什麼？成品怎麼登記？</td><td>10–12</td></tr>
-    <tr><td><b>4 開發步驟</b></td><td>從範本到被 MCP 查到要做哪幾步？Compose 回傳什麼？</td><td>13–16</td></tr>
-    <tr><td><b>5 五份成品</b></td><td>GraphRAG、OKF、AAS 各用哪些部件？資料庫裡長什麼樣？怎麼查？兩種 RAG 的三種查法差在哪？</td><td>17–34</td></tr>
-    <tr><td><b>6 Dagster</b></td><td>Dagster 介面上的每個畫面對到哪個平台概念？一次執行寫進哪張表？</td><td>35–41</td></tr>
-    <tr><td><b>7 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>42–46</td></tr>
+    <tr><td><b>3 四種型別</b></td><td>每種型別存在哪個儲存？能做哪些操作？什麼固定、什麼由 Compose 決定？成品怎麼登記？</td><td>10–14</td></tr>
+    <tr><td><b>4 開發步驟</b></td><td>從範本到被 MCP 查到要做哪幾步？Compose 回傳什麼？</td><td>15–18</td></tr>
+    <tr><td><b>5 五份成品</b></td><td>GraphRAG、OKF、AAS 各用哪些部件？資料庫裡長什麼樣？怎麼查？兩種 RAG 的三種查法差在哪？</td><td>19–36</td></tr>
+    <tr><td><b>6 Dagster</b></td><td>Dagster 介面上的每個畫面對到哪個平台概念？一次執行寫進哪張表？</td><td>37–43</td></tr>
+    <tr><td><b>7 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>44–48</td></tr>
   </table>
   <p class="cap">GraphRAG、OKF、AAS 用同一個版型：部件圖 → Compose 規則 → 資料庫裡的內容 → 一次查詢。Naive RAG 與 Hybrid Search RAG 用三張：部件清單 → 資料庫裡的內容 → 三種查法的比較。</p>
   <aside class="notes">第 5 段最長。GraphRAG、OKF、AAS 各五張，版型相同，方便對照：先看部件與連結，再看 Compose 的規則與真實程式，接著看資料庫裡的實際內容，最後是一次 MCP 查詢的請求與回傳。之後三張是 Naive RAG 與 Hybrid Search RAG：它們沒有新的 Compose，重點是向量與三種查法。</aside>
@@ -394,7 +394,7 @@
       <p class="note">共 10 次執行，4.0 秒。底色三列是服務型的 asset：Dagster 送 <code>POST /run</code> 給提供者的服務。</p>
     </div>
   </div>
-  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py keep</code> 的 [4] 段（2026-12-11）。這 10 次執行在 Dagster 介面上的樣子見第 35–38 張。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py keep</code> 的 [4] 段（2026-12-11）。這 10 次執行在 Dagster 介面上的樣子見第 37–40 張。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
   <aside class="notes">右邊是 e2e_service.py 實際的 materialize 清單。兩份來源各跑一次 Extract 與 Densify，Compose 以整個 project 為一格。底色三列的 Compose 是提供者的服務，不是內建 plugin，Dagster 的 asset 以 kinds 標成 service。服務不在線時 kmp_trigger 不送它的執行，回來之後沒提交的格會再送一次。</aside>
 </section>
 
@@ -485,17 +485,43 @@
 <!-- ============ 3 四種型別 ============ -->
 
 <section data-sec="2">
-  <h2>四種型別各有固定的儲存、位置單位與查法</h2>
+  <h2>部件型別只有四種，各有固定的儲存與位置單位</h2>
+  <p class="cap"><b>部件型別</b>就是常說的 artifact meta types。每個部件屬於其中一種。型別層的程式是 <code>formats.py</code>，型別表是 <code>formats.TYPES</code>。</p>
   <table class="d big">
-    <tr><th>型別</th><th>紀錄的 type</th><th>儲存</th><th>位置的單位</th><th>位置裡有什麼</th><th>MCP 查法</th></tr>
-    <tr><td><b>retrieval</b> 檢索索引</td><td class="m">core/chunk@0</td><td>Milvus</td><td>collection<br><code>dp_3591cf44de95_294544c106</code></td><td>每段一列：<code>id</code>、<code>text</code>、BM25 稀疏向量、<code>meta</code>、<code>lineage_ids</code>、<code>key</code></td><td class="m">search</td></tr>
-    <tr><td><b>rdb</b> 表格</td><td class="m">core/row@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_35be22b487</code></td><td><code>items</code> 加上每個表一張 <code>t_&lt;表名&gt;</code></td><td class="m">select</td></tr>
-    <tr><td><b>graph</b> 關係圖</td><td class="m">core/graph.node@0<br>core/graph.edge@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_f385d95fff</code></td><td><code>items</code>、<code>nodes</code>、<code>edges</code></td><td class="m">match<br>traverse</td></tr>
-    <tr><td><b>files</b> 檔案目錄</td><td class="m">core/file@0</td><td>MinIO</td><td>bucket／前綴<br><code>dp-3591cf44de95/artifacts/aa823b415e</code></td><td>每個檔一個物件，加上 <code>index.json</code></td><td class="m">list<br>read</td></tr>
+    <tr><th>部件型別</th><th>紀錄的 type</th><th>儲存</th><th>位置的單位</th><th>位置裡有什麼</th></tr>
+    <tr><td><b>retrieval</b> 檢索索引</td><td class="m">core/chunk@0</td><td>Milvus</td><td>collection<br><code>dp_3591cf44de95_294544c106</code></td><td>每段一列：<code>id</code>、<code>text</code>、BM25 稀疏向量、<code>meta</code>、<code>lineage_ids</code>、<code>key</code></td></tr>
+    <tr><td><b>rdb</b> 表格</td><td class="m">core/row@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_35be22b487</code></td><td><code>items</code> 加上每個表一張 <code>t_&lt;表名&gt;</code></td></tr>
+    <tr><td><b>graph</b> 關係圖</td><td class="m">core/graph.node@0<br>core/graph.edge@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_f385d95fff</code></td><td><code>items</code>、<code>nodes</code>、<code>edges</code></td></tr>
+    <tr><td><b>files</b> 檔案目錄</td><td class="m">core/file@0</td><td>MinIO</td><td>bucket／前綴<br><code>dp-3591cf44de95/artifacts/aa823b415e</code></td><td>每個檔一個物件，加上 <code>index.json</code></td></tr>
   </table>
-  <p class="cap">四種都能用 <code>describe</code> 看形狀、用 <code>follow</code> 依鍵或沿 <code>refs</code> 取。位置名稱是 <code>dp_&lt;project key&gt;_&lt;雜湊&gt;</code>，雜湊取自「成品@版本/部件」。schema 與 collection 都帶標記（<code>kmp:rdb</code>、<code>kmp:graph</code>、<code>kmp:retrieval</code>），平台只讀寫帶標記的位置。</p>
+  <p class="cap">位置名稱是 <code>dp_&lt;project key&gt;_&lt;雜湊&gt;</code>，雜湊取自「成品@版本/部件」。schema 與 collection 都帶標記（<code>kmp:rdb</code>、<code>kmp:graph</code>、<code>kmp:retrieval</code>），平台只讀寫帶標記的位置。每種型別能做的操作見下一張。</p>
   <p class="src">實例取自 <code>control.artifact_part_versions</code> 中 graphrag-demo/graphrag 的位置。程式：<code>packages/kmp-platform/src/kmp_platform/formats.py</code></p>
   <aside class="notes">一個部件一個位置，寫入只建新位置，不覆寫既有的，所以換版是寫到新位置。表格與關係圖都放在 PostgreSQL，各自一個 schema。檔案目錄的 index.json 最後才寫，有它才算位置存在。檢索索引現在只建 BM25 的稀疏向量，有設定 embedding 時才會另建稠密向量，示範沒有設定。</aside>
+</section>
+
+<section data-sec="2">
+  <h2>每種部件型別的操作是固定的一組：六個共用操作，加上各型別自己的查詢</h2>
+  <div class="lbl">四種型別共用的操作 · <span>formats.py</span></div>
+  <table class="d">
+    <tr><th>操作</th><th>做什麼</th><th>誰呼叫</th><th>MCP 工具</th></tr>
+    <tr><td class="m">write(kind, location, items, dense=None)</td><td>建立位置並寫入全部 item。驗證不過時什麼都不建。位置已存在時拒絕</td><td class="m">artifact.publish_parts</td><td>無</td></tr>
+    <tr><td class="m">describe(kind, location, hidden)</td><td>回傳形狀。只由看得到的資料算出</td><td class="m">mcp_server.describe</td><td class="m">describe</td></tr>
+    <tr><td class="m">get(kind, location, key, hidden)</td><td>依鍵取項目。同一個鍵可以有多筆</td><td class="m">mcp_server.follow</td><td class="m">follow（只給 key）</td></tr>
+    <tr><td class="m">refs_of(kind, location, rid, hidden)</td><td>取一筆的 <code>refs</code>。follow 再對目標部件呼叫 <code>get</code></td><td class="m">mcp_server.follow</td><td class="m">follow（給 item_id 與 to）</td></tr>
+    <tr class="bad"><td class="m">erase(kind, location, lineage_ids)</td><td>刪掉 <code>lineage_ids</code> 與給的 id 有交集的資料（安全性撤回）</td><td>只有測試呼叫。<code>artifact.erase</code> 未做</td><td>無</td></tr>
+    <tr><td class="m">drop(kind, location)</td><td>清掉整個位置</td><td class="m">publish_parts 寫入失敗時、artifact.drop</td><td>無</td></tr>
+  </table>
+  <div class="lbl" style="margin-top:.5em">各型別自己的查詢 · <span>formats.py → mcp_server.py</span></div>
+  <table class="d">
+    <tr><th>部件型別</th><th>查詢操作</th><th>MCP 工具</th><th>參數與上限</th><th>get 的鍵</th></tr>
+    <tr><td><b>retrieval</b> 檢索索引</td><td class="m">search</td><td class="m">search</td><td><code>mode</code>：keyword（BM25）、vector、hybrid（兩路以 RRF 合併）。<code>top_k</code> 1–50</td><td>段落的 <code>key</code></td></tr>
+    <tr><td><b>rdb</b> 表格</td><td class="m">select</td><td class="m">select</td><td><code>where</code>、<code>group_by</code>、<code>aggregate</code>、<code>order_by</code>。不能 join。<code>limit</code> 最多 100</td><td>列的 <code>key</code></td></tr>
+    <tr><td><b>files</b> 檔案目錄</td><td class="m">list_files<br>read_file</td><td class="m">list<br>read</td><td>list 一次一層。read 一次最多 100,000 字元</td><td>檔案的 <code>path</code></td></tr>
+    <tr><td><b>graph</b> 關係圖</td><td class="m">match<br>traverse</td><td class="m">match<br>traverse</td><td>match 依 <code>kind</code> 與 <code>props</code> 找點。traverse 走 1–5 步，最多回 200 筆</td><td>點的 <code>key</code></td></tr>
+  </table>
+  <p class="cap">MCP 共 9 個工具。<code>discover</code> 不呼叫型別層，它讀 control 的登記（<code>artifact.catalog</code>）。其餘 8 個都呼叫上面的操作。<code>write</code>、<code>erase</code>、<code>drop</code> 沒有 MCP 工具。</p>
+  <p class="src">程式：<code>packages/kmp-platform/src/kmp_platform/formats.py</code>（<code>LIMIT_MAX</code>、<code>TOP_K_MAX</code>、<code>TRAVERSE_MAX</code>、<code>READ_MAX</code>）、<code>mcp_server.py</code>、<code>artifact.py</code>。</p>
+  <aside class="notes">這張回答「每種型別能做什麼」。六個共用操作四種型別都有，但實作各自不同，例如 erase 在 Milvus 是過濾式刪除，在 PostgreSQL 是刪 items 再 cascade，在 MinIO 是刪物件再改寫 index.json。查詢操作依型別固定，MCP 工具幾乎一對一包住它們。底色那列的 erase 只做到型別層：還沒有程式逐版本、逐部件呼叫它。MCP 的 search 的 mode 對到 formats.search 的兩個參數：vector 給問句向量，keyword=False 時只用向量。</aside>
 </section>
 
 <section data-sec="2">
@@ -533,6 +559,24 @@ key VARCHAR(512)</pre></div>
   </div>
   <p class="src">資料：<code>\d &lt;schema&gt;.items</code>、<code>select … from dp_3591cf44de95_35be22b487.items</code>、pymilvus <code>describe_collection</code>、OKF bundle 的 <code>index.json</code>。</p>
   <aside class="notes">rid 是平台配發的，Compose 回傳時拿不到，所以部件之間的連結一律用 Compose 自己給的 key。lineage_ids 包含自己、所有上游紀錄與來源版本，撤回某一份來源時，只要交集不為空就看不到。目前撤回過濾沒有接上，hidden 固定為空。classification、review、state、locators 也是平台填的，review 現在固定是 auto-passed。</aside>
+</section>
+
+<section data-sec="2">
+  <h2>操作與欄位規則由平台固定，部件裡放什麼由 Compose 決定</h2>
+  <table class="d">
+    <tr><th>部件型別</th><th>平台固定的（寫入時驗證）</th><th>Compose 決定的</th><th>三份成品的 Compose 怎麼決定</th></tr>
+    <tr><td><b>retrieval</b></td><td><code>text</code> 必填。只有 <code>text</code> 建索引</td><td>段落的文字、<code>key</code>、其他附帶的欄位（原樣存進 <code>meta</code>，查詢時在 <code>content</code> 回傳）</td><td>GraphRAG 的 communities 帶 <code>key</code>、<code>part</code>、<code>refs</code>、<code>text</code>。內建切塊的 passages 只帶 <code>text</code>、<code>unit</code></td></tr>
+    <tr><td><b>rdb</b></td><td>表名與欄名符合 <code>^[a-z][a-z0-9_]{0,47}$</code>。表名不能是 <code>items</code>，欄名不能是 <code>rid</code>。同一欄的值型別要一致</td><td>有哪些表、哪些欄、欄的顯示名稱 <code>labels</code></td><td>GraphRAG 有 7 張 <code>tbl_&lt;表頭雜湊&gt;</code>。OKF 有一張 <code>concepts</code>。AAS 有一張 <code>properties</code></td></tr>
+    <tr><td><b>graph</b></td><td>點要有 <code>key</code>、<code>kind</code>。邊要有 <code>from</code>、<code>to</code>、<code>kind</code>，不能帶 <code>refs</code>，兩端都要有點</td><td>點與邊的種類、<code>props</code> 的內容</td><td>GraphRAG 的邊：<code>co_occurs</code>、<code>mentioned_in</code>。OKF 的邊：<code>links_to</code>。AAS 的點：<code>shell</code>、<code>submodel</code>、<code>property</code> 等</td></tr>
+    <tr><td><b>files</b></td><td><code>path</code> 合規則、不重複、不能是 <code>index.json</code>。要有 <code>media_type</code>。<code>text</code> 與 <code>asset</code> 二擇一</td><td>路徑、目錄結構、檔案內容</td><td>GraphRAG：<code>v_….md</code>。OKF：<code>tool/EX-08.md</code> 等 29 個檔。AAS：<code>assets/*.md</code>、<code>aas.json</code></td></tr>
+  </table>
+  <div class="cols c3" style="margin-top:.3em">
+    <div class="card hi"><b>平台填的欄位</b><code>formats.REQUIRED</code> 的 7 個欄位由 <code>artifact.item</code> 在發佈時填。Compose 不填。Compose 只在 payload 加 <code>key</code>、<code>refs</code>、<code>part</code><small>payload 頂層不能有 page、bbox、region、shape_id、locator</small></div>
+    <div class="card hi"><b>沒有「更新一筆」</b><code>write</code> 只建新位置。位置已存在時拒絕。要改內容就發佈新版本，新版本寫到新的位置<small>例外：<code>erase</code> 直接刪掉既有位置裡的資料</small></div>
+    <div class="card todo"><b>不能加操作或第五種型別</b>型別表與操作都寫在平台的 <code>formats.py</code>。提供者目前不能自己加<small>要不要開放還沒決定</small></div>
+  </div>
+  <p class="src">程式：<code>packages/kmp-sdk/src/kmp/types.py</code> 的 <code>CONTAINER_SCHEMAS</code>、<code>formats.py</code> 的 <code>_check</code>、<code>_check_rows</code>、<code>_check_files</code>、<code>_check_edges</code>、<code>plugins/compose_*</code>。</p>
+  <aside class="notes">這張回答「什麼固定、什麼由 Compose 決定」。平台只規定每種型別的最少欄位與命名規則。表有哪些欄、圖有哪些種類的點與邊、檔案放在哪個路徑，都由 Compose 決定，所以同樣四種型別能組出 GraphRAG、OKF、AAS 三種成品。部件寫入後不改，換內容就是新版本、新位置。唯一的例外是安全性撤回的 erase。提供者要加新的查法或新的型別，目前只能改平台的程式。設計紀錄的待決問題 Q5–Q23 裡沒有這一題。</aside>
 </section>
 
 <section data-sec="2">
@@ -1395,7 +1439,7 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
     </div>
   </div>
   <p class="src">資料：以 <code>kmp_platform.config.milvus()</code>、<code>pg()</code>、<code>s3()</code> 查 <code>describe_collection</code>、<code>query</code>、<code>artifact_part_versions</code>、<code>list_objects</code>（graphrag-demo，2026-12-11.1）。</p>
-  <aside class="notes">與第 20 張的 passages 比，chunks 多了 dense 欄位與它的索引，其餘欄位相同。兩份成品的 chunks 是同一批紀錄，各寫一個 collection。第二次寫入的向量來自 project 的快取。embed_model 為空的部件沒有向量，MCP 會拒絕用 vector 或 hybrid 查它。</aside>
+  <aside class="notes">與第 22 張的 passages 比，chunks 多了 dense 欄位與它的索引，其餘欄位相同。兩份成品的 chunks 是同一批紀錄，各寫一個 collection。第二次寫入的向量來自 project 的快取。embed_model 為空的部件沒有向量，MCP 會拒絕用 vector 或 hybrid 查它。</aside>
 </section>
 
 <section data-sec="7">
@@ -1466,7 +1510,7 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
     <div class="cards">
       <div class="card"><i class="no">1</i><b>三個分割</b>所有 asset 共用一個動態分割 <code>kmp_units</code>。sensor 遇到新的處理單位時加入</div>
       <div class="card"><i class="no">2</i><b>1 格有、2 格缺</b>Compose 的單位是 project，兩個文件格不在平台的 plan 裡，所以一直是 Missing</div>
-      <div class="card"><i class="no">3</i><b>Run</b>這一格由 run <code>7bd4c2e3</code> 產生。第 37、38 張看它</div>
+      <div class="card"><i class="no">3</i><b>Run</b>這一格由 run <code>7bd4c2e3</code> 產生。第 39、40 張看它</div>
       <div class="card hi"><i class="no">4</i><b>metadata</b>平台的 <code>run_unit</code> 回傳的七個值。<code>outputs 103</code> 是提交的紀錄筆數</div>
       <p class="note">分割（partition）：Dagster 把一個 asset 切成多格，每格各自 materialize。materialize：執行一格並記下結果。8 個 asset × 3 格，這次執行了 10 格。</p>
     </div>
@@ -1651,7 +1695,7 @@ core/chunk@0 12 · core/file@0 2</b>        <i># 合計 103</i></pre>
 <i># 介面上按 Reload definitions，就是這一節的畫面</i></pre>
     <p class="note">要自己看時，照 <code>pipeline-provider-quickstart.md</code> 第 1 節的 <code>keep</code> 步驟。<code>KMP_DAGSTER_PROJECTS=graphrag-svc-demo</code>。停掉時 <code>kill</code> 腳本印出的三個 pid，再對每個服務執行 <code>python -m kmp_dagster remove &lt;名稱&gt;</code>。</p>
   </div>
-  <p class="src">最後兩列不在 Dagster 介面上：發佈與 MCP 都在 Dagster 之外。第 42 張起追一次 MCP 查詢到 SQL。</p>
+  <p class="src">最後兩列不在 Dagster 介面上：發佈與 MCP 都在 Dagster 之外。第 44 張起追一次 MCP 查詢到 SQL。</p>
   <aside class="notes">讀介面的順序與儲存的層次一一對應：群組是階段，asset 是 plugin，分割是 project 加單位，run 是一次 run_unit，metadata 是提交的筆數。Dagster 只排程與呈現，紀錄的真本在 data project 的 schema。發佈與查詢不經過 Dagster。下一段從 MCP 的一次查詢往下追到 SQL。</aside>
 </section>
 
@@ -1798,8 +1842,8 @@ order by i.rid limit 4 offset 0</pre>
     </div>
   </div>
   <p class="lg"><span class="k ds"></span>未實作或未驗證　<span class="k wb"></span>已知缺陷</p>
-  <p class="src">出處：<code>okf-and-aas-artifacts.md</code> 第 6、7 節，<code>graphrag-end-to-end.md</code> 第 5 節。已知缺陷在第 29、31 張的資料裡看得到。</p>
-  <aside class="notes">這些限制來自示範只用規則、不呼叫 model 的選擇。換成 model 抽實體與寫摘要時，只要 Compose 回傳同樣形狀的紀錄，部件、儲存、MCP 都不用改。AAS 的兩個缺陷在資料庫裡看得到：第 29 張底色的四列，以及第 31 張 select 回傳的 before_w41。</aside>
+  <p class="src">出處：<code>okf-and-aas-artifacts.md</code> 第 6、7 節，<code>graphrag-end-to-end.md</code> 第 5 節。已知缺陷在第 31、33 張的資料裡看得到。</p>
+  <aside class="notes">這些限制來自示範只用規則、不呼叫 model 的選擇。換成 model 抽實體與寫摘要時，只要 Compose 回傳同樣形狀的紀錄，部件、儲存、MCP 都不用改。AAS 的兩個缺陷在資料庫裡看得到：第 31 張底色的四列，以及第 33 張 select 回傳的 before_w41。</aside>
 </section>
 
 <div class="hint">← → 換頁 · N 講者備忘</div>
