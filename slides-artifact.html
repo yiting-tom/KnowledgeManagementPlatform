@@ -20,7 +20,9 @@
 
   /* 段落導覽 */
   .map { position: absolute; top: 3vh; right: 3vw; display: flex; gap: .35em; font-size: .52em; color: var(--mute); }
-  .map span { border: 1px solid var(--line); border-radius: 4px; padding: .05em .55em; }
+  .map span, .map a { border: 1px solid var(--line); border-radius: 4px; padding: .05em .55em; }
+  .map a { color: inherit; text-decoration: none; }
+  .map a:hover { border-color: var(--acc); color: var(--acc); }
   .map .on { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 650; }
   .road { display: flex; align-items: stretch; gap: .6em; font-size: .7em; }
   .road > div { flex: 1; border: 1.5px solid var(--line); border-radius: 10px; padding: .5em .9em; color: var(--mute); }
@@ -967,6 +969,16 @@
 
 <div class="hint">← → 換頁 · N 講者備忘</div>
 <script>
+  // 導覽列的章節名稱改成連結，連到該章節的第一張
+  const slides = [...document.querySelectorAll('section')];
+  slides.forEach((s, i) => { s.id = 's' + (i + 1); });
+  document.querySelectorAll('.map span').forEach(sp => {
+    const i = slides.findIndex(s => s.querySelector('.map .on')?.textContent === sp.textContent);
+    if (i < 0) return;
+    const a = document.createElement('a');
+    a.href = '#s' + (i + 1); a.className = sp.className; a.textContent = sp.textContent;
+    sp.replaceWith(a);
+  });
   // 方向鍵與空白鍵換頁；N 切換講者備忘
   addEventListener('keydown', e => {
     if (e.key === 'n' || e.key === 'N') { document.body.classList.toggle('notes'); return; }

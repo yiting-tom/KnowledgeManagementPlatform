@@ -22,7 +22,8 @@
 
   /* 段落導覽（由 JS 依 data-sec 產生） */
   .map { position: absolute; top: 2.2vh; right: 3vw; display: flex; gap: .3em; font-size: .5em; color: var(--mute); }
-  .map span { border: 1px solid var(--line); border-radius: 4px; padding: .02em .5em; }
+  .map a { border: 1px solid var(--line); border-radius: 4px; padding: .02em .5em; color: inherit; text-decoration: none; }
+  .map a:hover { border-color: var(--acc); color: var(--acc); }
   .map .on { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 650; }
   .road { display: flex; align-items: stretch; gap: .5em; font-size: .68em; }
   .road > div { flex: 1; border: 1.5px solid var(--line); border-radius: 10px; padding: .45em .8em; color: var(--mute); }
@@ -1806,12 +1807,14 @@ order by i.rid limit 4 offset 0</pre>
   // 頁碼與段落導覽
   const SECS = ['全貌', 'Pipeline', '型別', '開發', 'GraphRAG', 'OKF', 'AAS', 'RAG', 'Dagster', '查詢與對照', '限制'];
   const slides = [...document.querySelectorAll('section')];
+  // 每個段落的第一張，導覽列連到這裡
+  const first = SECS.map((_, k) => slides.findIndex(s => s.dataset.sec == k) + 1);
   slides.forEach((s, i) => {
-    s.dataset.n = i + 1; s.dataset.t = slides.length;
+    s.id = 's' + (i + 1); s.dataset.n = i + 1; s.dataset.t = slides.length;
     if (s.dataset.sec === undefined || i === 0) return;
     const map = document.createElement('div');
     map.className = 'map';
-    map.innerHTML = SECS.map((name, k) => `<span${k == s.dataset.sec ? ' class="on"' : ''}>${name}</span>`).join('');
+    map.innerHTML = SECS.map((name, k) => `<a href="#s${first[k]}"${k == s.dataset.sec ? ' class="on"' : ''}>${name}</a>`).join('');
     s.prepend(map);
   });
   // 方向鍵與空白鍵換頁，N 切換講者備忘
