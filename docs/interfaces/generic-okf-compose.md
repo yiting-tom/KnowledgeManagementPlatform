@@ -7,7 +7,7 @@
 | 程式 | `plugins/compose_okf_any/`（`core.compose.okf_any`）、`packages/kmp-sdk/src/kmp/okf.py`（寫出 OKF 與檢查，兩個 OKF Compose 共用） |
 | 測試 | `tests/test_okf_any.py`（合成紀錄，不需儲存服務）、`tests/test_graphrag.py` 的 `test_samples_to_mcp`（端到端，儲存服務連不到時略過） |
 | 示範 | `samples/graphrag/okf_any.py`（對已建好的 `graphrag-demo`）、`samples/graphrag/e2e.py build`（從頭建） |
-| 決策 | `design-notes.html` D181–D186。提案說明頁：根目錄的 `proposal-generic-okf.html` |
+| 決策 | `design-notes.html` D181–D186。給組長的說明頁（做法與成果）：根目錄的 `generic-okf.html` |
 
 提供者的 Compose 先產生紀錄。每筆紀錄屬於四種部件型別之一：graph、rdb、files、retrieval。通用 OKF Compose 讀這些紀錄。它只看型別，不看內容，輸出一份 OKF 成品。
 

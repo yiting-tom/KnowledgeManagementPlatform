@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>任何成品都能自動轉成 OKF：做法與成果</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf7; --fg:#1d2430; --mute:#667085; --line:#c9c5bc; --card:#fff; --acc:#0f6e6e; --acc2:#b4541a; --soft:#e6f1f0; --warn:#fbeee4; --code:#f4f2ec;
+          --tg:#0f6e6e; --tr:#b4541a; --tf:#6b4fa3; --ts:#2f66b3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e8eaed; --mute:#98a2b3; --line:#4a525e; --card:#1c2229; --acc:#5cc4c0; --acc2:#f0a36b; --soft:#1d3536; --warn:#3a2a1f; --code:#192026;
+          --tg:#5cc4c0; --tr:#f0a36b; --tf:#b49cf0; --ts:#7fb0f5; } }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 3.2em; }
+  body { background: var(--bg); color: var(--fg); font: 400 17px/1.6 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 0 32px 80px; }
+  section { padding: 44px 0 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+  section:first-of-type { border-top: 0; }
+  .eyebrow { color: var(--acc); font-size: .8em; font-weight: 600; letter-spacing: .14em; }
+  h1 { font-size: 2.1em; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 1.45em; line-height: 1.3; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 1.08em; font-weight: 700; margin-top: 10px; }
+  p.cap { color: var(--mute); max-width: 62em; }
+  p.cap b { color: var(--fg); }
+  p.lead { font-size: 1.12em; max-width: 52em; }
+  code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .9em; }
+  ul.l { padding-left: 1.3em; display: grid; gap: .2em; }
+  ul.l li::marker { color: var(--acc); }
+  a { color: var(--acc); }
+  small.d { color: var(--mute); font-size: .78em; white-space: nowrap; }
+
+  nav.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav.top div { max-width: 1240px; margin: 0 auto; padding: 7px 32px; display: flex; flex-wrap: wrap; gap: 6px; font-size: .76em; }
+  nav.top a { border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; color: var(--mute); text-decoration: none; white-space: nowrap; }
+  nav.top a:hover { border-color: var(--acc); color: var(--acc); }
+
+  .status { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { border-radius: 999px; padding: 2px 12px; font-size: .86em; font-weight: 650; border: 1.5px solid; }
+  .pill.ok { color: var(--acc); border-color: var(--acc); background: var(--soft); }
+  .pill.no { color: var(--acc2); border-color: var(--acc2); background: var(--warn); }
+
+  .ty { display: inline-block; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 .4em; font: 600 .82em/1.45 "PingFang TC","Noto Sans TC",system-ui,sans-serif; vertical-align: .05em; }
+  .ty.g { color: var(--tg); } .ty.r { color: var(--tr); } .ty.f { color: var(--tf); } .ty.s { color: var(--ts); }
+
+  svg.fig { width: 100%; height: auto; display: block; overflow: visible; }
+  .fig text { fill: var(--fg); font-size: 18px; font-family: "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  .fig text.s { font-size: 14px; fill: var(--mute); }
+  .fig text.t { font-weight: 700; }
+  .fig text.a { fill: var(--acc); font-weight: 700; }
+  .fig text.w { fill: var(--acc2); font-weight: 700; }
+  .fig text.tn { font-size: 13px; fill: var(--mute); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .fig .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .fig .hi { fill: var(--soft); stroke: var(--acc); stroke-width: 1.5; }
+  .fig .wb { fill: var(--warn); stroke: var(--acc2); stroke-width: 1.5; }
+  .fig .dash { stroke-dasharray: 7 5; }
+  .fig .ln { stroke: var(--mute); stroke-width: 2; fill: none; marker-end: url(#ar); }
+  .fig .la { stroke: var(--acc); stroke-width: 2.2; fill: none; marker-end: url(#ara); }
+  .fig .thin { stroke-width: 1.3; opacity: .75; }
+  .fig .g { stroke: var(--tg); } .fig .r { stroke: var(--tr); } .fig .f { stroke: var(--tf); } .fig .sv { stroke: var(--ts); }
+  .fig text.g { fill: var(--tg); stroke: none; } .fig text.r { fill: var(--tr); stroke: none; } .fig text.f { fill: var(--tf); stroke: none; } .fig text.sv { fill: var(--ts); stroke: none; }
+  .fig .chip { fill: var(--card); stroke-width: 2; }
+  p.lg { font-size: .8em; color: var(--mute); }
+
+  pre.code { font: 400 13.5px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,"PingFang TC","Noto Sans TC",monospace; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 10px 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre.code b { color: var(--acc); font-weight: 650; }
+  pre.code i { color: var(--mute); font-style: normal; }
+  pre.code em { color: var(--acc2); font-style: normal; font-weight: 650; }
+  .lbl { font-size: .8em; color: var(--acc); font-weight: 650; margin: 0 0 4px 2px; }
+  .lbl.after { color: var(--acc2); }
+  .lbl span { color: var(--mute); font-weight: 400; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; align-items: start; }
+  .cols.c3 { grid-template-columns: repeat(3, 1fr); }
+  .cols > div { min-width: 0; }
+  table.d { border-collapse: collapse; font-size: .9em; width: 100%; }
+  table.d th, table.d td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  table.d th { color: var(--mute); font-weight: 600; white-space: nowrap; }
+  table.d td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .note { font-size: .84em; color: var(--mute); }
+
+  .cards { display: grid; gap: 8px; }
+  .card { border: 1.5px solid var(--line); background: var(--card); border-radius: 9px; padding: 10px 14px; font-size: .94em; }
+  .card > b:first-child { color: var(--acc); display: block; margin-bottom: 2px; }
+  .card.wb { border-color: var(--acc2); background: var(--warn); }
+  .card.wb > b:first-child { color: var(--acc2); }
+  .card.todo { border-style: dashed; border-color: var(--acc); background: transparent; }
+
+  .rule { border-left: 4px solid var(--acc); background: var(--soft); border-radius: 0 8px 8px 0; padding: 8px 14px; }
+  .rule b { color: var(--acc); }
+  .rule.g { border-left-color: var(--tg); } .rule.r { border-left-color: var(--tr); } .rule.f { border-left-color: var(--tf); } .rule.s { border-left-color: var(--ts); background: transparent; border: 1.5px dashed var(--ts); border-left-width: 4px; }
+
+  .ba { display: grid; grid-template-columns: minmax(0,1fr) 40px minmax(0,1fr); gap: 0 6px; align-items: stretch; }
+  .ba > .arr { display: flex; align-items: center; justify-content: center; color: var(--acc2); font-size: 28px; font-weight: 700; }
+  .ba > div { display: flex; flex-direction: column; min-width: 0; }
+  .ba pre.code { flex: 1; font-size: 12.5px; }
+
+  .big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .big > div { border: 1.5px solid var(--line); background: var(--card); border-radius: 10px; padding: 12px 16px; }
+  .big .num { font-size: 2.2em; font-weight: 700; color: var(--acc); line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .big .num small { font-size: .45em; color: var(--mute); font-weight: 600; margin-left: .2em; }
+  .big .what { font-size: .88em; color: var(--mute); }
+
+  .anno { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .anno > .seg { background: var(--code); border-left: 6px solid var(--line); padding: 6px 12px; font: 400 13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,"PingFang TC","Noto Sans TC",monospace; white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px dashed var(--line); }
+  .anno > .why { padding: 6px 14px; font-size: .88em; border-top: 1px dashed var(--line); background: var(--card); }
+  .anno > .seg:first-child, .anno > .seg:first-child + .why { border-top: 0; }
+  .anno > .seg.p { border-left-color: var(--acc2); }
+  .anno > .seg.g { border-left-color: var(--tg); }
+  .anno > .seg.r { border-left-color: var(--tr); }
+  .anno > .seg.f { border-left-color: var(--tf); }
+  .anno > .seg.m { border-left-color: var(--mute); }
+  .why b { color: var(--fg); }
+  .why .from { display: block; font-size: .92em; color: var(--mute); margin-top: 2px; }
+
+  ol.steps { list-style: none; padding: 0; display: grid; gap: 8px; counter-reset: s; }
+  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 2.2em 1fr; align-items: start; gap: 10px; border: 1.5px dashed var(--acc); border-radius: 9px; padding: 10px 14px; }
+  ol.steps > li::before { content: counter(s); font-weight: 700; color: var(--acc); font-size: 1.3em; text-align: center; }
+  footer { border-top: 1px solid var(--line); margin-top: 36px; padding-top: 16px; font-size: .86em; color: var(--mute); }
+
+  @media (max-width: 900px) { .cols, .cols.c3, .anno, .big { grid-template-columns: 1fr; } .ba { grid-template-columns: 1fr; } .ba > .arr { transform: rotate(90deg); } }
+</style>
+</head>
+<body>
+<nav class="top"><div>
+  <a href="#top">結論</a><a href="#why">1 為什麼需要</a><a href="#idea">2 關鍵想法</a><a href="#rules">3 四條規則</a><a href="#okf">4 轉出來的樣子</a>
+  <a href="#result">5 實際結果</a><a href="#choices">6 設計取捨</a><a href="#provider">7 提供者要做的事</a><a href="#limits">8 限制</a><a href="#next">9 下一步</a>
+</div></nav>
+<main>
+
+<!-- 0 ───────────────────────────────────────── -->
+<section id="top">
+  <p class="eyebrow">知識管理平台 · 通用 OKF 轉換</p>
+  <h1>任何成品，不管內容是什麼，平台都能自動多產生一份統一格式（OKF）的成品</h1>
+  <div class="status">
+    <span class="pill ok">第一階段：完成，並在平台上驗證（2026-12-17）</span>
+    <span class="pill no">第二階段：還沒做</span>
+  </div>
+  <p class="lead">提供者照自己的方式產生成品。平台在同一條流程裡多做一步，把它轉成 OKF。取用方的 agent 只要會讀 OKF，就能讀每一個加上這一步的提供者的資料。</p>
+  <svg class="fig" viewBox="0 0 1200 330" role="img" aria-label="提供者產生成品，平台自動轉成 OKF，取用方用同一種方式讀">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--mute)"/></marker>
+      <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--acc)"/></marker>
+    </defs>
+    <!-- 提供者 -->
+    <rect class="box" x="8" y="80" width="230" height="170" rx="10"/>
+    <text class="t" x="123" y="116" text-anchor="middle">提供者的 pipeline</text>
+    <text x="123" y="152" text-anchor="middle">原始文件</text>
+    <text x="123" y="178" text-anchor="middle">↓ 抽取、整理</text>
+    <text x="123" y="204" text-anchor="middle">↓ 組成成品</text>
+    <text class="s" x="123" y="232" text-anchor="middle">提供者自己決定內容</text>
+    <!-- 原本的成品 -->
+    <path class="ln" d="M238 130 H330"/>
+    <rect class="box" x="334" y="20" width="290" height="140" rx="10"/>
+    <text class="t" x="479" y="54" text-anchor="middle">原本的成品</text>
+    <text class="s" x="479" y="82" text-anchor="middle">例：GraphRAG 的知識圖譜</text>
+    <text class="s" x="479" y="104" text-anchor="middle">AAS 的資產結構</text>
+    <text class="s" x="479" y="138" text-anchor="middle">每個提供者的結構都不同</text>
+    <!-- OKF 轉換 -->
+    <path class="la" d="M238 210 H330"/>
+    <rect class="hi" x="334" y="180" width="290" height="120" rx="10"/>
+    <text class="a" x="479" y="216" text-anchor="middle">平台新增的一步：OKF 轉換</text>
+    <text x="479" y="246" text-anchor="middle">只看資料的形狀</text>
+    <text x="479" y="272" text-anchor="middle">不需要懂內容</text>
+    <!-- OKF 成品 -->
+    <path class="la" d="M624 240 H700"/>
+    <rect class="hi" x="704" y="180" width="230" height="120" rx="10"/>
+    <text class="t" x="819" y="216" text-anchor="middle">OKF 成品</text>
+    <text x="819" y="246" text-anchor="middle">統一格式</text>
+    <text class="s" x="819" y="272" text-anchor="middle">一個概念一頁，頁之間有連結</text>
+    <!-- 取用方 -->
+    <path class="la" d="M934 240 H1000"/>
+    <path class="ln dash" d="M624 95 H1090 V136"/>
+    <rect class="box" x="1004" y="140" width="188" height="160" rx="10"/>
+    <text class="t" x="1098" y="178" text-anchor="middle">取用方 agent</text>
+    <text x="1098" y="210" text-anchor="middle">經 MCP 讀</text>
+    <text class="s" x="1098" y="244" text-anchor="middle">讀 OKF：一種讀法</text>
+    <text class="s" x="1098" y="268" text-anchor="middle">通用每個提供者</text>
+    <text class="s" x="830" y="84" text-anchor="middle">直接讀原本的成品：要逐一學每種結構</text>
+  </svg>
+  <p class="lg">綠框是這次新增的部分。虛線是原本的讀法，現在仍然可用。</p>
+  <div class="cards">
+    <div class="card"><b>名詞</b>
+      <ul class="l">
+        <li><b>pipeline</b>：提供者把原始文件變成成品的處理流程。</li>
+        <li><b>成品</b>：平台發佈給取用方的一份資料。例如一份知識圖譜。</li>
+        <li><b>Compose</b>：pipeline 的最後一步。它把整理好的資料組成成品。</li>
+        <li><b>部件</b>：成品的組成部分。一份成品由幾個部件組成。</li>
+        <li><b>MCP</b>：agent 讀取成品用的標準介面。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 1 ───────────────────────────────────────── -->
+<section id="why">
+  <p class="eyebrow">1 · 為什麼需要</p>
+  <h2>每個提供者的成品結構不同。取用方要逐一學</h2>
+  <div class="cols">
+    <div class="cards">
+      <div class="card wb"><b>沒有統一格式時</b>GraphRAG 的成品是「實體、關係、表格」。AAS 的成品是「資產、子模型、屬性」。agent 要先學會每一種結構，才讀得懂。每多一個提供者，agent 就要多學一種。</div>
+      <div class="card"><b>統一成 OKF 之後</b>加上這一步的成品都多一份 OKF 版本。agent 只要會讀 OKF 一種格式。新的提供者加入時，agent 不用改。</div>
+    </div>
+    <div class="cards">
+      <div class="card"><b>OKF 是什麼</b>OKF（Open Knowledge Format）是一個公開的知識格式。我們依照它的 0.3 版。
+        <ul class="l" style="margin-top:4px">
+          <li>一個概念寫成一個 Markdown 檔。</li>
+          <li>檔的開頭寫這個概念的種類、標題與出處。</li>
+          <li>檔之間用一般的連結相連。</li>
+        </ul>
+        所以人可以直接讀，agent 也可以沿著連結走。</div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 ───────────────────────────────────────── -->
+<section id="idea">
+  <p class="eyebrow">2 · 關鍵想法</p>
+  <h2>平台只允許四種資料形狀。所以四條規則就能轉換任何成品</h2>
+  <p class="cap">平台規定：每個部件必須屬於四種<b>部件型別</b>之一（也就是 artifact meta types）。每種部件型別的資料形狀是固定的。提供者可以放任何內容，但形狀不能自己定。所以轉換規則只要針對四種形狀各寫一次。規則不讀內容，只把內容搬到 OKF 的固定位置。</p>
+  <svg class="fig" viewBox="0 0 1200 470" role="img" aria-label="不同的成品拆成四種形狀，經四條固定規則，變成同一種 OKF">
+    <text class="s" x="120" y="22" text-anchor="middle">① 不同的成品</text>
+    <text class="s" x="440" y="22" text-anchor="middle">② 拆成四種形狀</text>
+    <text class="s" x="780" y="22" text-anchor="middle">③ 四條固定規則</text>
+    <text class="s" x="1085" y="22" text-anchor="middle">④ 同一種格式</text>
+    <!-- 成品 -->
+    <rect class="box" x="10" y="50" width="220" height="100" rx="9"/>
+    <text class="t" x="120" y="86" text-anchor="middle">GraphRAG 成品</text>
+    <text class="s" x="120" y="112" text-anchor="middle">實體與關係、表格、</text>
+    <text class="s" x="120" y="132" text-anchor="middle">來源文件、段落</text>
+    <rect class="box" x="10" y="180" width="220" height="100" rx="9"/>
+    <text class="t" x="120" y="216" text-anchor="middle">AAS 成品</text>
+    <text class="s" x="120" y="242" text-anchor="middle">資產結構、屬性表、</text>
+    <text class="s" x="120" y="262" text-anchor="middle">文件、描述段落</text>
+    <rect class="box dash" x="10" y="310" width="220" height="100" rx="9"/>
+    <text class="t" x="120" y="346" text-anchor="middle">之後的新成品</text>
+    <text class="s" x="120" y="372" text-anchor="middle">內容不限</text>
+    <text class="s" x="120" y="392" text-anchor="middle">形狀一定是這四種</text>
+    <!-- 連線：成品 → 匯流 → 形狀 -->
+    <path d="M230 100 H290 M230 230 H290" stroke="var(--mute)" stroke-width="2" fill="none"/>
+    <path d="M230 360 H290" stroke="var(--mute)" stroke-width="2" fill="none" class="dash"/>
+    <path d="M290 93 V387" stroke="var(--mute)" stroke-width="3" fill="none"/>
+    <path class="ln" d="M290 93 H338"/><path class="ln" d="M290 191 H338"/><path class="ln" d="M290 289 H338"/><path class="ln" d="M290 387 H338"/>
+    <!-- 形狀 -->
+    <rect class="chip g" x="342" y="56" width="200" height="74" rx="9"/>
+    <circle cx="372" cy="93" r="9" fill="none" stroke="var(--tg)" stroke-width="2"/><circle cx="410" cy="80" r="9" fill="none" stroke="var(--tg)" stroke-width="2"/><circle cx="410" cy="108" r="9" fill="none" stroke="var(--tg)" stroke-width="2"/>
+    <path d="M380 89 L401 82 M380 97 L401 105" stroke="var(--tg)" stroke-width="2"/>
+    <text class="t g" x="434" y="90">圖</text><text class="s" x="434" y="114">點與線</text>
+    <rect class="chip r" x="342" y="154" width="200" height="74" rx="9"/>
+    <g stroke="var(--tr)" stroke-width="1.8" fill="none"><rect x="358" y="170" width="60" height="42"/><path d="M358 184 H418 M358 198 H418 M378 170 V212 M398 170 V212"/></g>
+    <text class="t r" x="434" y="188">表</text><text class="s" x="434" y="212">列與欄</text>
+    <rect class="chip f" x="342" y="252" width="200" height="74" rx="9"/>
+    <path d="M366 266 H394 L406 278 V312 H366 Z" fill="none" stroke="var(--tf)" stroke-width="1.8"/><path d="M374 288 H398 M374 298 H398" stroke="var(--tf)" stroke-width="1.8"/>
+    <text class="t f" x="434" y="286">檔案目錄</text><text class="s" x="434" y="310">一個個檔</text>
+    <rect class="chip sv dash" x="342" y="350" width="200" height="74" rx="9"/>
+    <path d="M360 372 H414 M360 386 H414 M360 400 H396" stroke="var(--ts)" stroke-width="1.8"/>
+    <text class="t sv" x="434" y="384">檢索索引</text><text class="s" x="434" y="408">一段段文字</text>
+    <!-- 形狀 → 規則 -->
+    <path class="ln" d="M542 93 H616"/><path class="ln" d="M542 191 H616"/><path class="ln" d="M542 289 H616"/><path class="ln dash" d="M542 387 H616"/>
+    <!-- 規則 -->
+    <rect class="hi" x="620" y="56" width="320" height="74" rx="9"/>
+    <text x="638" y="88">一個點 → 一頁</text><text x="638" y="116">一條線 → 頁之間的連結</text>
+    <rect class="hi" x="620" y="154" width="320" height="74" rx="9"/>
+    <text x="638" y="198">一張表 → 一頁裡的表格</text>
+    <rect class="hi" x="620" y="252" width="320" height="74" rx="9"/>
+    <text x="638" y="284">文字檔 → 一頁</text><text x="638" y="312">其他檔 → 原樣附上</text>
+    <rect class="wb dash" x="620" y="350" width="320" height="74" rx="9"/>
+    <text class="w" x="638" y="382">第二階段才做</text><text class="s" x="638" y="408">第一階段先略過，並記下略過的部件</text>
+    <!-- 規則 → OKF -->
+    <path class="la" d="M940 93 L986 200"/><path class="la" d="M940 191 L986 220"/><path class="la" d="M940 289 L986 240"/><path class="ln dash" d="M940 387 L986 262"/>
+    <rect class="hi" x="990" y="150" width="200" height="150" rx="10"/>
+    <text class="t" x="1090" y="186" text-anchor="middle">OKF 成品</text>
+    <text x="1090" y="218" text-anchor="middle">Markdown 頁</text>
+    <text x="1090" y="244" text-anchor="middle">＋ 連結</text>
+    <text x="1090" y="270" text-anchor="middle">＋ 出處</text>
+  </svg>
+  <p class="lg">四種部件型別：<span class="ty g">圖</span> <span class="ty r">表</span> <span class="ty f">檔案目錄</span> <span class="ty s">檢索索引</span>。虛線表示第二階段。</p>
+  <div class="cols">
+    <div class="rule"><b>規則讀的東西</b>：資料屬於哪一種形狀、每筆的代號、點的種類、欄位名稱與值、點與點之間的線、資料指向哪一筆、資料來自哪份文件的哪一頁。</div>
+    <div class="rule"><b>規則不需要知道的東西</b>：「批號」是什麼、「機台」是什麼、某條線代表什麼關係、某張表在記錄什麼。這些值照原樣搬到 OKF 的固定位置。</div>
+  </div>
+  <p class="cap"><b>比喻</b>：圖書館的編目規則依載體分類，書、期刊、光碟各有一套固定的著錄方式。館員照規則就能編目，不需要讀懂每本書。這裡的四種部件型別就像四種載體。</p>
+</section>
+
+<!-- 3 ───────────────────────────────────────── -->
+<section id="rules">
+  <p class="eyebrow">3 · 四條規則，各一個實例</p>
+  <h2>左邊是原本的資料，右邊是轉出來的 OKF 頁</h2>
+  <p class="cap">例子取自合成的測試樣本：兩份虛構的簡報，內容是蝕刻機台 EX-07 的腔體壓力異常。平台給每份文件一個代號：簡報一是 <code>v_25bcdd02a30c</code>，簡報二是 <code>v_2a21a8d9ff4a</code>。右邊的 OKF 頁是從平台讀回的實際內容（節錄）。左邊是原本資料的簡化寫法。</p>
+
+  <h3><span class="ty g">圖</span> 規則一：一個點變成一頁，點之間的線變成頁之間的連結</h3>
+  <div class="rule g">圖上的每個點成為一頁。點的種類成為頁的種類。點的欄位成為頁裡的表格。從這個點出發的每條線成為一個連結。同一種線放在同一節。</div>
+  <div class="ba">
+    <div><p class="lbl">原本的資料 <span>知識圖譜的一個點，與它出發的線（簡化）</span></p>
+<pre class="code">點
+  代號：<b>lot:LT-24107</b>
+  種類：<b>lot</b>
+  欄位：code = LT-24107
+  出處：簡報一第 4 頁、簡報二第 1 頁 …
+
+從它出發的線
+  co_occurs    → rule:R-117    （簡報二第 2 頁）
+  co_occurs    → tool:EX-07    （簡報二第 1 頁）
+  mentioned_in → doc:v_2a21a8d9ff4a
+  …共 6 條</pre></div>
+    <div class="arr">→</div>
+    <div><p class="lbl after">轉出來的 OKF 頁 <span>entities/lot/lot_LT-24107.md（節錄）</span></p>
+<pre class="code"><i>---</i>
+type: <em>"lot"</em>                   <i># ← 點的種類</i>
+title: <em>"LT-24107"</em>             <i># ← 欄位 code</i>
+sources: [{"id": "v_25bcdd02a30c-p4", …}, …]
+<i>---</i>
+
+# LT-24107
+
+| 欄位 | 值 |
+|---|---|
+| code | LT-24107 |
+
+## co_occurs                    <i># ← 一種線一節</i>
+
+- [rule:R-117](../rule/rule_R-117.md)[^v_2a21a8d9ff4a-p2]
+- [tool:EX-07](../tool/tool_EX-07.md)[^v_2a21a8d9ff4a-p1]
+- …</pre></div>
+  </div>
+
+  <h3><span class="ty g">圖</span> 補充：只屬於一個上層的小資料，放進上層那一頁</h3>
+  <div class="rule g">有些點只屬於一個上層，自己也沒有往外連。這種小資料放進上層那一頁，不另開一頁。資料一樣保留，只是不多一個空頁。AAS 成品裡有 5 個這樣的點。</div>
+  <div class="ba">
+    <div><p class="lbl">原本的資料 <span>AAS 的資產結構（簡化）</span></p>
+<pre class="code">點 sm:EX-07/Documentation   （子模型）
+  └─ has_element →
+     點 el:EX-07/Documentation/Description   （檔案元素）
+        欄位：idShort = Description
+              value   = assets/EX-07.md
+        <b>沒有往外的線，只有這一條線指向它</b></pre></div>
+    <div class="arr">→</div>
+    <div><p class="lbl after">轉出來的 OKF 頁 <span>structure/submodel/sm_EX-07_Documentation.md（節錄）</span></p>
+<pre class="code"><i>---</i>
+type: "submodel"
+x-kmp-merged: ["el:EX-07/Documentation/Description"]
+<i>---</i>
+
+# sm:EX-07/Documentation
+…
+## has_element
+
+### el:EX-07/Documentation/Description（file）  <i># ← 併進來</i>
+
+| 欄位 | 值 |
+|---|---|
+| value | assets/EX-07.md |
+| idShort | Description |</pre></div>
+  </div>
+
+  <h3><span class="ty r">表</span> 規則二：一張表變成一頁裡的表格</h3>
+  <div class="rule r">一張表成為一頁。每一列成為頁裡表格的一列。表頭用原本的顯示名稱，沒有顯示名稱時用欄位名稱。最後一欄放出處。</div>
+  <div class="ba">
+    <div><p class="lbl">原本的資料 <span>從簡報一第 4 頁抽出的表（簡化）</span></p>
+<pre class="code">表 tbl_55a617ae，5 列。其中一列：
+  代號：v_25bcdd02a30c/p4/r2
+  批號 = LT-24107   日期 = 10/09
+  缺陷數 = 58       良率 = 88.5%
+  處置 = 重工
+  出處：簡報一第 4 頁</pre></div>
+    <div class="arr">→</div>
+    <div><p class="lbl after">轉出來的 OKF 頁 <span>attributes/tbl_55a617ae.md（節錄）</span></p>
+<pre class="code"><i>---</i>
+type: "table"
+title: "tbl_55a617ae"
+<i>---</i>
+
+| 鍵 | page | source | 批號 | 良率 | 日期 | 缺陷數 | 處置 | 出處 |
+|---|---|---|---|---|---|---|---|---|
+| v_25bcdd02a30c/p4/r2 | 4 | v_25bcdd02a30c | LT-24107 | 88.5% | 10/09 | 58 | 重工 | [^v_25bcdd02a30c-p4] |
+| …（共 5 列）|</pre></div>
+  </div>
+
+  <h3><span class="ty f">檔案目錄</span> 規則三：檔案原樣帶入</h3>
+  <div class="rule f">Markdown 文字檔成為一頁。規則在開頭加上種類「document」與標題，標題取檔案的第一個標題。內文不動。其他檔案（例如 JSON）原樣附上，不算一頁。</div>
+  <div class="ba">
+    <div><p class="lbl">原本的資料 <span>簡報一轉成的文字檔（簡化）</span></p>
+<pre class="code">檔案 v_25bcdd02a30c.md
+
+# 蝕刻機台 EX-07 腔體壓力異常分析
+
+## 第 1 頁
+…
+## 第 4 頁
+受影響批號
+批號: LT-24107 | 日期: 10/09 | 缺陷數: 58 | …</pre></div>
+    <div class="arr">→</div>
+    <div><p class="lbl after">轉出來的 OKF 頁 <span>sources/v_25bcdd02a30c.md（節錄）</span></p>
+<pre class="code"><i>---</i>
+type: <em>"document"</em>                    <i># ← 規則加上</i>
+title: <em>"蝕刻機台 EX-07 腔體壓力異常分析"</em>  <i># ← 第一個標題</i>
+<i>---</i>
+
+# 蝕刻機台 EX-07 腔體壓力異常分析   <i># ← 以下內文不動</i>
+
+## 第 1 頁
+…</pre></div>
+  </div>
+
+  <h3><span class="ty s">檢索索引</span> 規則四：第二階段才做</h3>
+  <div class="rule s">檢索索引是一段段的文字，例如每頁簡報一段。第一階段略過這種部件。OKF 成品的首頁會記下略過了哪些部件與段數。第二階段的做法見<a href="#next">第 9 節</a>。</div>
+
+  <h3>每條規則都做的事：保留出處</h3>
+  <p class="cap">原本的每筆資料都記著它來自哪份文件的哪一頁。規則把這些位置寫進頁的開頭（<code>sources</code>），並在內文加上註腳。取用方因此能從頁上的資料查回原始文件的頁。</p>
+</section>
+
+<!-- 4 ───────────────────────────────────────── -->
+<section id="okf">
+  <p class="eyebrow">4 · 轉出來的 OKF 長什麼樣</p>
+  <h2>一個目錄樹。一個概念一個檔，檔之間有連結</h2>
+  <div class="cols">
+    <div><p class="lbl">GraphRAG 成品轉出來的目錄 <span>（從平台讀回）</span></p>
+<pre class="code"><b>index.md</b>              <i># 首頁：OKF 版本、略過的部件</i>
+<b>attributes/</b>           <i># 來自「表」：一張表一頁，7 頁</i>
+<b>entities/</b>             <i># 來自「圖」：一種點一個子目錄，18 頁</i>
+  <b>lot/</b>   lot_LT-24091.md … lot_LT-24150.md
+  <b>tool/</b>  tool_EX-05.md … tool_EX-08.md
+  <b>rule/</b>  <b>recipe/</b>  <b>document/</b>  …
+<b>sources/</b>              <i># 來自「檔案目錄」：2 頁</i>
+  v_25bcdd02a30c.md  v_2a21a8d9ff4a.md
+<i>每一層都有一個 index.md，列出這一層的頁</i></pre></div>
+    <div class="cards">
+      <div class="card"><b>OKF 成品不只是一堆檔</b>平台還從這些頁多做三個部件，方便 agent 查：
+        <ul class="l" style="margin-top:4px">
+          <li>連結圖：沿著頁之間的連結走，不用逐頁打開。</li>
+          <li>文字檢索：不知道從哪一頁開始時，用文字找頁。</li>
+          <li>目錄表：每頁一列，可以依種類篩選或計數。</li>
+        </ul>
+        這三個部件都指回原本的頁。</div>
+    </div>
+  </div>
+
+  <h3>一張概念頁，逐區說明（從平台讀回，節錄）</h3>
+  <p class="cap">檔案 <code>entities/lot/lot_LT-24107.md</code>。左邊的色條表示這一區從哪種部件型別來。</p>
+  <div class="anno">
+    <div class="seg g">---
+type: "lot"
+title: "LT-24107"</div><div class="why"><b>種類與標題</b>。種類是 OKF 唯一必填的欄位。<span class="from">← 圖的點：點的種類、欄位 code</span></div>
+    <div class="seg m">sources: [{"id": "v_25bcdd02a30c-p4", "resource": "/sources/v_25bcdd02a30c.md", "title": "v_25bcdd02a30c，slide 4"},
+  {"id": "v_2a21a8d9ff4a-p1", "resource": "/sources/v_2a21a8d9ff4a.md", "title": "v_2a21a8d9ff4a，slide 1"}, …]</div><div class="why"><b>出處</b>。每一筆指到一份文件的一頁。<code>resource</code> 指到同一份 OKF 裡的文件頁。<span class="from">← 平台為每筆資料記下的來源位置</span></div>
+    <div class="seg p">generated: {"by": "core.compose.okf_any/0.1.0"}
+x-kmp-key: "lot:LT-24107"
+x-kmp-relations: [{"kind": "co_occurs", "to": "rule:R-117"}, …]
+x-kmp-part: "entities"
+---</div><div class="why"><b>誰產生的，與平台加的欄位</b>。開頭是 <code>x-</code> 的欄位是 OKF 允許的擴充。讀不懂的取用方會略過。<span class="from">← 轉換程式的名稱與版本、點的代號、線的種類</span></div>
+    <div class="seg g">
+# LT-24107
+
+| 欄位 | 值 |
+|---|---|
+| code | LT-24107 |
+
+出處：[^v_25bcdd02a30c-p4][^v_2a21a8d9ff4a-p1]…</div><div class="why"><b>標題與欄位表格</b>。<span class="from">← 圖的點：欄位</span></div>
+    <div class="seg g">
+## co_occurs
+
+- [recipe:PLY-ET-03](../recipe/recipe_PLY-ET-03.md)[^v_2a21a8d9ff4a-p1]
+- [rule:R-117](../rule/rule_R-117.md)[^v_2a21a8d9ff4a-p2]
+- …
+
+## mentioned_in
+
+- [doc:v_25bcdd02a30c](../document/doc_v_25bcdd02a30c.md)[^v_25bcdd02a30c-p4]
+- …</div><div class="why"><b>連到其他頁</b>。一種線一節。連結上顯示的是對方的代號（理由見<a href="#choices">第 6 節</a>）。<span class="from">← 圖的線</span></div>
+    <div class="seg r">
+## attributes
+
+- [v_25bcdd02a30c/p4/r2](../../attributes/tbl_55a617ae.md)
+- …</div><div class="why"><b>連到表的頁</b>。這個批號出現在 4 張表裡。<span class="from">← 點指向表的列</span></div>
+    <div class="seg f">
+## sources
+
+- [v_25bcdd02a30c.md](../../sources/v_25bcdd02a30c.md)
+- [v_2a21a8d9ff4a.md](../../sources/v_2a21a8d9ff4a.md)</div><div class="why"><b>連到原始文件的頁</b>。<span class="from">← 點指向檔案目錄的檔</span></div>
+    <div class="seg m">
+[^v_25bcdd02a30c-p4]: v_25bcdd02a30c，slide 4
+[^v_2a21a8d9ff4a-p1]: v_2a21a8d9ff4a，slide 1
+…</div><div class="why"><b>註腳</b>。註腳的名稱等於上方出處的 <code>id</code>。agent 用它對回出處。<span class="from">← 平台記下的來源位置</span></div>
+  </div>
+  <p class="lg">色條：<span class="ty g">圖</span> <span class="ty r">表</span> <span class="ty f">檔案目錄</span> · 灰色是出處 · 橘色是 OKF 的固定寫法與平台的擴充欄位</p>
+</section>
+
+<!-- 5 ───────────────────────────────────────── -->
+<section id="result">
+  <p class="eyebrow">5 · 實際結果（2026-12-17，在平台上）</p>
+  <h2>兩份不同結構的成品，用同一套規則轉換，都符合 OKF 0.3</h2>
+  <div class="big">
+    <div><div class="num">27<small>頁</small></div><div class="what">GraphRAG 成品轉出的概念頁。全部 41 個檔</div></div>
+    <div><div class="num">71<small>頁</small></div><div class="what">AAS 成品轉出的概念頁。全部 81 個檔，含 1 個 JSON 附件</div></div>
+    <div><div class="num">0</div><div class="what">OKF 0.3 自動檢查的違規數（兩份都是 0）</div></div>
+    <div><div class="num">193<small>通過</small></div><div class="what">全部測試。2 個失敗與這項工作無關，見下方</div></div>
+  </div>
+  <table class="d">
+    <tr><th>成品</th><th>原本的部件</th><th>轉出的概念頁</th><th>檔數</th><th>OKF 檢查</th></tr>
+    <tr><td>GraphRAG</td><td>圖 18 點、43 線 · 7 張表 · 2 個文件檔 · 2 個檢索索引（略過）</td><td>27 = 18 點 + 7 表 + 2 文件</td><td class="n">41</td><td>從平台讀回 41 個檔再檢查：違規 0</td></tr>
+    <tr><td>AAS</td><td>圖 70 點、89 線 · 1 張表 · 6 個檔 · 1 個檢索索引（略過）</td><td>71 = 65 點 + 1 表 + 5 文件。另有 5 個點併進上層頁</td><td class="n">81</td><td>端到端測試裡檢查：測試通過</td></tr>
+  </table>
+  <p class="note">兩份的「原本的部件」與「轉出的概念頁」的組成，是在測試環境用同一套程式數出來的。平台上的檔數與概念頁數與它相同。</p>
+
+  <h3>取用方經 MCP 實際讀到的內容（AAS 的 OKF 成品）</h3>
+  <table class="d">
+    <tr><th>取用方做的事</th><th>讀到的內容</th><th>代表什麼</th></tr>
+    <tr><td>列出首頁目錄</td><td>3 個子目錄（documents 8 檔、properties 2 檔、structure 70 檔）與首頁 index.md</td><td>agent 能逐層瀏覽</td></tr>
+    <tr><td>讀首頁與一張頁</td><td>首頁標明 OKF 版本 0.3。機台 EX-06 的頁，種類是 shell，標題是 EX-06</td><td>agent 能讀懂頁的種類與標題</td></tr>
+    <tr><td>從 EX-06 的頁沿連結往外走</td><td>15 筆。包括 EX-06 的 3 個子模型，以及相關的機台 EX-07</td><td>頁之間的連結可以直接走，不用逐頁打開</td></tr>
+    <tr><td>依種類計算頁數</td><td>property 30、reference 16、submodel 14、document 5、shell 5、table 1</td><td>agent 能篩選與統計</td></tr>
+  </table>
+  <div class="cards">
+    <div class="card"><b>測試</b>全部測試 193 個通過，2 個失敗，0 個跳過。含這項工作的端到端測試通過。一個失敗在這項工作之前就存在。另一個失敗是因為測試環境留著上次的服務註冊。</div>
+    <div class="card"><b>原有的成品沒有被改動</b>轉換是另外產生新的成品。平台上原有的 5 份示範成品維持原樣。</div>
+  </div>
+</section>
+
+<!-- 6 ───────────────────────────────────────── -->
+<section id="choices">
+  <p class="eyebrow">6 · 三個設計上的取捨</p>
+  <h2>每個選擇的理由</h2>
+  <div class="cols c3">
+    <div class="card"><b>為什麼做成 pipeline 裡的一步，而不是事後轉檔</b>
+      每張 OKF 頁都記著它依據哪幾筆原本的資料。一筆資料被撤回時，平台會隱藏依據它的頁。這個機制原本就有（這一點在 OKF 成品上還沒有實際驗證，見第 8 節），所以轉換不用另外處理撤回。事後轉檔做不到這一點，轉出的檔會留下被撤回的內容。代價是來源與 OKF 成品要在同一個 project。
+      <small class="d">D181</small></div>
+    <div class="card"><b>為什麼不漏資料，又不產生一堆空頁</b>
+      每個點都保留。沒有任何線的點也自成一頁，不丟掉。只屬於一個上層、自己沒有往外連的小資料，放進上層那一頁。這個規則只看連線，不看內容，所以任何成品都適用。頁的位置也是對取用方的承諾，之後改會讓連結失效，所以現在就定下來。
+      <small class="d">D182</small></div>
+    <div class="card"><b>為什麼連結上顯示代號，而不是標題</b>
+      如果連結顯示對方的標題，那個標題就抄到了這一頁。對方被撤回後，它的標題還會留在這一頁上。代號本來就記在這一頁自己的資料裡，所以顯示代號不會帶出別頁的內容。缺點是比較不好讀。第二階段可以用設定改成標題，此時轉換會把對方也算進這一頁的依據。
+      <small class="d">D185</small></div>
+  </div>
+  <p class="note">其他已決定的事：現有的專用 OKF 轉換先保留，並和通用版共用同一個 OKF 寫出程式（D183）。一份設定可以轉多份成品，每份各自轉成一份 OKF（D184）。OKF 規則以 0.3 版原文為準（D186）。</p>
+</section>
+
+<!-- 7 ───────────────────────────────────────── -->
+<section id="provider">
+  <p class="eyebrow">7 · 提供者要做的事</p>
+  <h2>在 pipeline 加上這一步，用幾行設定列出要轉哪些部件</h2>
+  <p class="lbl">設定範例 <span>（GraphRAG 成品，與說明文件的寫法相同）</span></p>
+<pre class="code">core.compose.okf_any:
+  conversions:
+    - label: graphrag            <i># 轉出的 OKF 成品叫 okf-graphrag</i>
+      sources:                   <i># 要轉哪些部件、它們的部件型別、由哪個 Compose 產生</i>
+        - {name: entities,    type: graph,     composer: core.compose.graphrag}
+        - {name: attributes,  type: rdb,       composer: core.compose.graphrag}
+        - {name: passages,    type: retrieval, composer: core.compose.chunks}
+        - {name: communities, type: retrieval, composer: core.compose.graphrag, label: communities}
+        - {name: sources,     type: files,     composer: core.compose.graphrag}</pre>
+  <div class="cols c3">
+    <div class="card"><b>提供者不用改自己的 Compose</b>轉換讀的是 Compose 已經產生的資料。提供者只要列出部件與型別。</div>
+    <div class="card"><b>一份設定可以轉多份成品</b>清單裡每一筆轉成一份 OKF 成品。示範裡有 graphrag 與 aas 兩筆。</div>
+    <div class="card"><b>發佈時</b>提供者用同一個名稱發佈四個部件：頁、連結圖、文字檢索、目錄表。</div>
+  </div>
+</section>
+
+<!-- 8 ───────────────────────────────────────── -->
+<section id="limits">
+  <p class="eyebrow">8 · 限制與還沒做的事</p>
+  <h2>照實列出</h2>
+  <div class="cards">
+    <div class="card wb"><b>只有段落的成品，轉出來只是「一份文件一頁」</b>這種成品只有檢索索引。第一階段會略過它。第二階段完成後，它也只能依來源文件分組，一份文件一頁。原因是段落沒有代號，也不指向別的資料，規則找不到其他結構。所以轉出的頁之間沒有連結。</div>
+    <div class="card wb"><b>來源與 OKF 成品要在同一個 project</b>轉換讀的是同一個 project 裡的資料。別的 project 的成品不能轉。</div>
+    <div class="card wb"><b>AAS 的 71 頁裡，屬性與參照的頁內容很少</b>30 個屬性與 16 個參照各成一頁，每頁只有幾個欄位。第二階段的設定可以把它們併進上層頁。檢索索引也是第二階段，所以 AAS 的描述段落還沒有轉進來。</div>
+    <div class="card wb"><b>撤回的行為還沒有驗證</b>規則已照撤回的需求設計（第 6 節）。但平台在 MCP 上的撤回過濾還沒有接上，所以還沒有實際測過。</div>
+    <div class="card wb"><b>表頁的欄位順序在平台上與在測試環境中不同</b>平台上是 page、source、批號、良率…。測試環境中是 source、page、批號、日期…。原因還沒有確認，可能是儲存時改變了欄位的順序。</div>
+    <div class="card wb"><b>註腳只寫文件代號與頁</b>轉換不讀內容，所以不知道文件的標題。</div>
+    <div class="card wb"><b>同一份文件可能出現兩次</b>GraphRAG 的文件同時是一個點，也是一個檔，所以各有一頁。</div>
+  </div>
+</section>
+
+<!-- 9 ───────────────────────────────────────── -->
+<section id="next">
+  <p class="eyebrow">9 · 下一步</p>
+  <h2>第二階段：轉換檢索索引，加上選填的設定</h2>
+  <ol class="steps">
+    <li><span><b>轉換檢索索引</b>。依段落指向的對象分三種處理：
+      <ul class="l" style="margin-top:4px">
+        <li>只指向一個點的段落，放進那個點的頁。</li>
+        <li>指向多個點的段落，自成一頁，並連到那些點。</li>
+        <li>不指向任何資料的段落，依來源文件分組，一份文件一頁。</li>
+      </ul></span></li>
+    <li><span><b>選填的設定</b>。提供者可以告訴轉換：
+      <ul class="l" style="margin-top:4px">
+        <li>哪些種類的點要成頁，哪些併進上層頁。</li>
+        <li>哪種線代表「包含」。</li>
+        <li>重複的文件只留一份。</li>
+        <li>連結上顯示標題，而不是代號。</li>
+      </ul>
+      依推算，AAS 加上這些設定後可以從 71 頁減到約 25 頁。這個數字還沒有驗證。</span></li>
+    <li><span><b>淘汰現有的專用 OKF 轉換</b>。條件：通用版加上設定後，能在示範資料上產生同等的頁。</span></li>
+  </ol>
+</section>
+
+<footer>
+  詳細規則、設定欄位與完整數字：<a href="docs/interfaces/generic-okf-compose.md"><code>docs/interfaces/generic-okf-compose.md</code></a>。
+  決定與理由：<a href="design-notes.html#D181"><code>design-notes.html</code></a> D181–D186。
+</footer>
+
+</main>
+</body>
+</html>
