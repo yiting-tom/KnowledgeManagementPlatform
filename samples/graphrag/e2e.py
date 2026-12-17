@@ -1,12 +1,13 @@
-"""端到端示範：樣本 → pipeline → GraphRAG、OKF、AAS 三個 Compose → 發佈五份成品 → 經 MCP 查詢。
-說明見 docs/interfaces/graphrag-end-to-end.md、okf-and-aas-artifacts.md、naive-and-hybrid-rag-artifacts.md。
+"""端到端示範：樣本 → pipeline → GraphRAG、OKF、AAS 三個 Compose，加上通用 OKF Compose → 發佈七份成品 → 經 MCP 查詢。
+說明見 docs/interfaces/graphrag-end-to-end.md、okf-and-aas-artifacts.md、naive-and-hybrid-rag-artifacts.md、generic-okf-compose.md。
 Naive RAG 與 Hybrid Search RAG 兩份成品的三種查法比較在 rag.py。
 
 與本目錄其他檔案不同，這支要平台套件與 deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus），不呼叫生成 model。
 有設定 KMP_EMBED_URL 時，發佈會呼叫 embedding 服務，為檢索索引部件建向量：
 
     uv run python samples/graphrag/e2e.py build    # 建 data project graphrag-demo、上傳樣本、跑 pipeline，
-                                                   # 發佈 graphrag-demo/graphrag、okf、aas、naive-rag、hybrid-rag
+                                                   # 發佈 graphrag-demo/graphrag、okf、aas、naive-rag、hybrid-rag、
+                                                   # okf-graphrag、okf-aas
     uv run python samples/graphrag/e2e.py query    # 以 MCP 客戶端啟動 kmp_platform.mcp_server（stdio），三份成品各查一輪並印出
     uv run python samples/graphrag/e2e.py clean    # 刪掉上面建的全部資料
 
@@ -22,8 +23,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PROJECT, ARTIFACT = "graphrag-demo", "graphrag-demo/graphrag"
 SAMPLES = ["sample-01.pptx", "sample-02.pptx"]  # sample-03、04 是陷阱樣本，裡面的代號（STYLE-46 等）是測試標記，不是實體
-# Pipeline 只裝不呼叫 model 的 plugin：pptx 原生內容 → 頁單元 → 四個 Compose
-PLUGINS = ["extract_pptx", "extract_blocks", "densify_basic", "compose_chunks", "compose_graphrag", "compose_okf", "compose_aas"]
+# Pipeline 只裝不呼叫 model 的 plugin：pptx 原生內容 → 頁單元 → 四個 Compose → 通用 OKF Compose 讀它們的紀錄
+PLUGINS = ["extract_pptx", "extract_blocks", "densify_basic", "compose_chunks", "compose_graphrag", "compose_okf", "compose_aas",
+           "compose_okf_any"]
 PARTS = [  # 成品的部件清單（define-artifact-formats design 7 的宣告形狀；提案）
     {"name": "entities", "type": "graph", "composer": "core.compose.graphrag"},
     {"name": "attributes", "type": "rdb", "composer": "core.compose.graphrag"},
@@ -43,6 +45,16 @@ AAS_PARTS = [  # 見 plugins/compose_aas
     {"name": "documents", "type": "files", "composer": "core.compose.aas"},
     {"name": "descriptions", "type": "retrieval", "composer": "core.compose.aas", "label": "descriptions"},
 ]
+# 通用 OKF Compose 的設定：一筆是「一份來源成品的部件 → 一份 OKF 成品」[D184]。見 docs/interfaces/generic-okf-compose.md
+CONVERSIONS = [{"label": "graphrag", "sources": PARTS}, {"label": "aas", "sources": AAS_PARTS}]
+
+
+def okf_any_parts(label: str) -> list[dict]:
+    """通用 OKF Compose 一筆 conversions 的輸出：四個部件都以 label 選紀錄。"""
+    return [{"name": n, "type": t, "composer": "core.compose.okf_any", "label": label}
+            for n, t in (("bundle", "files"), ("links", "graph"), ("search", "retrieval"), ("catalog", "rdb"))]
+
+
 # Naive RAG 與 Hybrid Search RAG：沿用既有 Compose 的輸出，不另寫 plugin。見 docs/interfaces/naive-and-hybrid-rag-artifacts.md
 NAIVE_PARTS = [{"name": "chunks", "type": "retrieval", "composer": "core.compose.chunks"}]  # 每頁一段；只用向量查
 HYBRID_PARTS = NAIVE_PARTS + [{"name": "sources", "type": "files", "composer": "core.compose.graphrag"}]  # 加上每份來源文件一個檔
@@ -54,6 +66,11 @@ def others(project: str) -> dict[str, list[dict]]:
             f"{project}/hybrid-rag": HYBRID_PARTS}
 
 
+def okf_any(project: str) -> dict[str, list[dict]]:
+    """通用 OKF Compose 轉出的成品：{<project>/okf-<label>: 部件清單}。e2e_service 沒有這個 Compose，所以不放進 others。"""
+    return {f"{project}/okf-{c['label']}": okf_any_parts(c["label"]) for c in CONVERSIONS}
+
+
 def build(project: str = PROJECT, artifact: str = ARTIFACT, samples=SAMPLES) -> str:
     """建 project、上傳、跑完 pipeline、發佈全部成品；回傳 GraphRAG 成品的版本。"""
     from kmp_platform import artifact as registry, control, pipeline, storage
@@ -61,12 +78,13 @@ def build(project: str = PROJECT, artifact: str = ARTIFACT, samples=SAMPLES) -> 
     for name in PLUGINS:
         pipeline.install_plugin(REPO / "plugins" / name)
     storage.create_project(control.create_data_project(project, catalog_listed=False))
+    pipeline.set_profile(project, {"core.compose.okf_any": {"conversions": CONVERSIONS}}, by="graphrag-demo")
     for s in samples:
         pipeline.upload(project, REPO / "samples" / s, classification="C", owner="graphrag-demo")
     while todo := pipeline.pending(project):
         if (r := pipeline.run_unit(project, *todo[0]))["status"] != "ok":
             raise RuntimeError(r)
-    for name, parts in others(project).items():
+    for name, parts in (others(project) | okf_any(project)).items():
         registry.publish_parts(project, name, parts)
     return registry.publish_parts(project, artifact, PARTS)
 
@@ -75,7 +93,7 @@ def clean(project: str = PROJECT, artifact: str = ARTIFACT) -> None:
     from kmp_platform import artifact as registry, control, storage
     from kmp_platform.config import pg
     control.init()
-    for name in [artifact, *others(project)]:
+    for name in [artifact, *others(project), *okf_any(project)]:
         registry.drop(name)
     if dp := control.data_project(project):
         storage.drop_project(dp["key"])
@@ -171,6 +189,20 @@ async def tour_aas(artifact: str = f"{PROJECT}/aas", show=print) -> list[tuple[s
     return steps
 
 
+async def tour_okf_any(artifact: str, start: str, show=print) -> list[tuple[str, dict, dict]]:
+    """通用 OKF Compose 的成品：list／read 逐層讀 → read 一張概念頁 → traverse 頁之間的連結 → select catalog。start 是一頁的路徑。"""
+    steps = []
+    async with _mcp(steps, show) as call:
+        a = {"artifact": artifact}
+        await call("list", **a, part="bundle")
+        await call("read", **a, part="bundle", path="index.md")
+        await call("read", **a, part="bundle", path=start)
+        await call("traverse", **a, part="links", start=start[:-3], direction="out")
+        await call("select", **a, part="catalog", table="concepts", group_by=["type"], aggregate=[{"fn": "count", "as": "pages"}],
+                   order_by=[["pages", "desc"]])
+    return steps
+
+
 def _brief(out: dict, width: int = 160) -> str:
     """每筆只印 item_id、content（截斷）、locators；長文字截斷。"""
     if "items" not in out:
@@ -198,7 +230,7 @@ if __name__ == "__main__":
             print(f"{ARTIFACT} 已發佈（{registry.parts(ARTIFACT)['version']}）；要重建先跑 clean")
         else:
             build()
-            for art in [ARTIFACT, *others(PROJECT)]:
+            for art in [ARTIFACT, *others(PROJECT), *okf_any(PROJECT)]:
                 found = registry.parts(art)
                 print(f"已發佈 {art}@{found['version']}")
                 for name, p in found["parts"].items():
@@ -211,4 +243,4 @@ if __name__ == "__main__":
         asyncio.run(tour_aas())
     if cmd == "clean":
         clean()
-        print(f"已刪除 {ARTIFACT}、{'、'.join(others(PROJECT))} 的全部位置與 data project {PROJECT}")
+        print(f"已刪除 {ARTIFACT}、{'、'.join([*others(PROJECT), *okf_any(PROJECT)])} 的全部位置與 data project {PROJECT}")

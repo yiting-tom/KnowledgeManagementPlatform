@@ -1,0 +1,36 @@
+name: core.compose.okf_any
+version: 0.1.0
+stage: compose
+# 讀同一個 project 中其他 Compose 的紀錄（四種部件型別），不讀已發佈的成品 [D181]
+input_types: ["core/graph.node@0", "core/graph.edge@0", "core/row@0", "core/file@0", "core/chunk@0"]
+# 每筆 conversions 一份 OKF 成品的四個部件：bundle（檔案）、links（點、邊）、search（段落）、catalog（列）。每筆紀錄的 part 是該筆的 label
+output_types: ["core/file@0", "core/graph.node@0", "core/graph.edge@0", "core/chunk@0", "core/row@0"]
+deterministic: true
+models: []
+unit_of_work: project
+optional: true
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    conversions:   # 一筆：一份來源成品的部件 → 一份 OKF 成品 [D184]
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [label, sources]
+        properties:
+          label: {type: string, pattern: "^[a-z][a-z0-9_]{0,23}$"}   # 輸出紀錄的 part；發佈時四個部件都用它當 label
+          title: {type: array, items: {type: string}}                # 標題欄位的順序（提示），預設 [title, name, code]
+          sources:   # 與 publish_parts 的 parts 同形
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [name, type, composer]
+              properties:
+                name: {type: string, pattern: "^[a-z][a-z0-9_]{0,23}$"}
+                type: {enum: [graph, rdb, files, retrieval]}
+                composer: {type: string}
+                label: {type: string}

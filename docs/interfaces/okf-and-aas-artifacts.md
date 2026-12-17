@@ -71,6 +71,8 @@ MCP 客戶端的設定與工具見 [`graphrag-end-to-end.md`](graphrag-end-to-en
 
 OKF 是 Markdown 檔的目錄樹，一檔一概念，檔案之間以連結相連。設計紀錄 3.4 寫它對應「逐層閱讀」。
 
+> 2026-12-17 補註：`core.compose.okf` 0.2.0 改用共用的 OKF 寫出器（`kmp.okf`），依 v0.3 原文改了三處（D183、D186）：`sources[]` 每頁一筆並帶 `resource`，註腳標籤等於 `sources[].id`，`generated.by` 帶版本。各層 `index.md` 改成 `* [標題](檔) - 說明`。本節的筆數與範例是 0.1.0 的實跑輸出，0.2.0 還沒有在平台上實跑。另有通用的 OKF Compose，見 [`generic-okf-compose.md`](generic-okf-compose.md)。
+
 **概念的規則**：每份文件一個概念（type `document`）。每個實體一個概念（type 是實體的種類，例如 `tool`、`lot`）。兩份樣本得到 18 個概念：2 份文件、5 個批號、4 台機台，以及 alarm、parameter、part、procedure、recipe、report、rule 各 1 個。
 
 選這個做法的理由：它是能從頁單元直接導出的最小粒度。設計紀錄 D50 建議 OKF 取材於 Synthesize 的知識。這個專案還沒有 Synthesize，所以退一步用實體當概念。實體概念聚集了各頁提到它的原文與表格，仍是「一檔一概念」。
@@ -271,6 +273,8 @@ AAS：檢索 → 沿 `refs` 到資產 → 走到子模型與元素 → 查屬性
 ## 6. 規格上不確定的地方
 
 OKF 照設計紀錄 3.4 對 v0.3 的摘要寫，沒有對照規格原文。下列是摘要沒寫到、由實作自己決定的：
+
+> 2026-12-17 補註：已對照 v0.3 原文（D186）。`sources` 的形狀、註腳的標籤、`index.md` 的寫法已依原文改，見第 3 節的補註。
 
 - 概念檔的 frontmatter 加了 `title`。摘要只說 `type` 必填。
 - `sources` 的形狀寫成 `[{id, title, pages}]`。摘要只說有 `sources[]`。

@@ -31,6 +31,7 @@ members = [
     "kmp-plugin-compose-chunks",
     "kmp-plugin-compose-graphrag",
     "kmp-plugin-compose-okf",
+    "kmp-plugin-compose-okf-any",
     "kmp-plugin-densify-basic",
     "kmp-plugin-densify-facts",
     "kmp-plugin-extract-blocks",
@@ -1117,6 +1118,17 @@ requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 name = "kmp-plugin-compose-okf"
 version = "0.1.0"
 source = { virtual = "plugins/compose_okf" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-compose-okf-any"
+version = "0.1.0"
+source = { virtual = "plugins/compose_okf_any" }
 dependencies = [
     { name = "kmp-sdk" },
 ]

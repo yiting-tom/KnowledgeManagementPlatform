@@ -10,12 +10,13 @@ import re
 import pytest
 import yaml
 
-from kmp_platform import artifact, control, gateway, pipeline
+from kmp_platform import artifact, control, gateway, pipeline, storage
 from kmp_platform.config import milvus, pg, s3
+from kmp import okf
 from kmp.compose import column_names
 from kmp.types import IDENT
 from samples.graphrag import rag
-from samples.graphrag.e2e import PARTS, build, clean, others, tour, tour_aas, tour_okf
+from samples.graphrag.e2e import PARTS, build, clean, okf_any, others, tour, tour_aas, tour_okf, tour_okf_any
 
 from .acceptance.helpers import REPO, uniq
 
@@ -131,6 +132,7 @@ def test_samples_to_mcp(stores, monkeypatch):
     assert res[("follow", "communities")][1]["items"] == []  # 不存在的鍵：沒有項目
 
     _okf_and_aas(project)
+    _okf_any(project)
     _rag(project)
 
     # 弄壞一個 ref：整次發佈被拒，不留任何位置，current 不變
@@ -156,6 +158,25 @@ def _rag(project):
     ranked = lambda out: [(i["item_id"], i["score"]) for i in out["items"]]
     assert ranked(res[("search", naive, None)][0]) == ranked(res[("search", hybrid, "keyword")][0])  # 兩份成品的 chunks 是同一批段落
     assert res[("read", hybrid, None)][0]["items"][0]["content"]["text"].startswith("# ")  # 段落出處的來源檔
+
+
+def _okf_any(project):
+    """通用 OKF Compose：GraphRAG 與 AAS 各轉成一份 OKF 成品。bundle 過 OKF 檢查，經 MCP 的 list／read／traverse 讀得到。"""
+    records = storage.records(control.data_project(project)["key"], "compose")
+    starts = {f"{project}/okf-graphrag": ("entities/lot/lot_LT-24107.md", "lot"), f"{project}/okf-aas": ("structure/shell/aas_EX-06.md", "shell")}
+    for name, parts in okf_any(project).items():
+        assert {n: p["type"] for n, p in artifact.parts(name)["parts"].items()} == {p["name"]: p["type"] for p in parts}
+        files = {r["payload"]["path"]: r["payload"].get("text") for r in artifact._select(records, parts[0])}
+        assert okf.check(files) == [], name
+        start, kind = starts[name]
+        res = {}
+        for tool, args, out in asyncio.run(tour_okf_any(name, start, show=lambda _: None)):
+            res.setdefault(tool, []).append(out)
+        assert {i["content"]["path"] for i in res["list"][0]["items"]} >= {"index.md"}
+        assert res["read"][0]["items"][0]["content"]["text"].startswith('---\nokf_version: "0.3"')
+        assert res["read"][1]["items"][0]["content"]["text"].startswith(f'---\ntype: "{kind}"\n')
+        assert res["traverse"][0]["items"], name  # 頁之間的連結
+        assert res["select"][0]["items"], name
 
 
 def _okf_and_aas(project):

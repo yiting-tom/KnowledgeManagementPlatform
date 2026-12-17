@@ -3,6 +3,7 @@ import json
 
 import yaml
 
+from kmp import okf
 from kmp_platform import pipeline
 
 from .acceptance.helpers import REPO
@@ -40,13 +41,20 @@ def test_okf_concepts_by_rule():
     assert set(files) == {"index.md", "documents/index.md", "documents/v_a.md", "documents/v_b.md", "tool/index.md", "tool/EX-05.md",
                           "tool/EX-06.md", "lot/index.md", "lot/LT-24107.md", "part/index.md", "part/O-ring.md"}  # 每份文件、每個實體一個概念
     ex06 = files["tool/EX-06.md"]
-    assert ex06.startswith('---\ntype: "tool"\ntitle: "EX-06"\nsources: [{"id": "v_a", ')  # frontmatter：type 必填，另有來源標註
+    assert ex06.startswith('---\ntype: "tool"\ntitle: "EX-06"\nsources: [{"id": "v_a-p2", "resource": "/documents/v_a.md", ')  # 每頁一筆，resource 必填 [D186]
+    assert f'generated: {{"by": "core.compose.okf/{module.VERSION}"}}' in ex06  # actor 帶版本
     assert '"x-kmp-id"' not in ex06 and 'x-kmp-id: "tool:EX-06"' in ex06
     assert "- 「EX-06 lid O-ring 更換」[^v_a-p2]" in ex06 and "[^v_a-p2]: 〈蝕刻機台 EX-05 報告〉第 2 頁（v_a）" in ex06  # 每個主張的出處
     assert "| EX-06 / B | 2.6 |   |" in ex06 and "Tool: EX-06 / B |" not in ex06  # 表格以 Markdown 表格列出，原文不重複
     assert "[O-ring](../part/O-ring.md)" in ex06 and "[蝕刻機台 EX-05 報告](../documents/v_a.md)" in ex06
-    assert files["index.md"].startswith('---\nokf_version: "0.3"') and "[tool/](tool/index.md)：2 個概念" in files["index.md"]
-    assert "- [EX-06](EX-06.md)" in files["tool/index.md"]
+    assert files["index.md"].startswith('---\nokf_version: "0.3"') and "* [tool/](tool/index.md) - 2 個概念" in files["index.md"]
+    assert "* [EX-06](EX-06.md) - tool" in files["tool/index.md"] and not files["tool/index.md"].startswith("---")  # 子目錄沒有 frontmatter
+    assert okf.check(files) == []  # 符合 OKF v0.3：resource、註腳標籤等於 sources[].id、連結、generated.by
+    manifest = yaml.safe_load((REPO / "plugins" / "compose_okf" / "manifest.yaml").read_text(encoding="utf-8"))
+    assert module.VERSION == manifest["version"]
+    for text in files.values():  # frontmatter 以真的 YAML 解析器讀得到 mapping
+        if text.startswith("---\n"):
+            assert isinstance(yaml.safe_load(text.split("\n---\n")[0][4:]), dict)
 
     edges = {(d.payload["from"], d.payload["to"]) for d in out if d.type == "core/graph.edge@0"}
     assert ("tool:EX-06", "part:O-ring") in edges and ("doc:v_a", "tool:EX-05") in edges and ("tool:EX-05", "doc:v_a") in edges

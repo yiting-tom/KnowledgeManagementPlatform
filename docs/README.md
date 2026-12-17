@@ -128,6 +128,7 @@
 | [compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md) | 給 pipeline 提供者：以平台實跑的 GraphRAG 為例，用四種型別的部件寫 Compose |
 | [graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md) | 平台上實跑的 GraphRAG：樣本 → pipeline → 五個部件 → 經 MCP server 查詢；怎麼跑、怎麼接 MCP 客戶端、限制 |
 | [okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md) | 平台上實跑的另外兩份成品：OKF 與 AAS，各 4 個部件 |
+| [generic-okf-compose.md](interfaces/generic-okf-compose.md) | 通用 OKF Compose（第一階段）：任何成品的部件只看型別轉成 OKF 成品；設定、轉換規則、葉子併入、限制 |
 | [naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md) | 平台上實跑的 Naive RAG（1 個部件）與 Hybrid Search RAG（2 個部件）；MCP `search` 的三種 mode 與比較結果 |
 | [interface-agent-team.md](interfaces/interface-agent-team.md) | 給取用方（Agent 系統開發團隊）：身分、grant、操作、義務（草稿，尚未經雙方確認） |
 

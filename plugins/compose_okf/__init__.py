@@ -10,21 +10,16 @@
 | catalog | rdb | 表 concepts：每個概念一列（id、type、title、path、來源數、頁數、連結數），refs 指到 bundle 的檔 |
 
 鍵：概念 `<type>:<代號>`、`doc:<來源 id>`，四個部件都用它（bundle 的鍵是路徑）。
-OKF 的規格細節照 design-notes 3.4 的摘要（v0.3）。不確定的寫法見 docs/interfaces/okf-and-aas-artifacts.md。
+寫出 OKF 的規則（frontmatter、sources[]、註腳、index.md）與通用 OKF Compose 共用 kmp.okf，依 v0.3 SPEC 原文 [D183, D186]：
+sources[] 每個（來源、頁）一筆，resource 是文件概念頁的路徑；註腳標籤等於 sources[].id；generated.by 是 <producer>/<version>。
 """
-import json
-
+from kmp import okf
 from kmp.compose import documents, entities, mentions, tables, where
 from kmp.contract import Record
 from kmp.plugin import Draft, StageContext, StageResult
 
-OKF_VERSION = "0.3"
-NAME = "core.compose.okf"
-
-
-def _frontmatter(fields: dict) -> str:
-    """值以 JSON 寫：JSON 是 YAML 的子集，不必另外處理跳脫。"""
-    return "---\n" + "".join(f"{k}: {json.dumps(v, ensure_ascii=False)}\n" for k, v in fields.items()) + "---\n\n"
+NAME, VERSION = "core.compose.okf", "0.2.0"  # VERSION 與 manifest.yaml 相同（測試檢查）
+BY = okf.actor(NAME, VERSION)
 
 
 def _cell(v: str) -> str:
@@ -43,8 +38,10 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
     sup = lambda rs: [{"id": r["id"], "rev": r["version"]["rev"]} for r in {r["id"]: r for r in rs}.values()]  # 去掉重複的頁
     pages, docs, title = documents(inputs)
     ents = mentions(pages, kinds, terms)
-    note = lambda r: f"[^{where(r)[0]}-p{where(r)[1]}]"  # 每個主張的出處：哪份文件第幾頁
-    notes = lambda rs: "\n".join(dict.fromkeys(f"{note(r)}: 〈{title[where(r)[0]]}〉第 {where(r)[1]} 頁（{where(r)[0]}）" for r in rs))
+    # 每個主張的出處：哪份文件第幾頁。sources[] 每頁一筆，註腳標籤就是它的 id
+    cited = lambda rs: okf.sources([{"source": where(r)[0], "page": where(r)[1]} for r in rs], lambda s: f"/documents/{s}.md",
+                                   lambda loc: f"〈{title[loc['source']]}〉第 {loc['page']} 頁（{loc['source']}）")
+    note = lambda r: okf.cite(cited([r]))
 
     concepts = {}  # id -> {type, title, path, pages, links, body}
     for src, rs in docs.items():
@@ -59,9 +56,8 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
     for key, c in concepts.items():
         srcs = list(dict.fromkeys(where(r)[0] for r in c["pages"]))
         pages_of = lambda s: list(dict.fromkeys(where(r)[1] for r in c["pages"] if where(r)[0] == s))
-        head = _frontmatter({"type": c["type"], "title": c["title"],
-                             "sources": [{"id": s, "title": title[s], "pages": pages_of(s)} for s in srcs],
-                             "generated": {"by": NAME}, "x-kmp-id": key}) + f"# {c['title']}\n\n"
+        head = okf.frontmatter({"type": c["type"], "title": c["title"], "sources": cited(c["pages"]),
+                                "generated": {"by": BY}, "x-kmp-id": key}) + f"# {c['title']}\n\n"
         if c["type"] == "document":
             body = "\n\n".join(f"## 第 {where(r)[1]} 頁 {note(r)}\n\n{r['payload']['text']}" for r in c["pages"])
             body += "\n\n## 提到的概念\n\n" + "\n".join(f"- {link(k)}（{concepts[k]['type']}）" for k in c["links"])
@@ -79,7 +75,7 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
             related = [k for k in c["links"] if not k.startswith("doc:")]
             body += ("\n\n## 相關概念（同一行出現）\n\n" + "\n".join(f"- {link(k)}（{concepts[k]['type']}）" for k in related) if related else "")
             body += "\n\n## 出處\n\n" + "\n".join(f"- {link(f'doc:{s}')}：第 {'、'.join(map(str, pages_of(s)))} 頁" for s in srcs)
-        c["text"] = head + body + "\n\n" + notes(c["pages"]) + "\n"
+        c["text"] = head + body + "\n\n" + okf.footnotes(cited(c["pages"])) + "\n"
 
     out = []
     for key, c in concepts.items():
@@ -106,13 +102,13 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
     for key, c in concepts.items():
         groups.setdefault(c["path"].split("/")[0], []).append(key)
     for d, keys in sorted(groups.items()):
-        text = f"# {d}\n\n" + "\n".join(f"- [{concepts[k]['title']}]({concepts[k]['path'].split('/', 1)[1]})" for k in keys) + "\n"
+        text = okf.index([(d, [(concepts[k]["title"], concepts[k]["path"].split("/", 1)[1], concepts[k]["type"]) for k in keys])])
         out.append(Draft("core/file@0", {"path": f"{d}/index.md", "media_type": "text/markdown", "text": text,
                                          "refs": [{"part": "bundle", "key": concepts[k]["path"]} for k in keys]},
                          sup([r for k in keys for r in concepts[k]["pages"]])))
-    root = (_frontmatter({"okf_version": OKF_VERSION, "generated": {"by": NAME}}) + "# 知識目錄\n\n"
-            + f"由 {len(docs)} 份文件以規則導出：每份文件一個概念、每個實體一個概念。\n\n"
-            + "\n".join(f"- [{d}/]({d}/index.md)：{len(keys)} 個概念" for d, keys in sorted(groups.items())) + "\n")
+    root = okf.index([("知識目錄", [(f"{d}/", f"{d}/index.md", f"{len(keys)} 個概念") for d, keys in sorted(groups.items())])],
+                     {"okf_version": okf.OKF_VERSION, "description": f"由 {len(docs)} 份文件以規則導出：每份文件一個概念、每個實體一個概念。",
+                      "generated": {"by": BY}})
     out.append(Draft("core/file@0", {"path": "index.md", "media_type": "text/markdown", "text": root,
                                      "refs": [{"part": "bundle", "key": f"{d}/index.md"} for d in sorted(groups)]}, sup(pages)))
     return out
