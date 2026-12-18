@@ -5,6 +5,7 @@
 「要不要執行」由平台的 plan 決定，Dagster 只排程與呈現 [D112]。metadata 與失敗的描述只有名稱、狀態、筆數與 check 的 code。
 """
 import os
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import dagster as dg
@@ -31,14 +32,18 @@ def asset_key(name: str) -> dg.AssetKey:
 
 
 def _upstream(name: str) -> list[dg.AssetKey]:
-    """同階段依 type 相符的上游；沒有時為最近一個有 plugin 的上游階段的所有 plugin；Extract 之前是 Acquire。只用於畫圖。"""
-    stage = pipeline._plugins[name][0]["stage"]
-    if same := pipeline._deps(stage)[name]:
-        return [asset_key(n) for n in sorted(same)]
-    for prev in reversed(pipeline.STAGES[1:pipeline.STAGES.index(stage)]):
-        if ups := sorted(n for n, p in pipeline._plugins.items() if p[0]["stage"] == prev):
-            return [asset_key(n) for n in ups]
-    return [ACQUIRE]
+    """輸出與它的輸入 type 相符的 plugin：同階段的，加上框架交給它的上游階段（與 pipeline._inputs 相同：往前找到最近一個有 plugin
+    的階段，Cluster、Synthesize 疊在單元之上所以繼續往前）。讀來源版本的是 Acquire。只用於畫圖。"""
+    manifest = pipeline._plugins[name][0]
+    ups = {asset_key(n) for n in pipeline._deps(manifest["stage"])[name]}
+    for prev in reversed(pipeline.STAGES[1:pipeline.STAGES.index(manifest["stage"])]):
+        here = [n for n, p in pipeline._plugins.items() if p[0]["stage"] == prev]
+        ups |= {asset_key(n) for n in here if pipeline._matches(pipeline._plugins[n][0], manifest)}
+        if here and prev not in ("cluster", "synthesize"):
+            break
+    if any(fnmatchcase("core/source@1", t) for t in manifest["input_types"]):
+        ups.add(ACQUIRE)
+    return sorted(ups, key=str) or [ACQUIRE]
 
 
 def split(partition_key: str) -> tuple[str, str]:

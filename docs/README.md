@@ -13,9 +13,10 @@
 3. [interfaces/pipeline-provider-quickstart.md](interfaces/pipeline-provider-quickstart.md)：範本 → 服務 → 註冊 → Dagster → Compose → MCP 走一次。
 4. [`packages/kmp-service/README.md`](../packages/kmp-service/README.md)：服務範本要改哪些檔。
 5. [interfaces/plugin-service-onboarding.md](interfaces/plugin-service-onboarding.md)：服務與註冊的規則、平台檢查什麼。
-6. [interfaces/compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md)：用四種型別的部件寫 Compose。
-7. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)、[interfaces/okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md)、[interfaces/naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md)：五份實跑的成品。
-8. 查細節時：[architecture/responsibilities.md](architecture/responsibilities.md)、A1 第 3、5 節。
+6. [interfaces/default-pipeline.md](interfaces/default-pipeline.md)：可直接使用的預設 pipeline（`samples/pipeline/`），改設定、換一段或只取用成品。
+7. [interfaces/compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md)：用四種型別的部件寫 Compose。
+8. [interfaces/graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md)、[interfaces/okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md)、[interfaces/naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md)：五份實跑的成品。
+9. 查細節時：[architecture/responsibilities.md](architecture/responsibilities.md)、A1 第 3、5 節。
 
 **取用方**（用 agent 讀成品）：
 
@@ -132,6 +133,7 @@
 | [compose-guide-graphrag.md](interfaces/compose-guide-graphrag.md) | 給 pipeline 提供者：以平台實跑的 GraphRAG 為例，用四種型別的部件寫 Compose |
 | [graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md) | 平台上實跑的 GraphRAG：樣本 → pipeline → 五個部件 → 經 MCP server 查詢；怎麼跑、怎麼接 MCP 客戶端、限制 |
 | [okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md) | 平台上實跑的另外兩份成品：OKF 與 AAS，各 4 個部件 |
+| [default-pipeline.md](interfaces/default-pipeline.md) | 給 pipeline 提供者：預設 pipeline 的後半段（主題分群、主題綜合、知識 Compose）；三份契約、設定、上下文長度、限制。可執行的範例在 `samples/pipeline/` |
 | [generic-okf-compose.md](interfaces/generic-okf-compose.md) | 通用 OKF Compose（第一階段）：任何成品的部件只看型別轉成 OKF 成品；設定、轉換規則、葉子併入、限制 |
 | [naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md) | 平台上實跑的 Naive RAG（1 個部件）與 Hybrid Search RAG（2 個部件）；MCP `search` 的三種 mode 與比較結果 |
 | [interface-agent-team.md](interfaces/interface-agent-team.md) | 給取用方（Agent 系統開發團隊）：身分、grant、操作、義務（草稿，尚未經雙方確認） |
@@ -158,6 +160,7 @@
 
 | 檔案 | 說明 |
 |---|---|
+| [default-pipeline.md](experiments/default-pipeline.md) | 預設 pipeline 的實驗紀錄：合成語料的分群評分、平台上的替身實跑、真實模型的重跑步驟、上下文長度的推估。量測腳本是 `samples/pipeline/measure.py` |
 | [okf-conversion.md](experiments/okf-conversion.md) | 通用 OKF 轉換的實驗紀錄：示範資料的結果、大的合成成品在平台上的轉換與發佈（修正前後）、`meta` 上限、2c 提示的推估。量測腳本是 `samples/graphrag/okf_bench.py` |
 
 ### archive/

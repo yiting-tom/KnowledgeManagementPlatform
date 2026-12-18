@@ -96,11 +96,13 @@ def feed(manifest, nodes) -> list[dict]:
 
 
 def make_ctx(blobs: dict, answers=(), ocr=lambda image: [], table=lambda image: []):
-    """假的 ctx。answers：model 依序回覆的文字，用完後重複最後一個；calls 記下每次呼叫。"""
-    calls, queue = [], list(answers)
+    """假的 ctx。answers：model 依序回覆的文字，用完後重複最後一個；或是函式 prompt -> 回覆。calls 記下每次呼叫。"""
+    calls, queue = [], answers if callable(answers) else list(answers)
 
     def call(model, messages, *, cache=True, **options):
         calls.append({"model": model, "prompt": messages[0]["content"][0]["text"], "cache": cache, **options})
+        if callable(queue):
+            return queue(messages[0]["content"][0]["text"])
         return queue.pop(0) if len(queue) > 1 else queue[0]
 
     def put(data, media_type):
@@ -108,7 +110,8 @@ def make_ctx(blobs: dict, answers=(), ocr=lambda image: [], table=lambda image: 
         return name
     return SimpleNamespace(model=SimpleNamespace(call=call), ocr=SimpleNamespace(read=lambda engine, image, media_type: ocr(image),
                                                                                  table=lambda engine, image, media_type: table(image)),
-                           blob=SimpleNamespace(read=blobs.__getitem__, put=put), log=lambda *a, **k: None, metric=lambda *a: None, calls=calls)
+                           blob=SimpleNamespace(read=blobs.__getitem__, put=put), log=lambda *a, **k: None, metric=lambda *a: None, calls=calls,
+                           map=lambda fn, items: [fn(i) for i in items])
 
 
 def kind(r) -> str:

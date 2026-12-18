@@ -1,0 +1,23 @@
+name: core.cluster.topics
+version: 0.1.0
+stage: cluster
+# 兩種單元都認領，由設定 unit 選一種分群；另一種不用（Cluster 不必交代未用的輸入，A1 3.2）
+input_types: ["core/unit.fact@0", "core/unit.page@0"]
+output_types: ["core/relation@1"]
+deterministic: false
+models: ["aird-35b-200k", "aird-35b"]
+unit_of_work: project
+optional: true   # 關閉時 Synthesize 與 core.compose.knowledge 沒有輸入，其他成品照常
+prompt_variables: [topics, units, proposals]
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    unit: {enum: [fact, page]}                     # 分群的對象：原子事實或頁單元
+    model: {type: string}
+    max_tokens: {type: integer, minimum: 1}
+    batch_chars: {type: integer, minimum: 100}     # 一批單元（或主題提議）的文字上限
+    prompt_chars: {type: integer, minimum: 1000}   # 一次呼叫整個提示的上限；超過時不送出
+    propose: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
+    merge: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
+    assign: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}

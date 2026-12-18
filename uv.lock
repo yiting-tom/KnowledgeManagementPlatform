@@ -27,9 +27,11 @@ members = [
     "kmp-agent-qa",
     "kmp-dagster",
     "kmp-platform",
+    "kmp-plugin-cluster-topics",
     "kmp-plugin-compose-aas",
     "kmp-plugin-compose-chunks",
     "kmp-plugin-compose-graphrag",
+    "kmp-plugin-compose-knowledge",
     "kmp-plugin-compose-okf",
     "kmp-plugin-compose-okf-any",
     "kmp-plugin-densify-basic",
@@ -45,6 +47,7 @@ members = [
     "kmp-plugin-extract-pptx",
     "kmp-plugin-extract-render",
     "kmp-plugin-extract-table-image",
+    "kmp-plugin-synthesize-topics",
     "kmp-sdk",
     "kmp-service",
     "kmp-workspace",
@@ -1082,6 +1085,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "kmp-plugin-cluster-topics"
+version = "0.1.0"
+source = { virtual = "plugins/cluster_topics" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
 name = "kmp-plugin-compose-aas"
 version = "0.1.0"
 source = { virtual = "plugins/compose_aas" }
@@ -1107,6 +1121,17 @@ requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 name = "kmp-plugin-compose-graphrag"
 version = "0.1.0"
 source = { virtual = "plugins/compose_graphrag" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-compose-knowledge"
+version = "0.1.0"
+source = { virtual = "plugins/compose_knowledge" }
 dependencies = [
     { name = "kmp-sdk" },
 ]
@@ -1298,6 +1323,17 @@ requires-dist = [
 name = "kmp-plugin-extract-table-image"
 version = "0.2.0"
 source = { virtual = "plugins/extract_table_image" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-synthesize-topics"
+version = "0.1.0"
+source = { virtual = "plugins/synthesize_topics" }
 dependencies = [
     { name = "kmp-sdk" },
 ]

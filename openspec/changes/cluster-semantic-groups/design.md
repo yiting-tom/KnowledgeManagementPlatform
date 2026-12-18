@@ -70,3 +70,14 @@ ponytail：只增不減。主題太多或太粗時的合併、拆分（KE 的 re
 
 - 分群的對象用原子事實還是頁單元較好，要看實際結果；兩者都可設定。
 - 主題清單是否要像 KE 一樣經人核准才生效，等審核迴路完成後決定。
+
+## 實作後的註記（2026-12-18）
+
+本設計已實作，D144 由 D199 確認。與本文不同的地方：
+
+- 第 6 點：`_inputs` 讀到 Cluster 之後繼續往前，Synthesize 也一樣（D198）。Synthesize 現在有 plugin（`core.synthesize.topics`），見變更 `synthesize-default-pipeline`。
+- 第 7 點：chunk 不加 `topic`（D202）。主題改由 `core.compose.knowledge` 與通用 OKF Compose 的主題頁呈現。
+- 第 2 點：payload 多一個 `origin`。框架對共用 type 一律要求它。全部沿用上一次的群時是 `program`（D199）。
+- 群的鍵是 `label`，正規化後相同的視為同一個（D200）。
+- 未成群的單元每次重跑都再問一次：沒有任何輸出記錄它們。
+- 上下文長度：每批 `batch_chars`、每次呼叫 `prompt_chars`，合併主題也分批（D204）。

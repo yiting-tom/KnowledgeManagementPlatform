@@ -1,7 +1,7 @@
 name: core.compose.chunks
 version: 0.2.0
 stage: compose
-input_types: ["core/unit.*@0", "core/knowledge.*@0"]
+input_types: ["core/unit.*@0"]   # 綜合的知識不混進 chunk [D202]；它由 core.compose.knowledge 處理
 output_types: ["core/chunk@0"]
 deterministic: true
 models: []

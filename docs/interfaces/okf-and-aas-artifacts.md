@@ -75,7 +75,7 @@ OKF 是 Markdown 檔的目錄樹，一檔一概念，檔案之間以連結相連
 
 **概念的規則**：每份文件一個概念（type `document`）。每個實體一個概念（type 是實體的種類，例如 `tool`、`lot`）。兩份樣本得到 18 個概念：2 份文件、5 個批號、4 台機台，以及 alarm、parameter、part、procedure、recipe、report、rule 各 1 個。
 
-選這個做法的理由：它是能從頁單元直接導出的最小粒度。設計紀錄 D50 建議 OKF 取材於 Synthesize 的知識。這個專案還沒有 Synthesize，所以退一步用實體當概念。實體概念聚集了各頁提到它的原文與表格，仍是「一檔一概念」。
+選這個做法的理由：它是能從頁單元直接導出的最小粒度。設計紀錄 D50 建議 OKF 取材於 Synthesize 的知識。寫這份成品時還沒有 Synthesize，所以退一步用實體當概念。依主題分頁、取材於 Synthesize 的 OKF 成品見 [`default-pipeline.md`](default-pipeline.md)（2026-12-18）。實體概念聚集了各頁提到它的原文與表格，仍是「一檔一概念」。
 
 | 部件 | 型別 | 內容 | 筆數 | 理由 |
 |---|---|---|---|---|
@@ -297,7 +297,7 @@ AAS 照 metamodel V3 的 JSON 結構寫，沒有用官方工具驗證。不確�
 
 - **沒有權限把關**：與 GraphRAG 相同，MCP server 直接讀登記與儲存。平台端還缺什麼見 [`artifact-management.md`](../artifact/artifact-management.md) 第 6 節。
 - **概念與資產只來自代號與設定的詞**：「腔體上蓋」這類一般名詞不會成為概念或資產。
-- **OKF 不是 curated knowledge**：概念檔是原文與表格的彙整，不是寫好的知識。設計紀錄 D50 建議的 Synthesize 取材要等 Synthesize 有 plugin。
+- **OKF 不是 curated knowledge**：概念檔是原文與表格的彙整，不是寫好的知識。設計紀錄 D50 建議的 Synthesize 取材由預設 pipeline 的 `<project>/okf-knowledge` 提供（[`default-pipeline.md`](default-pipeline.md)）。
 - **OKF 的連結是「同一行出現」**：連結沒有語意。關係種類沒有寫進 extension key。
 - **AAS 的屬性很少**：只認兩種寫法。文中的「O-ring 已使用 5.5 個月」這類敘述取不到。
 - **AAS 的表格列可能不是資產的屬性**：sample-02 第 1 頁表格的第一格是 `EX-07 / B`，所以 Recipe、Lot、Owner、8D No. 成了 EX-07 的屬性。它們其實描述那一次異常。

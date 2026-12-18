@@ -19,7 +19,7 @@ def swim1():
     Dg = s.box(2, 2, "Dagster sensor 依 plan 自動觸發執行（粒度 D159 為提案）", prop=C)
     E = s.box(2, 3, "Extract：11 個 plugin，逐（plugin, 文件）執行並提交")
     F = s.box(2, 4, "Densify：頁單元、原子事實")
-    G = s.box(2, 5, "Cluster、Synthesize：沒有 plugin，原樣通過")
+    G = s.box(2, 5, "Cluster、Synthesize：選用的 core.cluster.topics、core.synthesize.topics。輸出疊在單元之上（D198）")
     H = s.box(2, 6, "Compose：core.compose.chunks（整個 project 一個單位）")
     I = s.box(1, 7, "發佈：publish(project, <project>/chunks)")
     J = s.box(3, 7, "讀 Compose 的現行輸出、沿 support 算 lineage；review 一律寫 auto-passed")

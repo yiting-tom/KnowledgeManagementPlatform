@@ -50,6 +50,8 @@ def test_shared_type_schemas_accept_examples_and_reject_positions():
         "core/node.figure@0": {"origin": "model", "target": "n-1", "text": "一張管制圖"},
         "core/node.structure@0": {"origin": "program", "kind": "flow", "members": ["n-1", "n-2"], "edges": [{"from": "n-1", "to": "n-2", "directed": True}]},
         "core/unit.fact@0": {"origin": "program", "text": "量測：批號：L01；判定：NG（紅底）", "topic": "量測"},
+        "core/relation@1": {"origin": "model", "kind": "related", "members": ["u-1", "u-2"], "label": "腔體漏率", "note": "漏率異常的處置"},
+        "core/knowledge.insight@0": {"origin": "model", "kind": "point", "statement": "兩次漏率異常都更換了 O-ring。", "topic": "腔體漏率"},
     }
     assert set(examples) == set(types.SCHEMAS)
     errors = lambda t, payload: [e.message for e in Draft202012Validator(types.SCHEMAS[t]).iter_errors(payload)]
@@ -60,6 +62,8 @@ def test_shared_type_schemas_accept_examples_and_reject_positions():
     assert errors("core/node.text@0", {"origin": "native", "role": "body", "text": ""})  # 文字不為空
     assert errors("core/node.text@0", {"origin": "native", "role": "note", "text": "x", "visibility": "retained"})  # retained 要說明種類
     assert errors("core/node.structure@0", {"origin": "model", "kind": "relation", "members": ["n-1"]})
+    assert errors("core/relation@1", {"origin": "model", "kind": "related", "members": ["u-1"]})  # 群至少兩個成員
+    assert errors("core/knowledge.insight@0", {"origin": "model", "kind": "trend", "statement": "x", "topic": "t"})  # 趨勢不做
 
 
 def test_context_handles_match_a1():

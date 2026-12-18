@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | 狀態 | 初稿，待全團隊審閱。審閱通過即為里程碑 M0 |
-| 版本 | 0.13-draft（2026-12-10） |
+| 版本 | 0.14-draft（2026-12-18） |
 | 依據 | `design-notes.html`。本文每條規範後面的 `[Dn]` 指該文件的決策編號 |
 | 範圍 | 共用契約、id 與指紋、type registry、框架層不變量、plugin 介面、access envelope |
 | 不在範圍 | 各階段的 payload schema 細節（alpha，由 B 組在實作中定）、審核介面、各協定 binding 的細節、儲存與部署；agent（含 agent context，改由另一個團隊開發 [D173]） |
@@ -18,6 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-18 | 0.14-draft | 第 2 節：`core/relation@1` 與 `core/knowledge.insight@0` 的 payload，schema 在 `kmp.types`、框架驗證。5.1：Cluster、Synthesize 的輸出疊在單元之上的實作現況。5.4 第 1 點：`project` 單位也可用於 Synthesize。5.5：Synthesize 的補充 | D197–D204 |
 | 2026-12-10 | 0.13-draft | 文件整理（條文不變）：第 7 節開頭改記 D179（取用經 MCP）；第 6 節與 7.3 的實作現況改寫成部件發佈的最小版本與 MCP 示範；8.1–8.3 縮成一句，8.4 的義務表移到 `docs/interfaces/interface-agent-team.md` 第 6 節；10.2–10.10 移到 `docs/archive/A1-review-history.md`；名詞改為 pipeline 提供者、取用方 | D179；需求方同意的文件整理計畫 |
 | 2026-12-10 | 0.13-draft | Artifact 改為若干**成品部件**（`part`）的組合，四種（檢索索引、表格、檔案目錄、關係圖）是部件的型別。被取代的條文標「已由 D178 取代」並寫現行規則，條號不變：第 2 節「提案中」註記（容器 type 改為部件型別；保留鍵 `part`、`refs`，`core/chunk@0`、`core/row@0` 的選填 `key`）；第 6 節的範例（版本含 `parts`，逐部件記型別、位置、composer、`cfg`）、第 3 點、「提案中」與「實作現況」註記，新增第 5 點（部件間引用在發佈時檢查）；7.1 envelope 的 `artifact` 加 `part`、`content` 依部件型別；7.3 第 2、5、6 點與「提案中」「實作現況」註記（請求指定部件、`follow`、取用紀錄記部件名與型別）；第 9 節加一句（`artifact.part` 屬 additive）。狀態分三種：方向與 D178 第 (1)–(4) 點為已確認、未實作；依 Q5–Q19 寫出的細節為提案，待需求方確認；其餘條文的既有狀態不變。實作現況：程式仍是一個 artifact 一個檢索索引 | D178（已確認：方向與第 (1)–(4) 點）；`docs/archive/composite-artifact-impact.md` 第 2 節（草案）與第 5 節 Q5–Q19（待確認）；`openspec/changes/define-artifact-formats`、`access-four-formats`、`record-access-usage`（提案） |
 | 2026-12-09 | 0.12-draft | 平台不再處理機密等級，存取只靠 grant。以等級為前提的條文標「已由 D177 取代」並寫現行規則，條號不變：第 1 節範例、1.1 第 5 點、1.4 第 2–5 點與 D158 的提案註記、5.2 `ctx.model.call`、第 7 節開頭、7.1 `classification`、7.3 第 4、6 點、8 節的對照表、8.4 第 1、6 項、10.1 處理規則一列。`classification` 欄位暫定保留為資料負責人自填的標籤，平台不解讀（D177 的解讀，待需求方確認；另一選項是整個移除）；實作現況：程式仍計算，待後續移除或改為純標籤 | D177（規劃者的解讀，待確認；`design-notes.html` 第 12 節「D177 的解讀」） |
@@ -171,15 +172,15 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 | `core/source@1` | Acquire | stable | 來源版本：副本位置、來源 metadata、與前一版的關係（取代 / 延續）[D82] |
 | `core/node.*@0` | Extract | alpha | 跨格式共用的輸出，見下表 [D130] |
 | `core/unit.*@0` | Densify | alpha | Self-contained 的單元：`core/unit.page`（一頁一筆）、`core/unit.fact`（原子事實，見下）[D139] |
-| `core/relation@1` | Cluster | stable | `kind` 只能是 `same`、`related`、`conflict`、`supersede` [D34] |
-| `core/knowledge.*@0` | Synthesize | alpha | 一則知識 |
+| `core/relation@1` | Cluster | stable | `kind` 只能是 `same`、`related`、`conflict`、`supersede` [D34]。群組的形狀見下 [D199] |
+| `core/knowledge.*@0` | Synthesize | alpha | 一則知識。目前只有 `core/knowledge.insight@0`，見下 [D203] |
 | `core/chunk@0` | Compose | alpha | Chunk set composer 的輸出項目 |
 
 > **提案中**：四種 artifact 格式的容器 type `core/row@0`、`core/file@0`、`core/graph.node@0`、`core/graph.edge@0`（D164 已確認以 record type 寫入；type 的細節依 D167，待確認）；見 `openspec/changes/define-artifact-formats`，未實作。
 >
 > **已由 D178 取代（2026-12-10）**：上段的「artifact 格式」。現行規則（已確認、未實作）：四種是**成品部件**（`part`）的型別（`retrieval`、`rdb`、`files`、`graph`），一個 artifact 由若干部件組成，同一型別可有多個部件、各有名稱；上列 type 是各型別的紀錄類型，`core/chunk@0` 屬 `retrieval`。以下為**提案，待需求方確認**（D178 的待確認點 Q6、Q8）：payload 最上層的 `part`（字串，對到宣告了同一標籤的部件）與 `refs`（`[{"part": <部件名>, "key": <鍵>}…]`，部件間引用，`core/graph.edge@0` 不帶）是平台保留鍵；`core/chunk@0` 與 `core/row@0` 加選填的 `key`（被引用時的鍵）。保留這三個鍵會改變「`core/chunk@0` 中 `text` 以外的鍵自訂」的範圍；目前唯一的輸出 `{text, unit}` 不受影響。見 `openspec/changes/define-artifact-formats`。
 >
-> **實作現況**：第 1 點：程式與所有 manifest 只用 major（`@0`、`@1`），與本文一致（原本的 `@<major>.<minor>` 與範例 `core/unit.fact@0.1` 已於 2026-12-09 統一為 `@<major>`）。第 2 點：type registry 沒有實作，沒有註冊、穩定度、負責人的紀錄。第 3 點：`kmp.types.SCHEMAS` 沒有 `core/source@1`、`core/unit.page@0`、`core/chunk@0` 的 schema，框架不驗證這三種；`core/relation@1`、`core/knowledge.*@0` 目前沒有 plugin 產出。本表 `core/source@1` 的「與前一版的關係（取代／延續）」：payload 只有 `supersedes`，沒有「延續」。第 3a 點：已實作（`pipeline._check_internal`、`_inputs`）。
+> **實作現況**：第 1 點：程式與所有 manifest 只用 major（`@0`、`@1`），與本文一致（原本的 `@<major>.<minor>` 與範例 `core/unit.fact@0.1` 已於 2026-12-09 統一為 `@<major>`）。第 2 點：type registry 沒有實作，沒有註冊、穩定度、負責人的紀錄。第 3 點：`kmp.types.SCHEMAS` 沒有 `core/source@1`、`core/unit.page@0`、`core/chunk@0` 的 schema，框架不驗證這三種；`core/relation@1`、`core/knowledge.insight@0` 有 schema，由 `core.cluster.topics`、`core.synthesize.topics` 產出（2026-12-18）。本表 `core/source@1` 的「與前一版的關係（取代／延續）」：payload 只有 `supersedes`，沒有「延續」。第 3a 點：已實作（`pipeline._check_internal`、`_inputs`）。
 
 6. Extract 的共用 type [D130–D136]。每筆 payload 帶 `origin`（`native` 直接取自來源檔案、`ocr`、`model`、`program` 由程式從其他 node 推導）；作者保留但不在畫面上的內容另帶 `visibility: retained` 與 `retained_as`（`hidden_container`、`notes`、`comment`、`revision`、`hidden_range`）。每頁重複的範本內容帶選填的 `template`（`master`、`layout`、`placeholder`）；一份文件只有一筆，support 列出每個看得到它的容器 [D154]。
 
@@ -199,6 +200,10 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 ---
 
 **`core/unit.fact@0`** [D139]：一句可以單獨閱讀、只講一件事的陳述。payload 為 `{text, topic, origin}`：`topic` 是它所屬的主題（通常是頁標題）；`origin` 為 `model`（由 model 改寫，程式核對過引用與數字）或 `program`（由程式從表格逐列產生）。依據的 node 是作者保留、但不在畫面上的內容時，沿用 `visibility: retained` 與 `retained_as`。位置不寫在 payload，由 `support` 得出，因此精確到它依據的元素或表格的一列。payload schema 在 `kmp.types`，框架在提交前驗證。
+
+**`core/relation@1`** [D144, D199, D200]：payload 為 `{origin, kind, members, label, note}`。`members` 是兩個以上單元的 id，`support` 即成員。分群用 `kind: related`，一群一筆，`label` 是主題名稱，在 project 內唯一，也是群的鍵。`note` 一句說明範圍。一個單元至多屬於一群。只有一個成員的群不產出（第 5.4 節：自成一群）。`origin` 為 `model`（這次執行問過 model）或 `program`（沿用上一次的群）。`same`、`conflict`、`supersede` 之後用同一個形狀（兩個成員、不需要 `label`）。
+
+**`core/knowledge.insight@0`** [D203]：一句知識。payload 為 `{origin, kind, statement, topic, note}`。`kind` 是 `summary`（一群最多一筆）、`point`、`conflict`（不同出處互相矛盾，只標出、不判斷誰對）。`topic` 是所屬群的 `label`。`note` 選填。`support` 只放引用的單元，所以位置只到引用的頁。
 
 ## 3. 框架層不變量
 
@@ -295,6 +300,8 @@ Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__
 
 框架依 `(stage, input_types)` 分派。無 plugin 認領的 type 在 Cluster 與 Synthesize 一律 pass-through [D33]。
 
+> **實作現況**（2026-12-18，D198）：`pipeline._inputs` 往前找上游時，Cluster 與 Synthesize 的輸出疊在單元之上：讀到這兩個階段之後繼續往前，直到一個有 plugin 的其他階段。所以 Synthesize 讀得到 relation 與單元，Compose 讀得到 relation、知識與單元。單元不論是否被認領都原樣通過。兩個階段都沒有 plugin 時，走法與先前逐筆相同。
+
 **同階段串接** [D118]：同一階段可安裝多個 plugin。甲的 `output_types` 與乙的 `input_types` 相符時，乙排在甲之後，乙的輸入除了上游階段的現行輸出，還包含甲的現行輸出。順序只由 type 推導，沒有另外的流程定義。相符關係不得在不同的 plugin 之間形成循環；違反者安裝時即被拒絕。Plugin 讀不到自己的輸出，所以 `input_types` 與自己的 `output_types` 相符不算循環 [D138]：它讀的是其他 plugin 產出的同一種 type。
 兩個 plugin 互相讀對方輸出的 type 時（例如標示的裁決與整頁解讀都讀寫 `core/node.structure`），type 推導不出先後，由其中一方在 manifest 的 `before` 列出另一方 [D145]：甲列出乙，甲就排在乙之前，乙不算甲的上游；甲之後重跑時仍讀得到乙上一次的輸出。`before` 只能解開互讀，不能用來排列沒有 type 關係的 plugin（那些本來就沒有先後的需要）。
 
@@ -367,7 +374,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 
 ### 5.4 處理單位與執行
 
-1. `unit_of_work` 決定框架如何切分輸入、逐單位呼叫與提交：`document`（一個來源版本）、`group`（Cluster 產生的一個群組；未與其他單元成群的單元自成一群）、`project`（整個 project 的 reviewed view，僅 Cluster 與 Compose 可用）。
+1. `unit_of_work` 決定框架如何切分輸入、逐單位呼叫與提交：`document`（一個來源版本）、`group`（Cluster 產生的一個群組；未與其他單元成群的單元自成一群）、`project`（整個 project 的 reviewed view，僅 Cluster 與 Compose 可用。2026-12-18 起 Synthesize 也可用，因為 `group` 沒有實作 [D197]）。
 2. 執行、略過與提交的單位是（plugin, 處理單位）。一個 plugin 在一個單位失敗，不影響其他單位，也不影響同階段不讀它產出的 plugin；讀它產出的同階段 plugin 該單位不執行 [D118]。
 3. 提交為原子動作：一個 plugin 在一個單位的輸出、捨棄清單、檢查結果一起生效，下游才看得到。
 3a. 一個處理單位在上游階段還有待處理或失敗的非選用 plugin 時，框架不執行下游階段對該單位的 plugin。選用（`optional: true`）的 plugin 失敗或被關閉不阻擋下游；被關閉時它既有的輸出不再是現行輸出。
@@ -385,7 +392,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 | Acquire | 輸出 `core/source`。副本與來源逐位元一致。Classification 與 owner 由操作者提供，connector 只負責帶入 [D80] |
 | Extract | **以讀者看到的畫面為準** [D128]：讀者看不到的內容（畫面外、被裁掉、被完全遮住、標為隱藏）不產出節點，只留一筆 `info`；讀者看得到的內容不得因為不在一般的元素清單中而遺漏（母片、背景、圖片填滿）。不在畫面上但作者刻意保留的內容（隱藏的容器、備忘稿）擷取並標為 `retained` [D129]。輸出使用第 2 節的共用 type，每筆帶 `origin`，框架會核對：`native` 的 `support` 必須指向來源版本，`ocr` 與 `model` 必須有 gateway 回報的 model [D133]。直接取自來源的節點，`support` 指向來源版本並帶 locator；由其他節點衍生的節點（OCR、圖片描述、版面區塊、整頁關係）指向那些節點。人可感知的資訊不得遺失 [D32]。**補強不取代** [D117]：OCR 與視覺 model 的結果各自成一筆 record，不得取代原生文字，也不得互相取代；兩者不一致時記 warning 送審，不自動擇一 |
 | Cluster | 輸出只能是 `core/relation`。範圍限於單一 project [D20] |
-| Synthesize | Pass-through 為 identity：輸出 record 與輸入相同，不產生新 id |
+| Synthesize | Pass-through 為 identity：輸出 record 與輸入相同，不產生新 id。有 plugin 時，輸出疊在單元之上，單元仍原樣通過 [D198]。知識的數字與代號要出自引用的單元 [D203] |
 | Compose | 輸出項目的 `support` 即「輸出項目到上游的對照表」。輸出必須可由上游完整重建 [D46] |
 
 ---

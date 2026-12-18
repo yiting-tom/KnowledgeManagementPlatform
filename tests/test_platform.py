@@ -175,6 +175,63 @@ def _drain(project):
         pipeline.run_unit(project, *todo[0])
 
 
+def test_cluster_and_synthesize_outputs_sit_on_top_of_units(stores, tmp_path):
+    """Cluster、Synthesize 的輸出疊在單元之上：下游同時讀得到它們與 Densify 的單元；既有的 chunk 原樣保留 [D144, D198]。"""
+    dp = _project()
+    pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
+    _run_all(dp)
+    key = control.data_project(dp)["key"]
+    chunks = lambda: [(r["id"], r["version"]["rev"]) for r in storage.records(key, "compose", plugin="core.compose.chunks")]
+    before = chunks()
+    project = {"unit_of_work": "project", "optional": True}
+    pipeline.install_plugin(_mini(tmp_path, "t.cl", "cluster", ["core/unit.*@0"], ["x/rel@0"], **project))
+    pipeline.install_plugin(_mini(tmp_path, "t.sy", "synthesize", ["x/rel@0", "core/unit.*@0"], ["x/k@0"], **project))
+    pipeline.install_plugin(_mini(tmp_path, "t.co", "compose", ["core/unit.*@0", "x/rel@0", "x/k@0"], ["x/all@0"], **project))
+    _run_all(dp)
+    seen = lambda name: {r["type"] for r in pipeline._inputs(key, pipeline._plugins[name][0], f"p_{key}")}
+    assert seen("t.cl") == {"core/unit.page@0"}
+    assert seen("t.sy") == {"core/unit.page@0", "x/rel@0"}
+    assert seen("t.co") == {"core/unit.page@0", "x/rel@0", "x/k@0"}
+    assert seen("core.compose.chunks") == {"core/unit.page@0"} and chunks() == before  # 單元仍在，chunk 沒有重跑
+
+
+def test_default_chain_runs_on_the_platform(stores, monkeypatch):
+    """預設 pipeline 的後半段在框架上跑通（schema 驗證、origin 核對、輸入疊加），主題頁通過 okf.check [D197, D201]。Model 是假的。"""
+    import re
+    from kmp import okf
+    from .test_knowledge import CONV
+    for name in ("cluster_topics", "synthesize_topics", "compose_knowledge", "compose_okf_any"):
+        pipeline.install_plugin(REPO / "plugins" / name)
+
+    def fake(project, model, messages, *, allowed, cache=True, **options):  # 全部的頁一個主題，每頁一個重點
+        p = messages[0]["content"][0]["text"]
+        if '"assign"' in p:
+            answer = {"assign": [{"unit": u, "topic": "t1"} for u in re.findall(r"^(u\d+) ", p, re.M)]}
+        elif '"topics"' in p:
+            answer = {"topics": [{"label": "樣本主題", "note": "全部的頁"}]}
+        elif '"insights"' in p:
+            answer = {"insights": [{"kind": "point", "statement": t, "refs": [c]} for c, t in re.findall(r"^(f\d+) 〔[^〕]*〕 (.*)$", p, re.M)],
+                      "dropped": []}
+        else:
+            answer = {"summary": "樣本主題的頁。"}
+        return json.dumps(answer, ensure_ascii=False), model
+    monkeypatch.setattr(gateway, "call", fake)
+    dp = _project()
+    pipeline.set_profile(dp, {"core.cluster.topics": {"unit": "page"}, "core.compose.okf_any": {"conversions": [CONV]}}, by="t")
+    pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
+    _run_all(dp)
+    key = control.data_project(dp)["key"]
+    errors = [c for s in ("cluster", "synthesize", "compose") for r in storage.runs(key, s) for c in r["checks"] if c["level"] == "error"]
+    assert not errors, errors
+    rels, ins = storage.records(key, "cluster"), storage.records(key, "synthesize")
+    assert len(rels) == 1 and len(rels[0]["payload"]["members"]) >= 2 and rels[0]["id"].startswith(f"p_{key}/r-")
+    assert {i["payload"]["kind"] for i in ins} == {"point"} and all(i["id"].startswith(f"p_{key}/k-") for i in ins)
+    files = {r["payload"]["path"]: r["payload"].get("text") for r in storage.records(key, "compose", plugin="core.compose.okf_any")
+             if r["type"] == "core/file@0"}
+    assert okf.check(files) == [] and "| review | none |" in files["topics/topic/樣本主題.md"]
+    assert {r["type"] for r in pipeline._inputs(key, pipeline._plugins["core.compose.chunks"][0], f"p_{key}")} == {"core/unit.page@0"}
+
+
 def test_cycle_is_rejected_but_reading_own_type_is_not(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "_plugins", {})
     pipeline.install_plugin(_mini(tmp_path, "t.a", "extract", ["x/b@0"], ["x/a@0"]))

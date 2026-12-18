@@ -107,7 +107,7 @@ Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都�
 | `core/unit.fact@0` | densify | `core.densify.facts`（選用） | `core.compose.chunks` | `kmp.types` |
 | `core/chunk@0` | compose | `core.compose.chunks` | 平台的發佈（`artifact.publish`） | 無 |
 
-表中 Extract plugin 省略前綴 `core.extract.`。Cluster 與 Synthesize 目前沒有 plugin，資料原樣通過：`_inputs` 往前找到最近一個有 plugin 的階段（D33）。`core.compose.chunks` 也宣告讀 `core/knowledge.*@0`，但沒有任何 plugin 產生它。
+表中 Extract plugin 省略前綴 `core.extract.`。Cluster 有 `core.cluster.topics`（產生 `core/relation@1`），Synthesize 有 `core.synthesize.topics`（產生 `core/knowledge.insight@0`），兩者都是選用的。它們的輸出疊在單元之上：`_inputs` 讀到這兩個階段之後繼續往前，所以下游同時讀得到群、知識與單元（D198）。`core.compose.chunks` 只讀單元（D202），群與知識由 `core.compose.knowledge` 讀。契約見 `docs/interfaces/default-pipeline.md`。
 
 階段內部 type（manifest 的 `internal_types`）不交給其他階段；其他階段的 plugin 宣告要讀時安裝即被拒絕（`pipeline._check_internal`、`_inputs`；D130）。
 
@@ -177,7 +177,7 @@ Asset 依內容命名，所以同一 project 內位元組相同的影像只存�
 
 ### 6.1 處理單位
 
-由 manifest 的 `unit_of_work` 決定：`document`（一個來源版本）或 `project`（`p_<key>`）。`group` 在型別中有定義，但 `plan` 目前沒有處理它（程式註記：Cluster 有 plugin 時再做，D114）。Manifest 有 `formats` 時，副檔名不符的文件對該 plugin 視為沒有輸入（`pipeline._inputs`；D153）。
+由 manifest 的 `unit_of_work` 決定：`document`（一個來源版本）或 `project`（`p_<key>`）。`group` 在型別中有定義，但 `plan` 目前沒有處理它（D114）。Cluster 與 Synthesize 的 plugin 都用 `project`（D197）。Manifest 有 `formats` 時，副檔名不符的文件對該 plugin 視為沒有輸入（`pipeline._inputs`；D153）。
 
 ### 6.2 輸入指紋
 
@@ -705,7 +705,7 @@ python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mer
 - **`openspec/changes/record-access-usage`**（D174、D175）——**已確認、未實作**（D175 (1)–(5)）：新增 PostgreSQL schema `access_log`、一張只追加的表 `access_log.records`：`seq`（主鍵）、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`artifacts`、`resolved`（`{name, version, format}`；D178 之後提案改為陣列 `[{name, version, part, type}…]`，每個實際查到的部件一項；不只一項時 `items` 記成 `[{artifact, part, item_id}…]`）、`request`（原樣，含查詢文字與條件值）、`status`、`items`（回傳的 item_id）、`item_count`、`bytes`、`duration_ms`。原有的 `classifications`（等級分布）已由 D177 取消，圖上不再畫。不記回傳的內容、錯誤文字、憑證。Access layer 每次呼叫直接同步寫入一筆（不是獨立行程），寫不進去時該次取用失敗；之後不再寫 `control.audit`（該表保留，留給 control plane 自己的管理操作）。這一版與其他 schema 同一個資料庫帳號（該變更的 `design.md` 第 3 節）。**提案／待決**（D175 (6)）：誰能讀、保留多久。畫在 `er-by-component.drawio` 第 5 頁，未畫進 `er-diagram.drawio`。
 - **`openspec/changes/access-four-formats`**（D168–D172）——**提案**：access layer 對四種型別的操作（`query` 以 `request.op` 區分、`discover`、`describe`、合成項目的 `based_on`、分頁的 cursor）；D178 草案再加 `request.part`、固定查法 `follow`，`discover` 回部件清單。只有回應的形狀，沒有新的儲存；它讀的是 `define-artifact-formats` 的容器、部件版本表與 `access_log`。未畫進圖（第 4 頁的 Access layer 頁畫了它讀的表）。
 - **`openspec/changes/review-before-publish`**（D146）——**提案**：新增審核紀錄表、`control.members.role`、`control.grants.purpose` 與 artifact version 的狀態（該變更的 `design.md`）。A1 第 4 節的審核紀錄與 reviewed view 目前也還沒有實作。這個提案與已確認的 D174、D109 衝突（見該變更 proposal 開頭的註記與 `design-notes.html` 第 12 節），未畫進圖。
-- **`openspec/changes/cluster-semantic-groups`**——**提案**：Cluster 產出 `core/relation@1`（`kind: related`，帶 `members`、`label`、`note`），chunk 加 `topic`（D144）。是 payload 的類型，不是新的儲存，未畫進圖。
+- **`openspec/changes/cluster-semantic-groups`**、**`synthesize-default-pipeline`**——**已確認；已實作**（D197–D203）：Cluster 產出 `core/relation@1`（`kind: related`，帶 `members`、`label`、`note`、`origin`），Synthesize 產出 `core/knowledge.insight@0`。chunk 不加 `topic`（D202）。是 payload 的類型，不是新的儲存，未畫進圖。
 
 `openspec/changes/run-on-dagster` 在平台這一側只加兩個讀取用的入口（`control.data_projects()`、`pipeline.pending_runs()`），沒有新的儲存；Dagster 自己的資料庫不在本文範圍（以 Dagster 排程已確認，D112–D115；每個 plugin 一個 asset 為提案，D159）。
 

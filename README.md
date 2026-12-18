@@ -40,13 +40,13 @@
 ```
 spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
-samples/              合成的測試資料（不含任何真實資料）；samples/graphrag/ 是成品的示範
+samples/              合成的測試資料（不含任何真實資料）；samples/pipeline/ 是預設 pipeline（主題分群、綜合、依主題分頁的 OKF），samples/graphrag/ 是成品的示範
 packages/
   kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.compose / kmp.okf
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、services、artifact、formats、access、mcp_server、agent_runtime、driver
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
-plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、compose_chunks、compose_graphrag、compose_okf、compose_aas、compose_okf_any
+plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_graphrag、compose_okf、compose_aas、compose_okf_any
 agents/<name>/        每個 agent 一個目錄，只依賴 kmp-sdk：qa
 tests/
   acceptance/         九個驗收測試（F1）

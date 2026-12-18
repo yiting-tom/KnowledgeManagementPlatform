@@ -28,3 +28,5 @@ Pipeline 的 Cluster 與 Synthesize 兩個階段目前沒有任何 plugin，單�
 - `spec/A1-contract-and-interfaces.md` 第 2 節；`design-notes.html` 記 D144。
 - 每個 project 多出分群的 model 呼叫：第一次約為「單元總字數 ÷ 每批字數」的兩倍，之後只處理新增的單元。
 - 不在範圍內：Synthesize 的 plugin（一群一則知識）、處理單位 `group`（D114）、主題清單的人工核准、跨 project 的分群（D20）、`same` / `conflict` / `supersede` 三種關係的判定。
+
+> 2026-12-18：已實作，D144 由 D199 確認。「Chunk 帶上所屬群組的主題名稱」不做（D202）。Synthesize 與預設 pipeline 見變更 `synthesize-default-pipeline`。

@@ -169,6 +169,7 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     """上游階段的現行輸出，加上同階段其他 plugin 的現行輸出，取這個 plugin 認領的 type。
 
     沒有 plugin 的階段原樣通過，所以往前找到最近一個有輸出的階段 [D33]。自己的輸出不在其中。
+    Cluster 與 Synthesize 的輸出疊在單元之上：讀到它們之後繼續往前讀，下游同時讀得到關係、知識與單元 [D144, D198]。
     上游階段的階段內部 type 不交給這個階段 [D130]。
     """
     stage, scope = manifest["stage"], unit if manifest["unit_of_work"] == "document" else None
@@ -181,7 +182,8 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
         if prev == "acquire" or any(p[0]["stage"] == prev for p in _plugins.values()):
             internal = {t for p in _plugins.values() if p[0]["stage"] == prev for t in p[0].get("internal_types", [])}
             recs = [r for r in storage.records(key, prev, scope) if r["type"] not in internal] + recs
-            break
+            if prev not in ("cluster", "synthesize"):
+                break
     return [r for r in recs if r["state"] == "active" and any(fnmatchcase(r["type"], t) for t in manifest["input_types"])]
 
 

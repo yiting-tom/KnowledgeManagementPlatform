@@ -1,4 +1,4 @@
-"""共用 type 的 payload JSON Schema：Extract 的 `core/node.*` 與 Densify 的原子事實（A1 第 2 節、5.5）。
+"""共用 type 的 payload JSON Schema：Extract 的 `core/node.*`、Densify 的原子事實、Cluster 的群組、Synthesize 的知識（A1 第 2 節、5.5）。
 
 框架在提交前以這些 schema 驗證 payload；plugin 開發者也可以直接拿來驗證自己的輸出。
 這裡只有資料（dict），不依賴任何套件。欄位為 `@0`（alpha）：同一個 major 內只會加欄位。
@@ -12,6 +12,8 @@ STRUCTURE_KINDS = ("flow", "group", "contain", "cell", "caption_of", "emphasis",
 MARK_KINDS = ("check", "cross", "circle", "frame", "underline", "arrow", "highlight", "other")  # 疊在其他元素上的標記 [D140]
 BASES = ("legend", "context")  # 標示的意義的依據 [D145]
 CONTAINER_KINDS = ("page", "slide", "sheet", "document")
+RELATION_KINDS = ("same", "related", "conflict", "supersede")  # D34
+INSIGHT_KINDS = ("summary", "point", "conflict")  # 知識的種類 [D203]；趨勢不做
 POSITION_KEYS = ("page", "bbox", "region", "shape_id", "locator")  # 位置只記在 locator，不得出現在 payload（A1 1.2）
 
 _COLOR = {"type": "object", "required": ["name", "hex"], "properties": {"name": {"type": "string"}, "hex": {"type": "string"}}}
@@ -72,6 +74,15 @@ SCHEMAS: dict[str, dict] = {
     # ---- Densify ----
     # 原子事實 [D139]：一句可以單獨閱讀的陳述。topic 是它所屬的主題（通常是頁標題）；origin 為 model 或 program（表格逐列）
     "core/unit.fact@0": _node(["text"], text={"type": "string", "minLength": 1}, topic=_STR),
+    # ---- Cluster ----
+    # 群組 [D144, D199, D200]：一筆多成員的 related 關係。members 是單元的 id（support 即成員），label 是主題名稱，project 內唯一。
+    # same、conflict、supersede 之後用同一個形狀（兩個成員、不需要 label）。origin：model（這次執行問過 model）或 program（沿用上一次的群）
+    "core/relation@1": _node(["kind", "members"], kind={"enum": list(RELATION_KINDS)}, members={"type": "array", "minItems": 2, "items": _STR},
+                             label={"type": "string", "minLength": 1}, note=_STR),
+    # ---- Synthesize ----
+    # 一句知識 [D203]：summary（一群最多一筆）、point、conflict（只標出衝突，不判斷誰對）。topic 是所屬群的 label
+    "core/knowledge.insight@0": _node(["kind", "statement", "topic"], kind={"enum": list(INSIGHT_KINDS)},
+                                      statement={"type": "string", "minLength": 1}, topic={"type": "string", "minLength": 1}, note=_STR),
 }
 
 # ---- 成品部件的紀錄（openspec/changes/define-artifact-formats design 2）----

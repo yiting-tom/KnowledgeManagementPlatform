@@ -33,9 +33,9 @@ Cluster SHALL 提供一個 plugin，讀一個資料管理 project 的 Densify �
 - **WHEN** project 已分群，再上傳一份文件並重跑
 - **THEN** 既有群組的主題名稱不變，model 呼叫只涉及新文件的單元
 
-### Requirement: Chunk 帶所屬的主題
-Chunk SHALL 在 payload 帶所屬群組的主題名稱；不屬於任何群組時省略。Chunk 的文字 SHALL NOT 因此改變。
+### Requirement: 提示不超過上限
+分群的每一步（擬主題、合併、歸類）SHALL 分批，每批的文字不超過設定的 `batch_chars`。送出前 SHALL 估計整個提示的字數，超過 `prompt_chars` 時 SHALL NOT 送出，並留下 `prompt_too_long` 的 warning。
 
-#### Scenario: 已歸群的事實
-- **WHEN** 一筆原子事實屬於主題「腔體漏率異常的處置」
-- **THEN** 它的 chunk 的 `topic` 是該主題名稱，`text` 與分群前相同
+#### Scenario: 主題清單太長
+- **WHEN** 既有的主題多到歸類的提示超過 `prompt_chars`
+- **THEN** 那一批沒有送出，有一筆 `prompt_too_long` 的 warning，那些單元這次不歸群
