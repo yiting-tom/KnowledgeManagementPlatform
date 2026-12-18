@@ -1,8 +1,10 @@
 # 通用 OKF Compose：任何成品的部件 → OKF 成品
 
+投影片：[`slides-okf-conversion.html`](../../slides-okf-conversion.html)（報告轉換方法）、[`slides-developer.html`](../../slides-developer.html) 第 37–46 張（給開發者）。
+
 | | |
 |---|---|
-| 狀態 | 2a（完整性）已實作，並已在平台上驗證（2026-12-17，0.2.0，見第 8 節）。四種型別都轉換，含 retrieval。`title` 提示。`parts` 等提示（2b）、`search` 部件帶入來源段落（2c）、規模量測（2d）還沒做 |
+| 狀態 | 2a（完整性）已實作，並已在平台上驗證（2026-12-17，0.2.0，見第 8 節）。四種型別都轉換，含 retrieval。`title` 提示。規模量測（2b）、`parts` 等提示與 `search` 部件帶入來源段落（2c 改善）、評估淘汰專用 OKF Compose（2d 收尾）還沒做 |
 | 讀者 | 想把自己的成品多提供一份 OKF 的 pipeline 提供者。想知道 OKF 成品怎麼來的取用方 |
 | 程式 | `plugins/compose_okf_any/`（`core.compose.okf_any`）、`packages/kmp-sdk/src/kmp/okf.py`（寫出 OKF 與檢查，兩個 OKF Compose 共用） |
 | 測試 | `tests/test_okf_any.py`（手寫的合成紀錄）、`tests/test_okf_any_gen.py`（產生器測試，四個保證）、`tests/test_graphrag.py` 的 `test_samples_to_mcp`（端到端）與 `test_okf_any_paths_stable_on_demo`（第一階段的路徑不變） |
@@ -386,14 +388,15 @@ uv run python samples/graphrag/okf_any.py        # 對已建好的 graphrag-demo
 - **檢索索引的 `meta` 上限**：Milvus 的 JSON 欄位 `meta` 最多 65,536 位元組。2026-12-18 起（D194），平台只把 envelope 放進 `meta`：`search` 一筆的整個 payload 與來源位置。上游清單改存在 PostgreSQL，所以上游紀錄的筆數不再受這個上限限制。來源位置依（來源, 頁）去重，一個約 30–50 位元組。文字最多 16,000 位元組（`SEARCH_MAX`），所以約有 49,000 位元組留給來源位置，約 900 個不同的頁。超過時，平台在寫入前拒絕發佈，錯誤說出哪一筆與實際大小。
 - **註腳只有來源 id 與頁**。轉換不看內容，所以不知道文件標題。
 - **標題用鍵**：AAS 的子模型與元素沒有 `title`、`name`、`code`，標題是鍵。`title` 提示可以加 `idShort`。
-- **同一份文件可能出現多次**：GraphRAG 的文件同時是 `entities/document/` 的點頁與 `sources/` 的檔頁。
+- **同一份文件可能出現多次**：GraphRAG 的文件同時是 `entities/document/` 的點頁與 `sources/` 的檔頁。處理方式：用段落的 `mode: skip` 提示略過重複的那一份（2c）。
 - **撤回還沒有在 MCP 上驗證**：`mcp_server.py` 的 `HIDDEN` 是空的（D185）。
 
 ## 11. 還沒做的事
 
 | 段 | 內容 |
 |---|---|
-| 2b 提示 | `parts`（哪些 kind 成頁、哪種邊代表「包含」）、表的 `embed`、段落的 `mode`、連結文字用標題（D185）、重複的文件只留一份 |
-| 2c 檢索 | `search` 部件改成帶入來源的段落（一頁多段），不再只索引長頁的前段 |
-| 2d 規模 | 量測更大的成品（時間、記憶體、發佈的依據數），訂出規模上限 |
-| 其他 | 現有 `core.compose.okf` 的淘汰（D183）。在表的紀錄加欄位順序清單，保留提供者的欄序（D193） |
+| 2a 完整性 | 已完成（第 8.0 節） |
+| 2b 規模量測 | 量測更大的成品（時間、記憶體、發佈的依據數），訂出規模上限 |
+| 2c 改善 | 四個提示：`parts`（哪些 kind 成頁、哪種邊代表「包含」）、表的 `embed`、段落的 `mode`、連結文字用標題（D185）。`search` 部件改成帶入來源的段落（一頁多段），不再只索引長頁的前段 |
+| 2d 收尾 | 評估淘汰現有的 `core.compose.okf`（D183） |
+| 其他 | 在表的紀錄加欄位順序清單，保留提供者的欄序（D193） |

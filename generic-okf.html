@@ -131,8 +131,8 @@
   <h1>任何成品，不管內容是什麼，平台都能自動多產生一份統一格式（OKF）的成品</h1>
   <div class="status">
     <span class="pill ok">第一階段：完成，並在平台上驗證</span>
-    <span class="pill ok">第二階段第一段（任何成品都能轉）：完成，並在平台上驗證（2026-12-17）</span>
-    <span class="pill no">第二階段其他段：還沒做</span>
+    <span class="pill ok">第二階段 2a（任何成品都能轉）：完成，並在平台上驗證（2026-12-17）</span>
+    <span class="pill no">第二階段 2b、2c、2d：還沒做</span>
   </div>
   <p class="lead">提供者照自己的方式產生成品。平台在同一條流程裡多做一步，把它轉成 OKF。取用方的 agent 只要會讀 OKF，就能讀每一個加上這一步的提供者的資料。</p>
   <svg class="fig" viewBox="0 0 1200 330" role="img" aria-label="提供者產生成品，平台自動轉成 OKF，取用方用同一種方式讀">
@@ -401,7 +401,7 @@ title: <em>"蝕刻機台 EX-07 腔體壓力異常分析"</em>  <i># ← 第一�
 …</pre></div>
   </div>
 
-  <h3><span class="ty s">檢索索引</span> 規則四：一段文字放進它說明的頁（第二階段完成）</h3>
+  <h3><span class="ty s">檢索索引</span> 規則四：一段文字放進它說明的頁（2a 完成）</h3>
   <div class="rule s">檢索索引是一段段的文字，例如每頁簡報一段。規則只看這段文字指向哪些資料，分三種情況：
     <ul class="l" style="margin-top:4px">
       <li>只指向一筆資料，而且那筆資料有自己一頁：放進那一頁的「段落」一節。</li>
@@ -492,7 +492,7 @@ x-kmp-part: "entities"
 
 <!-- 5 ───────────────────────────────────────── -->
 <section id="result">
-  <p class="eyebrow">5 · 實際結果（2026-12-17，在平台上，第二階段第一段）</p>
+  <p class="eyebrow">5 · 實際結果（2026-12-17，在平台上，第二階段 2a）</p>
   <h2>兩份不同結構的成品，用同一套規則轉換，都符合 OKF 0.3</h2>
   <div class="big">
     <div><div class="num">41<small>頁</small></div><div class="what">GraphRAG 成品轉出的概念頁。全部 58 個檔</div></div>
@@ -560,7 +560,7 @@ x-kmp-part: "entities"
       每個點都保留。沒有任何線的點也自成一頁，不丟掉。只屬於一個上層、自己沒有往外連的小資料，放進上層那一頁。這個規則只看連線，不看內容，所以任何成品都適用。頁的位置也是對取用方的承諾，之後改會讓連結失效，所以現在就定下來。
       <small class="d">D182</small></div>
     <div class="card"><b>為什麼連結上顯示代號，而不是標題</b>
-      如果連結顯示對方的標題，那個標題就抄到了這一頁。對方被撤回後，它的標題還會留在這一頁上。代號本來就記在這一頁自己的資料裡，所以顯示代號不會帶出別頁的內容。缺點是比較不好讀。第二階段可以用設定改成標題，此時轉換會把對方也算進這一頁的依據。
+      如果連結顯示對方的標題，那個標題就抄到了這一頁。對方被撤回後，它的標題還會留在這一頁上。代號本來就記在這一頁自己的資料裡，所以顯示代號不會帶出別頁的內容。缺點是比較不好讀。2c 可以用設定改成標題，此時轉換會把對方也算進這一頁的依據。
       <small class="d">D185</small></div>
   </div>
   <p class="note">其他已決定的事：現有的專用 OKF 轉換先保留，並和通用版共用同一個 OKF 寫出程式（D183）。一份設定可以轉多份成品，每份各自轉成一份 OKF（D184）。OKF 規則以 0.3 版原文為準（D186）。</p>
@@ -600,32 +600,32 @@ x-kmp-part: "entities"
     <div class="card wb"><b>很大又很分散的上游資料，發佈仍可能失敗</b>平台規定一個檔追溯的原始資料最多 4,096 筆。轉換已限制每一頁直接用到的資料筆數，但看不到更上游。上游很分散時仍可能超過。轉換會先發出警告。要完全保證，平台要改，需要決定。文字檢索原本更嚴，依估計約 500 筆。2026-12-18 平台已改：追溯的清單不再放在文字檢索的欄位裡，所以這個較嚴的限制已經沒有了。剩下的限制是：一頁引用的不同來源頁約超過 900 頁時，文字檢索仍會拒絕。這時平台在發佈前就說出是哪一頁。</div>
     <div class="card wb"><b>段落以程式碼框顯示</b>這樣原文的任何符號都不會破壞頁的結構。代價是段落裡的 Markdown 格式不會套用。</div>
     <div class="card wb"><b>註腳只寫文件代號與頁</b>轉換不讀內容，所以不知道文件的標題。</div>
-    <div class="card wb"><b>同一份文件可能出現兩次</b>GraphRAG 的文件同時是一個點，也是一個檔，所以各有一頁。</div>
+    <div class="card wb"><b>同一份文件可能出現兩次</b>GraphRAG 的文件同時是一個點，也是一個檔，所以各有一頁。處理方式：用段落的 <code>mode: skip</code> 提示略過重複的那一份（2c）。</div>
   </div>
 </section>
 
 <!-- 10 ───────────────────────────────────────── -->
 <section id="next">
   <p class="eyebrow">10 · 下一步</p>
-  <h2>第二階段的其他段：選填的設定、更好的文字檢索、量測規模</h2>
+  <h2>第二階段的其他段：2b 規模量測、2c 改善、2d 收尾</h2>
   <ol class="steps">
-<li><span><b>選填的設定</b>。提供者可以告訴轉換：
+<li><span><b>2b 規模量測</b>。量測更大的成品要多少時間與記憶體，訂出上限。</span></li>
+    <li><span><b>2c 改善：選填的設定</b>。提供者可以告訴轉換：
       <ul class="l" style="margin-top:4px">
         <li>哪些種類的點要成頁，哪些併進上層頁。</li>
         <li>哪種線代表「包含」。</li>
-        <li>重複的文件只留一份。</li>
         <li>連結上顯示標題，而不是代號。</li>
       </ul>
       依推算，AAS 加上這些設定後可以從 71 頁減到約 25 頁。這個數字還沒有驗證。</span></li>
-    <li><span><b>更好的文字檢索</b>。現在一頁一段，長頁只檢索前段（約 16,000 位元組）。之後改成直接帶入來源的段落。</span></li>
-    <li><span><b>量測規模</b>。量測更大的成品要多少時間與記憶體，訂出上限。</span></li>
-    <li><span><b>淘汰現有的專用 OKF 轉換</b>。條件：通用版加上設定後，能在示範資料上產生同等的頁。</span></li>
+    <li><span><b>2c 改善：更好的文字檢索</b>。現在一頁一段，長頁只檢索前段（約 16,000 位元組）。之後改成直接帶入來源的段落。</span></li>
+    <li><span><b>2d 收尾：評估淘汰現有的專用 OKF 轉換</b>。條件：通用版加上設定後，能在示範資料上產生同等的頁。</span></li>
   </ol>
 </section>
 
 <footer>
   詳細規則、設定欄位與完整數字：<a href="docs/interfaces/generic-okf-compose.md"><code>docs/interfaces/generic-okf-compose.md</code></a>。
-  決定與理由：<a href="design-notes.html#D181"><code>design-notes.html</code></a> D181–D193。
+  決定與理由：<a href="design-notes.html#D181"><code>design-notes.html</code></a> D181–D193。<br>
+  投影片：<a href="slides-okf-conversion.html"><code>slides-okf-conversion.html</code></a>（報告轉換方法）、<a href="slides-developer.html#s37"><code>slides-developer.html</code></a> 第 37–46 張（給開發者）。
 </footer>
 
 </main>

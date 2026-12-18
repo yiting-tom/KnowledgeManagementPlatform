@@ -140,10 +140,11 @@
     <div><b>3 四種型別</b>存在哪、能做什麼</div><i>→</i>
     <div><b>4 開發步驟</b>從範本到查詢</div><i>→</i>
     <div><b>5 五份成品</b>GraphRAG、OKF、AAS、兩種 RAG</div><i>→</i>
-    <div><b>6 Dagster</b>從介面到儲存</div><i>→</i>
-    <div><b>7 查詢與限制</b>一次查詢落到哪</div>
+    <div><b>6 統一 OKF</b>任何成品轉成 OKF</div><i>→</i>
+    <div><b>7 Dagster</b>從介面到儲存</div><i>→</i>
+    <div><b>8 查詢與限制</b>一次查詢落到哪</div>
   </div>
-  <p class="cap">投影片裡的資料、程式與指令都取自 repo 與本機示範的實際執行。示範的 data project 是 <code>graphrag-demo</code>，第 6 段是 <code>graphrag-svc-demo</code>。內容是合成樣本。按 N 看講者備忘。</p>
+  <p class="cap">投影片裡的資料、程式與指令都取自 repo 與本機示範的實際執行。示範的 data project 是 <code>graphrag-demo</code>，第 7 段是 <code>graphrag-svc-demo</code>。內容是合成樣本。按 N 看講者備忘。</p>
   <aside class="notes">這份給要寫 pipeline 的工程師。路線是 top-down：先看整條路，再看 pipeline 怎麼跑、四種型別存在哪，接著是開發步驟，然後用同一個版型看 GraphRAG、OKF、AAS 三份成品，最後追一次查詢到資料庫，並照實列出限制。所有資料塊都來自本機的 graphrag-demo，指令與程式都是 repo 裡的真實檔案。</aside>
 </section>
 
@@ -162,7 +163,7 @@
     <rect class="hi" x="620" y="30" width="270" height="120" rx="10"/>
     <text class="t" x="636" y="66">Dagster 的 asset</text>
     <text class="s" x="636" y="96">一格＝plugin × 處理單位</text>
-    <text class="tn" x="636" y="122" style="font-size:12.5px">compose/graphrag_compose_graphrag</text>
+    <text class="tn" x="636" y="122" style="font-size:11px">compose/graphrag_compose_graphrag</text>
     <rect class="hi" x="930" y="30" width="270" height="120" rx="10"/>
     <text class="t" x="946" y="66">Compose 的紀錄</text>
     <text class="tn" x="946" y="96">dp_3591cf44de95.records</text>
@@ -236,7 +237,7 @@
 </section>
 
 <section data-sec="0">
-  <h2>這份投影片由上往下走：先看整條路，再看五份成品，接著從 Dagster 介面走到儲存，最後追一次查詢到資料庫</h2>
+  <h2>這份投影片由上往下走：先看整條路，再看五份成品與統一 OKF，接著從 Dagster 介面走到儲存，最後追一次查詢到資料庫</h2>
   <table class="d big">
     <tr><th>段落</th><th>回答的問題</th><th>張</th></tr>
     <tr><td><b>1 全貌</b></td><td>整條路長什麼樣？誰負責哪一段？</td><td>1–4</td></tr>
@@ -244,8 +245,9 @@
     <tr><td><b>3 四種型別</b></td><td>每種型別存在哪個儲存？能做哪些操作？什麼固定、什麼由 Compose 決定？成品怎麼登記？</td><td>10–14</td></tr>
     <tr><td><b>4 開發步驟</b></td><td>從範本到被 MCP 查到要做哪幾步？Compose 回傳什麼？</td><td>15–18</td></tr>
     <tr><td><b>5 五份成品</b></td><td>GraphRAG、OKF、AAS 各用哪些部件？資料庫裡長什麼樣？怎麼查？兩種 RAG 的三種查法差在哪？</td><td>19–36</td></tr>
-    <tr><td><b>6 Dagster</b></td><td>Dagster 介面上的每個畫面對到哪個平台概念？一次執行寫進哪張表？</td><td>37–43</td></tr>
-    <tr><td><b>7 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>44–48</td></tr>
+    <tr><td><b>6 統一 OKF</b></td><td>任何成品怎麼轉成 OKF？怎麼設定？四種型別各怎麼轉？四個保證怎麼檢驗？平台有哪些上限？</td><td>37–46</td></tr>
+    <tr><td><b>7 Dagster</b></td><td>Dagster 介面上的每個畫面對到哪個平台概念？一次執行寫進哪張表？</td><td>47–53</td></tr>
+    <tr><td><b>8 查詢、對照、限制</b></td><td>一次查詢落到哪張表？三份成品差在哪？還缺什麼？</td><td>54–58</td></tr>
   </table>
   <p class="cap">GraphRAG、OKF、AAS 用同一個版型：部件圖 → Compose 規則 → 資料庫裡的內容 → 一次查詢。Naive RAG 與 Hybrid Search RAG 用三張：部件清單 → 資料庫裡的內容 → 三種查法的比較。</p>
   <aside class="notes">第 5 段最長。GraphRAG、OKF、AAS 各五張，版型相同，方便對照：先看部件與連結，再看 Compose 的規則與真實程式，接著看資料庫裡的實際內容，最後是一次 MCP 查詢的請求與回傳。之後三張是 Naive RAG 與 Hybrid Search RAG：它們沒有新的 Compose，重點是向量與三種查法。</aside>
@@ -267,7 +269,7 @@
 
     <rect class="hi" x="260" y="40" width="300" height="300" rx="10"/>
     <text class="a" x="276" y="76">Extract</text>
-    <text class="tn" x="276" y="106">core.extract.pptx、core.extract.blocks</text>
+    <text class="tn" x="276" y="104">core.extract.pptx、</text><text class="tn" x="276" y="124">core.extract.blocks</text>
     <text x="276" y="150">382 筆節點</text>
     <text class="tn" x="276" y="180">core/node.text@0       196</text>
     <text class="tn" x="276" y="202">pptx/shape@0            66</text>
@@ -394,7 +396,7 @@
       <p class="note">共 10 次執行，4.0 秒。底色三列是服務型的 asset：Dagster 送 <code>POST /run</code> 給提供者的服務。</p>
     </div>
   </div>
-  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py keep</code> 的 [4] 段（2026-12-11）。這 10 次執行在 Dagster 介面上的樣子見第 37–40 張。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
+  <p class="src">資料：<code>uv run python samples/graphrag/e2e_service.py keep</code> 的 [4] 段（2026-12-11）。這 10 次執行在 Dagster 介面上的樣子見第 47–50 張。程式：<code>packages/kmp-dagster/src/kmp_dagster/__init__.py</code></p>
   <aside class="notes">右邊是 e2e_service.py 實際的 materialize 清單。兩份來源各跑一次 Extract 與 Densify，Compose 以整個 project 為一格。底色三列的 Compose 是提供者的服務，不是內建 plugin，Dagster 的 asset 以 kinds 標成 service。服務不在線時 kmp_trigger 不送它的執行，回來之後沒提交的格會再送一次。</aside>
 </section>
 
@@ -765,7 +767,7 @@ def <b>run</b>(ctx, inputs, prev, cfg):
     <rect class="box" x="0" y="230" width="320" height="150" rx="10"/>
     <use href="#i-ret" x="16" y="244" width="34" height="34"/>
     <text class="t" x="62" y="270">passages</text>
-    <text class="s" x="16" y="306">retrieval · Milvus · core.compose.chunks</text>
+    <text class="s" x="16" y="306" style="font-size:14px">retrieval · Milvus · core.compose.chunks</text>
     <text x="16" y="336">19 段：一頁一段原文</text>
     <text class="s" x="16" y="364">沒有 key，不能被 refs 指到</text>
     <rect class="hi" x="440" y="110" width="320" height="180" rx="10"/>
@@ -993,7 +995,7 @@ v_2a21a8d9ff4a.md      10173</pre>
     <path class="la" d="M898,200 H784"/><text class="a" x="790" y="188" style="font-size:16px">refs</text>
   </svg>
   <p class="cap"><b>為什麼這樣分</b>：OKF 本身就是檔案目錄，一檔一概念，所以主體放檔案目錄。概念檔之間的連結沒有型別，存成關係圖才能 <code>traverse</code>。不知道從哪讀起時先用文字找，要依類型挑概念時用表格。</p>
-  <p class="src">筆數：e2e.py 的 <code>describe</code>，<code>links</code> 的 <code>select kind, count(*) from nodes / edges</code>，MinIO 的 <code>list_objects</code>（29 個檔加 <code>index.json</code>）。</p>
+  <p class="src">筆數：e2e.py 的 <code>describe</code>，<code>links</code> 的 <code>select kind, count(*) from nodes / edges</code>，MinIO 的 <code>list_objects</code>（29 個檔加 <code>index.json</code>）。不讀內容、任何成品都能轉的統一 OKF Compose 見第 37 張起。</p>
   <aside class="notes">四個部件用同一個鍵：概念 id，例如 tool:EX-06、doc:來源 id。bundle 的鍵是路徑。links 的點、search 的段、catalog 的列都以 refs 指到 bundle 的概念檔。各層的 index.md 也以 refs 指到它下一層的檔，所以 list 與 read 就是逐層閱讀。</aside>
 </section>
 
@@ -1200,7 +1202,7 @@ meta  content: {key, part: "search", refs: [{"key": "tool/EX-05.md", "part": "bu
     <text class="s" x="456" y="96">graph · PostgreSQL</text>
     <text x="456" y="126">70 個點、89 條邊</text>
     <rect class="box" x="470" y="150" width="280" height="40" rx="6"/><text class="tf" x="484" y="176">shell  aas:EX-08</text>
-    <rect class="box" x="500" y="214" width="250" height="40" rx="6"/><text class="tf" x="514" y="240">submodel  sm:EX-08/ReportData</text>
+    <rect class="box" x="500" y="214" width="250" height="40" rx="6"/><text class="tf" x="514" y="240" style="font-size:12.5px">submodel  sm:EX-08/ReportData</text>
     <rect class="box" x="530" y="278" width="220" height="40" rx="6"/><text class="tf" x="544" y="304">property  el:EX-08/…/w41</text>
     <path class="ln" d="M486,192 V234 H498"/><path class="ln" d="M516,256 V298 H528"/>
     <text class="s" x="456" y="352">has_submodel → has_element</text>
@@ -1465,9 +1467,406 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
   <aside class="notes">三種 mode 的分數尺度不同，不能互相比較。hybrid 兩邊各取 top_k 乘 4 筆，用 Milvus 的 RRFRanker 依名次合併，和 access.query 的混合檢索相同。問句的向量由 MCP server 呼叫 Embedding 服務取得，用部件上記的 model。服務回報的 model 不同時回傳錯誤，所以用假向量發佈的部件不會被真的 bge-m3 誤查。</aside>
 </section>
 
-<!-- ============ 6 Dagster：從介面到底層 ============ -->
+<!-- ============ 6 統一 OKF Compose ============ -->
 
 <section data-sec="8">
+  <h2>統一 OKF Compose 讀同一個 project 中其他 Compose 的紀錄，只看部件型別，每筆設定輸出一份 OKF 成品</h2>
+  <svg class="fig" viewBox="0 0 1200 290" role="img" aria-label="提供者的 Compose 產生紀錄，統一 OKF Compose 讀紀錄，發佈成四個部件的 OKF 成品">
+    <rect class="wb" x="0" y="10" width="270" height="270" rx="10"/>
+    <text class="t" x="16" y="46">提供者的 Compose</text>
+    <text class="tn" x="16" y="84">core.compose.graphrag</text>
+    <text class="tn" x="16" y="110">core.compose.chunks</text>
+    <text class="tn" x="16" y="136">core.compose.aas</text>
+    <text class="s" x="16" y="180">內容由提供者決定</text>
+    <text class="s" x="16" y="206">形狀只能是四種型別</text>
+    <path class="la" d="M272,145 H316"/>
+    <rect class="box" x="320" y="10" width="270" height="270" rx="10"/>
+    <text class="t" x="336" y="46">project 的紀錄</text>
+    <use href="#i-gra" x="336" y="66" width="30" height="30"/><text x="376" y="88">graph：點、邊</text>
+    <use href="#i-rdb" x="336" y="112" width="30" height="30"/><text x="376" y="134">rdb：列</text>
+    <use href="#i-fil" x="336" y="158" width="30" height="30"/><text x="376" y="180">files：檔</text>
+    <use href="#i-ret" x="336" y="204" width="30" height="30"/><text x="376" y="226">retrieval：段</text>
+    <text class="tn" x="336" y="266">dp_3591cf44de95.records</text>
+    <path class="la" d="M592,80 H636"/>
+    <path class="ln" d="M592,215 H636"/>
+    <rect class="hi" x="640" y="10" width="290" height="140" rx="10"/>
+    <text class="a" x="656" y="44">統一 OKF Compose</text>
+    <text class="tn" x="656" y="72">core.compose.okf_any 0.2.0</text>
+    <text class="s" x="656" y="102">conversions：每筆一份 OKF 成品</text>
+    <text class="s" x="656" y="128">不讀內容，只看型別與結構</text>
+    <rect class="box" x="640" y="170" width="290" height="110" rx="10"/>
+    <text class="t" x="656" y="204">原本的成品（不變）</text>
+    <text class="tn" x="656" y="234">graphrag-demo/graphrag</text>
+    <text class="tn" x="656" y="258">graphrag-demo/aas</text>
+    <path class="la" d="M932,80 H976"/><text class="s" x="954" y="128" text-anchor="middle">發佈</text>
+    <rect class="hi" x="980" y="10" width="220" height="270" rx="10"/>
+    <text class="t" x="996" y="46">OKF 成品</text>
+    <text class="tn" x="996" y="72">例：okf-graphrag</text>
+    <use href="#i-fil" x="996" y="92" width="26" height="26"/><text x="1030" y="112">bundle</text>
+    <use href="#i-gra" x="996" y="132" width="26" height="26"/><text x="1030" y="152">links</text>
+    <use href="#i-ret" x="996" y="172" width="26" height="26"/><text x="1030" y="192">search</text>
+    <use href="#i-rdb" x="996" y="212" width="26" height="26"/><text x="1030" y="232">catalog</text>
+    <text class="s" x="996" y="266">同一個 label 選紀錄</text>
+  </svg>
+  <table class="d">
+    <tr><th></th><th>專用 OKF Compose <code>core.compose.okf</code>（第 24–28 張）</th><th>統一 OKF Compose <code>core.compose.okf_any</code></th></tr>
+    <tr><th>輸入</th><td><code>core/unit.page@0</code>（頁單元）。自己從頁文字抽實體</td><td>其他 Compose 的紀錄：<code>graph.node</code>、<code>graph.edge</code>、<code>row</code>、<code>file</code>、<code>chunk</code></td></tr>
+    <tr><th>讀不讀內容</th><td>讀。認得代號、表格、文件</td><td>不讀。只看型別、鍵、<code>refs</code>、<code>locators</code></td></tr>
+    <tr><th>適用的成品</th><td>示範的頁單元</td><td>任何只由四種部件型別組成的成品</td></tr>
+    <tr><th>輸出</th><td colspan="2">同樣四個部件：<code>bundle</code>（files）、<code>links</code>（graph）、<code>search</code>（retrieval）、<code>catalog</code>（rdb）。兩者共用寫出器 <code>kmp/okf.py</code>（D183）</td></tr>
+    <tr><th>狀態</th><td>0.2.0，保留。淘汰的條件見第 46 張</td><td>0.2.0。2a 完成，2026-12-17 在平台上驗證</td></tr>
+  </table>
+  <p class="src">程式：<code>plugins/compose_okf_any/</code>、<code>packages/kmp-sdk/src/kmp/okf.py</code>。說明：<code>docs/interfaces/generic-okf-compose.md</code>。決策 D181、D183、D184。</p>
+  <aside class="notes">統一 OKF Compose 是一個普通的 Compose plugin。它的輸入是同一個 project 裡其他 Compose 已提交的紀錄，不是已發佈的成品（D181）。所以撤回不用另外處理：每筆輸出以 support 指回來源紀錄，發佈時 lineage_ids 自動涵蓋上游。代價是來源與 OKF 成品要在同一個 project。可能被問：為什麼不在發佈後轉？答：retrieval 部件不能列舉，graph 部件不能直接列出邊，平台要新增掃描操作。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>在 project 設定列出 conversions，跑完 Compose，再用同一個 label 發佈四個部件</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">project 設定 · <span>samples/graphrag/e2e.py 的 CONVERSIONS</span></div>
+<pre class="code">core.compose.okf_any:
+  conversions:
+    - label: graphrag            <i># 輸出紀錄的 part。發佈時四個部件都用它當 label</i>
+      sources:                   <i># 與 publish_parts 的 parts 同形</i>
+        - {name: entities,    type: graph,     composer: core.compose.graphrag}
+        - {name: attributes,  type: rdb,       composer: core.compose.graphrag}
+        - {name: passages,    type: retrieval, composer: <b>core.compose.chunks</b>}
+        - {name: communities, type: retrieval, composer: core.compose.graphrag, label: communities}
+        - {name: sources,     type: files,     composer: core.compose.graphrag}
+    - label: aas
+      title: [title, name, code] <i># 選填：標題欄位的順序（預設就是這三個）</i>
+      sources: [...]</pre>
+      <div class="cards" style="margin-top:.5em">
+        <div class="card"><b>label</b>符合 <code>^[a-z][a-z0-9_]{0,23}$</code>。兩筆相同時回報 <code>okf_duplicate_label</code>，後一筆不轉換</div>
+        <div class="card"><b>sources</b>一筆可以混用不同 Compose 的部件。<code>name</code> 要等於其他紀錄的 <code>refs[].part</code></div>
+        <div class="card"><b>預設</b><code>conversions: []</code>，不轉換任何東西。manifest 標 <code>optional: true</code>，處理單位是整個 project</div>
+      </div>
+    </div>
+    <div>
+      <ol class="steps">
+        <li><b>安裝</b><code>pipeline.install_plugin(REPO / "plugins" / "compose_okf_any")</code></li>
+        <li><b>設定</b><code>pipeline.set_profile(project, {"core.compose.okf_any": {"conversions": CONVERSIONS}})</code></li>
+        <li><b>執行</b><span><code>pipeline.run_unit</code> 跑完 <code>pending</code> 的處理單位</span></li>
+        <li><b>發佈</b><code>artifact.publish_parts(project, "graphrag-demo/okf-graphrag", okf_any_parts("graphrag"))</code></li>
+      </ol>
+      <div class="lbl" style="margin-top:.6em">發佈的部件清單 · <span>e2e.py 的 okf_any_parts(label)</span></div>
+<pre class="code">[{"name": "bundle",  "type": "files",     "composer": "core.compose.okf_any", "label": "graphrag"},
+ {"name": "links",   "type": "graph",     "composer": "core.compose.okf_any", "label": "graphrag"},
+ {"name": "search",  "type": "retrieval", "composer": "core.compose.okf_any", "label": "graphrag"},
+ {"name": "catalog", "type": "rdb",       "composer": "core.compose.okf_any", "label": "graphrag"}]</pre>
+      <div class="lbl" style="margin-top:.6em">指令</div>
+<pre class="code">uv run pytest -q tests/test_okf_any.py             <i># 手寫的合成紀錄，不需儲存服務</i>
+uv run pytest -q -s tests/test_okf_any_gen.py      <i># 產生器測試：四個保證</i>
+uv run python samples/graphrag/e2e.py build        <i># 從頭建，含 okf-graphrag、okf-aas</i>
+uv run python samples/graphrag/okf_any.py          <i># 對已建好的 graphrag-demo 再轉一次。<em>每次發佈新版本</em></i></pre>
+    </div>
+  </div>
+  <p class="src">程式：<code>samples/graphrag/okf_any.py</code>、<code>plugins/compose_okf_any/manifest.yaml</code>。服務加 Dagster 的路徑（<code>e2e_service.py</code>）沒有這個 Compose，還沒有在 Dagster 上跑過。決策 D184。</p>
+  <aside class="notes">提供者不改自己的 Compose，只在 project 設定加一筆 conversions。sources 的寫法與 publish_parts 的 parts 相同，所以直接把原本成品的部件清單抄過來，必要時加上別的 Compose 的部件，例如 passages 來自內建切塊。發佈時四個部件都用 composer core.compose.okf_any 加上這筆的 label 選紀錄。可能被問：一份設定能把兩份成品合成一份 OKF 嗎？答：不行，D184 選了一筆一份，因為不同 Compose 的鍵可能相同，合併時無法察覺。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>規則只看部件型別：點與表各成一頁，檔案依有沒有 type 分三種，段落依 refs 分三種去處</h2>
+  <table class="d">
+    <tr><th>來源</th><th>條件</th><th>轉成</th><th>路徑</th></tr>
+    <tr><td><b>graph 點</b></td><td>一般的點</td><td>一個鍵一頁。<code>type</code> 取 <code>kind</code>。標題依序取 props 的 <code>title</code>、<code>name</code>、<code>code</code>，都沒有就用鍵。props 列成表格。同一個鍵有多筆時每筆一節</td><td class="m">&lt;部件&gt;/&lt;kind&gt;/&lt;鍵&gt;.md</td></tr>
+    <tr class="hl"><td><b>graph 點</b></td><td>葉子：同時符合<br>① 這個鍵只有一筆<br>② 沒有往外的邊<br>③ 只有一條邊指向它<br>④ 任何來源部件的 <code>refs</code> 都沒有指向它</td><td>併進上層頁。在那條邊的種類一節下寫「### 標題（kind）」與 props。鍵列進 <code>x-kmp-merged</code>。沒有任何邊的點不是葉子，自成一頁</td><td>上層頁裡</td></tr>
+    <tr><td><b>graph 邊</b></td><td></td><td>起點頁的「## &lt;kind&gt;」一節，一個目標一行。重複的邊只列一行。種類記在 <code>x-kmp-relations</code></td><td>起點頁裡</td></tr>
+    <tr><td><b>rdb 列</b></td><td></td><td>一張表一頁。第一欄是列的鍵，表頭用 <code>labels</code>，沒有時用欄名。最後一欄「出處」放註腳</td><td class="m">&lt;部件&gt;/&lt;表&gt;.md</td></tr>
+    <tr><td><b>files</b></td><td><code>.md</code>，frontmatter 是 mapping，且有字串的 <code>type</code></td><td>原樣帶入，frontmatter 加一行 <code># x-kmp-copied</code></td><td class="m" rowspan="3">&lt;部件&gt;/&lt;原路徑&gt;</td></tr>
+    <tr><td><b>files</b></td><td>其他 <code>.md</code></td><td>包成 <code>type: document</code>。標題取第一個「# 」。原文放在 <code>&lt;!-- x-kmp-source --&gt;</code> 之後</td></tr>
+    <tr><td><b>files</b></td><td>非 <code>.md</code>、二進位</td><td>附件，原樣帶入，不是概念頁。二進位的 <code>.md</code> 改成 <code>.md.bin</code></td></tr>
+    <tr class="hl"><td><b>retrieval</b></td><td><code>refs</code> 只有 1 個目標，且目標有自己一頁</td><td>併進目標頁的「## 段落」一節</td><td>目標頁裡</td></tr>
+    <tr class="hl"><td><b>retrieval</b></td><td>有鍵，其他情況（多個目標、沒有目標、目標是表的列或附件）</td><td>自成一頁，<code>type: passage</code>，連到各目標</td><td class="m">&lt;部件&gt;/&lt;鍵&gt;.md</td></tr>
+    <tr class="hl"><td><b>retrieval</b></td><td>沒有鍵</td><td>依來源分組，一份來源一頁，依頁碼排序</td><td class="m">&lt;部件&gt;/_sources/&lt;來源&gt;.md</td></tr>
+  </table>
+  <p class="cap"><b>每種型別都做的事</b>：<code>refs</code> 成為「## &lt;目標部件&gt;」一節，連結文字是目標的鍵（D185）。<code>locators</code> 成為 frontmatter 的 <code>sources[]</code> 與註腳。目標不存在時寫「這個部件沒有這個鍵」，不連結。</p>
+  <p class="src">程式：<code>plugins/compose_okf_any/__init__.py</code> 的 <code>convert</code>（第 1 步定路徑，第 2 步定段落去處，第 3 步寫頁）。決策 D182、D188、D192。D182 寫了 ②③④ 三條，① 是實作加的。</p>
+  <aside class="notes">每筆紀錄都有一個不需要任何條件的去處：點一頁、列進表頁、檔案成頁或附件、段落三選一。所以不會漏資料。葉子的條件只看結構。第 ④ 條把 retrieval 部件的 refs 也算進去，所以第一階段還沒轉段落時定下的路徑，到 2a 接上段落後也不變。可能被問：為什麼段落不一律自成一頁？答：段落常是某個點的說明，併進去最好讀。不能併的仍有確定的去處。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>實例：批號 LT-24107 的點與 6 條邊成為一頁，批號表的 5 列成為一頁表格</h2>
+  <div class="cols">
+    <div>
+      <div class="lbl">輸入 · <span>core.compose.graphrag 的紀錄（entities）</span></div>
+<pre class="code sm"><b>core/graph.node@0</b> {"key": "lot:LT-24107", "kind": "lot", "props": {"code": "LT-24107"},
+  "refs": [{"part": "attributes", "key": "v_25bcdd02a30c/p4/r2"}, …共 4 列,
+           {"part": "sources", "key": "v_25bcdd02a30c.md"}, {"part": "sources", "key": "v_2a21a8d9ff4a.md"}]}
+<b>core/graph.edge@0</b> {"from": "lot:LT-24107", "to": "rule:R-117", "kind": "co_occurs"}  <i># 共 6 條</i>
+<i>locators：v_25bcdd02a30c 第 4 頁，v_2a21a8d9ff4a 第 1、2、3、10 頁</i></pre>
+      <div class="lbl" style="margin-top:.5em">輸出 · <span>bundle 的 entities/lot/lot_LT-24107.md（節錄）</span></div>
+<pre class="code sm">---
+type: "lot"
+title: "LT-24107"                         <i># ← props.code</i>
+sources: [{"id": "v_25bcdd02a30c-p4", "resource": "/sources/v_25bcdd02a30c.md", …}, …共 5 筆]
+generated: {"by": "core.compose.okf_any/0.2.0"}
+x-kmp-key: "lot:LT-24107"
+x-kmp-relations: [{"kind": "co_occurs", "to": "recipe:PLY-ET-03"}, …共 6 筆]
+x-kmp-part: "entities"
+---
+# LT-24107
+| 欄位 | 值 |
+|---|---|
+| code | LT-24107 |
+<b>## co_occurs</b>                             <i># ← 邊，一種 kind 一節</i>
+- [rule:R-117](../rule/rule_R-117.md)[^v_2a21a8d9ff4a-p2]
+<b>## attributes</b>                            <i># ← refs，一個目標部件一節</i>
+- [v_25bcdd02a30c/p4/r2](../../attributes/tbl_55a617ae.md)</pre>
+    </div>
+    <div>
+      <div class="lbl">輸入 · <span>core.compose.graphrag 的紀錄（attributes）</span></div>
+<pre class="code sm"><b>core/row@0</b> {"table": "tbl_55a617ae", "key": "v_25bcdd02a30c/p4/r2",
+  "values": {"page": 4, "source": "v_25bcdd02a30c", "h_1efbb1": "LT-24107",
+             "h_62eb06": "88.5%", "h_b6fed9": "10/09", "h_d1843c": "58", "h_dccdc0": "重工"},
+  "labels": {"h_1efbb1": "批號", "h_62eb06": "良率", "h_b6fed9": "日期",
+             "h_d1843c": "缺陷數", "h_dccdc0": "處置"}}
+<i># 同一張表共 5 列。locators：v_25bcdd02a30c 第 4 頁</i></pre>
+      <div class="lbl" style="margin-top:.5em">輸出 · <span>bundle 的 attributes/tbl_55a617ae.md（節錄）</span></div>
+<pre class="code sm">---
+type: "table"
+title: "tbl_55a617ae"
+sources: [{"id": "v_25bcdd02a30c-p4", "resource": "/sources/v_25bcdd02a30c.md", …}]
+x-kmp-key: "tbl_55a617ae"
+---
+# tbl_55a617ae
+| 鍵 | page | source | 批號 | 良率 | 日期 | 缺陷數 | 處置 | 出處 |
+|---|---|---|---|---|---|---|---|---|
+| v_25bcdd02a30c/p4/r2 | 4 | v_25bcdd02a30c | LT-24107 | 88.5% | 10/09 | 58 | 重工 | [^v_25bcdd02a30c-p4] |
+…共 5 列
+
+[^v_25bcdd02a30c-p4]: v_25bcdd02a30c，slide 4</pre>
+      <div class="card" style="margin-top:.5em"><b>欄序</b><code>page</code>、<code>source</code>、<code>h_…</code>：先比 UTF-8 長度，再比位元組。與 <code>jsonb</code> 讀回的順序相同（D193）</div>
+    </div>
+  </div>
+  <p class="src">資料：輸入以 <code>storage.records(…, "compose")</code> 讀出，輸出以 <code>formats.read_file</code> 讀 <code>graphrag-demo/okf-graphrag</code> 的 <code>bundle</code>（2026-12-18.4 版）。frontmatter 的 <code>generated</code> 在表頁省略。</p>
+  <aside class="notes">左邊是圖：點的 kind 成為頁的 type，props.code 成為標題，6 條邊依 kind 分成 co_occurs 與 mentioned_in 兩節，refs 依目標部件分成 attributes 與 sources 兩節。連結文字是目標的鍵，不是標題，理由是撤回（D185）。右邊是表：表頭用 labels 的原表頭，最後一欄是出處註腳。可能被問：為什麼 page、source 排在批號前面？答：欄序依長度再依位元組，因為平台的 jsonb 讀回時就是這個順序，兩邊才一致。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>實例：文件檔包成 document 頁，原文放在標記之後。三種段落各走一條路</h2>
+  <div class="cols n">
+    <div>
+      <div class="lbl">輸入 · <span>core.compose.graphrag 的 sources</span></div>
+<pre class="code sm"><b>core/file@0</b> {"path": "v_25bcdd02a30c.md", "media_type": "text/markdown",
+  "text": "# 蝕刻機台 EX-07 腔體壓力異常分析\n\n## 第 1 頁\n\n…"}</pre>
+      <div class="lbl" style="margin-top:.5em">輸出 · <span>sources/v_25bcdd02a30c.md（節錄）</span></div>
+<pre class="code sm">---
+type: "document"                         <i># ← 規則加上</i>
+title: "蝕刻機台 EX-07 腔體壓力異常分析"     <i># ← 第一個「# 」</i>
+sources: [{"id": "v_25bcdd02a30c-p1", …}, …共 9 筆]
+x-kmp-key: "v_25bcdd02a30c.md"
+x-kmp-part: "sources"
+---
+
+<em>&lt;!-- x-kmp-source --&gt;</em>                  <i># ← 以下是原文，一字不改</i>
+# 蝕刻機台 EX-07 腔體壓力異常分析
+
+## 第 1 頁
+…</pre>
+      <p class="note" style="margin-top:.3em">這種頁不用註腳。出處只在 frontmatter 的 <code>sources</code>。</p>
+    </div>
+    <div>
+      <table class="d">
+        <tr><th>輸入的段落</th><th>去處</th><th>輸出</th></tr>
+        <tr><td><code>core.compose.aas</code> 的 descriptions：鍵 <code>aas:EX-06</code>，<code>refs</code> 只有 structure 的 <code>aas:EX-06</code></td><td>併入</td><td><code>structure/shell/aas_EX-06.md</code> 的「## 段落」。19 段都這樣併入</td></tr>
+        <tr><td><code>core.compose.graphrag</code> 的 communities：鍵 <code>community:v_25bcdd02a30c/p4</code>，<code>refs</code> 指到 6 個點</td><td>自成一頁</td><td><code>communities/community_v_25bcdd02a30c_p4.md</code>，「## entities」列出 6 個連結。共 12 頁</td></tr>
+        <tr><td><code>core.compose.chunks</code> 的頁文字：沒有鍵，沒有 <code>refs</code></td><td>依來源分組</td><td><code>passages/_sources/v_25bcdd02a30c.md</code>，9 段依頁碼排。19 段成 2 頁</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">併入的段落 · <span>structure/shell/aas_EX-06.md（節錄）</span></div>
+<pre class="code sm">## 段落
+
+### aas:EX-06
+
+```text
+資產 EX-06（tool，assetKind Instance）。出現在：蝕刻機台 EX-07 腔體壓力異常分析、…
+• EX-05 / EX-06 的 O-ring 已使用 3 / 4.5 個月，leak rate 1.4 / 2.9 mTorr/10 min（尚在 spec 內）
+```
+
+出處：[^v_25bcdd02a30c-p8][^v_25bcdd02a30c-p9][^v_2a21a8d9ff4a-p1]…</pre>
+      <p class="note" style="margin-top:.3em">段落的原文放在圍欄裡。圍欄的反引號比原文中最長的一串多一個（<code>okf.fence</code>）。</p>
+    </div>
+  </div>
+  <p class="src">資料：同上一張，<code>graphrag-demo/okf-graphrag</code> 與 <code>okf-aas</code> 的 2026-12-18.4 版。AAS 的 <code>sources[].resource</code> 是 <code>kmp:source/&lt;來源&gt;</code>，因為那份 bundle 裡沒有來源文件頁（D186）。</p>
+  <aside class="notes">文件檔的原文放在最後，前一行是 HTML 註解 x-kmp-source。之後沒有任何轉換產生的內容，所以原文裡未關閉的圍欄或 HTML 吃不到頁的結構。okf.check 也靠這行分辨哪些是來源內容。段落的三個例子正好是示範資料的三種情況：AAS 的描述只指到自己的資產，所以併入。GraphRAG 的群摘要指到多個實體，所以自成一頁。內建切塊沒有鍵，所以依來源文件分組。可能被問：段落為什麼用程式碼框？答：隔離。代價是 Markdown 格式不套用。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>輸出的 OKF 成品有四個部件。概念 id 是路徑去掉 .md，frontmatter 帶出處與 x-kmp-* 欄位</h2>
+  <div class="cols w">
+    <div>
+      <table class="d">
+        <tr><th>部件</th><th>型別</th><th>內容</th><th>okf-graphrag</th><th>okf-aas</th></tr>
+        <tr><td class="m">bundle</td><td>files</td><td>概念頁、附件（含 CSV）、各層 <code>index.md</code></td><td>58 檔：41 頁、17 個 index.md</td><td>81 檔：71 頁、9 個 index.md、<code>aas.json</code></td></tr>
+        <tr><td class="m">links</td><td>graph</td><td>一頁一點。graph 的邊沿用 kind，<code>refs</code> 來的邊是 <code>links_to</code></td><td>201 筆：41 點、160 邊</td><td>230 筆：71 點、159 邊</td></tr>
+        <tr><td class="m">search</td><td>retrieval</td><td>一頁一段：標題、type、內文。JSON 編碼後最多 16,000 位元組</td><td>41 段</td><td>71 段</td></tr>
+        <tr><td class="m">catalog</td><td>rdb</td><td>表 <code>concepts</code>：<code>id</code>、<code>path</code>、<code>type</code>、<code>title</code>、<code>source_part</code>、<code>sources</code>、<code>links</code></td><td>41 列</td><td>71 列</td></tr>
+      </table>
+      <div class="cards" style="margin-top:.6em">
+        <div class="card"><b>路徑</b>每段只留文字、數字、<code>-</code>、<code>.</code>、<code>_</code>，一段最多 200 位元組。整條超過 440 位元組時放 <code>&lt;部件&gt;/_long/&lt;雜湊&gt;_…</code><small>只差大小寫的目錄併成一個。<code>index.md</code> 改名 <code>index.source.md</code>。撞名時身分排序最前的留原名，其他加 <code>_&lt;雜湊前 8 碼&gt;</code></small></div>
+        <div class="card"><b>support</b>一頁只抄寫它 <code>support</code> 裡的紀錄（D185）。<code>index.md</code> 的 support 是列出的每一項的主要紀錄（D190）</div>
+      </div>
+    </div>
+    <div>
+      <div class="lbl">frontmatter 的欄位 · <span>值一律寫成 JSON</span></div>
+<pre class="code sm"><b>type</b>             kind、"table"、"document"、"passage"（OKF 唯一必填）
+<b>title</b>            標題
+<b>sources</b>          [{"id": "&lt;來源&gt;-p&lt;頁&gt;",
+                   "resource": "/sources/&lt;來源&gt;.md" 或 "kmp:source/&lt;來源&gt;",
+                   "title": "&lt;來源&gt;，slide &lt;頁&gt;"}]
+<b>generated</b>        {"by": "core.compose.okf_any/0.2.0"}
+<b>x-kmp-key</b>        來源紀錄的鍵
+<b>x-kmp-part</b>       來源部件
+<b>x-kmp-relations</b>  邊的 kind 與目標（graph 的頁）
+<b>x-kmp-merged</b>     併入的葉子的鍵（graph 的頁）
+<b>x-kmp-skipped</b>    不認得的部件型別（只在根目錄 index.md）
+<b>okf_version</b>      "0.3"（只在根目錄 index.md）</pre>
+      <div class="cards" style="margin-top:.5em">
+        <div class="card hi"><b>註腳</b>標籤等於 <code>sources[].id</code>，例如 <code>[^v_25bcdd02a30c-p4]</code>。一個（來源、頁）一筆</div>
+        <div class="card hi"><b>OKF 檢查</b><code>kmp.okf.check</code>：兩份從平台讀回，違規 0</div>
+      </div>
+    </div>
+  </div>
+  <p class="src">筆數：<code>docs/interfaces/generic-okf-compose.md</code> 第 8.0 節（2026-12-17.3 版）。2026-12-18 以 <code>formats.list_files</code> 讀 2026-12-18.4 版，各目錄的頁數相同。決策 D185、D186、D189、D190。</p>
+  <aside class="notes">四個部件與專用 OKF Compose 相同，取用方的查法不變：list、read 逐層讀，search 找頁，traverse 走 links，select 用 catalog 計數。frontmatter 的值寫成 JSON，JSON 是 YAML 的子集，YAML 不收的字元寫成 \uXXXX。x- 開頭的欄位是 OKF 允許的擴充，讀不懂的取用方會略過。graphrag 多出的 14 頁是 12 頁群摘要加 2 頁依來源分組的段落。可能被問：路徑會不會因為加資料而變？答：不會，路徑只由身分集合決定。例外是加了雜湊的鍵。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>四個保證由產生器測試檢查：201 份隨機的合法成品，種子固定，失敗時用種子重現</h2>
+  <div class="cols">
+    <div>
+      <table class="d">
+        <tr><th>保證</th><th><code>verify()</code> 怎麼檢查</th></tr>
+        <tr><td><b>不會失敗</b></td><td><code>convert</code> 與 <code>run</code> 不丟例外</td></tr>
+        <tr><td><b>不漏資料</b></td><td><code>skipped</code> 是空的。選到的紀錄都在 <code>used</code>。<code>run</code> 的輸入 = <code>used</code> ∪ <code>dropped</code>，兩者不相交</td></tr>
+        <tr><td><b>一定合規</b></td><td><code>okf.check</code> 違規 0。每個 frontmatter 經 <code>yaml</code> 讀成 mapping。註腳定義沒被來源文字吃掉，表格沒被切開。四個部件通過 <code>formats._check</code>。<code>search</code> 文字 ≤ <code>SEARCH_MAX</code></td></tr>
+        <tr><td><b>結果固定</b></td><td>打亂輸入順序，<code>drafts</code> 位元組相同。<code>test_paths_do_not_follow_size</code>：加很多資料後，原有的頁都還在</td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em">「合法」指：payload 符合 <code>kmp.types.CONTAINER_SCHEMAS</code>，每個部件通過 <code>formats._check</code>，文字不含 <code>jsonb</code> 存不了的 NUL。</p>
+<pre class="code" style="margin-top:.5em">uv run pytest -q -s tests/test_okf_any_gen.py
+<i># 3 個測試約 41 秒：200 個小成品約 24 秒，大的成品約 12 秒</i>
+&gt;&gt;&gt; from tests.test_okf_any_gen import case
+&gt;&gt;&gt; case(20261217)          <i># 失敗訊息帶的種子，重現一個案例</i></pre>
+    </div>
+    <div class="cards">
+      <div class="card"><b>小成品 200 份</b>只用標準函式庫的 <code>random</code>，種子 20261217 起
+        <small>圖：環、自己連自己、重複的邊、孤立的點、同一個鍵多筆<br>鍵：<code>/</code>、<code>:</code>、<code>..</code>、表情符號、只差大小寫、等於保留檔名<br>表：零列、超過 50 列、值含 <code>|</code> 與換行<br>檔案：壞掉的 frontmatter、沒有 <code>type</code>、二進位檔<br>段落：三種去處都有，文字含 <code>[^1]</code>、<code>---</code>、未關閉的圍欄</small></div>
+      <div class="card"><b>大成品 1 份</b>5,000 個點（一個點有 3,000 條往外的邊）、3,000 列的表、6,000 個檔、500 段併進同一頁</div>
+      <div class="card wb"><b>找到的問題</b>第一階段的程式有 9 類缺陷，都已修正。例如：同一個鍵有兩筆紀錄時少了一筆。來源文字的符號被當成連結</div>
+      <div class="card wb"><b>平台上另外找到的</b>表頁的欄序在平台上與記憶體中不同（<code>jsonb</code>，D193）。大表的 <code>search</code> 一筆超過 Milvus 的 <code>meta</code> 上限（第 45 張）</div>
+    </div>
+  </div>
+  <p class="src">程式：<code>tests/test_okf_any_gen.py</code> 的 <code>Gen</code>、<code>legal</code>、<code>verify</code>、<code>big</code>。手寫案例：<code>tests/test_okf_any.py</code>（11 個測試）。決策 D187。</p>
+  <aside class="notes">「任何成品」無法列舉，所以 D187 把它定義成四個對任何合法輸入都成立的性質，再用產生器檢查。產生器先用 legal 確認成品合法，不合法的成品不算數。verify 逐項檢查四個保證，也把輸出送進平台寫入時的檢查。可能被問：200 份夠不夠？答：測試不能證明沒有錯，只能提高信心。刁鑽的值是手挑的，種子固定所以能重現。新發現的刁鑽值加進 TEXTS、KEYS 這些清單即可。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>大的清單放 CSV 附件，大目錄只列數量，來源文字一律隔離，所有輸出明確排序</h2>
+  <div class="cols c3">
+    <div class="cards">
+      <div class="head">大的資料（D189–D191）</div>
+      <div class="card"><b>BODY_MAX = 50</b>一頁的一個清單在內文最多列 50 筆<small>清單有五種：<code>rows</code>、<code>links</code>、<code>refs</code>、<code>passages</code>、<code>records</code></small></div>
+      <div class="card"><b>CSV_MAX = 200</b>超過時完整清單寫進 <code>&lt;頁去掉 .md&gt;.&lt;清單&gt;.&lt;n&gt;.csv</code>，每檔 200 列<small>大成品：<code>t/big.rows.1.csv</code> 到 <code>.15.csv</code></small></div>
+      <div class="card"><b>INDEX_MAX = 200</b><code>index.md</code> 超過 200 個條目時，只列子目錄與頁數<small>大成品的 <code>f/docs/index.md</code> 只寫「本目錄的 6000 個檔與 0 個子目錄」</small></div>
+      <div class="card wb"><b>不變與會變</b>頁與 <code>.1.csv</code> 的路徑不變。同一筆紀錄落在哪個 CSV 可能改變</div>
+    </div>
+    <div>
+      <div class="head">來源文字的隔離（D188）</div>
+      <table class="d">
+        <tr><th>位置</th><th>做法</th></tr>
+        <tr><td>單行：props 與表的值、鍵、標題</td><td><code>okf.text</code>：換行換成空白，跳脫 <code>\</code> <code>`</code> <code>|</code> <code>[</code> <code>]</code> <code>&lt;</code></td></tr>
+        <tr><td>段落</td><td><code>okf.fence</code>：圍欄比原文最長的反引號串多一個</td></tr>
+        <tr><td>包成頁的 <code>.md</code></td><td>放在 <code>okf.SOURCE</code> 之後、頁的最後，不用註腳</td></tr>
+        <tr><td>已是概念頁的 <code>.md</code></td><td>原樣帶入，加 <code>okf.COPIED</code></td></tr>
+        <tr><td>frontmatter</td><td><code>okf.parse</code> 只收簡單寫法，其他一律包成新頁</td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em"><code>okf.check</code> 因此分得出兩種內容。轉換產生的連結與註腳必須解析得到。來源內容的不檢查，規格允許壞連結（§6.1）。</p>
+    </div>
+    <div class="cards">
+      <div class="head">明確排序（D193）</div>
+      <div class="card"><b>為什麼</b>平台把紀錄存成 <code>jsonb</code>，讀回時鍵先依長度、再依位元組排序<small><code>{"value_type", "b", "asset", "aa"}</code> 讀回是 <code>b、aa、asset、value_type</code></small></div>
+      <div class="card"><b>keyorder</b>表的欄、props 的列：先 UTF-8 長度，再位元組。記憶體中與平台讀回後相同</div>
+      <div class="card"><b>其他</b>表的列依鍵、紀錄 id。邊依 kind、目標、紀錄 id。頁與檔依路徑。路徑只由身分集合決定（<code>allocate</code>）</div>
+      <div class="card wb"><b>代價</b>表頁的欄序不是提供者寫的順序</div>
+    </div>
+  </div>
+  <p class="src">常數：<code>plugins/compose_okf_any/__init__.py</code> 第 43–48 行。隔離的函式：<code>packages/kmp-sdk/src/kmp/okf.py</code>。</p>
+  <aside class="notes">分頁只由結構決定，不由資料量決定。原因是 OKF 的概念 id 就是路徑，路徑跟著資料量變，取用方的連結就會失效。大清單的內文只放前 50 筆，完整資料放旁邊的 CSV。index.md 太大時只列數量，因為列出每一頁會讓它的依據超過 4,096。來源文字一律當成不透明的資料：只搬動，不解讀。可能被問：附件會不會也超過 4,096？答：會的話 run 回報 okf_lineage 警告。它只看一層上游，是估計。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>平台在寫入前檢查大小上限。retrieval 的上游清單改存 PostgreSQL 旁表之後，大成品發佈成功</h2>
+  <div class="cols">
+    <div>
+      <table class="d">
+        <tr><th>常數</th><th>值</th><th>檢查什麼</th></tr>
+        <tr><td class="m">META_MAX</td><td>65,536 位元組</td><td>retrieval 一筆的 <code>meta</code>：envelope，即整個 payload 與 <code>locators</code></td></tr>
+        <tr><td class="m">LINEAGE_MAX</td><td>4,096 個</td><td>每筆的 <code>lineage_ids</code>（四種型別都檢查）</td></tr>
+        <tr><td class="m">VARCHAR_MAX</td><td>512 位元組</td><td>retrieval 的 <code>rid</code>、<code>key</code>、<code>lineage_ids</code> 的每個元素</td></tr>
+        <tr><td class="m">TEXT_LIMIT</td><td>60,000 位元組</td><td>檢索文字只索引前段，不報錯</td></tr>
+        <tr><td class="m">SEARCH_MAX</td><td>16,000 位元組</td><td>plugin 端：<code>search</code> 的文字 JSON 編碼後的上限</td></tr>
+      </table>
+<pre class="code sm" style="margin-top:.5em"><i># formats._check 的錯誤：全部檢查完才寫，任一筆不合格整次拒絕，不留下位置</i>
+第 {n} 筆（{rid}）的 meta（整個 payload 與 locators）是 {N} 位元組，超過 Milvus JSON 欄位上限 65536
+第 {n} 筆（{rid}）的 lineage_ids 有 {N} 個，超過上限 4096
+第 {n} 筆（{rid}）的 key 是 {N} 位元組，超過上限 512</pre>
+      <div class="cards" style="margin-top:.5em">
+        <div class="card hi"><b>旁表（D194）</b><code>formats.write("retrieval", …)</code> 另建同名的 PostgreSQL schema，表 <code>lineage(rid, lineage, lineage_ids)</code>。與 Milvus 在同一個交易，任一邊失敗兩邊都不留<small><code>meta</code> 只留 envelope。<code>trace</code> 經 <code>formats.lineage</code> 讀。舊的 collection 照舊從 <code>meta</code> 讀</small></div>
+      </div>
+    </div>
+    <div>
+      <table class="d">
+        <tr><th>大的合成成品（20,292 筆來源紀錄）</th><th>結果</th></tr>
+        <tr><td>第一次發佈（2026-12-17）</td><td class="bad" style="background:var(--warn)">失敗：一張 3,000 列的表頁，<code>meta</code> 67,565 位元組</td></tr>
+        <tr><td><code>run_unit</code>（2026-12-18）</td><td>376 秒，產生 40,504 筆</td></tr>
+        <tr><td>發佈</td><td>成功，1,129 秒。<code>bundle</code> 9,636 檔</td></tr>
+        <tr><td>MCP</td><td><code>list</code>、<code>read</code>、<code>traverse</code>、<code>search</code>、<code>select</code> 都有結果</td></tr>
+        <tr><td>一個點有 2,500 筆不同的上游</td><td>發佈成功，9 秒。修正前會被拒</td></tr>
+      </table>
+      <div class="lbl" style="margin-top:.6em">發佈的 1,129 秒花在哪裡 · <span>粗略分段，各段有重疊</span></div>
+      <svg class="fig" viewBox="0 0 900 180" role="img" aria-label="發佈時間的分段">
+        <text class="s" x="0" y="28">讀紀錄 storage.records</text><rect class="wb" x="330" y="10" width="212" height="26" rx="3"/><text x="552" y="30">423 秒</text>
+        <text class="s" x="0" y="72">轉成 item，追上游 storage.get</text><rect class="wb" x="330" y="54" width="290" height="26" rx="3"/><text x="630" y="74">579 秒</text>
+        <text class="s" x="0" y="116">寫入四個部件 formats.write</text><rect class="hi" x="330" y="98" width="23" height="26" rx="3"/><text x="363" y="118">46 秒</text>
+        <text class="s" x="0" y="160">寫入前的檢查 formats._check</text><rect class="hi" x="330" y="142" width="2" height="26"/><text x="342" y="162">4 秒</text>
+      </svg>
+      <p class="note">追上游呼叫 <code>storage.get</code> 334,592 次。D194 只動寫入，所以發佈時間與修正前的 1,112 秒相近。這一輪不做效能優化。</p>
+    </div>
+  </div>
+  <p class="src">程式：<code>packages/kmp-platform/src/kmp_platform/formats.py</code> 第 30–34 行、<code>_check</code>、<code>_check_entity</code>、<code>_write_retrieval</code>、<code>lineage</code>。數字：<code>generic-okf-compose.md</code> 第 8.0.1、8.0.2 節。決策 D192、D194。</p>
+  <aside class="notes">原本 Milvus 的 meta 欄位同時裝 envelope 與整份上游清單。上游多時超過 65,536 位元組，Milvus 拒絕整次寫入。D194 把上游清單移到同名的 PostgreSQL schema，只有 trace 讀它。撤回過濾與 erase 只用 lineage_ids 欄，所以不受影響。剩下的上限在寫入前由平台擋下，錯誤說出哪一筆、哪個上限、實際大小。可能被問：一頁最多能引用多少來源頁？答：依估計約 900 個不同的（來源、頁），超過時平台在發佈前拒絕。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>限制：只轉同一個 project，依據數可能超過上限，撤回還沒驗證</h2>
+  <div class="cols">
+    <div class="cards">
+      <div class="card wb"><b>只轉同一個 project</b>讀的是 Compose 的紀錄，不是已發佈的成品（D181）</div>
+      <div class="card wb"><b>依據數可能超過 4,096</b>平台沿 <code>support</code> 追到全部上游。轉換只看一層，上游又寬又不重疊時仍可能超過，<code>run</code> 先回報 <code>okf_lineage</code> 警告。要完全保證，平台要改，待需求方決定</div>
+      <div class="card wb"><b>撤回沒有在 MCP 上驗證</b><code>mcp_server.py</code> 的 <code>HIDDEN</code> 是空的（D185）</div>
+      <div class="card wb"><b>search 一頁一段</b>長頁只索引前 16,000 位元組。一頁約超過 900 個不同的來源頁時，平台拒絕發佈</div>
+      <div class="card wb"><b>可讀性</b>段落以程式碼框顯示。文件頁沒有逐句的註腳。註腳只寫來源 id 與頁。AAS 的子模型與元素標題是鍵。GraphRAG 的文件同時是點頁與檔頁，2c 用段落的 <code>mode: skip</code> 略過重複的那一份</div>
+      <div class="card wb"><b>路徑的例外</b>加了雜湊的鍵，在排序更前的相撞鍵出現或消失時會換路徑</div>
+    </div>
+    <div>
+      <ol class="steps">
+        <li class="todo"><b>2b 規模量測</b><span>量測更大的成品的時間、記憶體、發佈的依據數，訂出規模上限</span></li>
+        <li class="todo"><b>2c 改善</b><span>四個提示：<code>parts</code>（哪些 kind 成頁、哪種邊代表「包含」）、表的 <code>embed</code>、段落的 <code>mode</code>、連結文字用標題。<code>search</code> 部件改成帶入來源的段落，一頁多段</span></li>
+        <li class="todo"><b>2d 收尾</b><span>評估淘汰 <code>core.compose.okf</code>：條件是統一版加提示後，在示範資料上產生同等的頁（D183）</span></li>
+        <li class="todo"><b>其他</b><span>在表的紀錄加欄序清單，保留提供者的欄序（D193）</span></li>
+      </ol>
+      <div class="card todo" style="margin-top:.6em"><b>沒有驗證的推算</b>AAS 加上 2c 的提示後，可能從 71 頁減到約 25 頁</div>
+    </div>
+  </div>
+  <p class="lg"><span class="k wb"></span>已知限制　<span class="k ds"></span>還沒做</p>
+  <p class="src">出處：<code>docs/interfaces/generic-okf-compose.md</code> 第 10、11 節，<code>generic-okf.html</code> 第 9、10 節。</p>
+  <aside class="notes">這些限制都已寫在說明文件。最需要注意的是依據數：轉換能控制每一頁直接用到的紀錄數，但看不到更上游。另一件是撤回：規則已照撤回的需求設計，但 MCP 的撤回過濾還沒接上，所以沒有實際測過。2b 到 2d 的編號照說明文件第 11 節。可能被問：什麼時候淘汰專用 OKF Compose？答：2d 收尾時評估。條件是統一版加上 2c 的提示後，能在示範資料上產生同等的頁，目前還沒做。</aside>
+</section>
+
+<!-- ============ 7 Dagster：從介面到底層 ============ -->
+
+<section data-sec="9">
   <h2>Lineage 頁：一個 plugin 是一個 asset，依階段分組，服務型的標成 service</h2>
   <div class="cols s">
     <div>
@@ -1490,7 +1889,7 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
   <aside class="notes">這一節從 Dagster 介面往下走到儲存。Lineage 頁是全貌：四組對應四個階段，箭頭只是畫圖用的上游關係，真正決定要不要執行的是平台的 plan。三個標 service 的 asset 來自 control.services 的註冊。e2e_service.py 預設結束時會移除註冊，所以要用 keep 跑，再重新載入定義，才看得到它們。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="9">
   <h2>分割是「project／處理單位」：Extract 每份文件一格，Compose 整個 project 一格</h2>
   <div class="cols s">
     <div>
@@ -1510,7 +1909,7 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
     <div class="cards">
       <div class="card"><i class="no">1</i><b>三個分割</b>所有 asset 共用一個動態分割 <code>kmp_units</code>。sensor 遇到新的處理單位時加入</div>
       <div class="card"><i class="no">2</i><b>1 格有、2 格缺</b>Compose 的單位是 project，兩個文件格不在平台的 plan 裡，所以一直是 Missing</div>
-      <div class="card"><i class="no">3</i><b>Run</b>這一格由 run <code>7bd4c2e3</code> 產生。第 39、40 張看它</div>
+      <div class="card"><i class="no">3</i><b>Run</b>這一格由 run <code>7bd4c2e3</code> 產生。第 49、50 張看它</div>
       <div class="card hi"><i class="no">4</i><b>metadata</b>平台的 <code>run_unit</code> 回傳的七個值。<code>outputs 103</code> 是提交的紀錄筆數</div>
       <p class="note">分割（partition）：Dagster 把一個 asset 切成多格，每格各自 materialize。materialize：執行一格並記下結果。8 個 asset × 3 格，這次執行了 10 格。</p>
     </div>
@@ -1519,7 +1918,7 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
   <aside class="notes">分割鍵是平台組的：project 名稱加處理單位 id。document 單位是來源版本 v_，project 單位是 p_ 加 project 的 key。lineage 頁的 66% 與 33% 就是這裡的格數：extract 3 格有 2 格，compose 3 格有 1 格。acquire 沒有分割的計算，所以沒有百分比。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="9">
   <h2>Runs 頁：一次示範是 10 次執行，每次只跑一個 asset 的一格</h2>
   <div class="cols s">
     <div>
@@ -1553,7 +1952,7 @@ v_2a21a8d9ff4a.md      10173   <i># sample-02</i></pre>
   <aside class="notes">一次執行就是一個 asset 的一格，所以 2 份文件乘 3 個文件階段的 asset 是 6 次，加上 project 格的 4 個 Compose 是 10 次。正式使用時 kmp_trigger 由 dagster dev 的 daemon 每 30 秒評估，Launched by 會是 sensor。這次沒有用 daemon 跑，所以沒有那個畫面。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="9">
   <h2>一次執行的事件紀錄：STEP_START 到 STEP_SUCCESS 之間，平台送 POST /run 並提交 103 筆</h2>
   <div class="cols">
     <div>
@@ -1588,7 +1987,7 @@ return dg.MaterializeResult(metadata=meta)</pre>
   <aside class="notes">事件表裡只看到 Dagster 的事件。POST /run、驗證、提交都發生在 STEP_START 與 STEP_OUTPUT 之間，Dagster 看不到細節，只拿到 run_unit 的回傳值。metadata 刻意只放名稱、狀態與筆數，不放內容。失敗時 description 只放 check 的 code。stdout 與 stderr 的分頁沒有擷取。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="9">
   <h2>這次執行只寫 PostgreSQL：data project 的 schema 多了 103 筆紀錄與一列執行狀態</h2>
   <div class="cols">
     <div>
@@ -1629,7 +2028,7 @@ core/chunk@0 12 · core/file@0 2</b>        <i># 合計 103</i></pre>
   <aside class="notes">Compose 的執行只把紀錄寫進 data project 的工作區，也就是 PostgreSQL 的 records 與 runs。MinIO 的 sources 是上傳寫的，assets 是 Extract 寫的圖，都不是這次執行。call_cache 的 68 列是發佈時建向量的快取：communities 12、passages 19、OKF search 18、AAS descriptions 19，合計 68。chunks 與 passages 的文字相同，所以用快取。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="9">
   <h2>Dagster 之後：發佈把紀錄寫成部件，MCP 依登記找到部件的位置</h2>
   <div class="cols">
     <div>
@@ -1675,7 +2074,7 @@ core/chunk@0 12 · core/file@0 2</b>        <i># 合計 103</i></pre>
   <aside class="notes">發佈是 Dagster 之外的一步，現在由 Python 呼叫 artifact.publish_parts。它讀 records 的現行紀錄，依部件清單分給部件，各寫進一個位置，再把位置登記到 control 的三張表。MCP 每次查詢先讀登記表，再到位置查。graphrag-demo 的 passages 沒有向量，以 vector 查會回錯誤。這個 project 發佈時有設定 Embedding，所以 passages 也有向量。</aside>
 </section>
 
-<section data-sec="8">
+<section data-sec="9">
   <h2>從介面到底層的對照：每個 Dagster 畫面對到平台的一個概念與一個儲存位置</h2>
   <table class="d big">
     <tr><th>Dagster 介面</th><th>平台的概念</th><th>儲存位置</th><th>這次的實例</th></tr>
@@ -1695,13 +2094,13 @@ core/chunk@0 12 · core/file@0 2</b>        <i># 合計 103</i></pre>
 <i># 介面上按 Reload definitions，就是這一節的畫面</i></pre>
     <p class="note">要自己看時，照 <code>pipeline-provider-quickstart.md</code> 第 1 節的 <code>keep</code> 步驟。<code>KMP_DAGSTER_PROJECTS=graphrag-svc-demo</code>。停掉時 <code>kill</code> 腳本印出的三個 pid，再對每個服務執行 <code>python -m kmp_dagster remove &lt;名稱&gt;</code>。</p>
   </div>
-  <p class="src">最後兩列不在 Dagster 介面上：發佈與 MCP 都在 Dagster 之外。第 44 張起追一次 MCP 查詢到 SQL。</p>
+  <p class="src">最後兩列不在 Dagster 介面上：發佈與 MCP 都在 Dagster 之外。第 54 張起追一次 MCP 查詢到 SQL。</p>
   <aside class="notes">讀介面的順序與儲存的層次一一對應：群組是階段，asset 是 plugin，分割是 project 加單位，run 是一次 run_unit，metadata 是提交的筆數。Dagster 只排程與呈現，紀錄的真本在 data project 的 schema。發佈與查詢不經過 Dagster。下一段從 MCP 的一次查詢往下追到 SQL。</aside>
 </section>
 
-<!-- ============ 7 查詢、對照、限制 ============ -->
+<!-- ============ 8 查詢、對照、限制 ============ -->
 
-<section data-sec="9">
+<section data-sec="10">
   <h2>MCP 收到請求後先讀登記表，把「成品名＋部件名」換成一個位置</h2>
   <div class="cols">
     <div>
@@ -1739,7 +2138,7 @@ formats.select("dp_3591cf44de95_35be22b487", request, hidden=())</pre>
   <aside class="notes">每一次工具呼叫都先做這兩句查詢。沒有給版本時跟 current，給了「名稱@版本」就鎖定。只有一個該型別的部件時 part 可以省略。部件的型別與查法不合時回 isError，文字以 bad_request 開頭。這裡沒有任何權限檢查：MCP server 直接讀登記與儲存，所以只供本機示範。</aside>
 </section>
 
-<section data-sec="9">
+<section data-sec="10">
   <h2>位置確定後平台對 PostgreSQL 下一句 SQL，結果補上成品資訊就是回傳的 envelope</h2>
   <div class="cols n">
     <div>
@@ -1789,7 +2188,7 @@ order by i.rid limit 4 offset 0</pre>
   <aside class="notes">表名與欄名都以位置的實際欄位驗證，值一律以參數帶入。欄加 c_ 前綴，因為欄名可能與 items 的欄同名。hidden 目前固定為空，所以撤回過濾的條件永遠成立。envelope 的 artifact 欄是 mcp_server 補上的：名稱、解析到的版本、部件。</aside>
 </section>
 
-<section data-sec="9">
+<section data-sec="10">
   <h2>三份成品用同樣的四種型別，差在主體與典型的查法</h2>
   <table class="d big">
     <tr><th></th><th>GraphRAG</th><th>OKF</th><th>AAS</th></tr>
@@ -1806,7 +2205,7 @@ order by i.rid limit 4 offset 0</pre>
   <aside class="notes">三份成品來自同樣的 19 筆頁單元。平台不認識 GraphRAG、OKF、AAS 這些名字，也不做樣板：每份成品就是一份部件清單。差別在於 Compose 怎麼把頁單元排成部件，以及取用方先從哪個部件進入。</aside>
 </section>
 
-<section data-sec="10">
+<section data-sec="11">
   <h2>平台這一側：整條路跑得通，但權限、發佈與版本的規則都還沒做</h2>
   <div class="cols">
     <div class="cards">
@@ -1825,7 +2224,7 @@ order by i.rid limit 4 offset 0</pre>
   <aside class="notes">示範證明了這條路走得通：服務、註冊、Dagster、發佈、三個儲存、MCP。但正式取用必須先有 grant 與取用紀錄，撤回過濾要接上 hidden，發佈要有指令與宣告表。服務的身分驗證也要在服務出現在其他主機之前補上。</aside>
 </section>
 
-<section data-sec="10">
+<section data-sec="11">
   <h2>內容這一側：實體與摘要都是規則式，兩種格式還沒有對照官方規格驗證</h2>
   <div class="cols">
     <div class="cards">
@@ -1849,7 +2248,7 @@ order by i.rid limit 4 offset 0</pre>
 <div class="hint">← → 換頁 · N 講者備忘</div>
 <script>
   // 頁碼與段落導覽
-  const SECS = ['全貌', 'Pipeline', '型別', '開發', 'GraphRAG', 'OKF', 'AAS', 'RAG', 'Dagster', '查詢與對照', '限制'];
+  const SECS = ['全貌', 'Pipeline', '型別', '開發', 'GraphRAG', 'OKF', 'AAS', 'RAG', '統一 OKF', 'Dagster', '查詢與對照', '限制'];
   const slides = [...document.querySelectorAll('section')];
   // 每個段落的第一張，導覽列連到這裡
   const first = SECS.map((_, k) => slides.findIndex(s => s.dataset.sec == k) + 1);

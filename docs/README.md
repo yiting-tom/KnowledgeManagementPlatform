@@ -37,7 +37,7 @@
 8. `openspec/changes/` 中進行中的變更。
 9. [testing/testing-strategy.md](testing/testing-strategy.md)、[pipeline/extract.md](pipeline/extract.md)、[operations/runbook-ocr.md](operations/runbook-ocr.md)。
 
-**主管**：下表的三份投影片。
+**主管**：下表給主管的四份投影片。
 
 ## 投影片
 
@@ -48,7 +48,8 @@
 | `slides-pipeline.html` | 主管、pipeline 提供者 | Pipeline 與 plugin、落地到 Dagster |
 | `slides-extract.html` | 主管 | Extract 階段 |
 | `slides-artifact.html` | 主管 | 成品管理系統：部件與型別、GraphRAG 例子、請主管決定的事 |
-| `slides-developer.html` | 平台開發者 | pipeline 怎麼開發、資料實際怎麼存 |
+| `slides-developer.html` | 平台開發者 | pipeline 怎麼開發、資料實際怎麼存。第 37–46 張是統一 OKF Compose |
+| `slides-okf-conversion.html` | 主管、組長、同事 | 任何成品怎麼轉成統一的 OKF：四條規則、四個保證、結果與限制 |
 | `archive/slides-2026-12-06-overview.html` | — | 歷史紀錄：2026-12-06 的全平台規劃簡報（原 `slides.html`） |
 
 `slides-artifact.html` 的 pptx 版不放在 repo。需要時從 html 轉出。
