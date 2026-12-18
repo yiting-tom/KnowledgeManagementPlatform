@@ -232,7 +232,7 @@ python -m kmp_service ./teamdemo_extract_ocr_alt --port 8080
     "payload": {"origin": "native", "asset": "assets/9f86d081884c7d65", "media_type": "image/png", "alt": ""},
     "lineage": {
       "support": [{"id": "v_0a1b2c3d", "rev": 1, "locator": {"page": 3, "kind": "slide", "region": [0.10, 0.20, 0.60, 0.50]}}],
-      "inputs": ["v_0a1b2c3d"],
+      "inputs_fp": "3b1f…",
       "locators": [{"source": "v_0a1b2c3d", "page": 3, "kind": "slide", "region": [0.10, 0.20, 0.60, 0.50]}]
     },
     "acl": {"project": "dp_demo", "classification": "C"},
@@ -269,7 +269,7 @@ python -m kmp_service ./teamdemo_extract_ocr_alt --port 8080
 }
 ```
 
-輸出的 `id`、`acl`（含 `classification`）、`lineage.inputs`、`lineage.locators`、`version` 由平台在收到回應後計算並填寫，服務無法設定。
+輸出的 `id`、`acl`（含 `classification`）、`lineage.inputs_fp`、`lineage.locators`、`version` 由平台在收到回應後計算並填寫，服務無法設定。
 
 ---
 

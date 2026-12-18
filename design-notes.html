@@ -26,7 +26,7 @@
 <body>
 
 <h1>知識管理平台 設計紀錄</h1>
-<p class="meta">最後更新 2026-12-10 ・
+<p class="meta">最後更新 2026-12-18 ・
   <span class="tag ok">已確認</span>需求方給定或同意
   <span class="tag prop">提案</span>待確認的設計建議
   <span class="tag open">未決</span>待回答
@@ -92,7 +92,7 @@
   <tr><td><a href="#D177">D177</a></td><td>平台是否處理機密等級（範圍變更）</td><td>已確認</td><td></td></tr>
 </table>
 </details>
-<details><summary><b>Pipeline 與共用契約</b>（26 筆）</summary>
+<details><summary><b>Pipeline 與共用契約</b>（27 筆）</summary>
 <table>
   <tr><th>#</th><th>議題</th><th>狀態</th><th>被取代或受影響</th></tr>
   <tr><td><a href="#D19">D19</a></td><td>Pipeline 階段定義</td><td>已確認</td><td></td></tr>
@@ -116,11 +116,12 @@
   <tr><td><a href="#D84">D84</a></td><td>Spec 變更時既有資料的處理</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D85">D85</a></td><td>Spec 各部分的穩定度</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D86">D86</a></td><td>第三方程式碼與平台的關係</td><td>已確認</td><td>受 D173、D176 影響</td></tr>
-  <tr><td><a href="#D87">D87</a></td><td>Lineage 的實際輸入集合由誰記錄</td><td>已確認</td><td>被 D177 部分取代</td></tr>
+  <tr><td><a href="#D87">D87</a></td><td>Lineage 的實際輸入集合由誰記錄</td><td>已確認</td><td>被 D177 部分取代；受 D195 影響（存法）</td></tr>
   <tr><td><a href="#D98">D98</a></td><td>id 的格式（細化 D36）</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D99">D99</a></td><td>指紋是否列入共用契約（修訂 D24）</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D100">D100</a></td><td>內容不變量的檢查範圍</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D111">D111</a></td><td>實作測試框架時發現的七處 A1 缺口</td><td>已確認</td><td>被 D177 部分取代</td></tr>
+  <tr><td><a href="#D195">D195</a></td><td>實際輸入集合（<code>lineage.inputs</code>）的存法</td><td>已確認</td><td></td></tr>
 </table>
 </details>
 <details><summary><b>Extract 與 Densify</b>（39 筆）</summary>
@@ -179,7 +180,7 @@
   <tr><td><a href="#D146">D146</a></td><td>review-before-publish 提案中由設計者決定的事項</td><td>提案</td><td></td></tr>
 </table>
 </details>
-<details><summary><b>成品（Compose 與發佈）</b>（29 筆）</summary>
+<details><summary><b>成品（Compose 與發佈）</b>（30 筆）</summary>
 <table>
   <tr><th>#</th><th>議題</th><th>狀態</th><th>被取代或受影響</th></tr>
   <tr><td><a href="#D46">D46</a></td><td>Compose 的範圍</td><td>已確認</td><td></td></tr>
@@ -211,6 +212,7 @@
   <tr><td><a href="#D192">D192</a></td><td>段落（retrieval）的轉換</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D193">D193</a></td><td>輸出的順序</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D194">D194</a></td><td>檢索索引一筆的 <code>meta</code> 超過 Milvus 上限</td><td>已確認</td><td></td></tr>
+  <tr><td><a href="#D196">D196</a></td><td>發佈時沿 <code>support</code> 讀上游的方式</td><td>已確認</td><td></td></tr>
 </table>
 </details>
 <details><summary><b>Access layer 與取用</b>（15 筆）</summary>
@@ -633,7 +635,8 @@
 type      payload schema 與其版本
 payload
 lineage   { support: [{ id, version, locator? }], inputs: [id] }   // inputs = 實際輸入集合
-acl       { project, classification }                              // 2026-12-09 D177：只有 project 用於存取；classification 不再依 inputs 取最高，見 3.1 推論
+                                                                   // 2026-12-18 D195：紀錄改帶 inputs_fp（清單的雜湊），清單存在 project 的 input_sets 表
+acl      { project, classification }                              // 2026-12-09 D177：只有 project 用於存取；classification 不再依 inputs 取最高，見 3.1 推論
 version   { rev, producer: { plugin, plugin_version, model? } }
 state     active | stale | tombstoned                              // 審核不在此，為疊加層（第 4 節）</pre>
 <ul>
@@ -1305,7 +1308,7 @@ response = g(artifacts, caller, time, request)    動態、per-request</pre>
   <tr id="D84"><td>D84</td><td>Spec 變更時既有資料的處理</td><td>(a) 一律由來源重新推導 (b) 讀取端永久相容所有舊版 (c) 依可否重現區分：可重現者重新推導；不可重現者（審核疊加層、已被審核或引用的生成內容及其 id）須隨 spec 變更提案附 migration</td><td>(c)</td><td>Pipeline 可重建，但 LLM 重跑的輸出與 id 會變，人工審核即失效；故 SoR 的實質範圍是「不可重現的部分」。Breaking change 未附 migration 與更新後的 conformance suite 者不受理。</td><td><span class="tag ok">已確認</span></td></tr>
   <tr id="D85"><td>D85</td><td>Spec 各部分的穩定度</td><td>(a) 全部同一標準 (b) 分級：stable（僅 additive 變更；breaking 須新 major 並有棄用期）、beta、alpha（可隨時變更）</td><td>(b)</td><td>共用契約與 id 規則自第一版即為 stable（one-way door）；Cluster、Synthesize 的 payload schema 等尚在探索的部分先列 alpha，避免過早凍結。</td><td><span class="tag ok">已確認</span></td></tr>
   <tr id="D86"><td>D86</td><td>第三方程式碼與平台的關係</td><td>(a) Plugin 與 agent 各有一套 SDK，可直接使用儲存、model、網路 (b) 同一種形態：框架呼叫第三方程式碼並傳入 context；所有副作用只能經 context 提供的 handle（輸入、輸出、model gateway、儲存、通道）</td><td>(b)</td><td>D74（plugin 隔離）與 D66（template 掌握邊界）是同一原則的兩個實例；統一後契約的強制點只有一處，即 handle。代價是第三方無法使用 handle 未提供的能力，須經 spec 變更流程新增。</td><td><span class="tag ok">已確認</span>；2026-12-09 受 D173、D176 影響（agent 劃出範圍、plugin 隔離拿掉後，handle 對內建 plugin 是平台團隊審核下的約定，不由環境強制；model 與 OCR 經 gateway 仍是 <code>ctx</code> 的行為）</td></tr>
-  <tr id="D87"><td>D87</td><td>Lineage 的實際輸入集合由誰記錄</td><td>(a) Plugin 自行回報 (b) 框架記錄：框架知道交給 plugin 哪些輸入、plugin 經 gateway 送出哪些內容</td><td>(b)</td><td>D38 以 inputs 計算 classification 與撤回範圍；自行回報可能遺漏或低報。(b) 是 D86 的直接好處。Plugin 仍自行宣告 support（主張引用的依據）。</td><td><span class="tag ok">已確認</span><br><b>2026-12-09 被 D177 部分取代</b>：框架記錄 inputs 仍有效，用途剩撤回範圍；「以 inputs 計算 classification」取消。</td></tr>
+  <tr id="D87"><td>D87</td><td>Lineage 的實際輸入集合由誰記錄</td><td>(a) Plugin 自行回報 (b) 框架記錄：框架知道交給 plugin 哪些輸入、plugin 經 gateway 送出哪些內容</td><td>(b)</td><td>D38 以 inputs 計算 classification 與撤回範圍；自行回報可能遺漏或低報。(b) 是 D86 的直接好處。Plugin 仍自行宣告 support（主張引用的依據）。</td><td><span class="tag ok">已確認</span><br><b>2026-12-09 被 D177 部分取代</b>：框架記錄 inputs 仍有效，用途剩撤回範圍；「以 inputs 計算 classification」取消。<br><b>2026-12-18 後續（D195）</b>：記錄的內容與用途不變，存法改為一次執行存一份清單，紀錄只帶清單的雜湊 <code>lineage.inputs_fp</code>。</td></tr>
   <tr id="D88"><td>D88</td><td>Access layer 回應的形態</td><td>(a) 各 binding 各自定義回傳格式 (b) 統一的 envelope：每個項目帶內容、artifact 與版本、item id、classification、來源 project、審核狀態、locator；REST、MCP、A2A 只是傳輸方式不同</td><td>(b)</td><td>Agent template 的標籤傳遞、citation、memory 的撤回都依賴這些欄位；binding 之間不一致即無法由 template 統一處理。屬 one-way door。</td><td><span class="tag ok">已確認</span><br><b>2026-12-09 被 D177 部分取代</b>：統一 envelope 仍有效；其中 <code>classification</code> 欄位暫定保留為資料負責人自填的標籤、平台不解讀（解讀，待確認；另一選項是移除）。實作現況：程式仍計算，待後續移除或改為純標籤。<br><b>2026-12-10 被 D178 部分取代</b>：統一 envelope 仍有效；<code>artifact</code> 欄加部件名（additive，草案見 <code>docs/artifact/composite-artifact-impact.md</code>）。</td></tr>
   <tr id="D89"><td>D89</td><td>Agent 輸出的 classification 如何決定</td><td>(a) 由 team 的程式或 LLM 判斷 (b) Run-level taint：該次執行讀過的所有項目之最高 classification，由 template 自動加註 (c) 逐句追蹤每個主張的來源</td><td>(b)</td><td>(a) 可能低標；(c) 對 LLM 生成內容不可靠。(b) 只會高標不會低標，降級須走人工降級流程。出處（citation）則由輸出明確引用 item id，與 classification 分開處理。</td><td><span class="tag ok">已確認</span>；2026-12-09 受 D173 影響（改由另一個團隊開發，不在本平台範圍）<br><b>2026-12-09 被 D177 取代</b>：run-level taint 決定輸出等級取消（本來已因 D173 不在本平台範圍）。</td></tr>
   <tr id="D90"><td>D90</td><td>Skeleton 中真實實作與暫代的劃分</td><td>(a) 全部以最簡方式暫代，之後替換 (b) 全部做到可上線 (c) One-way door 總表的八項為真實實作；其餘（簽核系統整合、HR 同步、catalog 與審核的介面、配額、監控、多種格式）以暫代做法或僅提供 API</td><td>(c)</td><td>Skeleton 要驗證的是接合點與難以回頭的結構；(a) 驗證不到，(b) 把可回頭的部分過早做完。</td><td><span class="tag ok">已確認</span></td></tr>
@@ -1427,6 +1430,8 @@ response = g(artifacts, caller, time, request)    動態、per-request</pre>
   <tr id="D192"><td>D192</td><td>段落（retrieval）的轉換</td><td>(a) 不轉換（第一階段）。(b) 一律一段一頁。(c) 三種情況，只看結構。</td><td>(c)</td><td>段落常是某個點的說明，併進去最好讀。不能併入時仍要有確定的去處。三種情況：<ol><li>只指到 1 個目標，且目標有自己一頁（圖的非葉子點，或包成概念頁的文件）→ 併進目標頁的「## 段落」一節。</li><li>有鍵，但指到多個目標、沒有目標、或目標沒有可併入的頁（表的列、被併入的葉子、附件、原樣帶入的頁、不存在的鍵）→ 自己一頁 <code>&lt;部件&gt;/&lt;鍵&gt;.md</code>，<code>type</code> 預設 <code>passage</code>，連到各目標。</li><li>沒有鍵 → 依來源分組：一份來源一頁 <code>&lt;部件&gt;/_sources/&lt;來源&gt;.md</code>，依頁碼排序。沒有來源位置的放 <code>&lt;部件&gt;/_sources/_none.md</code>。</li></ol>併入不設數量上限，但受 D191 的內文前段規則限制。標題沿用檔案的規則：開頭的 <code># 標題</code>，否則用鍵。根目錄的 <code>x-kmp-skipped</code> 不再列 retrieval。說明：依 D182，被參照的點不是葉子，所以「目標是會被併入的葉子」實際不會發生，規則仍保留。原樣帶入的頁不改內容，所以不能併入。第一階段的路徑不變，因為 D182 的「參照」本來就計入 retrieval 部件。OKF 成品的 <code>search</code> 部件這一段維持一頁一段。文字 JSON 編碼後最多 16,000 位元組（<code>SEARCH_MAX</code>）。原因：平台把整個 payload、全部上游紀錄與來源位置存進檢索索引的 <code>meta</code> 欄位，Milvus 限制它最多 65,536 位元組。2026-12-17 在平台上發佈大的成品時，一張表頁的 <code>meta</code> 是 67,565 位元組，發佈失敗，所以改小。2026-12-18：D194 把上游清單移出 <code>meta</code>。<code>SEARCH_MAX</code> 保留，理由改為留空間給來源位置。2c 改成帶入來源的段落。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-17 同意）</td></tr>
   <tr id="D193"><td>D193</td><td>輸出的順序</td><td>(a) 依輸入的順序。(b) 所有輸出明確排序，不依賴輸入順序或 dict 的鍵順序。</td><td>(b)</td><td>平台把紀錄存成 PostgreSQL <code>jsonb</code>。<code>jsonb</code> 不保留鍵的順序：讀回時先依長度、再依位元組排序。2026-12-17 在平台上確認：<code>{"value_type", "b", "asset", "aa"}</code> 讀回是 <code>b、aa、asset、value_type</code>。所以第一階段的表頁，欄序在平台上與在記憶體中不同（第一階段文件 7.2 節記下的現象）。規則：<ul><li>表頁的欄、props 的列：先依 UTF-8 長度，再依位元組。與 <code>jsonb</code> 讀回時相同，在記憶體中也一樣。</li><li>表的列：依鍵，再依紀錄 id。邊：依種類、目標、紀錄 id。沒有鍵的段落：依頁碼，再依紀錄 id。<code>support</code> 與 <code>sources</code>：依紀錄 id。</li><li>頁與檔：依路徑。路徑的分配只由身分的集合決定（D189）。</li></ul>代價：表頁的欄序不是提供者寫的順序。例如 <code>n</code> 排在 <code>asset</code> 之前。「在表的紀錄加欄位順序清單，以保留原始順序」另開一輪，這次不做。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-17 同意）</td></tr>
   <tr id="D194"><td>D194</td><td>檢索索引一筆的 <code>meta</code> 超過 Milvus 上限</td><td>(a) 平台不把整份上游清單放進 Milvus 的 <code>meta</code>。(b) 壓縮或限制上游清單。(c) 不改，只發警告。</td><td>(a)。上游清單改存在同名的 PostgreSQL schema</td><td>Milvus 的 JSON 欄位最多 65,536 位元組。<code>meta</code> 原本裝 envelope 與整份 lineage。一筆的上游紀錄多時，整份發佈失敗。2026-12-18 重現：一筆有 2,000 筆上游紀錄與 2,000 個來源，<code>meta</code> 是 226,231 位元組，Milvus 拒絕整次寫入。(b) 只把上限往後推，限制清單也會讓 <code>trace</code> 追不全。(c) 不解決發佈失敗。誰讀這份清單：只有 <code>trace</code>。撤回過濾與 <code>erase</code> 只用 <code>lineage_ids</code> 欄。<code>search</code>、<code>get</code>、<code>describe</code> 只讀 envelope。<code>trace</code> 不改從紀錄儲存重算：它要回發佈當下的 lineage（D109），紀錄之後可能換版。實作：<ul><li><code>formats.write("retrieval", …)</code> 另建同名的 PostgreSQL schema（註解 <code>kmp:retrieval</code>），表 <code>lineage(rid, lineage, lineage_ids)</code>。這與 rdb、graph 的 <code>items</code> 表同樣的存法。</li><li>PostgreSQL 的寫入與 Milvus 的寫入在同一個交易中。任一邊失敗時，兩邊都不留下。</li><li><code>meta</code> 只留 envelope。</li><li><code>trace</code> 經 <code>formats.lineage</code> 讀：Milvus 有這筆時才讀旁表。舊的 collection 的 <code>meta</code> 有 lineage，照舊讀。既有的 collection 不遷移。</li><li><code>erase</code> 同時刪旁表的列。<code>drop</code> 同時刪旁表的 schema。</li></ul>envelope 的評估：envelope 含整個 payload 與 <code>locators</code>。<code>locators</code> 依（來源, 頁）去重，隨不同的頁數增加，不隨上游筆數增加。上面的重現案例有 2,000 個不同的來源，envelope 是 64,151 位元組，仍在上限內。所以 envelope 不移出，改在寫入前檢查。仍存在的上限，寫入前由平台擋下。錯誤說出哪一筆、哪個上限、實際大小，且不留下位置：<ul><li><code>meta</code>（整個 payload 與 <code>locators</code>）最多 65,536 位元組（<code>META_MAX</code>）。</li><li><code>lineage_ids</code> 最多 4,096 個（<code>LINEAGE_MAX</code>，不變）。</li><li><code>rid</code>、<code>key</code>、<code>lineage_ids</code> 的每個元素最多 512 位元組。之前這三項也由 Milvus 拒絕。</li></ul>檢索文字只索引前 60,000 位元組（<code>TEXT_LIMIT</code>，不變）。通用 OKF Compose 的 <code>SEARCH_MAX</code>（16,000 位元組，D192）保留，理由改為留空間給 <code>locators</code>。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-18 同意 (a)）</td></tr>
+  <tr id="D195"><td>D195</td><td>實際輸入集合（<code>lineage.inputs</code>）的存法</td><td>(a) 維持：每筆紀錄帶這次全部輸入的 id 清單。(b) 刪掉 <code>inputs</code>。(c) 只記 <code>support</code> 指到的輸入。(d) 清單一次執行只存一份，紀錄只帶清單的雜湊。</td><td>(d)。清單存在 project 的表 <code>input_sets(fp, ids)</code>，紀錄的 <code>lineage</code> 只帶 <code>inputs_fp</code></td><td>(a) 的資料量隨「輸入數 × 輸出數」增加。2026-12-18 量測：大的合成成品有 20,352 個輸入、40,504 筆輸出，每筆紀錄的清單約 293 KB，合計約 11.87 GB。不含清單時合計約 40 MB。graphrag-demo 的通用 OKF 紀錄中，清單佔紀錄文字的 91%。轉換與發佈的時間大多花在寫與讀這些清單。(b) 違反 D38、D87：框架要記錄實際輸入集合，用途是撤回範圍（D177 之後）。(c) 改變意義：讀到但沒有引用的輸入不再記錄。(d) 不改意義：<code>storage.input_ids</code> 讀回同一份清單，順序也相同。雜湊含順序，所以「重跑時是否沿用舊紀錄」的判斷與修改前相同，輸入集合改變時仍產生新的 rev。實作：<ul><li><code>inputs_fp</code> 是 <code>pipeline.sha(*ids)</code>。清單與紀錄在同一個交易內寫入（<code>storage.commit</code> 的 <code>input_set</code>）。同一次執行的輸出共用一列。同一份清單已存在時不重寫。</li><li>既有的 project 沒有這張表時，<code>control.init</code> 補建（<code>storage.UPGRADE</code>）。這與 control 的表補欄位用同樣的 <code>if not exists</code> 做法。</li><li>舊紀錄（帶 <code>inputs</code> 清單）不遷移。讀取時兩種都接受。重跑時框架先把舊清單換成雜湊再比較：輸入集合沒變時舊紀錄原樣保留，變了時寫入新的 rev，新的 rev 只帶雜湊。所以重跑一個舊 project 時，只有輸入集合變了的紀錄產生新的 rev，與修改前相同。另一個做法是一律換成新的形狀，但那樣每筆都會換 rev，下游的輸入指紋全部改變，整條 pipeline 重跑、成品要重新發佈。這比較出乎意料，所以不採用。</li><li>來源版本的 <code>lineage.inputs</code> 維持空清單。</li><li>一起做的小修正（輸出不變）：<code>_execute</code> 一次讀全部舊紀錄（<code>storage.latest</code>），不逐筆讀。<code>storage.commit</code> 一次送出全部列（<code>executemany</code>），不逐筆往返。</li></ul>受影響的介面：服務型 plugin 收到的 <code>inputs</code>、<code>prev</code> 紀錄帶 <code>inputs_fp</code>，不帶清單。SDK 的 <code>RecordLineage</code> 兩個欄位都是選填。修改前後的數字見 <code>docs/experiments/okf-conversion.md</code>。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-18 同意修法）。舊紀錄的處理是實作者的選擇，<span class="tag open">待需求方確認</span></td></tr>
+  <tr id="D196"><td>D196</td><td>發佈時沿 <code>support</code> 讀上游的方式</td><td>(a) 維持：每筆 item 沿 <code>support</code> 逐筆讀上游，不快取。(b) 一次發佈內快取：同一個 id 只讀一次。(c) 跨發佈的全域快取。(d) 一次查詢讀出全部上游的精簡欄位。</td><td>(b)。另外依部件的 composer 讀紀錄，不讀其他 Compose 的紀錄</td><td>(a) 重複讀很多次。graphrag-demo 的兩份 OKF 成品發佈一次呼叫 <code>storage.get</code> 150,966 次，只有 681 個不同的 id。原因：<code>item</code> 對每筆走兩次上游，各筆的上游又高度重疊。(c) 違反 D109：發佈要帶發佈當下的 lineage，紀錄換版後全域快取會給出舊的內容。(d) 改動較大，留作升級路徑。(b) 的快取只活在一次 <code>publish_parts</code> 之內（<code>artifact._cached</code>），結果與逐筆讀逐位元組相同。<code>item</code> 每筆只走一次上游，同時得到 lineage 與 <code>retained</code>。<code>item</code> 的其他呼叫者不傳快取，行為不變。依 composer 讀紀錄：<code>publish_parts</code> 只讀部件用到的 Compose 的現行紀錄（<code>storage.records(…, plugin=)</code>），順序與修改前相同，因為選紀錄本來就依 composer 篩選。不改的事：<code>_upstream</code> 取每個 id 的最新 rev，不是 <code>support</code> 寫的 rev。這是否正確另案請需求方確認。修改前後的數字見 <code>docs/experiments/okf-conversion.md</code>。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-18 同意修法）</td></tr>
 </table>
 
 <h2 id="s12">12. 未決事項 <span class="tag open">未決</span></h2>

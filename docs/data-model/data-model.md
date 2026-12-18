@@ -13,8 +13,8 @@
 | PostgreSQL schema | `control` | 使用者、兩種 project、成員、grant、audit、gateway 紀錄、project 設定、artifact 與版本、部件版本、服務註冊表。不含知識內容 | 全平台一個 | `control.py` 的 `DDL` |
 | PostgreSQL schema | `dp_<key>` | 該 project 的 record、執行紀錄、gateway 的呼叫快取 | 每個資料管理 project 一個 | `storage.create_project` |
 | MinIO bucket | `dp-<key>` | 來源副本與 asset 的位元組 | 每個資料管理 project 一個 | `storage.create_project` |
-| Milvus collection | `dp_<key>_<雜湊前 10 碼>` | 一個 artifact version 的 chunk、索引、envelope 與 lineage | `<project>/chunks` 每個版本一個 | `artifact.publish` |
-| 四種型別的部件位置 | 檢索索引：Milvus collection `dp_<key>_<h>`；表格、關係圖：PostgreSQL schema `dp_<key>_<h>`；檔案目錄：MinIO 前綴 `dp-<key>/artifacts/<h>/` | 一個部件版本的資料與必備欄位（第 10 節） | 每個部件版本一個；`<h>` 為 `sha1(<成品名>@<版本>/<部件名>)` 前 10 碼 | `artifact.publish_parts`、`formats.write` |
+| Milvus collection | `dp_<key>_<雜湊前 10 碼>` | 一個 artifact version 的 chunk、索引、envelope。lineage 存在同名的 PostgreSQL schema（D194） | `<project>/chunks` 每個版本一個 | `artifact.publish` |
+| 四種型別的部件位置 | 檢索索引：Milvus collection `dp_<key>_<h>`，lineage 在同名的 PostgreSQL schema（D194）；表格、關係圖：PostgreSQL schema `dp_<key>_<h>`；檔案目錄：MinIO 前綴 `dp-<key>/artifacts/<h>/` | 一個部件版本的資料與必備欄位（第 10 節） | 每個部件版本一個；`<h>` 為 `sha1(<成品名>@<版本>/<部件名>)` 前 10 碼 | `artifact.publish_parts`、`formats.write` |
 
 `<key>` 是資料管理 project 名稱的 `sha1` 前 12 碼，只含十六進位字元，所以可以直接組進 schema、bucket、collection 的名稱（`control.create_data_project`）。這對應 A1 1.4 第 1 點「不同 project 的 record 不得共存於同一個儲存位置」與 D73、D106。
 
@@ -30,7 +30,8 @@ Pipeline 每一層的每一筆輸出都是一筆 record，結構相同（A1 第 
 | `type` | `<namespace>/<name>@<major>`，例如 `core/node.text@0` | Plugin（`Draft.type`） | A1 第 2 節 |
 | `payload` | 依 type 的內容，見第 3 節 | Plugin（`Draft.payload`） | A1 第 2 節；`kmp.types` |
 | `lineage.support` | 本筆內容的依據：`[{id, rev, locator?, within?}]` | Plugin（`Draft.support`），框架移除不在輸入中的引用 | A1 1.3、3.1 |
-| `lineage.inputs` | 這次實際交給 plugin 的全部輸入的 id | 框架 | A1 第 1 節，D38、D87 |
+| `lineage.inputs_fp` | 實際輸入集合的雜湊：這次交給 plugin 的全部輸入的 id 清單（依交給 plugin 的順序）算出 `sha256`。清單本身存在 project 的 `input_sets` 表，同一次執行的輸出共用一列（第 4 節）。讀取用 `storage.input_ids` | 框架 | A1 第 1 節，D38、D87、D195 |
+| `lineage.inputs` | D195 之前的紀錄直接帶整份 id 清單。這種紀錄不遷移，`storage.input_ids` 照樣讀得到。來源版本的這一欄是空清單 | 框架 | D195 |
 | `lineage.locators` | 沿 support 走到來源版本所得的位置，各帶 `source`（來源版本 id） | 框架 | A1 1.3，D135；`pipeline._locators` |
 | `acl.project` | 所屬資料管理 project 的名稱，終身不變 | 框架 | A1 1.4，D20 |
 | `acl.classification` | 原為機密等級；D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）之後暫定為 pipeline 提供者自填的標籤，平台不解讀（待確認）。程式現況見第 8 節 | 框架（來源版本由上傳者標註） | A1 1.4 |
@@ -73,11 +74,13 @@ Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都�
 
 （`kmp.contract.Locator`；A1 1.3）
 
-`lineage.locators` 由框架在提交時計算：直接指向來源的 support 取它的 locator，其餘取上游 record 已算好的 `locators`；同一來源、同一容器有多個不同區域時只留到容器；帶 `within` 時以它的值取代並去掉 `grid`（`pipeline._locators`）。`lineage.locators` 與 `inputs` 不計入 id 與指紋。
+`lineage.locators` 由框架在提交時計算：直接指向來源的 support 取它的 locator，其餘取上游 record 已算好的 `locators`；同一來源、同一容器有多個不同區域時只留到容器；帶 `within` 時以它的值取代並去掉 `grid`（`pipeline._locators`）。`lineage.locators` 與 `inputs_fp`（舊紀錄為 `inputs`）不計入 id 與指紋。
 
 ### 2.4 rev 與重跑
 
-同一個 id 再次產生時：`lineage`、`acl`、`producer` 都相同就原樣保留舊的那一筆；任一不同就寫入新的 rev，`payload` 不變（`pipeline._execute`；A1 1.5 第 2 點）。舊 rev 留在表中。
+同一個 id 再次產生時：`lineage`、`acl`、`producer` 都相同就原樣保留舊的那一筆；任一不同就寫入新的 rev，`payload` 不變（`pipeline._execute`；A1 1.5 第 2 點）。舊 rev 留在表中。輸入集合改變時 `inputs_fp` 改變，所以寫入新的 rev。
+
+舊紀錄的 `lineage` 帶整份 `inputs` 清單（D195 之前）。比較時框架先把它換成雜湊。輸入集合沒變時，舊紀錄原樣保留，不改寫成新的形狀。輸入集合變了時，寫入新的 rev，新的 rev 只帶 `inputs_fp`。所以重跑一個舊 project 時，只有輸入集合變了的紀錄產生新的 rev，與 D195 之前相同（D195）。
 
 ## 3. Payload 的類型
 
@@ -153,8 +156,9 @@ Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都�
 | `records` | `seq`（遞增序號）、`id`、`rev`、`stage`、`plugin`、`unit`、`live`、`doc`（整筆 record 的 JSON）；主鍵 `(id, rev)` | 所有階段的 record，包含舊 rev。`live` 表示「現行輸出」：提交時先把該（plugin, 處理單位）的全部列設為非現行，再把這次的輸出設為現行。讀取依 `seq`，也就是提交的順序 |
 | `runs` | `plugin`、`unit`、`stage`、`input_fp`、`status`（`ok`、`failed`）、`checks`（JSON 陣列）、`at`；主鍵 `(plugin, unit)` | 每個（plugin, 處理單位）最近一次執行的輸入指紋、狀態與檢查結果 |
 | `call_cache` | `key`、`response`、`at` | Gateway 的呼叫結果，見 6.3 |
+| `input_sets` | `fp`（主鍵，等於紀錄的 `lineage.inputs_fp`）、`ids`（輸入 id 的 JSON 陣列） | 實際輸入集合（D87）。一次執行寫一列，與該次的紀錄在同一個交易內提交。同一份清單已存在時不重寫（D195） |
 
-（`storage.create_project`、`storage.commit`）
+（`storage.create_project`、`storage.commit`。既有的 project 沒有 `input_sets` 時，`control.init` 補建：`storage.UPGRADE`）
 
 一個（plugin, 處理單位）的輸出、執行狀態與檢查結果在同一個交易內提交（`storage.commit`；A1 5.4 第 3 點）。被 project 設定關閉的選用 plugin，既有輸出全部設為非現行，執行紀錄刪除（`storage.retire`）。
 
@@ -290,7 +294,17 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `sparse` | BM25 稀疏向量，由 `text` 計算 |
 | `dense` | 選填。有 embedding 服務時的稠密向量（D127） |
 | `meta.envelope` | A1 7.1 的 envelope，不含 `artifact`（查詢時才補上 `{name, version}`）。`review` 固定為 `auto-passed`；`retained` 由平台沿 support 收集上游的 `retained_as`（D136） |
-| `meta.lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，不含上游的 payload（A1 6 第 4 點，D109）。`trace` 只讀這一份 |
+| `meta.lineage` | D194 之前建的 collection 才有。D194 之後 `meta` 只放 envelope，lineage 存在下表的旁表 |
+
+同名的 PostgreSQL schema `dp_<key>_<h>`（D194，`formats.write`）的表 `lineage`：
+
+| 欄位 | 內容 |
+|---|---|
+| `rid` | 主鍵，等於 entity 的 `id` |
+| `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，不含上游的 payload（A1 6 第 4 點，D109）。`trace` 只讀這一份（`formats.lineage`，舊的 collection 照舊讀 `meta.lineage`） |
+| `lineage_ids` | 與 entity 的 `lineage_ids` 相同 |
+
+旁表與 Milvus 的寫入在同一個交易內。任一邊失敗時，兩邊都不留下。
 
 Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動 `artifacts.current`。查詢以 `name` 跟隨 `current`，或以 `name@version` 鎖定（`artifact.resolve`）。
 
@@ -304,7 +318,7 @@ Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動
 
 | 頁 | 內容 | 圖檔 |
 |---|---|---|
-| 1 總覽 | 25 個實體、37 條關係，只列名稱 | [`er-1-overview.png`](er/er-1-overview.png) |
+| 1 總覽 | 27 個實體、40 條關係，只列名稱 | [`er-1-overview.png`](er/er-1-overview.png) |
 | 2 資料管理 project 內 | schema `dp_<key>` 與 bucket `dp-<key>` | [`er-2-data-project.png`](er/er-2-data-project.png) |
 | 3 Control plane | schema `control` | [`er-3-control-plane.png`](er/er-3-control-plane.png) |
 | 4 Artifact 的部件型別 | 每個部件版本的位置（D178：artifact 是部件的組合） | [`er-4-artifact-formats.png`](er/er-4-artifact-formats.png) |
@@ -322,6 +336,8 @@ Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動
 - 現行程式的 `artifact_versions.collection` → Milvus entity 照實畫成已實作的關係；新模型下它改由部件版本表的 `location` 指到（提案），兩條都畫。
 - 部件間的引用（提案的 `refs: [{part, key}]`）指向同一個 artifact 中另一個部件的鍵，目標可以是四種型別中的任一種，只在第 4 頁的圖說中說明，不畫線。
 - `lineage_ids`（提案）含 `rid`、全部上游 record id 與來源版本 id，是多對多的引用，只在圖說中說明，不畫線。
+- `records` 對 `input_sets` 是零或一筆：D195 之前的 record 直接帶 `inputs` 清單，沒有 `inputs_fp`（D195）。
+- Milvus entity 對 lineage 旁表是零或一筆：D194 之前建的 collection 沒有旁表（D194）。
 
 下列 Mermaid 與 drawio 出自同一份定義，實體與關係相同；Mermaid 只有實線與虛線兩種，以 `..`（虛線）表示尚未實作的關係（已確認或提案），實體名稱帶「（已確認、未實作）」或「（提案）」，欄位說明前加同樣的字樣。
 
@@ -339,13 +355,16 @@ erDiagram
     ARTIFACT |o--|| ARTIFACT_VERSION : "current"
     ARTIFACT_VERSION ||--o{ PUBLISHED_ITEM : "collection（現行程式）"
     PUBLISHED_ITEM }o--|{ RECORD : "id = chunk 的 id"
-    RECORD }o--o{ RECORD : "lineage.support、inputs"
+    RECORD }o--o{ RECORD : "lineage.support、inputs_fp（經 input_sets）"
     RECORD }o--o| BLOB : "payload.blob、asset"
     RUN |o--o{ RECORD : "plugin、unit"
     ACCESS_PROJECT ||--o{ MEMBER : "members.access_project"
     ACCESS_PROJECT ||--o{ GRANT : "grants.access_project"
     GRANT }o--o| ARTIFACT : "artifact 名稱"
     ACCESS_PROJECT |o--o{ AUDIT : "audit.access_project"
+    DATA_PROJECT ||--o{ INPUT_SET : "schema dp_#lt;key#gt;"
+    RECORD }o--o| INPUT_SET : "lineage.inputs_fp = fp"
+    PUBLISHED_ITEM ||--o| RET_LINEAGE : "id = rid（同名 schema）"
     DATA_PROJECT ||..o{ SERVICE : "services.project（註冊者）"
     PROFILE }o..o{ SERVICE : "overrides 的 enabled"
     SERVICE |o..o{ RUN : "runs.plugin = name"
@@ -383,8 +402,10 @@ erDiagram
     RUN["dp_#lt;key#gt;.runs"]
     CALL_CACHE["dp_#lt;key#gt;.call_cache"]
     SNAPSHOT["dp_#lt;key#gt;.snapshots（已確認、未實作）"]
+    INPUT_SET["dp_#lt;key#gt;.input_sets"]
     BLOB["bucket dp-#lt;key#gt; 物件"]
     PUBLISHED_ITEM["Milvus dp_#lt;key#gt;_#lt;h#gt; entity"]
+    RET_LINEAGE["schema dp_#lt;key#gt;_#lt;h#gt;.lineage"]
     ITEMS["schema dp_#lt;key#gt;_#lt;h#gt;.items（已確認、未實作）"]
     T_ROW["schema dp_#lt;key#gt;_#lt;h#gt;.t_#lt;表名#gt; 的列（已確認、未實作）"]
     NODES["schema dp_#lt;key#gt;_#lt;h#gt;.nodes（已確認、未實作）"]
@@ -401,9 +422,11 @@ erDiagram
     DATA_PROJECT ||--o{ RUN : "schema dp_#lt;key#gt;"
     DATA_PROJECT ||--o{ CALL_CACHE : "schema dp_#lt;key#gt;"
     DATA_PROJECT ||--o{ BLOB : "bucket dp-#lt;key#gt;"
-    RECORD }o--o{ RECORD : "lineage.support、inputs"
+    RECORD }o--o{ RECORD : "lineage.support、inputs_fp（經 input_sets）"
     RECORD }o--o| BLOB : "payload.blob、asset"
     RUN |o--o{ RECORD : "plugin、unit"
+    DATA_PROJECT ||--o{ INPUT_SET : "schema dp_#lt;key#gt;"
+    RECORD }o--o| INPUT_SET : "lineage.inputs_fp = fp"
     SERVICE |o..o{ RUN : "runs.plugin = name"
     DATA_PROJECT ||..o{ SNAPSHOT : "schema dp_#lt;key#gt;"
     SNAPSHOT }o..|| RECORD : "id、rev"
@@ -430,6 +453,10 @@ erDiagram
     CALL_CACHE["dp_#lt;key#gt;.call_cache"] {
         text key PK
         jsonb response
+    }
+    INPUT_SET["dp_#lt;key#gt;.input_sets"] {
+        text fp PK "= lineage.inputs_fp"
+        jsonb ids "輸入 id 清單（D195）"
     }
     SNAPSHOT["dp_#lt;key#gt;.snapshots（已確認、未實作）"] {
         text snapshot PK "s_ 加雜湊"
@@ -546,6 +573,7 @@ erDiagram
     ARTIFACT_PART |o..o{ ARTIFACT_PART_VERSION : "artifact、part"
     ARTIFACT_PART_VERSION ||..o{ PUBLISHED_ITEM : "location = collection"
     PUBLISHED_ITEM }o--|{ RECORD : "id = chunk 的 id"
+    PUBLISHED_ITEM ||--o| RET_LINEAGE : "id = rid（同名 schema）"
     ARTIFACT_VERSION }o..o{ SNAPSHOT : "snapshot"
     ARTIFACT_PART_VERSION ||..o{ ITEMS : "location = schema"
     ITEMS ||..o| T_ROW : "rid"
@@ -578,10 +606,15 @@ erDiagram
     PUBLISHED_ITEM["Milvus dp_#lt;key#gt;_#lt;h#gt; entity"] {
         varchar id PK "chunk 的 record id"
         varchar text
-        json meta "envelope 與 lineage"
+        json meta "envelope（D194 之前另有 lineage）"
         array lineage_ids "已確認、未實作：D163"
         varchar key "提案：選填，依鍵查（Q8）"
         json meta.refs "提案：引用（Q8）"
+    }
+    RET_LINEAGE["schema dp_#lt;key#gt;_#lt;h#gt;.lineage"] {
+        text rid PK "= entity 的 id"
+        jsonb lineage "trace 讀這份（D194）"
+        array lineage_ids
     }
     ITEMS["schema dp_#lt;key#gt;_#lt;h#gt;.items（已確認、未實作）"] {
         text rid "主鍵提案未寫"
@@ -639,8 +672,8 @@ erDiagram
 | 7 上傳入口 | Pipeline 服務（第 4 頁） | 無 | [`er-c-07-upload.png`](er/er-c-07-upload.png) |
 | 8 Stage runtime | Pipeline 服務（第 4 頁） | 無 | [`er-c-08-stage-runtime.png`](er/er-c-08-stage-runtime.png) |
 | 9 Handle 服務 | Pipeline 服務（第 4 頁） | 無 | [`er-c-09-handle.png`](er/er-c-09-handle.png) |
-| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity；已確認、未實作的 `snapshots` 與三種新型別的容器；提案的 `artifact_parts`、`artifact_part_versions` 與引用檢查 | [`er-c-10-publish.png`](er/er-c-10-publish.png) |
-| 11 儲存介面 | Pipeline 服務（第 4 頁） | `records`、`runs`、`call_cache`、bucket 的物件 | [`er-c-11-storage.png`](er/er-c-11-storage.png) |
+| 10 發佈 | Pipeline 服務（第 4 頁） | `artifacts`、`artifact_versions`、Milvus entity、lineage 旁表（D194）；已確認、未實作的 `snapshots` 與三種新型別的容器；提案的 `artifact_parts`、`artifact_part_versions` 與引用檢查 | [`er-c-10-publish.png`](er/er-c-10-publish.png) |
+| 11 儲存介面 | Pipeline 服務（第 4 頁） | `records`、`runs`、`call_cache`、`input_sets`、bucket 的物件 | [`er-c-11-storage.png`](er/er-c-11-storage.png) |
 | 12 服務註冊與健康檢查 | Pipeline 服務（第 4 頁；已確認 D156、未實作） | `services` | [`er-c-12-service-registry.png`](er/er-c-12-service-registry.png) |
 | 13 服務代理 | Pipeline 服務（第 4 頁；已確認 D156、未實作，協定為提案 D161） | 無 | [`er-c-13-service-proxy.png`](er/er-c-13-service-proxy.png) |
 | 14 Project 的設定 | 第 4 頁沒有這個元件；第 6 頁標為 [Control plane] | `profiles` | [`er-c-14-profile.png`](er/er-c-14-profile.png) |

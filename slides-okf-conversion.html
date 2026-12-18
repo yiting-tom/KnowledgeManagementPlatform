@@ -186,7 +186,7 @@
   <div class="status">
     <span class="pill ok">完成，在平台上驗證：第一階段，圖、表、檔案三種形狀（2026-12-17）</span>
     <span class="pill ok">完成，在平台上驗證：第二階段 2a，四種形狀都轉，加上四個保證（2026-12-17）</span>
-    <span class="pill ok">完成，在平台上驗證：平台修正大成品的發佈失敗（2026-12-18）</span>
+    <span class="pill ok">完成，在平台上驗證：平台修正大成品的發佈失敗，並加快轉換與發佈（2026-12-18）</span>
     <span class="pill wait">還沒做：2b 規模量測、2c 設定與文字檢索、2d 評估淘汰專用版。撤回也還沒驗證</span>
   </div>
   <p class="src">長版說明：<code>generic-okf.html</code>。按 N 看講者備忘，← → 換頁。</p>
@@ -638,14 +638,14 @@ x-kmp-key: "lot:LT-24107"
       <table class="d">
         <tr><th>項目</th><th>結果</th></tr>
         <tr><td>規模</td><td>20,292 筆資料：5,000 個點、3,000 列的表、6,000 個檔、500 段文字</td></tr>
-        <tr><td>轉換</td><td>約 6 分鐘（376 秒），產生 40,504 筆</td></tr>
-        <tr><td>發佈</td><td>約 19 分鐘（1,129 秒），成功</td></tr>
+        <tr><td>轉換</td><td>6 秒，產生 40,504 筆（平台修正前約 6 分鐘）</td></tr>
+        <tr><td>發佈</td><td>48 秒，成功（平台修正前約 19 分鐘）</td></tr>
         <tr><td>agent 讀</td><td>列目錄、讀頁、沿連結走、文字檢索、計數都有結果</td></tr>
       </table>
     </div>
   </div>
   <p class="src">示範的頁數與檔數：2026-12-17 驗證。2026-12-18 從平台讀回最新版，各目錄的頁數相同。原有的 5 份示範成品都沒有被改動。</p>
-  <aside class="notes">GraphRAG 與 AAS 的結構完全不同，但用的是同一套規則，沒有為任何一份寫特別的程式。兩份轉出來都通過 OKF 的自動檢查。大的成品是測試用的合成資料，用來確認規模大時仍然轉得完、發佈得了、agent 讀得到。<br>可能被問：發佈 19 分鐘算慢嗎？答：算慢。時間花在讀資料與逐筆追查上游，不在寫入。這一輪沒有做效能優化，列在限制。</aside>
+  <aside class="notes">GraphRAG 與 AAS 的結構完全不同，但用的是同一套規則，沒有為任何一份寫特別的程式。兩份轉出來都通過 OKF 的自動檢查。大的成品是測試用的合成資料，用來確認規模大時仍然轉得完、發佈得了、agent 讀得到。<br>可能被問：發佈 19 分鐘算慢嗎？答：修正前算慢。時間花在讀資料與逐筆追查上游，不在寫入。2026-12-18 平台改了兩處：每筆資料不再各存一份完整的輸入清單，發佈時同一筆上游只讀一次。同一份成品轉換從約 6 分鐘降到 6 秒，發佈從約 19 分鐘降到 48 秒，轉出的內容完全相同。</aside>
 </section>
 
 <section data-sec="5">
@@ -736,7 +736,7 @@ x-kmp-key: "lot:LT-24107"
 <!-- ============ 限制與下一步 ============ -->
 
 <section data-sec="8">
-  <h2>限制：能轉不等於好讀，規模有上限且發佈偏慢，撤回還沒驗證</h2>
+  <h2>限制：能轉不等於好讀，規模有上限，撤回還沒驗證</h2>
   <div class="cols">
     <div class="cards">
       <div class="card wb"><b>能轉不等於好讀</b>AAS 的 71 頁裡，屬性 30 頁、參照 16 頁，每頁只有幾個欄位。只有段落、沒有代號的成品，只得到「一份文件一頁」，頁之間沒有連結。段落以程式碼框顯示，格式不套用。</div>
@@ -744,14 +744,14 @@ x-kmp-key: "lot:LT-24107"
       <div class="card wb"><b>新增第五種形狀要加規則</b>四條規則的前提是平台只有四種部件型別。另外，原本的成品與 OKF 要在同一個 project。</div>
     </div>
     <div>
-      <div class="card wb"><b>規模有上限，發佈偏慢</b>20,292 筆的成品：轉換約 6 分鐘，發佈約 19 分鐘。
-        <small>發佈時間花在讀資料與逐筆追查上游，不在寫入。這一輪沒有做效能優化。</small></div>
+      <div class="card wb"><b>規模有上限，發佈已加快</b>20,292 筆的成品：修正前轉換約 6 分鐘、發佈約 19 分鐘。2026-12-18 平台修正後，轉換 6 秒、發佈 48 秒，內容相同。約 50,000 筆的成品：轉換 17 秒、發佈 130 秒。
+        <small>下圖是修正前發佈時間的分段。修正前時間花在讀資料與逐筆追查上游。修正後大多花在寫入檔案。</small></div>
       <svg class="fig" viewBox="0 0 800 200" role="img" aria-label="發佈時間的分段" style="margin-top:.4em">
         <text class="s" x="0" y="30">讀出全部資料</text><rect class="wb" x="200" y="12" width="155" height="26" rx="3"/><text x="365" y="32">423 秒</text>
         <text class="s" x="0" y="74">逐筆追查上游</text><rect class="wb" x="200" y="56" width="212" height="26" rx="3"/><text x="422" y="76">579 秒</text>
         <text class="s" x="0" y="118">寫入</text><rect class="hi" x="200" y="100" width="17" height="26" rx="3"/><text x="227" y="120">46 秒</text>
         <text class="s" x="0" y="162">寫入前的檢查</text><rect class="hi" x="200" y="144" width="2" height="26"/><text x="212" y="164">4 秒</text>
-        <text class="s" x="0" y="196">粗略分段，各段有重疊</text>
+        <text class="s" x="0" y="196">修正前，粗略分段，各段有重疊</text>
       </svg>
       <table class="d">
         <tr><th>上限</th><th>數字</th></tr>
@@ -761,13 +761,13 @@ x-kmp-key: "lot:LT-24107"
       </table>
     </div>
   </div>
-  <aside class="notes">照實說：能轉是保證，好讀不是。AAS 的屬性與參照各成一頁，內容很少，要靠下一步的選填設定改善。規模方面，大的成品轉得完也發佈得了，但發佈要約 19 分鐘，主要時間在讀資料與追查上游，這一輪沒有優化。撤回的設計已完成，但平台的撤回過濾還沒接上，所以沒有驗證。<br>可能被問：4,096 筆的上限能放寬嗎？答：要改平台，需要決定。目前轉換會先估計並發出警告。</aside>
+  <aside class="notes">照實說：能轉是保證，好讀不是。AAS 的屬性與參照各成一頁，內容很少，要靠下一步的選填設定改善。規模方面，大的成品轉得完也發佈得了。修正前發佈要約 19 分鐘，主要時間在讀資料與追查上游。2026-12-18 平台修正後，發佈約 48 秒。約 50,000 筆的成品發佈約 130 秒。撤回的設計已完成，但平台的撤回過濾還沒接上，所以沒有驗證。<br>可能被問：4,096 筆的上限能放寬嗎？答：要改平台，需要決定。目前轉換會先估計並發出警告。</aside>
 </section>
 
 <section data-sec="8">
   <h2>下一步：先量出規模的上限，再讓頁更好讀、檢索更準，最後評估淘汰專用版</h2>
   <ol class="steps">
-    <li class="todo"><b>2b 規模量測</b><span>量測更大的成品要多少時間與記憶體，訂出上限。</span></li>
+    <li class="todo"><b>2b 規模量測</b><span>量測更大的成品要多少時間與記憶體，訂出上限。已量到約 50,000 筆，上限還沒訂。</span></li>
     <li class="todo"><b>2c 改善：設定</b><span>提供者可以指定：哪些種類成頁、哪些併進上層頁，哪種線代表「包含」，連結顯示標題。依推算，AAS 可以從 71 頁減到約 25 頁。這個數字還沒有驗證。</span></li>
     <li class="todo"><b>2c 改善：檢索</b><span>現在一頁一段，長頁只檢索前段。之後改成直接帶入來源的段落。</span></li>
     <li class="todo"><b>2d 收尾</b><span>評估淘汰專用的轉換。平台原本有一個只認示範資料的 OKF 轉換。條件：統一版加上設定後，能在示範資料上產生同等的頁。</span></li>
@@ -776,7 +776,8 @@ x-kmp-key: "lot:LT-24107"
     長版說明：<a href="generic-okf.html">generic-okf.html</a>（給組長的捲動式說明頁）。
     開發者文件：<a href="docs/interfaces/generic-okf-compose.md">docs/interfaces/generic-okf-compose.md</a>。
     開發者投影片：<a href="slides-developer.html#s37">slides-developer.html</a> 第 37–46 張。
-    決定與理由：<a href="design-notes.html#D181">design-notes.html</a> D181–D194。
+    決定與理由：<a href="design-notes.html#D181">design-notes.html</a> D181–D196。
+    實驗紀錄：<a href="docs/experiments/okf-conversion.md">docs/experiments/okf-conversion.md</a>。
   </footer>
   <aside class="notes">第二階段還有三段。2b 量測規模。2c 改善：選填的設定與更好的文字檢索。2d 收尾：評估淘汰專用的 OKF 轉換，它只適用示範資料。撤回的驗證要等平台接上撤回過濾。<br>可能被問：下一步的順序？答：照需求方同意的順序：2b 規模量測，2c 改善，2d 收尾。</aside>
 </section>

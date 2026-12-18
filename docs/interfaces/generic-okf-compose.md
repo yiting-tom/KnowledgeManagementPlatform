@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| 狀態 | 2a（完整性）已實作，並已在平台上驗證（2026-12-17，0.2.0，見第 8 節）。四種型別都轉換，含 retrieval。`title` 提示。規模量測（2b）、`parts` 等提示與 `search` 部件帶入來源段落（2c 改善）、評估淘汰專用 OKF Compose（2d 收尾）還沒做 |
+| 狀態 | 2a（完整性）已實作，並已在平台上驗證（2026-12-17，0.2.0，見第 8 節）。四種型別都轉換，含 retrieval。`title` 提示。規模量測（2b）已量到約 50,000 筆，上限還沒訂。`parts` 等提示與 `search` 部件帶入來源段落（2c 改善）、評估淘汰專用 OKF Compose（2d 收尾）還沒做 |
 | 讀者 | 想把自己的成品多提供一份 OKF 的 pipeline 提供者。想知道 OKF 成品怎麼來的取用方 |
 | 程式 | `plugins/compose_okf_any/`（`core.compose.okf_any`）、`packages/kmp-sdk/src/kmp/okf.py`（寫出 OKF 與檢查，兩個 OKF Compose 共用） |
 | 測試 | `tests/test_okf_any.py`（手寫的合成紀錄）、`tests/test_okf_any_gen.py`（產生器測試，四個保證）、`tests/test_graphrag.py` 的 `test_samples_to_mcp`（端到端）與 `test_okf_any_paths_stable_on_demo`（第一階段的路徑不變） |
 | 示範 | `samples/graphrag/okf_any.py`（對已建好的 `graphrag-demo`）、`samples/graphrag/e2e.py build`（從頭建） |
-| 決策 | `design-notes.html` D181–D193。給組長的說明頁：根目錄的 `generic-okf.html` |
+| 決策 | `design-notes.html` D181–D194。平台的效能修正是 D195、D196。實驗紀錄：[`../experiments/okf-conversion.md`](../experiments/okf-conversion.md)。給組長的說明頁：根目錄的 `generic-okf.html` |
 
 提供者的 Compose 先產生紀錄。每筆紀錄屬於四種部件型別之一：graph、rdb、files、retrieval。通用 OKF Compose 讀這些紀錄。它只看型別，不看內容，輸出一份 OKF 成品。
 
@@ -264,7 +264,26 @@ frontmatter 只在能確定是 YAML mapping 時才原樣帶入。`okf.parse` 只
 | 寫入四個部件（`formats.write`）：files 38、retrieval 4、rdb 2、graph 2 | 46 |
 | 寫入前的檢查（`formats._check`） | 4 |
 
-時間主要花在讀紀錄與逐筆追上游，不在寫入。D194 只動寫入，所以發佈時間與 8.0.1 的 1,112 秒相近。這一輪不做效能優化。
+時間主要花在讀紀錄與逐筆追上游，不在寫入。D194 只動寫入，所以發佈時間與 8.0.1 的 1,112 秒相近。這一輪不做效能優化。2026-12-18 的後續修正見 8.0.3 節。
+
+### 8.0.3 平台加快轉換與發佈之後（2026-12-18，D195、D196）
+
+平台改了兩處（D195、D196）：
+
+- 每筆紀錄原本帶這次全部輸入的 id 清單。大成品每筆約 293 KB，合計約 11.87 GB（推估）。現在清單一次執行只存一份，紀錄只帶雜湊 `lineage.inputs_fp`。
+- 發佈時同一個上游紀錄原本被讀很多次。現在一次發佈內每個 id 只讀一次。
+
+同一份大成品（20,292 筆來源紀錄）在平台上重量（實測）：
+
+| 項目 | 修正前 | 修正後 |
+|---|---|---|
+| 轉換（`run_unit`） | 380 秒 | 6.0 秒 |
+| 發佈 | 1,158 秒 | 47.5 秒 |
+| 發佈時 `storage.get` | 334,592 次 | 20,350 次 |
+| PostgreSQL 增加 | 3,122 MB | 106 MB |
+| 記憶體峰值 | 9,176 MB | 954 MB |
+
+四個部件的內容與每筆的 `lineage_ids` 與修正前逐位元組相同。`graphrag-demo` 的兩份 OKF 成品也相同，發佈各從 14 秒與 23 秒降到約 2.3 秒。約 50,000 筆的合成成品：轉換 16.7 秒，發佈 129.9 秒。修正後的發佈時間大多花在寫入 `bundle`（大成品 47.5 秒中的 34.5 秒）。完整數字與方法見 [`../experiments/okf-conversion.md`](../experiments/okf-conversion.md) E5。量測腳本：`samples/graphrag/okf_bench.py`。
 
 ### 8.1 第一階段在平台上的驗證（2026-12-17，0.1.0）
 
@@ -369,6 +388,7 @@ uv run pytest -q tests/test_okf_any.py           # 手寫的合成紀錄，不�
 uv run pytest -q -s tests/test_okf_any_gen.py    # 產生器測試：四個保證，印出案例數與時間，不需儲存服務
 uv run python samples/graphrag/e2e.py build      # 從頭建，含 okf-graphrag、okf-aas（需要三個儲存服務）
 uv run python samples/graphrag/okf_any.py        # 對已建好的 graphrag-demo 加上兩份 OKF 成品，印出統計並經 MCP 讀
+uv run python samples/graphrag/okf_bench.py big  # 量大的合成成品的轉換與發佈（small、big、large），結束時刪掉測試 project
 ```
 
 `okf_any.py` 保留 project 原有的設定，只加上 `core.compose.okf_any` 的 `conversions`。它不刪除、不覆蓋既有的成品。每次執行會發佈新的版本。
@@ -388,7 +408,7 @@ uv run python samples/graphrag/okf_any.py        # 對已建好的 graphrag-demo
 - **檢索索引的 `meta` 上限**：Milvus 的 JSON 欄位 `meta` 最多 65,536 位元組。2026-12-18 起（D194），平台只把 envelope 放進 `meta`：`search` 一筆的整個 payload 與來源位置。上游清單改存在 PostgreSQL，所以上游紀錄的筆數不再受這個上限限制。來源位置依（來源, 頁）去重，一個約 30–50 位元組。文字最多 16,000 位元組（`SEARCH_MAX`），所以約有 49,000 位元組留給來源位置，約 900 個不同的頁。超過時，平台在寫入前拒絕發佈，錯誤說出哪一筆與實際大小。
 - **註腳只有來源 id 與頁**。轉換不看內容，所以不知道文件標題。
 - **標題用鍵**：AAS 的子模型與元素沒有 `title`、`name`、`code`，標題是鍵。`title` 提示可以加 `idShort`。
-- **同一份文件可能出現多次**：GraphRAG 的文件同時是 `entities/document/` 的點頁與 `sources/` 的檔頁。處理方式：用段落的 `mode: skip` 提示略過重複的那一份（2c）。
+- **同一份文件可能出現多次**：GraphRAG 的文件同時是 `entities/document/` 的點頁與 `sources/` 的檔頁。重複的是 graph 的點（`kind: document`），不是段落。處理方式：用「哪些點成頁」的提示（`parts`）不讓 `document` 的點各自成頁（2c）。2026-12-18 更正：原本寫「用段落的 `mode: skip` 略過」，那個提示只管段落，處理不了重複的點。
 - **撤回還沒有在 MCP 上驗證**：`mcp_server.py` 的 `HIDDEN` 是空的（D185）。
 
 ## 11. 還沒做的事
@@ -396,7 +416,7 @@ uv run python samples/graphrag/okf_any.py        # 對已建好的 graphrag-demo
 | 段 | 內容 |
 |---|---|
 | 2a 完整性 | 已完成（第 8.0 節） |
-| 2b 規模量測 | 量測更大的成品（時間、記憶體、發佈的依據數），訂出規模上限 |
+| 2b 規模量測 | 量測更大的成品（時間、記憶體、發佈的依據數），訂出規模上限。2026-12-18 已量到約 50,000 筆（實驗紀錄 E5），上限還沒訂 |
 | 2c 改善 | 四個提示：`parts`（哪些 kind 成頁、哪種邊代表「包含」）、表的 `embed`、段落的 `mode`、連結文字用標題（D185）。`search` 部件改成帶入來源的段落（一頁多段），不再只索引長頁的前段 |
 | 2d 收尾 | 評估淘汰現有的 `core.compose.okf`（D183） |
 | 其他 | 在表的紀錄加欄位順序清單，保留提供者的欄序（D193） |

@@ -3,6 +3,7 @@ import hashlib
 
 from psycopg.types.json import Jsonb
 
+from . import storage
 from .config import pg
 
 DDL = """
@@ -34,6 +35,7 @@ create table if not exists control.services (name text primary key, url text not
 
 def init() -> None:
     pg().execute(DDL)
+    pg().execute(storage.UPGRADE)  # 既有的資料管理 project 補上後來加的表
 
 
 def create_user(name: str) -> str:

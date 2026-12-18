@@ -371,6 +371,9 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
     producer = {"plugin": name, "plugin_version": manifest["version"], "cfg": profile.digest(cfg)} | ({"model": models[-1]} if models else {})
     classification = min((r["acl"]["classification"] for r in inputs), key=CLASSIFICATION_ORDER.index)  # 最高者（A1 1.4）
     records, seen, used = [], {}, {d.input_id for d in result.dropped}
+    ids = [r["id"] for r in inputs]
+    inputs_fp = sha(*ids)  # 輸入 id 清單（含順序）的雜湊；清單本身每次執行只存一份 [D195]
+    drafts = []
     for draft in result.outputs:
         support = [s for s in draft.support if s["id"] in by_id]  # 出處不變量（A1 3.1）
         if len(support) < len(draft.support):
@@ -398,13 +401,20 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
         h = record_hash(draft.type, draft.payload, [s["id"] for s in support])[:8]
         seen[h] = seen.get(h, 0) + 1
         rid = f"{unit}/{LAYER[stage]}-{h}" + (f".{seen[h]}" if seen[h] > 1 else "")  # 內容完全相同時加序號
-        upstream = [by_id[s["id"]] for s in support]
-        lineage = {"support": support, "inputs": [r["id"] for r in inputs], "locators": _locators(support, by_id)}
-        acl = {"project": project, "classification": classification}
-        old = storage.get(key, rid)
-        if old and (old["lineage"], old["acl"], old["version"]["producer"]) == (lineage, acl, producer):
+        lineage = {"support": support, "inputs_fp": inputs_fp, "locators": _locators(support, by_id)}
+        drafts.append((rid, draft, support, lineage))
+    acl = {"project": project, "classification": classification}
+    olds = storage.latest(key, [rid for rid, *_ in drafts])  # 一次讀全部的舊紀錄
+    for rid, draft, support, lineage in drafts:
+        old = olds.get(rid)
+        if old and "inputs" in old["lineage"]:  # 舊紀錄帶整份清單：換成雜湊再比，輸入集合沒變時原樣保留，不遷移 [D195]
+            was = {k: v for k, v in old["lineage"].items() if k != "inputs"} | {"inputs_fp": sha(*old["lineage"]["inputs"])}
+        else:
+            was = old and old["lineage"]
+        if old and (was, old["acl"], old["version"]["producer"]) == (lineage, acl, producer):
             records.append(old)  # 重跑得到同一筆：原樣保留
             continue
+        upstream = [by_id[s["id"]] for s in support]
         records.append({  # 同一個 id 的 lineage、acl、producer 任一改變時寫入新的 rev（A1 1.5 第 2 點）
             "id": rid, "type": draft.type, "payload": draft.payload, "lineage": lineage, "acl": acl,
             "version": {"rev": old["version"]["rev"] + 1 if old else 1, "at": _now(), "producer": producer,
@@ -414,7 +424,7 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
     if stage != "cluster":  # 交代不變量（A1 3.2）
         checks += [{"level": "warning", "code": "input_unaccounted", "target": i} for i in by_id if i not in used]
     # ponytail: 內容不變量（3.3 數字比對）與「未通過時重試一次」（3.5）尚未實作，M3 與 conformance suite 一起做。
-    return {"status": "ok", "records": records, "input_fp": input_fp, "checks": checks}
+    return {"status": "ok", "records": records, "input_fp": input_fp, "checks": checks, "input_set": (inputs_fp, ids)}
 
 
 def run_unit(project: str, plugin: str, unit: str, *, refresh: bool = False) -> dict:
@@ -427,7 +437,8 @@ def run_unit(project: str, plugin: str, unit: str, *, refresh: bool = False) -> 
 
 def _commit(project: str, plugin: str, unit: str, res: dict) -> dict:
     stage = _plugins[plugin][0]["stage"]
-    storage.commit(control.data_project(project)["key"], stage, plugin, unit, res["records"], res["input_fp"], res["status"], res["checks"])
+    storage.commit(control.data_project(project)["key"], stage, plugin, unit, res["records"], res["input_fp"], res["status"], res["checks"],
+                   res.get("input_set"))
     return {"plugin": plugin, "stage": stage, "unit": unit, "status": res["status"], "outputs": len(res["records"]), "checks": len(res["checks"])}
 
 

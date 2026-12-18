@@ -24,7 +24,7 @@ uv run python samples/graphrag/e2e.py               # 還沒建就先建（約 1
 uv run python samples/graphrag/e2e.py clean         # 刪掉示範建的全部資料
 ```
 
-也可以分開跑 `build`、`query`。`build` 建 data project `graphrag-demo`、上傳兩份樣本、跑完 pipeline、發佈 `graphrag-demo/graphrag`；重跑 `build` 時若已發佈就略過，要重建先 `clean`。同一支腳本也發佈 OKF 與 AAS 兩份成品（`graphrag-demo/okf`、`graphrag-demo/aas`）並各查一輪，見 [`okf-and-aas-artifacts.md`](okf-and-aas-artifacts.md)。它也發佈 Naive RAG 與 Hybrid Search RAG 兩份成品（`graphrag-demo/naive-rag`、`graphrag-demo/hybrid-rag`）。三種查法的比較由 `samples/graphrag/rag.py` 執行，見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。連線設定照 `config.py` 的環境變數（`KMP_PG_DSN`、`KMP_S3_*`、`KMP_MILVUS_URI`）與預設值。
+也可以分開跑 `build`、`query`。`build` 建 data project `graphrag-demo`、上傳兩份樣本、跑完 pipeline、發佈 `graphrag-demo/graphrag`；重跑 `build` 時若已發佈就略過，要重建先 `clean`。同一支腳本也發佈 OKF 與 AAS 兩份成品（`graphrag-demo/okf`、`graphrag-demo/aas`）並各查一輪，見 [`okf-and-aas-artifacts.md`](okf-and-aas-artifacts.md)。它也發佈 Naive RAG 與 Hybrid Search RAG 兩份成品（`graphrag-demo/naive-rag`、`graphrag-demo/hybrid-rag`）。三種查法的比較由 `samples/graphrag/rag.py` 執行，見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。它也跑通用 OKF Compose，發佈 `graphrag-demo/okf-graphrag`、`graphrag-demo/okf-aas`，見 [`generic-okf-compose.md`](generic-okf-compose.md)。連線設定照 `config.py` 的環境變數（`KMP_PG_DSN`、`KMP_S3_*`、`KMP_MILVUS_URI`）與預設值。
 
 只用 `sample-01`、`sample-02`：`sample-03`、`sample-04` 是陷阱樣本，裡面的 `STYLE-46`、`MERGED-29` 等是測試標記，會被當成實體。
 

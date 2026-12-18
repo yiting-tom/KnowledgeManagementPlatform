@@ -77,6 +77,7 @@ class Fake:
         self.sources = {}    # 來源版本 id -> SimpleNamespace
         self.records = {}    # 資料管理 project -> {id: record}
         self.stage = {}      # record id -> 階段
+        self.input_sets = {}  # inputs_fp -> 輸入 id 清單（平台的 input_sets 表，D195）
         self.reviews = {}    # 資料管理 project -> [審核紀錄]
         self.artifacts = {}  # 名稱 -> {"versions": {版本: [項目]}, "current": 版本}
         self.plugins, self.extract, self.agents = {}, {}, {}
@@ -129,12 +130,17 @@ class Fake:
         while rid in self.records[dp]:  # 內容完全相同時加序號（A1 1.1 第 4 點）
             n, rid = n + 1, f"{base}.{n + 1}"
         self.records[dp][rid] = {
-            "id": rid, "type": type_, "payload": payload, "lineage": {"support": support, "inputs": inputs},
+            "id": rid, "type": type_, "payload": payload, "lineage": {"support": support, "inputs_fp": self._input_set(inputs)},
             "acl": {"project": dp, "classification": self.sources[sid].classification},
             "version": {"rev": 1, "at": _now(), "producer": producer, "fingerprint": f"sha256:{fingerprint}"},
             "state": "active"}
         self.stage[rid] = stage
         return self.records[dp][rid]
+
+    def _input_set(self, ids):
+        fp = _sha(*ids)
+        self.input_sets[fp] = ids
+        return fp
 
     def run_pipeline(self, data_project):
         manifest, run = self.plugins.get(self.extract.get(data_project), ({"name": "fake.extract", "version": "0"}, alt_extract.run))
@@ -194,7 +200,7 @@ class Fake:
             sid = u["id"].split("/")[0]
             if self.sources[sid].state != "active":
                 continue
-            node = self.records[data_project][u["lineage"]["inputs"][0]]
+            node = self.records[data_project][self.input_sets[u["lineage"]["inputs_fp"]][0]]
             locs = [s["locator"] for s in node["lineage"]["support"]]
             items.append({
                 "item_id": f"{sid}/a-{_sha(u['id'])[:8]}", "content": {"text": u["payload"]["text"]},

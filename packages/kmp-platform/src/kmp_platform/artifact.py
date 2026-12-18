@@ -6,6 +6,7 @@
 import hashlib
 import re
 from datetime import date
+from functools import cache
 
 from kmp.types import PART_NAME
 
@@ -13,27 +14,40 @@ from . import control, formats, gateway, storage
 from .config import pg
 
 
-def _upstream(key: str, record: dict) -> tuple[list[dict], list[str]]:
-    """沿 support 追回上游：（每筆 record 的 id、type、rev，途中遇到的 retained_as）。"""
+def _upstream(key: str, record: dict, get=None) -> tuple[list[dict], list[str]]:
+    """沿 support 追回上游：（每筆 record 的 id、type、rev，途中遇到的 retained_as）。get：id -> 最新 rev 的 record，預設逐次讀儲存。"""
+    get = get or (lambda rid: storage.get(key, rid))
     records, retained, stack = {}, set(), [record]
     while stack:
         r = stack.pop()
         records[r["id"]] = {"id": r["id"], "type": r["type"], "rev": r["version"]["rev"]}
         if r["payload"].get("visibility") == "retained":
             retained.add(r["payload"]["retained_as"])
-        stack += [storage.get(key, s["id"]) for s in r["lineage"]["support"] if "locator" not in s and s["id"] not in records]
+        stack += [get(s["id"]) for s in r["lineage"]["support"] if "locator" not in s and s["id"] not in records]
     return list(records.values()), sorted(retained)
+
+
+def _cached(key: str):
+    """一次發佈內共用的 get：每個 id 只讀一次。只活在呼叫者的一次發佈內，不跨發佈共用 [D109, D196]。"""
+    # ponytail: 快取放在記憶體，大小隨這次發佈的不同上游 id 數增加（graphrag-demo 約 500 個）。上游多到放不下時改成分批讀。
+    return cache(lambda rid: storage.get(key, rid))
 
 
 def lineage_of(key: str, record: dict) -> dict:
     """上游 record 與來源位置，不含上游的 payload。來源位置是框架在提交時算好的 lineage.locators。"""
-    return {"records": _upstream(key, record)[0],
+    return _lineage(record, _upstream(key, record)[0])
+
+
+def _lineage(record: dict, upstream: list[dict]) -> dict:
+    return {"records": upstream,
             "sources": [{"source": l["source"], "locator": {k: v for k, v in l.items() if k != "source"}} for l in record["lineage"].get("locators", [])]}
 
 
-def item(project: str, key: str, record: dict) -> dict:
-    """把一筆已提交的 record 變成 formats 的 item：平台填的必備欄位（define-artifact-formats design 4）加上 type、payload。"""
-    lineage, retained = lineage_of(key, record), _upstream(key, record)[1]
+def item(project: str, key: str, record: dict, get=None) -> dict:
+    """把一筆已提交的 record 變成 formats 的 item：平台填的必備欄位（define-artifact-formats design 4）加上 type、payload。
+    get：讀上游用的函式（見 _upstream），publish_parts 傳入一次發佈內的快取。上游只走訪一次。"""
+    upstream, retained = _upstream(key, record, get)
+    lineage = _lineage(record, upstream)
     ids = [r["id"] for r in lineage["records"]]
     return {"rid": record["id"], "type": record["type"], "payload": record["payload"], "classification": record["acl"]["classification"],
             "source_project": project, "review": "auto-passed", "state": record["state"],  # M1 沒有審核
@@ -105,7 +119,7 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     if len({(p["composer"], p["type"], p.get("label")) for p in parts}) != len(parts):
         raise ValueError("兩個部件的（composer、型別、label）相同，紀錄分不開")
     key = control.data_project(project)["key"]
-    records = storage.records(key, "compose")
+    records = [r for c in dict.fromkeys(p["composer"] for p in parts) for r in storage.records(key, "compose", plugin=c)]  # 只讀用到的 Compose
     chosen, kind = {p["name"]: _select(records, p) for p in parts}, {p["name"]: p["type"] for p in parts}
     keys = {n: {_key(kind[n], r["payload"]) for r in rs} - {None} for n, rs in chosen.items()}
     bad = [f"{n} 的 {r['id']} 指到 {ref['part']} 的 {ref['key']}：{'沒有這個部件' if ref['part'] not in keys else '沒有這個鍵'}"
@@ -116,10 +130,10 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     version = _next_version(name)
     h = {n: hashlib.sha1(f"{name}@{version}/{n}".encode()).hexdigest()[:10] for n in names}
     loc = {n: f"dp-{key}/artifacts/{h[n]}" if kind[n] == "files" else f"dp_{key}_{h[n]}" for n in names}
-    done, model = [], {}
+    done, model, get = [], {}, _cached(key)
     try:
         for p in parts:
-            items = [item(project, key, r) for r in chosen[p["name"]]]
+            items = [item(project, key, r, get) for r in chosen[p["name"]]]
             model[p["name"]] = gateway.embed_model() if p["type"] == "retrieval" and items else None
             vectors = gateway.embed(project, model[p["name"]], [i["payload"]["text"] for i in items]) if model[p["name"]] else None
             formats.write(p["type"], loc[p["name"]], items, dense=vectors)

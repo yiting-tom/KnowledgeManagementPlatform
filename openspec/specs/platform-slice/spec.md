@@ -19,7 +19,13 @@ Pipeline SHALL 依 manifest 的 `stage` 與 `input_types` 分派 plugin，只把
 
 #### Scenario: Plugin 只交回 Draft
 - **WHEN** 一個階段的 plugin 回傳 `StageResult`
-- **THEN** 框架為每個 `Draft` 產生 record，`lineage.inputs` 取自 `support` 指向的輸入，`acl` 承襲來源的 classification 與 owner
+- **THEN** 框架為每個 `Draft` 產生 record，`lineage.inputs_fp` 是這次全部輸入的 id 清單的雜湊，`acl` 承襲來源的 classification 與 owner
+- **AND** id 清單存在 project 的 `input_sets` 表，同一次執行的輸出共用一列（D195）
+
+#### Scenario: 讀取實際輸入集合
+- **WHEN** 讀一筆 record 的實際輸入集合（D87）
+- **THEN** `storage.input_ids` 回傳交給 plugin 的 id 清單
+- **AND** D195 之前的 record 直接帶 `lineage.inputs` 清單，不遷移，照樣讀得到
 
 #### Scenario: 無 plugin 認領的 type
 - **WHEN** Cluster 或 Synthesize 階段沒有 plugin 認領某個 type

@@ -491,7 +491,7 @@
   <p class="cap"><b>部件型別</b>就是常說的 artifact meta types。每個部件屬於其中一種。型別層的程式是 <code>formats.py</code>，型別表是 <code>formats.TYPES</code>。</p>
   <table class="d big">
     <tr><th>部件型別</th><th>紀錄的 type</th><th>儲存</th><th>位置的單位</th><th>位置裡有什麼</th></tr>
-    <tr><td><b>retrieval</b> 檢索索引</td><td class="m">core/chunk@0</td><td>Milvus</td><td>collection<br><code>dp_3591cf44de95_294544c106</code></td><td>每段一列：<code>id</code>、<code>text</code>、BM25 稀疏向量、<code>meta</code>、<code>lineage_ids</code>、<code>key</code></td></tr>
+    <tr><td><b>retrieval</b> 檢索索引</td><td class="m">core/chunk@0</td><td>Milvus</td><td>collection<br><code>dp_3591cf44de95_294544c106</code></td><td>每段一列：<code>id</code>、<code>text</code>、BM25 稀疏向量、<code>meta</code>、<code>lineage_ids</code>、<code>key</code>。D194 起 <code>lineage</code> 另存在同名的 PostgreSQL schema</td></tr>
     <tr><td><b>rdb</b> 表格</td><td class="m">core/row@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_35be22b487</code></td><td><code>items</code> 加上每個表一張 <code>t_&lt;表名&gt;</code></td></tr>
     <tr><td><b>graph</b> 關係圖</td><td class="m">core/graph.node@0<br>core/graph.edge@0</td><td>PostgreSQL</td><td>schema<br><code>dp_3591cf44de95_f385d95fff</code></td><td><code>items</code>、<code>nodes</code>、<code>edges</code></td></tr>
     <tr><td><b>files</b> 檔案目錄</td><td class="m">core/file@0</td><td>MinIO</td><td>bucket／前綴<br><code>dp-3591cf44de95/artifacts/aa823b415e</code></td><td>每個檔一個物件，加上 <code>index.json</code></td></tr>
@@ -1821,20 +1821,21 @@ x-kmp-part: "sources"
         <tr><td>第一次發佈（2026-12-17）</td><td class="bad" style="background:var(--warn)">失敗：一張 3,000 列的表頁，<code>meta</code> 67,565 位元組</td></tr>
         <tr><td><code>run_unit</code>（2026-12-18）</td><td>376 秒，產生 40,504 筆</td></tr>
         <tr><td>發佈</td><td>成功，1,129 秒。<code>bundle</code> 9,636 檔</td></tr>
+        <tr><td>D195、D196 之後（2026-12-18）</td><td><code>run_unit</code> 6.0 秒，發佈 47.5 秒。內容與修正前逐位元組相同</td></tr>
         <tr><td>MCP</td><td><code>list</code>、<code>read</code>、<code>traverse</code>、<code>search</code>、<code>select</code> 都有結果</td></tr>
         <tr><td>一個點有 2,500 筆不同的上游</td><td>發佈成功，9 秒。修正前會被拒</td></tr>
       </table>
-      <div class="lbl" style="margin-top:.6em">發佈的 1,129 秒花在哪裡 · <span>粗略分段，各段有重疊</span></div>
+      <div class="lbl" style="margin-top:.6em">修正前：發佈的 1,129 秒花在哪裡 · <span>粗略分段，各段有重疊</span></div>
       <svg class="fig" viewBox="0 0 900 180" role="img" aria-label="發佈時間的分段">
         <text class="s" x="0" y="28">讀紀錄 storage.records</text><rect class="wb" x="330" y="10" width="212" height="26" rx="3"/><text x="552" y="30">423 秒</text>
         <text class="s" x="0" y="72">轉成 item，追上游 storage.get</text><rect class="wb" x="330" y="54" width="290" height="26" rx="3"/><text x="630" y="74">579 秒</text>
         <text class="s" x="0" y="116">寫入四個部件 formats.write</text><rect class="hi" x="330" y="98" width="23" height="26" rx="3"/><text x="363" y="118">46 秒</text>
         <text class="s" x="0" y="160">寫入前的檢查 formats._check</text><rect class="hi" x="330" y="142" width="2" height="26"/><text x="342" y="162">4 秒</text>
       </svg>
-      <p class="note">追上游呼叫 <code>storage.get</code> 334,592 次。D194 只動寫入，所以發佈時間與修正前的 1,112 秒相近。這一輪不做效能優化。</p>
+      <p class="note">修正前追上游呼叫 <code>storage.get</code> 334,592 次。D194 只動寫入，所以發佈時間與 1,112 秒相近。D195 讓紀錄只帶輸入清單的雜湊，D196 讓一次發佈內每個上游只讀一次：<code>storage.records</code> 1.1 秒、<code>artifact.item</code> 4.9 秒（<code>get</code> 20,350 次），寫入 <code>bundle</code> 34.5 秒。見 <code>docs/experiments/okf-conversion.md</code> E5。</p>
     </div>
   </div>
-  <p class="src">程式：<code>packages/kmp-platform/src/kmp_platform/formats.py</code> 第 30–34 行、<code>_check</code>、<code>_check_entity</code>、<code>_write_retrieval</code>、<code>lineage</code>。數字：<code>generic-okf-compose.md</code> 第 8.0.1、8.0.2 節。決策 D192、D194。</p>
+  <p class="src">程式：<code>packages/kmp-platform/src/kmp_platform/formats.py</code> 第 30–34 行、<code>_check</code>、<code>_check_entity</code>、<code>_write_retrieval</code>、<code>lineage</code>。數字：<code>generic-okf-compose.md</code> 第 8.0.1–8.0.3 節。決策 D192、D194、D195、D196。</p>
   <aside class="notes">原本 Milvus 的 meta 欄位同時裝 envelope 與整份上游清單。上游多時超過 65,536 位元組，Milvus 拒絕整次寫入。D194 把上游清單移到同名的 PostgreSQL schema，只有 trace 讀它。撤回過濾與 erase 只用 lineage_ids 欄，所以不受影響。剩下的上限在寫入前由平台擋下，錯誤說出哪一筆、哪個上限、實際大小。可能被問：一頁最多能引用多少來源頁？答：依估計約 900 個不同的（來源、頁），超過時平台在發佈前拒絕。</aside>
 </section>
 
@@ -1846,12 +1847,12 @@ x-kmp-part: "sources"
       <div class="card wb"><b>依據數可能超過 4,096</b>平台沿 <code>support</code> 追到全部上游。轉換只看一層，上游又寬又不重疊時仍可能超過，<code>run</code> 先回報 <code>okf_lineage</code> 警告。要完全保證，平台要改，待需求方決定</div>
       <div class="card wb"><b>撤回沒有在 MCP 上驗證</b><code>mcp_server.py</code> 的 <code>HIDDEN</code> 是空的（D185）</div>
       <div class="card wb"><b>search 一頁一段</b>長頁只索引前 16,000 位元組。一頁約超過 900 個不同的來源頁時，平台拒絕發佈</div>
-      <div class="card wb"><b>可讀性</b>段落以程式碼框顯示。文件頁沒有逐句的註腳。註腳只寫來源 id 與頁。AAS 的子模型與元素標題是鍵。GraphRAG 的文件同時是點頁與檔頁，2c 用段落的 <code>mode: skip</code> 略過重複的那一份</div>
+      <div class="card wb"><b>可讀性</b>段落以程式碼框顯示。文件頁沒有逐句的註腳。註腳只寫來源 id 與頁。AAS 的子模型與元素標題是鍵。GraphRAG 的文件同時是點頁與檔頁。重複的是圖上的點，2c 用「哪些點成頁」的提示（<code>parts</code>）不讓文件的點各自成頁</div>
       <div class="card wb"><b>路徑的例外</b>加了雜湊的鍵，在排序更前的相撞鍵出現或消失時會換路徑</div>
     </div>
     <div>
       <ol class="steps">
-        <li class="todo"><b>2b 規模量測</b><span>量測更大的成品的時間、記憶體、發佈的依據數，訂出規模上限</span></li>
+        <li class="todo"><b>2b 規模量測</b><span>量測更大的成品的時間、記憶體、發佈的依據數，訂出規模上限。已量到約 50,000 筆（E5），上限還沒訂</span></li>
         <li class="todo"><b>2c 改善</b><span>四個提示：<code>parts</code>（哪些 kind 成頁、哪種邊代表「包含」）、表的 <code>embed</code>、段落的 <code>mode</code>、連結文字用標題。<code>search</code> 部件改成帶入來源的段落，一頁多段</span></li>
         <li class="todo"><b>2d 收尾</b><span>評估淘汰 <code>core.compose.okf</code>：條件是統一版加提示後，在示範資料上產生同等的頁（D183）</span></li>
         <li class="todo"><b>其他</b><span>在表的紀錄加欄序清單，保留提供者的欄序（D193）</span></li>

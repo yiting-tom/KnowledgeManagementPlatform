@@ -364,7 +364,7 @@ const NODES=[
  i:{what:'跨文件綜合整理。',does:[],not:[],now:'階段存在，目前沒有加工程式，資料原樣通過。',eng:'Synthesize',basis:'swimlane-1',png:['diagrams/behavior/swimlane-1-upload-to-access.png']}},
 {id:'compose',p:'builtin',r:[430,250,340,180],k:'box',st:'done',t:'組裝',s:'把知識排成成品的部件；現在只產生切塊',
  i:{what:'最後一個階段：把整理好的知識排成成品的部件。內容由 pipeline 提供者自己的組裝程式決定（內建的，或自架服務）；一份成品的部件可以來自不同的組裝程式。',does:['回傳紀錄，不寫入任何儲存','五種紀錄類型：切塊、表格的一列、檔案、關係圖的節點、關係圖的邊','（草案）同一個組裝程式要餵兩個同型別的部件時，以標籤 part 區分；部件間的引用寫在 refs','每筆都要附依據，沒有依據不提交'],not:['不連任何儲存；寫入由平台在發佈時做'],
- now:'內建的 core.compose.chunks 產生切塊；core.compose.graphrag、okf、aas 產生四種型別的紀錄（kmp/compose.py 是共用的工具）。',eng:'Compose（core.compose.chunks；core/chunk@0、core/row@0、core/file@0、core/graph.node@0、core/graph.edge@0）',basis:'D164、D178；docs/artifact/artifact-management.md 3.2、3.3；docs/interfaces/compose-guide-graphrag.md',png:['diagrams/behavior/sequence-5-publish-formats.png','diagrams/artifact/artifact-6-composition.png',U+'er-4-artifact-formats.png']}},
+ now:'內建的 core.compose.chunks 產生切塊；core.compose.graphrag、okf、aas 產生四種型別的紀錄（kmp/compose.py 是共用的工具）。core.compose.okf_any 讀同一 project 其他 Compose 的紀錄，轉成一份 OKF 成品的紀錄（D181）。',eng:'Compose（core.compose.chunks；core/chunk@0、core/row@0、core/file@0、core/graph.node@0、core/graph.edge@0）',basis:'D164、D178；docs/artifact/artifact-management.md 3.2、3.3；docs/interfaces/compose-guide-graphrag.md',png:['diagrams/behavior/sequence-5-publish-formats.png','diagrams/artifact/artifact-6-composition.png',U+'er-4-artifact-formats.png']}},
 
 /* 第 4 層：發佈 */
 {id:'p1',p:'publish',r:[20,20,260,180],k:'box',st:'conf',t:'檢查待處理',s:'還有沒跑完的單位就拒絕',
@@ -453,7 +453,7 @@ const NODES=[
 {id:'wAssets',p:'workspace',r:[620,30,550,270],k:'store',st:'done',t:'加工產生的檔案',s:'頁面影像、裁圖（MinIO）',
  i:{what:'加工程式產生的檔案。',does:[],not:[],now:'已實作。',eng:'Assets（MinIO assets/）',basis:'architecture/README.md 儲存表',png:[U+'er-c-09-handle.png']}},
 {id:'wRecords',p:'workspace',r:[30,330,550,270],k:'store',st:'done',t:'加工紀錄',s:'每一步產生的紀錄、執行紀錄、模型呼叫快取（PostgreSQL）',
- i:{what:'每一步加工產生的紀錄（每筆帶編號、版本、出處），以及執行紀錄與模型呼叫的快取。',does:['以資料管理 project 分隔'],not:['取用方讀不到；只有發佈後的成品才給出去'],now:'已實作。',eng:'衍生資料（PostgreSQL dp_<key>：records、runs、call_cache）',basis:'docs/data-model/data-model.md 第 2、4、6 節',png:[U+'er-2-data-project.png','diagrams/behavior/state-2-record.png']}},
+ i:{what:'每一步加工產生的紀錄（每筆帶編號、版本、出處），以及執行紀錄與模型呼叫的快取。',does:['以資料管理 project 分隔'],not:['取用方讀不到；只有發佈後的成品才給出去'],now:'已實作。',eng:'衍生資料（PostgreSQL dp_<key>：records、runs、call_cache、input_sets）',basis:'docs/data-model/data-model.md 第 2、4、6 節',png:[U+'er-2-data-project.png','diagrams/behavior/state-2-record.png']}},
 {id:'wReview',p:'workspace',r:[620,330,550,270],k:'store',st:'conf',t:'審核紀錄',s:'只追加，不改原紀錄',
  i:{what:'審核疊加層寫下的紀錄。',does:[],not:[],now:'已確認、未實作。',eng:'審核紀錄（overlay）',basis:'A1 第 4 節',png:['diagrams/behavior/state-3-review.png']}}
 ];

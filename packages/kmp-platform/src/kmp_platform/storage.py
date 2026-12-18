@@ -17,8 +17,18 @@ def create_project(key: str) -> None:
         create table dp_{key}.runs (plugin text not null, unit text not null, stage text not null, input_fp text not null,
           status text not null, checks jsonb not null, at timestamptz not null default now(), primary key (plugin, unit));
         create table dp_{key}.call_cache (key text primary key, response jsonb not null, at timestamptz not null default now());
+        {INPUT_SETS.format(schema=f"dp_{key}")};
     """)
     s3().make_bucket(f"dp-{key}")
+
+
+# 一次執行的輸入 id 清單只存一份，紀錄的 lineage.inputs_fp 指到它 [D87, D195]
+INPUT_SETS = "create table if not exists {schema}.input_sets (fp text primary key, ids jsonb not null)"
+# 既有的 project 沒有這張表時補上（control.init 執行）。只認有 records 表的 schema：retrieval 等部件的同名 schema 不算
+UPGRADE = """do $$ declare s text; begin
+  for s in select n.nspname from pg_namespace n join pg_class c on c.relnamespace = n.oid and c.relname = 'records'
+           where n.nspname like 'dp\\_%' and not exists (select 1 from pg_class i where i.relnamespace = n.oid and i.relname = 'input_sets')
+  loop execute format('""" + INPUT_SETS.replace("{schema}", "%I") + """', s); end loop; end $$"""
 
 
 def drop_project(key: str) -> None:
@@ -43,17 +53,21 @@ def get_blob(key: str, name: str) -> bytes:
         resp.release_conn()
 
 
-def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], input_fp: str, status: str, checks: list[dict]) -> None:
+def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], input_fp: str, status: str, checks: list[dict],
+           input_set: tuple[str, list[str]] | None = None) -> None:
     """一個 plugin 在一個處理單位的原子提交（A1 5.4 第 3 點）：輸出與檢查結果一起生效。
 
     同一個 id 已存在時保留原本的 record（id 終身不變，payload 不變）；這次沒有再產生的舊輸出改為非現行。
+    input_set：（inputs_fp, 輸入 id 清單），與紀錄一起寫入；同一份清單已存在時不重寫 [D195]。
     """
     with pg().transaction():
         pg().execute(f"update dp_{key}.records set live = false where plugin = %s and unit = %s", (plugin, unit))
-        for r in records:
-            pg().execute(f"""insert into dp_{key}.records (id, rev, stage, plugin, unit, doc) values (%s, %s, %s, %s, %s, %s)
-                             on conflict (id, rev) do update set live = true""",
-                         (r["id"], r["version"]["rev"], stage, plugin, unit, Jsonb(r)))
+        if input_set and records:
+            pg().execute(f"insert into dp_{key}.input_sets values (%s, %s) on conflict (fp) do nothing", (input_set[0], Jsonb(input_set[1])))
+        with pg().cursor() as cur:  # 一次送出全部列，不逐筆往返
+            cur.executemany(f"""insert into dp_{key}.records (id, rev, stage, plugin, unit, doc) values (%s, %s, %s, %s, %s, %s)
+                                on conflict (id, rev) do update set live = true""",
+                            [(r["id"], r["version"]["rev"], stage, plugin, unit, Jsonb(r)) for r in records])
         mark_run(key, stage, plugin, unit, input_fp, status, checks)
 
 
@@ -83,6 +97,21 @@ def records(key: str, stage: str, unit: str | None = None, plugin: str | None = 
 def get(key: str, record_id: str) -> dict | None:
     row = pg().execute(f"select doc from dp_{key}.records where id = %s order by rev desc limit 1", (record_id,)).fetchone()
     return row and row["doc"]
+
+
+def latest(key: str, record_ids: list[str]) -> dict[str, dict]:
+    """多個 id 各自的最新 rev，一次讀：結果與逐一呼叫 get 相同。不存在的 id 不在結果中。"""
+    rows = pg().execute(f"select distinct on (id) id, doc from dp_{key}.records where id = any(%s) order by id, rev desc", (record_ids,))
+    return {r["id"]: r["doc"] for r in rows}
+
+
+def input_ids(key: str, record: dict) -> list[str]:
+    """紀錄的實際輸入集合（D87）：這次執行交給 plugin 的全部輸入的 id，依交給 plugin 的順序。
+    舊紀錄的 lineage 直接帶清單（inputs）；新紀錄只帶雜湊（inputs_fp），清單在 input_sets [D195]。"""
+    lineage = record["lineage"]
+    if "inputs_fp" not in lineage:
+        return lineage.get("inputs", [])
+    return pg().execute(f"select ids from dp_{key}.input_sets where fp = %s", (lineage["inputs_fp"],)).fetchone()["ids"]
 
 
 def runs(key: str, stage: str) -> list[dict]:

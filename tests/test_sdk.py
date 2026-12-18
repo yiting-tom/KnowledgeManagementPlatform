@@ -11,7 +11,7 @@ def test_record_and_envelope_fields_match_a1():
     assert set(contract.Envelope.__annotations__) == {
         "item_id", "artifact", "content", "classification", "source_project", "review", "state", "locators", "retained"}
     assert set(contract.Locator.__annotations__) == {"page", "kind", "region", "range", "order", "anchor", "grid", "line"}  # A1 1.3
-    assert set(contract.RecordLineage.__annotations__) == {"support", "inputs", "locators"}
+    assert set(contract.RecordLineage.__annotations__) == {"support", "inputs", "inputs_fp", "locators"}
     assert set(contract.ReviewRecord.__annotations__) == {
         "target_id", "fingerprint", "action", "value", "reason", "reviewer", "at"}
 

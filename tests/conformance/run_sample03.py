@@ -21,6 +21,7 @@ def main(sample: str = "sample-03.pptx") -> int:
     run = system.run_pipeline(name)
     key = control.data_project(name)["key"]
     nodes, units = storage.records(key, "extract"), storage.records(key, "densify")
+    units = [u | {"lineage": u["lineage"] | {"inputs": storage.input_ids(key, u)}} for u in units]  # 實際輸入集合存在 input_sets（D195）
     internal = {t for m, _, _ in pipeline._plugins.values() for t in m.get("internal_types", [])}
     problems = [f"執行失敗：{u}" for u in run["failed"]]
     problems += violations(nodes, lambda asset: storage.get_blob(key, asset), downstream=units, internal=internal)

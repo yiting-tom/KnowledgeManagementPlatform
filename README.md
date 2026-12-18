@@ -12,7 +12,7 @@
 6. 取用方的 agent 用 MCP 取用成品（D179）。
 7. Grant、發佈把關、取用紀錄之後再做。
 
-現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
+現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
 
 - grant 的簽核與撤銷、發佈把關與審核、取用紀錄、撤回過濾。
 - 快照與同一 project 的成品一起換版、部件的宣告表。
@@ -42,7 +42,7 @@ spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
 samples/              合成的測試資料（不含任何真實資料）；samples/graphrag/ 是成品的示範
 packages/
-  kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.compose
+  kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.compose / kmp.okf
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、services、artifact、formats、access、mcp_server、agent_runtime、driver
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令

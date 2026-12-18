@@ -132,7 +132,7 @@
   <div class="status">
     <span class="pill ok">第一階段：完成，並在平台上驗證</span>
     <span class="pill ok">第二階段 2a（任何成品都能轉）：完成，並在平台上驗證（2026-12-17）</span>
-    <span class="pill no">第二階段 2b、2c、2d：還沒做</span>
+    <span class="pill no">第二階段 2b、2c、2d：還沒做（2b 已量到約 50,000 筆）</span>
   </div>
   <p class="lead">提供者照自己的方式產生成品。平台在同一條流程裡多做一步，把它轉成 OKF。取用方的 agent 只要會讀 OKF，就能讀每一個加上這一步的提供者的資料。</p>
   <svg class="fig" viewBox="0 0 1200 330" role="img" aria-label="提供者產生成品，平台自動轉成 OKF，取用方用同一種方式讀">
@@ -545,7 +545,7 @@ x-kmp-part: "entities"
       <div class="card"><b>大的資料怎麼放</b>一頁最多列出 50 筆。超過的部分完整放在旁邊的 CSV 附件。一個目錄超過 200 個項目時，目錄頁只列子目錄與數量，取用方用 MCP 列出完整目錄。這樣頁的位置不隨資料量改變。</div>
     </div>
   </div>
-  <p class="note" id="guarantee-result">結果（2026-12-17）：201 份成品都通過四個保證，測試約 40 秒。大的成品也在平台上實際發佈：9,636 個檔，花了約 18.5 分鐘，取用方用 MCP 讀得到。第一次發佈失敗，因為一張大表的文字太長，超過文字檢索的欄位上限。修正後成功。產生器還找到 9 類問題，例如同一個代號有兩筆資料時少了一筆、原文的符號被誤認成連結，都已修正。</p>
+  <p class="note" id="guarantee-result">結果（2026-12-17）：201 份成品都通過四個保證，測試約 40 秒。大的成品也在平台上實際發佈：9,636 個檔，花了約 18.5 分鐘，取用方用 MCP 讀得到。2026-12-18 平台修正後，同一份成品轉換約 6 秒、發佈約 48 秒，內容與修正前相同。第一次發佈失敗，因為一張大表的文字太長，超過文字檢索的欄位上限。修正後成功。產生器還找到 9 類問題，例如同一個代號有兩筆資料時少了一筆、原文的符號被誤認成連結，都已修正。</p>
 </section>
 
 <!-- 7 ───────────────────────────────────────── -->
@@ -600,7 +600,7 @@ x-kmp-part: "entities"
     <div class="card wb"><b>很大又很分散的上游資料，發佈仍可能失敗</b>平台規定一個檔追溯的原始資料最多 4,096 筆。轉換已限制每一頁直接用到的資料筆數，但看不到更上游。上游很分散時仍可能超過。轉換會先發出警告。要完全保證，平台要改，需要決定。文字檢索原本更嚴，依估計約 500 筆。2026-12-18 平台已改：追溯的清單不再放在文字檢索的欄位裡，所以這個較嚴的限制已經沒有了。剩下的限制是：一頁引用的不同來源頁約超過 900 頁時，文字檢索仍會拒絕。這時平台在發佈前就說出是哪一頁。</div>
     <div class="card wb"><b>段落以程式碼框顯示</b>這樣原文的任何符號都不會破壞頁的結構。代價是段落裡的 Markdown 格式不會套用。</div>
     <div class="card wb"><b>註腳只寫文件代號與頁</b>轉換不讀內容，所以不知道文件的標題。</div>
-    <div class="card wb"><b>同一份文件可能出現兩次</b>GraphRAG 的文件同時是一個點，也是一個檔，所以各有一頁。處理方式：用段落的 <code>mode: skip</code> 提示略過重複的那一份（2c）。</div>
+    <div class="card wb"><b>同一份文件可能出現兩次</b>GraphRAG 的文件同時是一個點，也是一個檔，所以各有一頁。重複的是圖上的點。處理方式：用「哪些點成頁」的提示（<code>parts</code>）不讓文件的點各自成頁（2c）。</div>
   </div>
 </section>
 
@@ -609,7 +609,7 @@ x-kmp-part: "entities"
   <p class="eyebrow">10 · 下一步</p>
   <h2>第二階段的其他段：2b 規模量測、2c 改善、2d 收尾</h2>
   <ol class="steps">
-<li><span><b>2b 規模量測</b>。量測更大的成品要多少時間與記憶體，訂出上限。</span></li>
+<li><span><b>2b 規模量測</b>。量測更大的成品要多少時間與記憶體，訂出上限。2026-12-18 已量到約 50,000 筆：轉換 17 秒、發佈 130 秒。上限還沒訂。</span></li>
     <li><span><b>2c 改善：選填的設定</b>。提供者可以告訴轉換：
       <ul class="l" style="margin-top:4px">
         <li>哪些種類的點要成頁，哪些併進上層頁。</li>
@@ -624,7 +624,7 @@ x-kmp-part: "entities"
 
 <footer>
   詳細規則、設定欄位與完整數字：<a href="docs/interfaces/generic-okf-compose.md"><code>docs/interfaces/generic-okf-compose.md</code></a>。
-  決定與理由：<a href="design-notes.html#D181"><code>design-notes.html</code></a> D181–D193。<br>
+  決定與理由：<a href="design-notes.html#D181"><code>design-notes.html</code></a> D181–D196。實驗紀錄：<a href="docs/experiments/okf-conversion.md"><code>docs/experiments/okf-conversion.md</code></a>。<br>
   投影片：<a href="slides-okf-conversion.html"><code>slides-okf-conversion.html</code></a>（報告轉換方法）、<a href="slides-developer.html#s37"><code>slides-developer.html</code></a> 第 37–46 張（給開發者）。
 </footer>
 

@@ -52,6 +52,8 @@
 | `slides-okf-conversion.html` | 主管、組長、同事 | 任何成品怎麼轉成統一的 OKF：四條規則、四個保證、結果與限制 |
 | `archive/slides-2026-12-06-overview.html` | — | 歷史紀錄：2026-12-06 的全平台規劃簡報（原 `slides.html`） |
 
+根目錄另有說明頁 `generic-okf.html`：通用 OKF 轉換的捲動式長版說明，給組長。
+
 `slides-artifact.html` 的 pptx 版不放在 repo。需要時從 html 轉出。
 
 ## 名詞
@@ -80,6 +82,7 @@
 | [pipeline/](pipeline/) | Pipeline 各階段的說明 | [pipeline/extract.md](pipeline/extract.md) |
 | [operations/](operations/) | 營運手冊 | [operations/runbook-ocr.md](operations/runbook-ocr.md) |
 | [testing/](testing/) | 測試策略 | [testing/testing-strategy.md](testing/testing-strategy.md) |
+| [experiments/](experiments/) | 實驗紀錄：可引用的量測數據，含日期、環境、方法、結果、限制 | [experiments/okf-conversion.md](experiments/okf-conversion.md) |
 | [archive/](archive/) | 歷史紀錄，不再更新 | 開頭一行寫明被什麼取代 |
 
 [architecture/explorer.html](architecture/explorer.html) 是架構地圖（瀏覽器直接開啟，離線可用）。地圖上每一塊的說明欄列出相關文件（到章節）與 drawio 原始檔（到頁），文件可在頁內閱讀。頁內閱讀用的是 `architecture/explorer-docs.js`。**文件或 drawio 改動後要重跑 `python3 docs/architecture/gen_explorer_docs.py`**（只用標準函式庫）。這個檔不存在時 explorer 仍可用，文件連結改為一般連結。
@@ -150,6 +153,12 @@
 | 檔案 | 說明 |
 |---|---|
 | [testing-strategy.md](testing/testing-strategy.md) | 需求方的規定、測試分層、合成樣本與基準、新增 plugin 時要加的檢查 |
+
+### experiments/
+
+| 檔案 | 說明 |
+|---|---|
+| [okf-conversion.md](experiments/okf-conversion.md) | 通用 OKF 轉換的實驗紀錄：示範資料的結果、大的合成成品在平台上的轉換與發佈（修正前後）、`meta` 上限、2c 提示的推估。量測腳本是 `samples/graphrag/okf_bench.py` |
 
 ### archive/
 

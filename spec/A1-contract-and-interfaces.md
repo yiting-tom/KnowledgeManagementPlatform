@@ -48,7 +48,8 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
     "support": [                           // plugin 宣告：本筆內容的依據
       { "id": "…", "rev": 3, "locator": { /* 1.3，僅指向來源時必填 */ } }
     ],
-    "inputs":  ["…", "…"],                 // 框架記錄：實際交給 plugin 的輸入 [D38, D87]
+    "inputs_fp": "…",                      // 框架記錄：實際交給 plugin 的輸入 id 清單的雜湊 [D38, D87]
+                                           // 清單存在 project 的 input_sets 表，一次執行一份。2026-12-18 之前的 record 直接帶 "inputs": [...] [D195]
     "locators": [                          // 框架記錄：沿 support 走到來源版本所得的位置 [D135]
       { "source": "v_7f3a…", "page": 12, "region": [ … ] }
     ]
@@ -328,7 +329,7 @@ Plugin 必須是**無副作用的函式**。所有對外動作只能經 `ctx` �
 > **實作現況**（handle 表）：
 > - `inputs`、`prev` 不是 reviewed view，而是原始 record（審核沒有實作，見第 4 節）。
 > - `ctx.model.call` 與 `ctx.ocr.*`：核准清單（manifest 的 `models`）、依資料管理 project 的快取、`cache=False` 與操作者的強制重跑（driver 的 `refresh`）都已實作。Gateway 的紀錄 `control.gateway_log` 每次呼叫只記 `project`、`model`、`cached`，**不記送出的內容**，也不依 project 分開存放（D69、D107 未實作；`gateway.py` 開頭註明屬 M2）。全平台共用一把 gateway key，沒有依 project 計量。
-> - `ctx.blob.read`：參數是名稱而不是 record id：本次輸入中來源 record 的 id，或 asset 名稱 `assets/<sha256>`；**任何** `assets/*` 都可讀，不限本次輸入所引用的 asset；讀取不記入實際輸入集合（`lineage.inputs` 一律是本單位的全部輸入）。
+> - `ctx.blob.read`：參數是名稱而不是 record id：本次輸入中來源 record 的 id，或 asset 名稱 `assets/<sha256>`；**任何** `assets/*` 都可讀，不限本次輸入所引用的 asset；讀取不記入實際輸入集合（`lineage.inputs_fp` 指到的清單一律是本單位的全部輸入）。
 > - `ctx.blob.put`：asset 存在該 project 的 bucket；「隨 record 一起撤回」沒有實作（撤回本身未實作，見 1.6）。
 > - `ctx.source` 不提供（與 skeleton 的規定相同）。
 > - `ctx.map`：已實作，並行度由 `KMP_WORKERS`（預設 4）限制。
@@ -360,7 +361,7 @@ class StageResult:
     metrics:   dict             # 自訂指標
 ```
 
-Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`、`version`、`state` 一律由框架填寫。
+Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`acl`、`version`、`state` 一律由框架填寫。
 
 > **實作現況**：框架讀 `outputs`、`checks`，`dropped` 只用來判斷交代（3.2），`reason` 不存；`proposals` 與 `metrics` 不讀也不存。
 
@@ -415,7 +416,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs`、`lineage.locators`、`acl`�
 >
 > **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，pipeline 提供者直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
 >
-> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection，lineage 存在每筆的 `meta` 中（第 4 點已實作）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕、不建任何位置）、每個部件一個位置、寫入中途失敗時刪掉已建的位置，並在 `control.artifact_part_versions` 記「成品 → 部件 → 位置」。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。仍沒有：宣告表 `artifact_parts`、快照與一起換版、purge、撤回過濾、部件的語意向量（只建 BM25）；composer 只記名稱，不記版本與 `cfg`。
+> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕、不建任何位置）、每個部件一個位置、寫入中途失敗時刪掉已建的位置，並在 `control.artifact_part_versions` 記「成品 → 部件 → 位置」。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、快照與一起換版、purge、撤回過濾、部件的語意向量（只建 BM25）；composer 只記名稱，不記版本與 `cfg`。
 
 ---
 

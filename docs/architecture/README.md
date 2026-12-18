@@ -67,8 +67,8 @@
 |---|---|---|---|---|
 | 來源副本（MinIO 的 `sources/`） | 上傳檔案的不可變副本 | 資料管理 project（每個 project 一個 bucket `dp-<key>`） | Pipeline 服務 | Pipeline 服務 |
 | Assets（同一 bucket 的 `assets/`） | plugin 經 `ctx.blob.put` 產生的檔案（頁面影像、裁圖） | 資料管理 project | Pipeline 服務 | Pipeline 服務 |
-| 衍生資料（PostgreSQL 的 `dp_<key>` schema） | `records`、`runs`、model 呼叫快取 `call_cache`；審核紀錄（A1，未實作） | 資料管理 project | Pipeline 服務；Model gateway（`call_cache`） | Pipeline 服務；Model gateway；已確認未實作：access layer 讀撤回狀態 |
-| Serving store：檢索索引（Milvus） | 已發佈的 artifact version 中的檢索索引部件；現行唯一的部件型別，一份成品只有一個 | 資料管理 project（現行每個版本一個 collection；D178 後每個部件版本一個） | Pipeline 服務（`artifact.publish` 直接寫） | Access layer |
+| 衍生資料（PostgreSQL 的 `dp_<key>` schema） | `records`、`runs`、model 呼叫快取 `call_cache`、實際輸入集合 `input_sets`（D195）；審核紀錄（A1，未實作） | 資料管理 project | Pipeline 服務；Model gateway（`call_cache`） | Pipeline 服務；Model gateway；已確認未實作：access layer 讀撤回狀態 |
+| Serving store：檢索索引（Milvus） | 已發佈的 artifact version 中的檢索索引部件；現行唯一的部件型別，一份成品只有一個。D194 起每筆的 lineage 另存在同名的 PostgreSQL schema | 資料管理 project（現行每個版本一個 collection；D178 後每個部件版本一個） | Pipeline 服務（`artifact.publish` 直接寫） | Access layer |
 | Serving store：RDB、graph（PostgreSQL，已確認未實作） | 表格與關係圖部件，每個部件版本一個 schema；RDB 的表由 record 推得，graph 為節點與邊的表 | 資料管理 project | Pipeline 服務 | Access layer |
 | Serving store：檔案系統（MinIO，已確認未實作） | 檔案目錄部件，每個部件版本一個前綴，內含 `index.json` | 資料管理 project | Pipeline 服務 | Access layer |
 | 控制資料庫（PostgreSQL 的 `control` schema） | Project、成員、grant、audit、`profiles`（project 設定）、`artifacts` 與 `artifact_versions`（artifact 的版本與 current 指標）、`gateway_log`；提案：服務註冊表 `control.services`。**不含知識內容** | 全平台一個 | Control plane；Pipeline 服務（`profiles`、`artifacts`、`artifact_versions`；提案：`services`）；Access layer（`audit`）；Model gateway（`gateway_log`） | Control plane；Pipeline 服務；Access layer；Model gateway |
@@ -140,9 +140,9 @@
 | Handle 服務 | 接 plugin 的 `ctx` 回呼（model、blob）；記錄實際輸入集合 | B1 | Pipeline 框架 |
 | 契約與不變量 | 配發 id、計算指紋、填寫 lineage；檢查三條框架層不變量。現行程式另以輸入最高者計算 classification，D177 後不再需要（G11） | A1、B1 | 基礎與治理定契約，Pipeline 框架實作檢查 |
 | 審核疊加層（已確認、未實作） | 審核動作的 API；產生 reviewed view（A1 第 4 節） | C1 | Pipeline 框架 |
-| 發佈 | `artifact.publish`：讀 Compose 的現行輸出（現行沒有快照與 reviewed view）、沿 support 算 lineage、呼叫 gateway 取 embedding、直接建立並寫入 Milvus collection、直接寫 `control.artifacts` 與 `artifact_versions`、移動 current 指標 | C2 | Artifact 與 access |
+| 發佈 | `artifact.publish`：讀 Compose 的現行輸出（現行沒有快照與 reviewed view）、沿 support 算 lineage、呼叫 gateway 取 embedding、直接建立並寫入 Milvus collection（D194 起 lineage 另寫進同名的 PostgreSQL schema）、直接寫 `control.artifacts` 與 `artifact_versions`、移動 current 指標 | C2 | Artifact 與 access |
 | 撤回傳播（已確認、未實作） | 沿實際輸入集合把 tombstone 傳到衍生資料與 serving store | B6 | Pipeline 框架 |
-| 儲存介面 | `storage.py`：每個資料管理 project 的 PostgreSQL schema（`records`、`runs`、`call_cache`）與 MinIO bucket；每次操作限定在一個 project。**不是唯一接觸儲存的元件**：發佈直接寫 Milvus 與控制資料庫，Project 設定直接寫控制資料庫，Model gateway 經它寫 `call_cache`（見第 5 節「已知落差」） | A4 | 基礎與治理 |
+| 儲存介面 | `storage.py`：每個資料管理 project 的 PostgreSQL schema（`records`、`runs`、`call_cache`、`input_sets`）與 MinIO bucket；每次操作限定在一個 project。**不是唯一接觸儲存的元件**：發佈直接寫 Milvus 與控制資料庫，Project 設定直接寫控制資料庫，Model gateway 經它寫 `call_cache`（見第 5 節「已知落差」） | A4 | 基礎與治理 |
 | Project 設定 | `pipeline.set_profile`、`rollback_profile` 與 `profile.py`：覆寫 plugin 設定、啟用或關閉 plugin（含在自己的 project 啟用他人的服務，S8）；每次修改是一個新版本，直接寫 `control.profiles`；關閉的 plugin 經 `storage.retire` 讓輸出不再是現行 | B1 | Pipeline 框架 |
 | 服務代理（提案，D161） | 服務型 plugin 的 `run`：組請求、判斷是否可送（該 project 是否啟用；原有的等級上限依 D177 取消）、送出 `POST /run`、檢查回應後以 `StageResult` 交回 Stage runtime；連不上時不提交 | B1 | `host-plugin-services` |
 | 服務註冊與健康檢查（提案，D161） | `register_service`、`remove_service`、`check_service`；讀寫服務註冊表 | B1 | `host-plugin-services` |
@@ -306,4 +306,4 @@ python3 docs/architecture/gen_explorer_docs.py
 - 容器與資料流的全平台版本：[c4-2-container.png](diagrams/c4/c4-2-container.png)、[dfd-trust-boundaries.png](diagrams/c4/dfd-trust-boundaries.png)、[c4-3-component-pipeline.png](diagrams/c4/c4-3-component-pipeline.png)（「發佈」元件）
 - ER：[../data-model/er/er-3-control-plane.png](../data-model/er/er-3-control-plane.png)（artifacts、artifact_versions、grants）、[../data-model/er/er-4-artifact-formats.png](../data-model/er/er-4-artifact-formats.png)（四種格式的容器）、[../data-model/er/er-c-04-access-layer.png](../data-model/er/er-c-04-access-layer.png)、[../data-model/er/er-c-05-access-log.png](../data-model/er/er-c-05-access-log.png)、[../data-model/er/er-c-10-publish.png](../data-model/er/er-c-10-publish.png)
 
-與既有圖的出入：[swimlane-4-withdraw.png](diagrams/behavior/swimlane-4-withdraw.png) 照 A1 1.6 畫成「沿 `lineage.inputs` 把後代標為 tombstoned」，而發佈端已改為依出處（`lineage_ids`）排除，pipeline 內部要不要也改為依出處尚未決定（[../artifact/artifact-management.md](../artifact/artifact-management.md) 7.6）；[sequence-5-publish-formats.png](diagrams/behavior/sequence-5-publish-formats.png) 畫的是成功與「快照變了」兩種路徑，沒有畫寫到一半當掉的缺口，第 5 頁補上。
+與既有圖的出入：[swimlane-4-withdraw.png](diagrams/behavior/swimlane-4-withdraw.png) 照 A1 1.6 畫成「沿實際輸入集合把後代標為 tombstoned」（D195 起實際輸入集合存在 `input_sets`，紀錄只帶 `lineage.inputs_fp`），而發佈端已改為依出處（`lineage_ids`）排除，pipeline 內部要不要也改為依出處尚未決定（[../artifact/artifact-management.md](../artifact/artifact-management.md) 7.6）；[sequence-5-publish-formats.png](diagrams/behavior/sequence-5-publish-formats.png) 畫的是成功與「快照變了」兩種路徑，沒有畫寫到一半當掉的缺口，第 5 頁補上。

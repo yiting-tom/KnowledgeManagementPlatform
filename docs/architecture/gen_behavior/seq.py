@@ -57,7 +57,7 @@ def seq2():
               "依據：pipeline.py（plan、run_unit、_execute、_commit）、gateway.py、storage.py；A1 3、5.2–5.4。略過的判斷在 plan()，run_unit 本身一定執行。")
     s = Seq(p, y + 10, [("呼叫端（driver.run_pipeline；已確認未實作：Dagster）", False), ("Pipeline 服務（run_unit／_execute）", False),
                         ("內建 plugin（run）", False), ("Model gateway", False), ("Model 服務／OCR 服務", False),
-                        ("衍生資料（PostgreSQL：records、runs、call_cache）", False), ("來源副本（MinIO）", False), ("控制資料庫", False)],
+                        ("衍生資料（PostgreSQL：records、runs、call_cache、input_sets）", False), ("來源副本（MinIO）", False), ("控制資料庫", False)],
             xs(8, 160, 225), headw=200)
     s.msg(0, 1, "plan(project)")
     s.msg(1, 5, "runs(stage)、各階段現行 records")
@@ -89,12 +89,12 @@ def seq2():
     s.else_("回傳 StageResult")
     s.msg(2, 1, "StageResult(outputs, dropped, checks, …)", ret=True)
     s.self_(1, "每筆 Draft：support 須在輸入內（warning；空了即 error）；core type 驗 schema；origin 須屬實", width=330)
-    s.self_(1, "配發 id、算 lineage.locators；現行另算 classification 取輸入最高者（D177 後不需要）", width=330)
-    s.msg(1, 5, "get(id)：相同的 lineage、acl、producer 沿用；否則 rev + 1")
+    s.self_(1, "配發 id、算 lineage.locators 與 inputs_fp（輸入 id 清單的雜湊，D195）；現行另算 classification 取輸入最高者（D177 後不需要）", width=330)
+    s.msg(1, 5, "latest(全部 id)：一次讀舊紀錄；相同的 lineage、acl、producer 沿用；否則 rev + 1")
     s.self_(1, "交代不變量：未被引用、未捨棄的輸入記 warning（Cluster 除外）", width=330)
     s.self_(1, "契約 3.3 數字比對、3.5 失敗時重試一次、5.4 時限：尚未實作", prop=C, width=330)
     s.end()
-    s.msg(1, 5, "commit：一個交易內舊輸出 live=false、寫入 records、upsert runs(input_fp, status, checks)")
+    s.msg(1, 5, "commit：一個交易內舊輸出 live=false、寫入 input_sets（清單已存在時不寫）與 records、upsert runs(input_fp, status, checks)")
     s.msg(1, 0, "{plugin, stage, unit, status, outputs, checks}：只有計數，不含內容", ret=True)
     s.note(1, 3, "A1 5.2 規定 inputs 與 prev 是 reviewed view；現行傳入的是 record 本身（沒有審核疊加層）。A1 5.4 第 5 點的 deterministic 欄位沒有被使用。", pad=110)
     bottom = s.finish()
@@ -148,9 +148,9 @@ def seq3():
 def seq4():
     p = Page("序列 4 發佈 現行")
     y = title(p, LX, 20, 1500, "序列圖 4：發佈一個 artifact 版本（現行，Milvus）",
-              "依據：artifact.py（publish、lineage_of、_upstream）、gateway.embed。")
+              "依據：artifact.py（publish、lineage_of、_upstream）、gateway.embed、formats.write（D194）。")
     s = Seq(p, y + 10, [("資料管理者", False), ("Pipeline 服務（artifact.publish）", False), ("控制資料庫", False),
-                        ("衍生資料", False), ("Model gateway（embedding 服務）", False), ("Serving store（Milvus）", False)],
+                        ("衍生資料", False), ("Model gateway（embedding 服務）", False), ("Serving store（Milvus 與同名的 PostgreSQL schema）", False)],
             xs(6, 160, 240), headw=200)
     s.msg(0, 1, "publish(project, \"<project>/chunks\")；其他名稱拒絕")
     s.msg(1, 2, "data_project → key；artifact_versions 筆數 → version = <日期>.<n>")
@@ -165,7 +165,7 @@ def seq4():
     s.msg(4, 1, "向量", ret=True)
     s.end()
     s.msg(1, 5, "create_collection（BM25 稀疏向量；有向量時加 dense）")
-    s.msg(1, 5, "insert(rows：id、text、meta{envelope, lineage}、dense)")
+    s.msg(1, 5, "同一交易：schema dp_<key>_<h> 的 lineage(rid, lineage, lineage_ids)；Milvus insert(rows：id、text、meta{envelope}、lineage_ids、dense)（D194）")
     s.msg(1, 2, "同一交易：insert artifact_versions(name, version, collection, embed_model)；artifacts.current = version")
     s.msg(1, 0, "version", ret=True)
     s.note(1, 3, "現行沒有：待處理單位的檢查、快照、審核政策（A1 6 第 2 點）。控制資料庫寫入失敗時，已建的 collection 不會被刪除。", pad=110)

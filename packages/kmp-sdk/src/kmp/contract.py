@@ -32,7 +32,8 @@ class SourceLocator(Locator):  # 多帶來源版本的 id
 
 class RecordLineage(TypedDict):
     support: list[Support]  # plugin 宣告
-    inputs: list[str]  # 框架記錄
+    inputs_fp: NotRequired[str]  # 框架記錄：實際輸入集合（id 清單）的雜湊，清單存在 project 的 input_sets 表 [D195]
+    inputs: NotRequired[list[str]]  # 舊紀錄（D195 之前）直接帶清單，讀取時兩種都要接受
     locators: list[SourceLocator]  # 框架記錄：沿 support 走到來源版本所得的位置，不計入 id 與指紋
 
 

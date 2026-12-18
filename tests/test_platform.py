@@ -202,7 +202,7 @@ def test_before_orders_plugins_that_read_each_other(stores, tmp_path, monkeypatc
     assert set(pipeline.plan(dp).values()) == {"ok"}  # 甲重跑一次讀到乙的輸出後就穩定
     key = control.data_project(dp)["key"]
     (b,) = storage.records(key, "extract", plugin="t.b")
-    assert storage.get(key, b["lineage"]["inputs"][0])["version"]["producer"]["plugin"] == "t.a"
+    assert storage.get(key, storage.input_ids(key, b)[0])["version"]["producer"]["plugin"] == "t.a"
     pipeline.set_profile(dp, {"t.a": {"enabled": False}}, by="u")  # 關閉甲：乙讀不到輸入，不執行，pipeline 照樣走完
     assert pipeline.plan(dp) == {("t.b", sid): "ok"}
 
@@ -226,8 +226,8 @@ def test_same_stage_plugins_chain_by_type(chain):
     _drain(dp)
     key = control.data_project(dp)["key"]
     (a,), (b,), (d,) = (storage.records(key, st, plugin=p) for st, p in (("extract", "t.a"), ("extract", "t.b"), ("densify", "t.d")))
-    assert b["lineage"]["inputs"] == [a["id"]] and b["version"]["producer"]["plugin"] == "t.b"  # 乙讀到甲對這個單位的產出
-    assert d["lineage"]["inputs"] == [b["id"]]  # 選用的 c 失敗，不擋下游階段
+    assert storage.input_ids(key, b) == [a["id"]] and b["version"]["producer"]["plugin"] == "t.b"  # 乙讀到甲對這個單位的產出
+    assert storage.input_ids(key, d) == [b["id"]]  # 選用的 c 失敗，不擋下游階段
     assert pipeline.plan(dp)["t.c", sid] == "failed" and pipeline.pending(dp) == []
 
     manifest, run, defaults = pipeline._plugins["t.b"]
@@ -244,7 +244,7 @@ def test_failed_optional_plugin_does_not_block_later_plugins_of_the_stage(chain,
     plan, key = pipeline.plan(dp), control.data_project(dp)["key"]
     assert (plan["t.c", sid], plan["t.e", sid], plan["t.d", pipeline.pending(dp) or sid]) == ("failed", "ok", "ok")
     (e,) = storage.records(key, "extract", plugin="t.e")
-    assert [storage.get(key, i)["version"]["producer"]["plugin"] for i in e["lineage"]["inputs"]] == ["t.b"]
+    assert [storage.get(key, i)["version"]["producer"]["plugin"] for i in storage.input_ids(key, e)] == ["t.b"]
 
 
 def test_downstream_stage_waits_for_required_plugins(chain, tmp_path):
@@ -505,7 +505,7 @@ return StageResult(outputs=[D('x/unit@0', {'text': 'all'}, [s for r in inputs fo
     (derived,) = storage.records(key, "extract", plugin="t.y")  # 衍生的 node：support 指向 node，位置沿用它的
     assert "locator" not in derived["lineage"]["support"][0] and derived["lineage"]["locators"] == out[0]["lineage"]["locators"]
     everything, one = storage.records(key, "densify")
-    assert not [i for i in everything["lineage"]["inputs"] if storage.get(key, i)["type"].startswith("pptx/")]  # 下游拿不到階段內部 type
+    assert not [i for i in storage.input_ids(key, everything) if storage.get(key, i)["type"].startswith("pptx/")]  # 下游拿不到階段內部 type
     assert everything["lineage"]["locators"] == [{"source": sid, "page": 1},  # 同一頁多個區域：只到頁
                                                  {"source": sid, "page": 2, "kind": "slide", "region": [0, 0, 1, 1]}]
     assert one["lineage"]["locators"] == out[0]["lineage"]["locators"]  # 下游階段同樣可用
@@ -562,3 +562,53 @@ def test_gateway_retries_transient_failures(monkeypatch):
     serve(TimeoutError(), TimeoutError(), TimeoutError())
     with pytest.raises(TimeoutError):
         gateway._post("http://x", b"", {})
+
+
+# ---- 輸入清單只存一份、一次發佈內快取上游（D195、D196）----
+
+def test_input_set_is_stored_once_per_run_and_reruns_keep_revs(stores, tmp_path, monkeypatch):
+    """lineage 只存輸入清單的雜湊 inputs_fp，清單存一份在 input_sets；輸入集合改變時才產生新的 rev [D87, D195]。"""
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    pipeline.install_plugin(_mini(tmp_path, "t.p", "extract", ["core/source@1"], ["x/p@0"], unit_of_work="project"))
+    dp = _project()
+    key = control.data_project(dp)["key"]
+    s1 = pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
+    _drain(dp)
+    (a,) = storage.records(key, "extract", plugin="t.p")
+    assert "inputs" not in a["lineage"] and storage.input_ids(key, a) == [s1]
+    assert pg().execute(f"select count(*) as n from dp_{key}.input_sets").fetchone()["n"] == 1
+
+    # 舊的紀錄帶整份清單：讀得到；輸入集合沒變時重跑不產生新的 rev，紀錄原樣保留
+    pg().execute(f"""update dp_{key}.records set doc = jsonb_set(doc #- '{{lineage,inputs_fp}}', '{{lineage,inputs}}', %s)
+                     where id = %s""", (json.dumps([s1]), a["id"]))
+    assert storage.input_ids(key, storage.get(key, a["id"])) == [s1]
+    pipeline.run_unit(dp, "t.p", f"p_{key}")
+    assert storage.get(key, a["id"])["version"]["rev"] == 1 and storage.get(key, a["id"])["lineage"]["inputs"] == [s1]
+
+    s2 = pipeline.upload(dp, SAMPLES / "sample-02.pptx", classification="C", owner="u")
+    _drain(dp)
+    out = {r["payload"]["of"]: r for r in storage.records(key, "extract", plugin="t.p")}
+    assert out[s1]["id"] == a["id"] and out[s1]["version"]["rev"] == 2  # 輸入集合變了：同一筆換新的 rev
+    assert storage.input_ids(key, out[s1]) == storage.input_ids(key, out[s2]) == [s1, s2]
+    assert out[s1]["lineage"]["inputs_fp"] == out[s2]["lineage"]["inputs_fp"]  # 同一次執行的輸出共用一列
+    pipeline.run_unit(dp, "t.p", f"p_{key}")  # 同樣的輸入再跑一次：不產生新的 rev
+    assert storage.get(key, a["id"])["version"]["rev"] == 2
+    assert pg().execute(f"select count(*) as n from dp_{key}.input_sets").fetchone()["n"] == 2
+
+
+def test_publish_reads_each_upstream_record_once_and_items_are_unchanged(stores, monkeypatch):
+    """一次發佈內快取上游：每個上游 id 只讀一次；item 與逐筆讀時逐位元組相同 [D109, D196]。"""
+    from collections import Counter
+    dp = _project()
+    pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="alice")
+    _run_all(dp)
+    key = control.data_project(dp)["key"]
+    chunks = storage.records(key, "compose")
+    plain = [artifact.item(dp, key, r) for r in chunks]
+    calls, get = Counter(), storage.get
+    monkeypatch.setattr(storage, "get", lambda k, rid: calls.update([rid]) or get(k, rid))
+    cached = [artifact.item(dp, key, r, get=artifact._cached(key)) for r in chunks]
+    assert json.dumps(cached, ensure_ascii=False) == json.dumps(plain, ensure_ascii=False)
+    calls.clear()
+    artifact.publish_parts(dp, f"{dp}/c", [{"name": "chunks", "type": "retrieval", "composer": "core.compose.chunks"}])
+    assert calls and max(calls.values()) == 1

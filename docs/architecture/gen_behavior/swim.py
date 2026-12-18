@@ -175,7 +175,7 @@ def swim4():
     m1 = s.box(1, 1, "確認撤回；或主動發起撤回", prop=C)
     d2 = s.box(2, 2, "原因？", prop=C, kind="dec")
     st = s.box(3, 2, "過期或被取代：後代標 stale，仍可見並帶標記（D23）", prop=C)
-    t3 = s.box(3, 3, "撤回：來源版本與沿 lineage.inputs 的後代改 tombstoned；安全性撤回清除 payload（A1 1.6）", prop=C, w=180)
+    t3 = s.box(3, 3, "撤回：來源版本與沿實際輸入集合（D195 起存在 input_sets）的後代改 tombstoned；安全性撤回清除 payload（A1 1.6）", prop=C, w=180)
     a3 = s.box(3, 4, "衍生 asset 隨 record 一起撤回（A1 5.2）", prop=C)
     e4 = s.box(4, 5, "安全性撤回：artifact.erase 刪除各版本、各部件中 lineage_ids 相交的資料", prop=C)
     f5 = s.box(5, 6, "每次查詢排除 lineage_ids 與已撤回 id 相交者，含鎖定的舊版（D163）", prop=C)

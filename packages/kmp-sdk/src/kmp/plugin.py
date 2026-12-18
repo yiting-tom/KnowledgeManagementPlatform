@@ -28,7 +28,7 @@ class Manifest(TypedDict):  # 5.1
 
 
 @dataclass
-class Draft:  # 5.3：id、lineage.inputs、acl、version、state 由框架填寫
+class Draft:  # 5.3：id、lineage.inputs_fp、lineage.locators、acl、version、state 由框架填寫
     type: str
     payload: dict[str, Any]
     support: list[Support]
