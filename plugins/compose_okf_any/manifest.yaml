@@ -1,5 +1,5 @@
 name: core.compose.okf_any
-version: 0.1.0
+version: 0.2.0
 stage: compose
 # 讀同一個 project 中其他 Compose 的紀錄（四種部件型別），不讀已發佈的成品 [D181]
 input_types: ["core/graph.node@0", "core/graph.edge@0", "core/row@0", "core/file@0", "core/chunk@0"]

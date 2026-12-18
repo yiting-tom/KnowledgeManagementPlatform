@@ -1,4 +1,5 @@
-"""通用 OKF Compose（core.compose.okf_any）與 kmp.okf 的單元測試：手寫的合成紀錄，不需儲存服務、不呼叫 model。"""
+"""通用 OKF Compose（core.compose.okf_any）與 kmp.okf 的單元測試：手寫的合成紀錄，不需儲存服務、不呼叫 model。
+隨機產生的成品見 test_okf_any_gen.py。"""
 import yaml
 
 from kmp import okf
@@ -54,8 +55,13 @@ RECORDS = [
     file("logs/log.md", "# 紀錄\n"),
     file("aas.json", '{"a": 1}', media="application/json"),
     file("pic:1.png", asset="assets/" + "0" * 64, media="image/png"),
-    # 檢索索引：第一階段不轉換
+    # 段落 [D192]：只指到一個有自己一頁的目標 → 併入；有鍵但指到多個目標 → 自己一頁；沒有鍵 → 依來源分組
     rec("c1", "core/chunk@0", {"part": "desc", "key": "tool:EX-1", "text": "說明", "refs": [{"part": "graph", "key": "tool:EX-1"}]}),
+    rec("c2", "core/chunk@0", {"part": "desc", "key": "比較", "text": "# 兩個比較\n\n```\n未關閉", "refs": [
+        {"part": "graph", "key": "tool:EX-1"}, {"part": "table", "key": "EX-1/A/z"}]}),
+    rec("c3", "core/chunk@0", {"part": "desc", "text": "第三頁的段落 [^1]\n\n[^1]: 原文的註腳"}, (("s1", 3),)),
+    rec("c4", "core/chunk@0", {"part": "desc", "text": "第一頁的段落"}, (("s1", 1),)),
+    rec("c5", "core/chunk@0", {"part": "desc", "text": "沒有來源位置"}, ()),
     # 不在設定裡的 Compose
     rec("n:other", "core/graph.node@0", {"key": "other", "kind": "x"}, plugin="demo.compose.other"),
 ]
@@ -111,15 +117,16 @@ def test_title_hint():
 def test_rdb_and_files():
     _, files = _run()
     table = files["table/props.md"]
-    assert "| 鍵 | asset | 名稱 | n | 出處 |" in table  # 表頭用顯示名稱，沒有時用欄名
-    assert "| EX-1/A/z | EX-1 | a\\|b | 3 | [^s1-p4] |" in table and "| EX-1/A/w | EX-1 | \\[c\\] |   | [^s2-p1] |" in table
+    assert "| 鍵 | n | 名稱 | asset | 出處 |" in table  # 表頭用顯示名稱；欄依 jsonb 的鍵順序（先比長度）[D193]
+    assert "| EX-1/A/w |   | \\[c\\] | EX-1 | [^s2-p1] |\n| EX-1/A/z | 3 | a\\|b | EX-1 | [^s1-p4] |" in table  # 列依鍵排序
     assert "- [el:EX-1/A/z](../graph/property/el_EX-1_A_z.md)" in table
     assert '{"id": "s1-p4", "resource": "/docs/s1.md"' in table and '{"id": "s2-p1", "resource": "kmp:source/s2"' in table  # [D186]
     doc = files["docs/s1.md"]
-    assert doc.startswith('---\ntype: "document"\ntitle: "報告 一"\n') and "# 報告 一\n\n內文" in doc
+    assert doc.startswith('---\ntype: "document"\ntitle: "報告 一"\n') and doc.endswith(f"{okf.SOURCE}\n# 報告 一\n\n內文")  # 原文在最後
+    assert "[^" not in doc.split("---\n", 2)[2]  # 含原文的頁不用註腳 [D188]
     assert files["docs/assets/EX-1.md"].startswith('---\ntype: "document"\ntitle: "EX-1"\n')  # 沒有標題時用檔名
     assert "- [tool:EX-1](../../graph/tool/tool_EX-1.md)" in files["docs/assets/EX-1.md"]
-    assert files["docs/okf/tool.md"] == '---\ntype: tool\ntitle: 已是概念\n---\n\n# 已是概念\n'  # 已有 type：原樣帶入
+    assert files["docs/okf/tool.md"] == f'---\ntype: tool\ntitle: 已是概念\n{okf.COPIED}\n---\n\n# 已是概念\n'  # 已有 type：原樣帶入，加一行註解
     assert "docs/okf/index.source.md" in files and "docs/logs/log.source.md" in files  # 保留檔名改名
     assert files["docs/aas.json"] == '{"a": 1}' and files["docs/pic_1.png"] is None  # 附件原樣帶入
     assert not files["docs/index.md"].startswith("---") and "* [aas.json](aas.json) - application/json" in files["docs/index.md"]
@@ -132,18 +139,57 @@ def test_support_follows_copy_rule():
                                                   "e:sm:EX-1/A>el:EX-1/A/z", "n:el:EX-1/A/x"}  # 自己、往外的邊、併進來的葉子
     assert sup("table/props.md") == {"r1", "r2"}
     assert sup("graph/property/index.md") == {"n:el:EX-1/A/y", "n:el:EX-1/A/z"}  # 抄了標題
-    assert {"r1", "f:s1.md", "n:lone"} <= sup("index.md")  # 根目錄的 index.md 依據全部
-    assert "c1" not in res["used"] and "n:other" not in res["used"]
+    assert sup("index.md") == {"c5", "f:aas.json", "n:index", "r1"}  # 根目錄：每個部件第一頁的主要紀錄 [D190]
+    assert "n:other" not in res["used"] and {"c1", "c2", "c3", "c4", "c5"} <= res["used"]
 
 
-def test_retrieval_skipped_is_reported():
+def test_passages_three_routes():
     res, files = _run()
-    assert res["skipped"] == ["desc（retrieval，1 段）第一階段不轉換"] and res["skipped_ids"] == {"c1"}
-    assert 'x-kmp-skipped: ["desc（retrieval，1 段）第一階段不轉換"]' in files["index.md"]
-    result = ANY.run(None, RECORDS, [], {"conversions": [CONV]})
-    assert [(c.level, c.code, c.detail) for c in result.checks] == [("info", "retrieval_skipped", "desc（retrieval，1 段）第一階段不轉換")]
-    assert {d.input_id: d.reason for d in result.dropped} == {"c1": "retrieval 部件第一階段不轉換",
-                                                               "n:other": "不在任何一筆 conversions 的來源部件"}
+    tool = files["graph/tool/tool_EX-1.md"]
+    assert "## 段落\n\n### tool:EX-1\n\n```text\n說明\n```\n\n出處：[^s1-p1]" in tool  # 併進唯一目標的頁
+    own = files["desc/比較.md"]
+    assert own.startswith('---\ntype: "passage"\ntitle: "兩個比較"') and "````text\n# 兩個比較\n\n```\n未關閉\n````" in own
+    assert "- [tool:EX-1](../graph/tool/tool_EX-1.md)" in own and "- [EX-1/A/z](../table/props.md)" in own  # 指到列：連到表頁
+    group = files["desc/_sources/s1.md"]
+    assert group.index("第一頁的段落") < group.index("第三頁的段落")  # 依頁碼排序
+    assert "[^1]" in group and "[^1]" not in okf._prose(okf.split(group)[1])  # 原文的註腳在圍欄裡，不算違規
+    assert "沒有來源位置" in files["desc/_sources/_none.md"]
+    assert res["passages"] == {"merged": 1, "own": 1, "grouped": 2, "leaves": 1} and res["skipped"] == {}
+    assert "x-kmp-skipped" not in files["index.md"]
+    result = ANY.run(None, RECORDS + [rec("u1", "gen/unknown@0", {})], [], {"conversions": [CONV]})
+    assert [(c.code, c.target) for c in result.checks] == [("okf_unknown_type", "gen/unknown@0")]
+    assert {d.input_id: d.reason for d in result.dropped} == {"n:other": "不在任何一筆 conversions 的來源部件",
+                                                               "u1": "不認得的紀錄型別 gen/unknown@0"}
+
+
+def test_source_text_isolation_and_check():
+    """來源內容（圍欄裡、SOURCE 之後、COPIED 的整份檔）的連結與註腳不檢查；轉換產生的照常檢查 [D188]。"""
+    head = '---\ntype: "t"\nsources: [{"id": "s-p1", "resource": "kmp:source/s"}]\n---\n\n'
+    base = {"index.md": '---\nokf_version: "0.3"\n---\n\n# 部件\n'}
+    ok = {"a.md": head + "x[^s-p1]\n\n" + okf.fence("[壞](nope.md)[^9]\n````") + "\n\n[^s-p1]: s\n",
+          "b.md": head + okf.SOURCE + "\n[壞](nope.md) [^9] ```",
+          "c.md": f'---\ntype: t\nsources: [{{"id": "z", "resource": "/nope.md"}}]\n{okf.COPIED}\n---\n\n[壞](nope.md)[^q]\n',
+          "d.md": head + okf.text("[^s-p9] [x](nope.md) a|b \\[^1]") + "\n"}
+    assert okf.check(base | ok) == []
+    bad = {"a.md": head + "[壞](nope.md)[^9]\n" + okf.SOURCE + "\n"}
+    assert okf.check(base | bad) == ["a.md：註腳 [^9] 對不到 sources[].id", "a.md：連結指到不存在的檔：nope.md"]
+    assert okf.fence("a ```` b").startswith("`````text\n")
+
+
+def test_paths_rules():
+    """路徑：大小寫、清理後相撞、保留檔名、過長。只由身分的集合決定 [D189、D193]。"""
+    cands = {("g", "p", "A"): "p/x/A.md", ("g", "p", "a"): "p/x/a.md", ("g", "p", "a:b"): "p/x/a_b.md", ("g", "p", "a/b"): "p/x/a_b.md",
+             ("g", "p", "INDEX"): "p/x/INDEX.md", ("g", "p", "d"): "p/X/d.md", ("f", "p", "x"): "p/x"}
+    out = ANY.allocate(cands)
+    assert out == ANY.allocate(dict(reversed(cands.items())))
+    assert out["g", "p", "A"] == "p/X/A.md" and out["g", "p", "a"].startswith("p/X/a_")  # 只差大小寫：排序最前的保留原名
+    assert out["g", "p", "d"] == "p/X/d.md"  # 只差大小寫的目錄併成一個
+    assert out["g", "p", "a/b"] == "p/X/a_b.md" and out["g", "p", "a:b"].startswith("p/X/a_b_")
+    assert out["g", "p", "INDEX"] == "p/X/INDEX.source.md" and out["f", "p", "x"].startswith("p/x_")  # 檔名與目錄同名
+    long = ANY._candidate("p", ["長" * 100] * 3, "鍵" * 300, ".md")
+    assert long.startswith("p/_long/") and long.endswith(".md") and len(long.encode()) <= ANY.PATH_MAX
+    assert len(okf.safe("長" * 300).encode()) <= okf.SEGMENT_BYTES
+    assert ANY.keyorder(["values", "b", "h_1", "a", "id"]) == ["a", "b", "id", "h_1", "values"]  # 與 jsonb 相同
 
 
 def test_drafts_for_four_parts():
@@ -178,7 +224,7 @@ def test_check_reports_violations():
     for expected in ["index.md：根目錄的 index.md 沒有 okf_version", "a/index.md：子目錄的 index.md 不能有 frontmatter",
                      "a/log.md：log.md 不能有 frontmatter", "a/x.md：sources[] 有一筆沒有 resource", "a/x.md：註腳 [^s-p2] 對不到 sources[].id",
                      "a/x.md：generated.by 要寫成 <producer>/<version>", "a/x.md：連結指到不存在的檔：nope.md",
-                     "a/y.md：frontmatter 不是 YAML mapping", "a/z.md：不是概念頁", "a/w.md：不是概念頁",
+                     "a/y.md：frontmatter 不能確定是 YAML mapping", "a/z.md：不是概念頁", "a/w.md：不是概念頁",
                      "a/v.md：sources[] 的 resource 指到不存在的檔：/nope.md"]:
         assert expected in errors, expected
     assert okf.check({}) == ["index.md：根目錄沒有 index.md"]
@@ -189,6 +235,6 @@ def test_writer_helpers():
     assert okf.unreserve("a/index.md") == "a/index.source.md" and okf.unreserve("a/log.md") == "a/log.source.md"
     assert okf.unreserve("a/indexes.md") == "a/indexes.md"
     assert okf.href("a/b/x.md", "c/批號.md") == "../../c/%E6%89%B9%E8%99%9F.md"
-    assert okf.actor("core.compose.okf_any", "0.1.0") == "core.compose.okf_any/0.1.0"
+    assert okf.actor("core.compose.okf_any", "0.2.0") == "core.compose.okf_any/0.2.0"
     manifest = yaml.safe_load((REPO / "plugins" / "compose_okf_any" / "manifest.yaml").read_text(encoding="utf-8"))
     assert (ANY.NAME, ANY.VERSION) == (manifest["name"], manifest["version"])

@@ -16,7 +16,7 @@ from kmp import okf
 from kmp.compose import column_names
 from kmp.types import IDENT
 from samples.graphrag import rag
-from samples.graphrag.e2e import PARTS, build, clean, okf_any, others, tour, tour_aas, tour_okf, tour_okf_any
+from samples.graphrag.e2e import CONVERSIONS, PARTS, PROJECT, build, clean, okf_any, others, tour, tour_aas, tour_okf, tour_okf_any
 
 from .acceptance.helpers import REPO, uniq
 
@@ -158,6 +158,20 @@ def _rag(project):
     ranked = lambda out: [(i["item_id"], i["score"]) for i in out["items"]]
     assert ranked(res[("search", naive, None)][0]) == ranked(res[("search", hybrid, "keyword")][0])  # 兩份成品的 chunks 是同一批段落
     assert res[("read", hybrid, None)][0]["items"][0]["content"]["text"].startswith("# ")  # 段落出處的來源檔
+
+
+def test_okf_any_paths_stable_on_demo():
+    """graphrag-demo 示範資料：第一階段（0.1.0）產生的檔案路徑，現在的通用 OKF Compose 一個都沒變 [D189]。只讀，不改示範資料。"""
+    control.init()
+    if not (dp := control.data_project(PROJECT)):
+        pytest.skip(f"沒有 data project {PROJECT}：先跑 uv run python samples/graphrag/e2e.py build")
+    _, plugin = pipeline.load_package(REPO / "plugins" / "compose_okf_any")
+    records = storage.records(dp["key"], "compose")
+    phase1 = json.loads((REPO / "tests" / "okf_any_phase1_paths.json").read_text(encoding="utf-8"))
+    for conv in CONVERSIONS:
+        res = plugin.convert(records, conv)
+        assert set(phase1[conv["label"]]) <= {f["path"] for f in res["files"]}, conv["label"]
+        assert okf.check(plugin.bundle(res)) == [] and res["skipped"] == {}
 
 
 def _okf_any(project):

@@ -75,11 +75,19 @@
 - **THEN** 發佈成功，每個部件各有一個新位置，各部件中帶引用的資料保留其 `refs`
 
 ### Requirement: 必備欄位
-每種型別的每一筆資料 SHALL 帶平台填寫的 `rid`、`classification`、`review`、`state`、`locators`、`lineage`、`lineage_ids`，plugin MUST NOT 能設定這些欄位；另 SHALL 帶取自 payload 的 `key` 與 `refs`（提案，Q8）。`classification` 只原樣記下發佈時 record 的值，平台 MUST NOT 依它做任何控制（D177，2026-12-09：平台不再處理機密等級，存取只靠 grant）。`lineage_ids` SHALL 含 `rid`、沿 support 走到的全部上游 record id 與全部來源版本 id。PostgreSQL 的兩種型別 SHALL 把必備欄位放在部件版本 schema 的 `items` 表；Milvus SHALL 放在 entity 上；檔案目錄 SHALL 放在 `index.json`。
+每種型別的每一筆資料 SHALL 帶平台填寫的 `rid`、`classification`、`review`、`state`、`locators`、`lineage`、`lineage_ids`，plugin MUST NOT 能設定這些欄位；另 SHALL 帶取自 payload 的 `key` 與 `refs`（提案，Q8）。`classification` 只原樣記下發佈時 record 的值，平台 MUST NOT 依它做任何控制（D177，2026-12-09：平台不再處理機密等級，存取只靠 grant）。`lineage_ids` SHALL 含 `rid`、沿 support 走到的全部上游 record id 與全部來源版本 id。PostgreSQL 的兩種型別 SHALL 把必備欄位放在部件版本 schema 的 `items` 表；Milvus SHALL 放在 entity 上，但 `lineage` 除外：`lineage` SHALL 放在與 collection 同名的 PostgreSQL schema 的 `lineage` 表（D194，需求方 2026-12-18 同意）；檔案目錄 SHALL 放在 `index.json`。Milvus 的一筆超過儲存上限時（`meta` 超過 65,536 位元組、`lineage_ids` 超過 4,096 個、`rid`、`key` 或 `lineage_ids` 的元素超過 512 位元組），平台 SHALL 在寫入前拒絕整次寫入，錯誤 SHALL 說出哪一筆、哪個上限與實際大小，且 MUST NOT 留下位置（D194）。
 
 #### Scenario: 每筆都追得回來源
 - **WHEN** `sample-02.pptx` 跑完 pipeline 並發佈一個含四種型別部件的 artifact
 - **THEN** 四個部件的容器中每一筆資料的 `lineage_ids` 都含該檔的來源版本 id，且 `rid` 是該 project 中存在的 record
+
+#### Scenario: 上游很多的一筆仍可發佈（D194）
+- **WHEN** 檢索索引的一筆有 2,000 筆上游紀錄與 2,000 個來源
+- **THEN** 發佈成功，`trace` 回傳的 lineage 與發佈時相同
+
+#### Scenario: 超過儲存上限的一筆在寫入前被拒（D194）
+- **WHEN** 檢索索引的一筆的 `meta` 是 65,537 位元組
+- **THEN** 寫入被拒，錯誤說出該筆的 `rid`、上限 65,536 與實際大小 65,537，且沒有建立 collection 或 schema
 
 ### Requirement: 撤回的套用條件
 每種容器 SHALL 能以「`lineage_ids` 與已撤回 id 的集合是否有交集」一個條件排除受撤回影響的資料，對所有未清除的版本（含已鎖定者）與全部部件成立。回傳的 `classification` SHALL 為發佈時記下的值，MUST NOT 依來源目前值重算（D177，2026-12-09：平台不再處理機密等級，存取只靠 grant）。撤回的判斷 MUST 依據發佈時記下的 lineage，MUST NOT 依 Compose record 的 `inputs`。撤回 MUST NOT 改寫引用方的 `refs`；目標看不到的引用在取用時拿掉（提案，Q9，見 `access-four-formats`）。

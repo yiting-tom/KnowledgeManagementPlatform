@@ -1,7 +1,7 @@
 """成品部件的四種型別（define-artifact-formats、access-four-formats 的型別層）：以「一個位置」為單位的寫入、固定查法、刪除。
 
 不含組合層：部件宣告、快照、一起換版、引用的存在性檢查、grant、取用紀錄、位置命名都不在這裡。
-位置由呼叫者給：`retrieval` 為 Milvus collection 名稱；`rdb`、`graph` 為 PostgreSQL schema 名稱；`files` 為 `<bucket>/<前綴>`。
+位置由呼叫者給：`retrieval` 為 Milvus collection 名稱（lineage 另存在同名的 PostgreSQL schema，D194）；`rdb`、`graph` 為 PostgreSQL schema 名稱；`files` 為 `<bucket>/<前綴>`。
 寫入只建新位置（更新＝寫到新位置），不覆寫既有的；讀取都收 `hidden`（已撤回的 lineage id），排除 `lineage_ids` 與它有交集的資料。
 
 寫入的每一筆是一個 item：平台填的必備欄位（REQUIRED，見 artifact.item）加上紀錄的 `type` 與 `payload`。
@@ -29,7 +29,9 @@ REQUIRED = ("rid", "classification", "review", "state", "locators", "lineage", "
 LIMIT, LIMIT_MAX, TOP_K_MAX = 20, 100, 50  # access-four-formats design 7
 TRAVERSE_MAX, READ_MAX, BASED_ON_MAX = 200, 100_000, 1000
 LINEAGE_MAX = 4096  # Milvus ARRAY 的容量上限
-TEXT_LIMIT = 60000  # Milvus VARCHAR 上限 65535 bytes。ponytail: 過長的 chunk 只索引前段，內容仍完整保存在 meta。
+TEXT_LIMIT = 60000  # Milvus VARCHAR 上限 65535 bytes。ponytail: 過長的 chunk 只索引前段，內容完整存在 meta（受 META_MAX 限制）。
+META_MAX = 65536  # Milvus JSON 欄位的上限（位元組）。meta 只裝 envelope；lineage 存在同名的 PostgreSQL schema [D194]
+VARCHAR_MAX = 512  # retrieval 的 id、key、lineage_ids 每個元素的上限（位元組）
 SCAN_MAX = 16384  # Milvus query 一次的上限。ponytail: describe 檢索索引只掃這麼多筆；更大時改用 query_iterator。
 
 _LOCATION = re.compile(r"[a-z][a-z0-9_]{0,62}")  # Milvus collection、PostgreSQL schema（63 bytes）
@@ -59,13 +61,36 @@ def _check(kind: str, items: list[dict]) -> None:
             errors.append(f"{who} payload {'.'.join(map(str, error.absolute_path))}：{error.message}"[:300])
         ids = it["lineage_ids"]
         if not (isinstance(it["rid"], str) and it["rid"] and isinstance(ids, list) and all(isinstance(i, str) for i in ids)
-                and it["rid"] in ids and len(ids) <= LINEAGE_MAX):
-            errors.append(f"{who}的 lineage_ids 須為字串陣列、含 rid、最多 {LINEAGE_MAX} 個")
+                and it["rid"] in ids):
+            errors.append(f"{who}的 lineage_ids 須為字串陣列、含 rid")
+        elif len(ids) > LINEAGE_MAX:
+            errors.append(f"{who}的 lineage_ids 有 {len(ids)} 個，超過上限 {LINEAGE_MAX}")
+        elif kind == "retrieval" and not error:
+            errors += _check_entity(who, it)
     errors += [f"rid 重複：{r}" for r, c in Counter(it.get("rid") for it in items).items() if c > 1]
     if not errors:
         errors += {"rdb": _check_rows, "files": _check_files, "graph": _check_edges}.get(kind, lambda _: [])(items)
     if errors:
         raise ValueError("\n".join(errors))
+
+
+def _meta(it: dict) -> dict:
+    return {"envelope": _envelope(it, it["payload"])}
+
+
+def _size(obj) -> int:
+    """與 pymilvus 送出的 JSON 相同的位元組數（orjson：UTF-8、無空白）。"""
+    return len(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def _check_entity(who, it):
+    """一筆 Milvus entity 的大小上限：寫入前擋下，不讓 Milvus 的錯誤冒出來 [D194]。"""
+    errors = [f"{who}的 {name} 是 {n} 位元組，超過上限 {VARCHAR_MAX}"
+              for name, v in (("rid", it["rid"]), ("key", it["payload"].get("key")), *(("lineage_ids 的元素", i) for i in it["lineage_ids"]))
+              if isinstance(v, str) and (n := len(v.encode())) > VARCHAR_MAX]
+    if (n := _size(_meta(it))) > META_MAX:
+        errors.append(f"{who}的 meta（整個 payload 與 locators）是 {n} 位元組，超過 Milvus JSON 欄位上限 {META_MAX}")
+    return errors
 
 
 def _check_rows(items):
@@ -189,17 +214,41 @@ def _write_retrieval(location, items, dense):
     index.add_index("sparse", index_type="SPARSE_INVERTED_INDEX", metric_type="BM25")
     if dense:
         index.add_index("dense", index_type="AUTOINDEX", metric_type="IP")  # 向量已正規化，內積即 cosine
-    rows = [{"id": it["rid"], "text": it["payload"]["text"].encode()[:TEXT_LIMIT].decode(errors="ignore"),
-             "meta": {"envelope": _envelope(it, it["payload"]), "lineage": it["lineage"]},
+    rows = [{"id": it["rid"], "text": it["payload"]["text"].encode()[:TEXT_LIMIT].decode(errors="ignore"), "meta": _meta(it),
              "lineage_ids": it["lineage_ids"], "key": it["payload"].get("key")} | ({"dense": dense[n]} if dense else {})
             for n, it in enumerate(items)]
-    milvus().create_collection(location, schema=schema, index_params=index, consistency_level="Strong")
     try:
-        if rows:
-            milvus().insert(location, rows)
+        with pg().transaction():  # lineage 存在同名 schema（與 rdb、graph 的 items 表同樣的存法）[D194]；Milvus 失敗時一起回復
+            pg().execute(f'create schema "{location}"')
+            pg().execute(f"comment on schema \"{location}\" is 'kmp:retrieval'")
+            pg().execute(f'create table "{location}".lineage (rid text primary key, lineage jsonb not null, lineage_ids text[] not null)')
+            with pg().cursor() as cur:
+                cur.executemany(f'insert into "{location}".lineage values (%s, %s, %s)',
+                                [(it["rid"], Jsonb(it["lineage"]), it["lineage_ids"]) for it in items])
+            milvus().create_collection(location, schema=schema, index_params=index, consistency_level="Strong")
+            if rows:
+                milvus().insert(location, rows)
     except Exception:
-        milvus().drop_collection(location)
+        if milvus().has_collection(location):
+            milvus().drop_collection(location)
         raise
+
+
+def _side(location) -> bool:
+    """retrieval 位置有沒有存 lineage 的 PostgreSQL schema。D194 之前建的 collection 沒有（lineage 在 meta）。"""
+    row = pg().execute("select obj_description(oid, 'pg_namespace') as d from pg_namespace where nspname = %s", (location,)).fetchone()
+    return bool(row) and row["d"] == "kmp:retrieval"
+
+
+def lineage(location: str, rid: str) -> dict | None:
+    """一筆 entity 的 lineage（供 trace）；entity 不存在時為 None。新舊兩種 collection 都能讀 [D194]。"""
+    rows = milvus().get(_location("retrieval", location), ids=[rid], output_fields=["meta"])
+    if not rows:
+        return None
+    if "lineage" in rows[0]["meta"]:  # 舊格式
+        return rows[0]["meta"]["lineage"]
+    row = _side(location) and pg().execute(f'select lineage from "{location}".lineage where rid = %s', (rid,)).fetchone()
+    return row["lineage"] if row else None
 
 
 def _write_items(loc, items):
@@ -316,6 +365,8 @@ def drop(kind: str, location: str) -> None:
     _require(kind, location)
     if kind == "retrieval":
         milvus().drop_collection(location)
+        if _side(location):
+            pg().execute(f'drop schema "{location}" cascade')
     elif kind == "files":
         _remove(*location.split("/", 1))
     else:
@@ -329,6 +380,8 @@ def erase(kind: str, location: str, lineage_ids) -> int:
     if not ids:
         return 0
     if kind == "retrieval":
+        if _side(location):
+            pg().execute(f'delete from "{location}".lineage where lineage_ids && %s::text[]', (ids,))
         return milvus().delete(location, filter="ARRAY_CONTAINS_ANY(lineage_ids, {ids})", filter_params={"ids": ids})["delete_count"]
     if kind == "files":
         bucket, prefix, index = _index(location)

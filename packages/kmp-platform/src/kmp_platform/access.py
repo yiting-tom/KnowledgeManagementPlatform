@@ -3,7 +3,6 @@
 每次請求即時查成員資格與 grant，只讀 serving store（Milvus），每次呼叫都寫 audit（A1 7.2、7.3）。
 """
 from . import artifact, control, formats, gateway
-from .config import milvus
 
 
 def _is_caller(principal: str, access_project: str, on_behalf_of: str | None) -> bool:
@@ -46,7 +45,7 @@ def trace(principal: str, access_project: str, item_id: str) -> dict:
     if control.is_member(access_project, principal):
         for name in control.grants(access_project):
             for v in artifact.versions(name):
-                if v["collection"] and (rows := milvus().get(v["collection"], ids=[item_id], output_fields=["meta"])):  # 部件組成的成品沒有 collection
-                    lineage = rows[0]["meta"]["lineage"]
+                if v["collection"] and (found := formats.lineage(v["collection"], item_id)):  # 部件組成的成品沒有 collection
+                    lineage = found
     control.audit(principal, access_project, None, "trace", "ok" if lineage else "not_found", [item_id] if lineage else [])
     return lineage or {"records": [], "sources": []}

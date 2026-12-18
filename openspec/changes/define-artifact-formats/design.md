@@ -123,13 +123,13 @@ Graph 放 PostgreSQL：Milvus 與 MinIO 都不能表達節點與邊並遍歷。�
 | `review` | 發佈時的審核狀態（目前固定 `auto-passed`） |
 | `state` | 發佈時的 `state`（`active`、`stale`） |
 | `locators` | 該 record 的 `lineage.locators` |
-| `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，與現在的 `meta.lineage` 相同（D109） |
+| `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，與 D194 之前的 `meta.lineage` 相同（D109） |
 | `lineage_ids` | 字串陣列：`rid`、沿 support 走到的全部上游 record id、全部來源版本 id |
 | `retained` | 選填，同 envelope（D136） |
 | `key` | 被引用時的鍵（提案，Q8）：表格列與段落為 payload 的選填 `key`；關係圖節點沿用 `nodes.key`；檔案目錄以 `path` 為鍵，不另設 |
 | `refs` | 該筆的部件間引用（提案，Q8），原樣取自 payload；沒有時為空 |
 
-位置：PostgreSQL 的兩種容器放在每個部件版本 schema 的 `items` 表，資料表以 `rid` 關聯，`items` 加 `key`（`text`）與 `refs`（`jsonb`）兩欄，不加部件欄（每個部件自己一個 schema，第 9 節）；Milvus 放在 entity 上（`meta` 之外加一個 `lineage_ids` 陣列欄位與選填的純量欄 `key`，`refs` 放在 `meta`）；檔案系統放在 `index.json`，每項加選填的 `refs`。這些欄位全由平台填，plugin 無法設定，所以不論內容怎麼定，每一筆資料都可回指上游、帶審核狀態、可撤回。
+位置：PostgreSQL 的兩種容器放在每個部件版本 schema 的 `items` 表，資料表以 `rid` 關聯，`items` 加 `key`（`text`）與 `refs`（`jsonb`）兩欄，不加部件欄（每個部件自己一個 schema，第 9 節）；Milvus 放在 entity 上（`meta` 之外加一個 `lineage_ids` 陣列欄位與選填的純量欄 `key`，`refs` 放在 `meta`；2026-12-18 D194：`lineage` 不放在 `meta`，改放在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，因為 Milvus 的 JSON 欄位最多 65,536 位元組）；檔案系統放在 `index.json`，每項加選填的 `refs`。這些欄位全由平台填，plugin 無法設定，所以不論內容怎麼定，每一筆資料都可回指上游、帶審核狀態、可撤回。
 
 `lineage_ids` 讓 access layer 只要知道「已撤回的 id」，就能在每種服務內以一個條件排除受影響的資料，不必沿 lineage 回到資料管理端，也不必知道內容的結構。
 

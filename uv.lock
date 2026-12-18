@@ -1127,7 +1127,7 @@ requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 
 [[package]]
 name = "kmp-plugin-compose-okf-any"
-version = "0.1.0"
+version = "0.2.0"
 source = { virtual = "plugins/compose_okf_any" }
 dependencies = [
     { name = "kmp-sdk" },

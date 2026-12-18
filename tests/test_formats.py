@@ -3,6 +3,7 @@
 對 deploy/compose.yaml 的三個真服務執行，未啟動時略過。資料全部合成；位置名稱帶 test_ 與隨機字尾，測完刪掉。
 """
 import hashlib
+import re
 import uuid
 
 import pytest
@@ -103,6 +104,68 @@ def test_retrieval_rejects_invalid_and_leaves_nothing(loc):
         formats.write("retrieval", where, [good, good])
     with pytest.raises(ValueError, match="位置名稱"):
         formats.write("retrieval", "Bad-Name; drop", [good])
+
+
+def _schema(where):
+    return pg().execute("select 1 from pg_namespace where nspname = %s", (where,)).fetchone() is not None
+
+
+def test_retrieval_large_lineage(loc):
+    """上游很多的一筆：lineage 不放進 Milvus 的 meta（上限 65,536 位元組），trace 讀得回原樣 [D194]。
+    D194 之前，這筆的 meta 是 226,231 位元組，Milvus 拒絕整次寫入。"""
+    where = loc("retrieval")
+    big = item("p/big", "core/chunk@0", {"text": "上游很多的一頁"}, *[f"v_src{i:04d}" for i in range(2000)],
+               upstream=[f"up-{i:05d}" for i in range(2000)])
+    small = item("p/small", "core/chunk@0", {"text": "上游很少的一頁"}, SRC_A)
+    assert formats._size({"envelope": formats._envelope(big, big["payload"]), "lineage": big["lineage"]}) > formats.META_MAX
+    assert formats.write("retrieval", where, [big, small]) == 2
+    assert formats.lineage(where, "p/big") == big["lineage"] and formats.lineage(where, "p/small") == small["lineage"]
+    assert formats.lineage(where, "p/none") is None
+    assert rids(formats.search(where, "上游", ())) == ["p/big", "p/small"]
+    assert formats.erase("retrieval", where, ["up-00007"]) == 1  # 撤回過濾與刪除照舊依 lineage_ids
+    assert formats.lineage(where, "p/big") is None and formats.lineage(where, "p/small") == small["lineage"]
+    assert pg().execute(f'select count(*) as n from "{where}".lineage').fetchone()["n"] == 1
+    formats.drop("retrieval", where)
+    assert not formats.exists("retrieval", where) and not _schema(where)
+
+
+def test_retrieval_old_format_lineage_in_meta(loc, monkeypatch):
+    """D194 之前建的 collection：lineage 在 meta，沒有同名 schema。讀取、刪除、清除照舊。"""
+    where = loc("retrieval")
+    it = item("p/old", "core/chunk@0", {"text": "舊格式"}, SRC_A)
+    monkeypatch.setattr(formats, "_meta", lambda i: {"envelope": formats._envelope(i, i["payload"]), "lineage": i["lineage"]})
+    formats.write("retrieval", where, [it])
+    pg().execute(f'drop schema "{where}" cascade')
+    assert formats.lineage(where, "p/old") == it["lineage"]
+    assert formats.erase("retrieval", where, [SRC_A]) == 1
+    formats.drop("retrieval", where)
+    assert not formats.exists("retrieval", where)
+
+
+def test_retrieval_size_limits(loc):
+    """一筆 entity 的上限在寫入前由平台擋下：錯誤說出哪一筆、哪個上限、實際大小，且不留下位置 [D194]。"""
+    where = loc("retrieval")
+    base = item("p/m", "core/chunk@0", {"text": ""}, SRC_A)
+    pad = formats.META_MAX - formats._size(formats._meta(base))
+    fits = base | {"payload": {"text": "x" * pad}}
+    over = base | {"payload": {"text": "x" * (pad + 1)}}
+    assert formats._size(formats._meta(fits)) == formats.META_MAX
+    many = [f"up-{i:05d}" for i in range(formats.LINEAGE_MAX - 2)]
+    cases = [(over, f"第 0 筆（p/m）的 meta（整個 payload 與 locators）是 {formats.META_MAX + 1} 位元組，超過 Milvus JSON 欄位上限 {formats.META_MAX}"),
+             (item("p/l", "core/chunk@0", {"text": "x"}, SRC_A, upstream=[*many, "up-x"]),
+              f"第 0 筆（p/l）的 lineage_ids 有 {formats.LINEAGE_MAX + 1} 個，超過上限 {formats.LINEAGE_MAX}"),
+             (item("p/k", "core/chunk@0", {"text": "x", "key": "長" * 171}, SRC_A), "第 0 筆（p/k）的 key 是 513 位元組，超過上限 512"),
+             (item("p/" + "r" * 511, "core/chunk@0", {"text": "x"}, SRC_A), "的 rid 是 513 位元組"),
+             (item("p/i", "core/chunk@0", {"text": "x"}, "v_" + "s" * 511), "的 lineage_ids 的元素 是 513 位元組")]
+    for bad, message in cases:
+        with pytest.raises(ValueError, match=re.escape(message)):
+            formats.write("retrieval", where, [bad])
+        assert not formats.exists("retrieval", where) and not _schema(where)
+    ok = [fits, item("p/l", "core/chunk@0", {"text": "x"}, SRC_A, upstream=many),
+          item("p/k", "core/chunk@0", {"text": "x", "key": "x" * 512}, SRC_A)]
+    assert [len(i["lineage_ids"]) for i in ok][1] == formats.LINEAGE_MAX
+    assert formats.write("retrieval", where, ok) == 3  # 剛好在上限內
+    assert formats.get("retrieval", where, "x" * 512, ())["items"][0]["item_id"] == "p/k"
 
 
 # ---- 表格（PostgreSQL）----
