@@ -12,13 +12,15 @@
 6. 取用方的 agent 用 MCP 取用成品（D179）。
 7. Grant、發佈把關、取用紀錄之後再做。
 
-現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
+現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。2026-12-18 起，統一 Hybrid Search RAG Compose 另把兩者各轉成一份檢索成品（`rag-graphrag`、`rag-aas`，由 `samples/graphrag/rag_any.py` 發佈），共九份。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
 
 - grant 的簽核與撤銷、發佈把關與審核、取用紀錄、撤回過濾。
 - 快照與同一 project 的成品一起換版、部件的宣告表。
 - 服務的身分驗證。
 
-向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。
+向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。`rag-graphrag`、`rag-aas` 也用 bge-m3 發佈過一次（2026-12-18，[`docs/experiments/rag-conversion.md`](docs/experiments/rag-conversion.md) R5）。
+
+預設 pipeline（`samples/pipeline/`）：2026-12-18 用真實模型跑過 3 份合成 PPTX，見 [`docs/experiments/default-pipeline.md`](docs/experiments/default-pipeline.md) E5、E6。PDF 沒有跑。
 
 範圍：agent 由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由 grant 決定（D177）。內建 plugin 在平台行程內執行，不以隔離為設計目標，由平台團隊審核（D176）。其他團隊的 plugin 各自架服務（D156）。
 
@@ -31,7 +33,7 @@
 | pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 7. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md)、[`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md) 8. [`docs/interfaces/generic-okf-compose.md`](docs/interfaces/generic-okf-compose.md)（把自己的成品多轉一份 OKF） |
 | 取用方 | 1. 本頁「平台核心」 2. [`docs/interfaces/interface-agent-team.md`](docs/interfaces/interface-agent-team.md) 3. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)（怎麼接 MCP 客戶端） 4. [`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md)（`search` 的三種 mode） 5. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 第 10 節（每種型別能怎麼查） |
 | 平台開發者 | 1. 本頁 2. [`slides-developer.html`](slides-developer.html)（pipeline 怎麼開發、資料實際怎麼存） 3. [`design-notes.html`](design-notes.html)：先看名詞對照與決策索引 4. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 5. [`docs/architecture/README.md`](docs/architecture/README.md)，再開 [`explorer.html`](docs/architecture/explorer.html) 6. [`docs/data-model/data-model.md`](docs/data-model/data-model.md) 7. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 8. `openspec/changes/` 中進行中的變更 |
-| 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html)、[`slides-okf-conversion.html`](slides-okf-conversion.html)（任何成品怎麼轉成統一的 OKF） |
+| 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html)、[`slides-okf-conversion.html`](slides-okf-conversion.html)（任何成品怎麼轉成統一的 OKF）、[`slides-ontology.html`](slides-ontology.html)（知識本體字典：平台要怎麼做，設計提案） |
 
 全部文件的索引見 [`docs/README.md`](docs/README.md)。
 
@@ -46,7 +48,7 @@ packages/
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、services、artifact、formats、access、mcp_server、agent_runtime、driver
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
-plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_graphrag、compose_okf、compose_aas、compose_okf_any
+plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any
 agents/<name>/        每個 agent 一個目錄，只依賴 kmp-sdk：qa
 tests/
   acceptance/         九個驗收測試（F1）

@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知識本體字典：平台要怎麼做</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fbfaf7; --fg:#1d2430; --mute:#667085; --line:#c9c5bc; --card:#fff; --acc:#0f6e6e; --acc2:#b4541a; --soft:#e6f1f0; --warn:#fbeee4; --code:#f4f2ec; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e8eaed; --mute:#98a2b3; --line:#4a525e; --card:#1c2229; --acc:#5cc4c0; --acc2:#f0a36b; --soft:#1d3536; --warn:#3a2a1f; --code:#192026; } }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--fg); font: 400 clamp(15px,1.55vw,24px)/1.55 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  section { height: 100vh; scroll-snap-align: start; padding: 7.5vh 6vw 6vh; display: flex; flex-direction: column; justify-content: center; gap: 1.8vh; position: relative; overflow: hidden; }
+  section::after { content: attr(data-n) " / " attr(data-t); position: absolute; right: 3vw; bottom: 2.5vh; font-size: .6em; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .eyebrow { color: var(--acc); font-size: .68em; font-weight: 600; letter-spacing: .14em; }
+  h1 { font-size: 2.4em; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 1.4em; line-height: 1.3; font-weight: 700; text-wrap: balance; max-width: 36em; }
+  p.cap { color: var(--mute); font-size: .74em; max-width: 64em; }
+  p.cap b { color: var(--fg); }
+  p.src { color: var(--mute); font-size: .56em; }
+  p.src code, p.cap code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .95em; }
+
+  /* 段落導覽（由 JS 依 data-sec 產生） */
+  .map { position: absolute; top: 2.2vh; right: 3vw; display: flex; gap: .3em; font-size: .5em; color: var(--mute); }
+  .map a { border: 1px solid var(--line); border-radius: 4px; padding: .02em .5em; color: inherit; text-decoration: none; }
+  .map a:hover { border-color: var(--acc); color: var(--acc); }
+  .map .on { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 650; }
+  .road { display: flex; align-items: stretch; gap: .5em; font-size: .68em; }
+  .road > div { flex: 1; border: 1.5px solid var(--line); border-radius: 10px; padding: .45em .8em; color: var(--mute); }
+  .road > div b { display: block; font-size: 1.1em; color: var(--acc); }
+  .road > i { align-self: center; font-style: normal; color: var(--mute); }
+
+  /* 圖 */
+  svg.fig { width: 100%; max-height: 60vh; display: block; overflow: visible; }
+  .fig text { fill: var(--fg); font-size: 20px; font-family: "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  .fig text.s { font-size: 16px; fill: var(--mute); }
+  .fig text.t { font-weight: 700; }
+  .fig text.a { fill: var(--acc); font-weight: 700; }
+  .fig text.w { fill: var(--acc2); font-weight: 700; }
+  .fig text.tn { font-size: 14px; fill: var(--mute); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .fig text.tf { font-size: 14px; fill: var(--fg); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .fig .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .fig .hi { fill: var(--soft); stroke: var(--acc); stroke-width: 1.5; }
+  .fig .wb { fill: var(--warn); stroke: var(--acc2); stroke-width: 1.5; }
+  .fig .ds { fill: none; stroke: var(--acc); stroke-width: 1.5; stroke-dasharray: 7 5; }
+  .fig .ln { stroke: var(--mute); stroke-width: 2; fill: none; marker-end: url(#ar); }
+  .fig .la { stroke: var(--acc); stroke-width: 2; fill: none; marker-end: url(#ara); }
+  .fig .lb { stroke: var(--acc); stroke-width: 2; fill: none; marker-end: url(#ara); marker-start: url(#ara); }
+  .ic { fill: none; stroke: var(--acc); stroke-width: 2.4; }
+  .icn { fill: var(--card); stroke: var(--acc); stroke-width: 2.2; }
+  p.lg { font-size: .66em; color: var(--mute); }
+  .k { display: inline-block; width: 1.4em; height: .9em; border-radius: 3px; vertical-align: -.1em; margin: 0 .35em 0 1.1em; }
+  .k:first-child { margin-left: 0; }
+  .k.hi { background: var(--soft); border: 1.5px solid var(--acc); }
+  .k.ds { background: var(--card); border: 1.5px dashed var(--acc); }
+  .k.wb { background: var(--warn); border: 1.5px solid var(--acc2); }
+
+  /* 程式與資料塊 */
+  pre.code { font: 400 .56em/1.45 ui-monospace,"SF Mono",Menlo,Consolas,"PingFang TC","Noto Sans TC",monospace; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: .6em .85em; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+  pre.code b { color: var(--acc); font-weight: 650; }
+  pre.code i { color: var(--mute); font-style: normal; }
+  pre.code em { color: var(--acc2); font-style: normal; font-weight: 650; }
+  pre.sm { font-size: .5em; }
+  .lbl { font-size: .58em; color: var(--acc); font-weight: 650; margin: 0 0 .25em .1em; }
+  .lbl span { color: var(--mute); font-weight: 400; font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1em 1.2em; align-items: start; }
+  .cols.c3 { grid-template-columns: repeat(3, 1fr); }
+  .cols.w { grid-template-columns: 1.35fr 1fr; }
+  .cols.n { grid-template-columns: 1fr 1.35fr; }
+  .cols.s { grid-template-columns: 1.9fr 1fr; }
+  .cols > div { min-width: 0; }
+  table.d { border-collapse: collapse; font-size: .56em; width: 100%; }
+  table.d th, table.d td { border-bottom: 1px solid var(--line); padding: .28em .55em; text-align: left; vertical-align: top; }
+  table.d th { color: var(--mute); font-weight: 600; white-space: nowrap; }
+  table.d td.m, table.d code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .95em; }
+  table.d tr.hl td { background: var(--soft); }
+  table.d tr.bad td { background: var(--warn); }
+  table.d.big { font-size: .64em; }
+  .note { font-size: .58em; color: var(--mute); }
+
+  /* 卡片：實線＝已實作，虛線＝未實作 */
+  .cards { display: grid; gap: .45em; }
+  .card { border: 1.5px solid var(--line); background: var(--card); border-radius: 9px; padding: .4em .8em; font-size: .64em; }
+  .card b { color: var(--acc); margin-right: .5em; }
+  .card.hi { border-color: var(--acc); background: var(--soft); }
+  .card.wb { border-color: var(--acc2); background: var(--warn); }
+  .card.wb b { color: var(--acc2); }
+  .card.todo { border-style: dashed; border-color: var(--acc); background: transparent; }
+  .card.todo b { color: var(--mute); }
+  .card code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .92em; }
+  .card small { display: block; color: var(--mute); font-size: .88em; }
+  .head { font-size: .7em; font-weight: 700; margin-bottom: .15em; }
+  ol.steps { list-style: none; padding: 0; display: grid; gap: .4em; counter-reset: s; }
+  ol.steps li { counter-increment: s; display: grid; grid-template-columns: 2.2em 9.5em 1fr; align-items: center; gap: .6em; font-size: .66em; border: 1.5px solid var(--acc); background: var(--soft); border-radius: 9px; padding: .35em .7em; }
+  ol.steps li.todo { border-style: dashed; background: transparent; }
+  ol.steps li::before { content: counter(s); font-weight: 700; color: var(--acc); font-size: 1.25em; text-align: center; }
+  ol.steps li code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .86em; overflow-wrap: anywhere; }
+  ol.steps li b { font-weight: 650; }
+
+  /* 擷圖：框與編號以圖的百分比定位 */
+  .shot { position: relative; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; vertical-align: top; }
+  .shot img { display: block; max-width: 100%; max-height: 64vh; width: auto; height: auto; }
+  .shot .mk { position: absolute; border: 2.5px solid var(--acc2); border-radius: 5px; }
+  .shot .mk::before { content: attr(data-no); position: absolute; left: -.7em; top: -.7em; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--acc2); color: #fff; font: 700 13px/1.4em system-ui,sans-serif; text-align: center; }
+  .no { display: inline-block; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--acc2); color: #fff; font-weight: 700; font-size: .9em; line-height: 1.4em; text-align: center; margin-right: .4em; font-style: normal; }
+  .card .no { font-size: .85em; }
+
+  /* 講者備忘：按 N 切換 */
+  aside.notes { display: none; position: absolute; left: 6vw; right: 6vw; bottom: 5vh; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--acc2); border-radius: 8px; padding: .7em 1em; font-size: .62em; color: var(--fg); box-shadow: 0 4px 20px rgba(0,0,0,.12); z-index: 5; }
+  aside.notes::before { content: "講者備忘"; display: block; color: var(--acc2); font-weight: 650; margin-bottom: .2em; }
+  body.notes aside.notes { display: block; }
+  .hint { position: fixed; left: 1.2vw; bottom: 1vh; font-size: 11px; color: var(--mute); opacity: .6; }
+
+  @media (max-width: 800px) { .map { display: none; } html { scroll-snap-type: none; } section { height: auto; min-height: 100vh; } .cols, .cols.c3, .cols.w, .cols.n, .cols.s { grid-template-columns: 1fr; } }
+  @media print { html { scroll-snap-type: none; } section { page-break-after: always; } @page { size: 16in 9in; margin: 0; } .hint { display: none; } }
+  /* 這份投影片另外用到的樣式 */
+  :root { --tg:#0f6e6e; --tr:#b4541a; --tf:#6b4fa3; --ts:#2f66b3; }
+  @media (prefers-color-scheme: dark) { :root { --tg:#5cc4c0; --tr:#f0a36b; --tf:#b49cf0; --ts:#7fb0f5; } }
+  p.lead { font-size: .9em; max-width: 46em; }
+  .status { display: flex; flex-direction: column; gap: .35em; font-size: .62em; }
+  .pill { display: inline-block; border-radius: 999px; padding: .1em .9em; font-weight: 650; border: 1.5px solid; width: fit-content; }
+  .pill.ok { color: var(--acc); border-color: var(--acc); background: var(--soft); }
+  .pill.wait { color: var(--mute); border-color: var(--line); border-style: dashed; }
+  .ty { display: inline-block; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 .4em; font-weight: 650; font-size: .9em; line-height: 1.35; }
+  .ty.g { color: var(--tg); } .ty.r { color: var(--tr); } .ty.f { color: var(--tf); } .ty.s { color: var(--ts); }
+  .fig .g { stroke: var(--tg); } .fig .r { stroke: var(--tr); } .fig .f { stroke: var(--tf); } .fig .sv { stroke: var(--ts); }
+  .fig text.g { fill: var(--tg); stroke: none; } .fig text.r { fill: var(--tr); stroke: none; } .fig text.f { fill: var(--tf); stroke: none; } .fig text.sv { fill: var(--ts); stroke: none; }
+  .fig .chip { fill: var(--card); stroke-width: 2; }
+  .fig .dash { stroke-dasharray: 7 5; }
+  .fig text.b { font-size: 24px; font-weight: 700; }
+  .fig text.m { font-size: 15px; fill: var(--fg); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .rule { border-left: 4px solid var(--acc); background: var(--soft); border-radius: 0 8px 8px 0; padding: .35em .8em; font-size: .7em; }
+  .rule b { color: var(--acc); }
+  .rule.g { border-left-color: var(--tg); } .rule.r { border-left-color: var(--tr); } .rule.f { border-left-color: var(--tf); } .rule.s { border-left-color: var(--ts); }
+  .ba { display: grid; grid-template-columns: minmax(0,1fr) 2.2em minmax(0,1.25fr); gap: 0 .4em; align-items: stretch; }
+  .ba > .arr { display: flex; align-items: center; justify-content: center; color: var(--acc2); font-size: 1.4em; font-weight: 700; }
+  .ba > div { display: flex; flex-direction: column; min-width: 0; }
+  .ba pre.code { flex: 1; }
+  .lbl.after { color: var(--acc2); }
+  .big { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6em; }
+  .big > div { border: 1.5px solid var(--line); background: var(--card); border-radius: 10px; padding: .4em .8em; }
+  .big .num { font-size: 1.7em; font-weight: 700; color: var(--acc); line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .big .num small { font-size: .45em; color: var(--mute); font-weight: 600; margin-left: .2em; }
+  .big .what { font-size: .58em; color: var(--mute); }
+  .anno { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .anno > .seg { background: var(--code); border-left: 6px solid var(--line); padding: .2em .7em; font: 400 .5em/1.45 ui-monospace,"SF Mono",Menlo,Consolas,"PingFang TC","Noto Sans TC",monospace; white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px dashed var(--line); }
+  .anno > .why { padding: .25em .8em; font-size: .56em; border-top: 1px dashed var(--line); background: var(--card); }
+  .anno > .seg:first-child, .anno > .seg:first-child + .why { border-top: 0; }
+  .anno > .seg.p { border-left-color: var(--acc2); } .anno > .seg.g { border-left-color: var(--tg); } .anno > .seg.r { border-left-color: var(--tr); }
+  .anno > .seg.f { border-left-color: var(--tf); } .anno > .seg.m { border-left-color: var(--mute); }
+  .why b { color: var(--fg); }
+  .why .from { display: block; color: var(--mute); }
+  .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7em; }
+  .four > div { border: 1.5px solid var(--acc); background: var(--soft); border-radius: 12px; padding: .6em .8em; font-size: .64em; display: flex; flex-direction: column; gap: .3em; }
+  .four .n { font-size: 2.2em; font-weight: 700; color: var(--acc); line-height: 1; }
+  .four b { font-size: 1.15em; }
+  .four .y { color: var(--mute); }
+  .chips { display: flex; flex-wrap: wrap; gap: .35em; font-size: .56em; }
+  .chips span { border: 1px dashed var(--acc2); border-radius: 6px; padding: .05em .5em; font-family: ui-monospace,"SF Mono",Menlo,Consolas,"PingFang TC",monospace; color: var(--acc2); }
+  .form { border: 1.5px solid var(--acc); border-radius: 10px; background: var(--card); padding: .6em .9em; font-size: .66em; display: grid; gap: .35em; }
+  .form .row { display: grid; grid-template-columns: 9em 6em 1fr; gap: .6em; border-bottom: 1px dashed var(--line); padding-bottom: .25em; }
+  .form .row:last-child { border-bottom: 0; }
+  .form .row.h { color: var(--mute); font-weight: 600; }
+  .form code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  footer.links { font-size: .58em; color: var(--mute); border-top: 1px solid var(--line); padding-top: .5em; }
+  footer.links a { color: var(--acc); }
+</style>
+</head>
+<body>
+
+<!-- 共用箭頭 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--acc)"/></marker>
+    <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--acc2)"/></marker>
+  </defs>
+</svg>
+
+<!-- ============ 提案 ============ -->
+
+<section data-sec="0">
+  <span class="eyebrow">知識管理平台 · 設計提案 · 2026-12-21</span>
+  <h1>知識本體字典：<br>平台要怎麼做</h1>
+  <p class="lead">同一件事常有好幾個名稱。我們提議分兩步做。第一步：查詢時用共用的字典展開別名，並量效果。第二步：效果不夠時，平台才為成品加標註。</p>
+  <div class="status">
+    <span class="pill wait">設計提案，尚未定案</span>
+    <span class="pill ok">原型已在 4 份示範成品上量測</span>
+    <span class="pill wait">請主管與組長決定：第 19 張的 9 個事項</span>
+  </div>
+  <p class="src">全部資料都是合成的，包括字典、示範成品與量測用的文字。按 N 看講者備忘，← → 換頁。</p>
+  <aside class="notes">一句話結論：先在查詢時展開別名並量效果，再決定要不要做標註。標註不改原文，也不擋發佈。今天講四件事：問題、做法、原型量到的數字、需要決定的事。<br>研究報告之後，我們又檢討了一次，改了四項設計：先展開並量效果再決定標註、標註不綁在發佈裡、多義用主要的意思、內層的概念也標。所以這份簡報有些建議與研究報告不同。<br>可能被問：真實資料測過嗎？答：沒有。字典與示範成品都是合成的。</aside>
+</section>
+
+<!-- ============ 問題 ============ -->
+
+<section data-sec="1">
+  <h2>同一件事有好幾個名稱：沒有字典時，查不到，成品之間也串不起來</h2>
+  <svg class="fig" viewBox="0 0 1200 340" role="img" aria-label="文件寫 PM，使用者查預防保養，查不到">
+    <rect class="box" x="0" y="20" width="330" height="120" rx="10"/>
+    <text class="t" x="20" y="60">文件一</text>
+    <text x="20" y="96">「EX-07 做完 PM 後……」</text>
+    <text class="s" x="20" y="124">寫縮寫</text>
+    <rect class="box" x="0" y="190" width="330" height="120" rx="10"/>
+    <text class="t" x="20" y="230">文件二</text>
+    <text x="20" y="266">「預防保養的週期……」</text>
+    <text class="s" x="20" y="294">寫中文全名</text>
+    <rect class="wb" x="760" y="100" width="440" height="140" rx="12"/>
+    <text class="t" x="784" y="140">使用者查「預防保養」</text>
+    <text x="784" y="178">只找到文件二</text>
+    <text class="s" x="784" y="212">平台不知道 PM 就是預防保養</text>
+    <path class="ln dash" d="M332,80 C560,80 600,150 756,150"/>
+    <text class="w" x="430" y="70">查不到</text>
+    <path class="ln" d="M332,250 C560,250 600,190 756,190"/>
+    <text class="s" x="440" y="276">字面相同，找得到</text>
+    <text class="s" x="0" y="328">上面兩份文件是示意</text>
+  </svg>
+  <div class="cols">
+    <div class="card"><b>原型看到的例子</b>一份示範成品有 25 段講預防保養。這些段落寫的是別名，例如 PM。用「預防保養」做關鍵字搜尋，前 10 筆有 0 筆。</div>
+    <div class="card wb"><b>兩個問題</b>名稱不同時，查詢漏掉資料。兩份成品講同一件事時，平台也無法把它們連起來。</div>
+  </div>
+  <aside class="notes">例子來自合成的示範資料。反過來的情況也有：同一個名稱可能指不同的事。PM 也可能指專案經理。字典要處理這兩種情況，第 12 張說明。<br>「前 10 筆有 0 筆」是原型的實測，成品是 pipeline-demo/rag-knowledge，見第 14 張。</aside>
+</section>
+
+<section data-sec="1">
+  <h2>已經決定：誰維護、放在哪裡、怎麼連。還沒決定：怎麼套用到資料、怎麼查</h2>
+  <div class="cols">
+    <div class="cards">
+      <p class="lbl">已經決定</p>
+      <div class="card hi"><b>誰維護</b>中央知識管理團隊維護共用詞彙。公司既有的主資料由這個團隊整理後放進平台。</div>
+      <div class="card hi"><b>放在哪裡</b>共用詞彙是一個 project（專案），由中央團隊持有。它的成品預設開放給所有取用的 project。</div>
+      <div class="card hi"><b>怎麼連</b>各 project 的資料連到共用的概念代號。跨 project 的串接在取用端發生。pipeline 內不合併不同 project 的內容。</div>
+    </div>
+    <div class="cards">
+      <p class="lbl after">還沒決定，這份提案回答</p>
+      <div class="card todo"><b>怎麼套用到資料</b>平台在什麼時候、對哪些文字標出概念。結果存在哪裡。字典換版時怎麼辦。</div>
+      <div class="card todo"><b>怎麼查</b>取用方怎麼用概念查詢。平台怎麼展開同義詞與上下位。誰可以用。</div>
+      <div class="card wb"><b>一項改變</b>原本的設計寫：在 Cluster 階段連結概念。Cluster 是 pipeline 裡把相關資料連起來的一步。這份提案建議改成發佈完成後標註，見第 19 張。</div>
+    </div>
+  </div>
+  <aside class="notes">左邊三項的出處：design-notes.html 第 2.7 節「跨 project 共用詞彙」，D54（維護者）、D55（形態）、D56（連結方式）。D20 規定 Cluster 與 Synthesize 的範圍是單一 project。<br>標註只把本 project 的一段字連到一個概念代號，不產生新知識。所以標註與 D20 不衝突。這是報告 C.2 的判斷。</aside>
+</section>
+
+<!-- ============ 字典 ============ -->
+
+<section data-sec="2">
+  <h2>字典裡有三種東西：概念、別名、關係</h2>
+  <svg class="fig" viewBox="0 0 1200 300" role="img" aria-label="字典的小例子：概念、別名、關係">
+    <rect class="hi" x="0" y="110" width="220" height="80" rx="10"/>
+    <text class="t" x="110" y="146" text-anchor="middle">預防保養</text>
+    <text class="tn" x="110" y="174" text-anchor="middle">c:pm</text>
+    <rect class="box" x="0" y="0" width="220" height="70" rx="10"/>
+    <text class="t" x="110" y="32" text-anchor="middle">設備維護</text>
+    <text class="tn" x="110" y="56" text-anchor="middle">c:maintenance</text>
+    <path class="la" d="M110,108 V74"/>
+    <text class="a" x="124" y="98">上位</text>
+    <rect class="box" x="0" y="230" width="220" height="70" rx="10"/>
+    <text class="t" x="110" y="262" text-anchor="middle">專案經理</text>
+    <text class="tn" x="110" y="286" text-anchor="middle">c:pm-person</text>
+    <text class="s" x="270" y="40">別名</text>
+    <rect class="box" x="270" y="56" width="200" height="40" rx="6"/><text x="284" y="83">預防保養</text>
+    <rect class="box" x="490" y="56" width="300" height="40" rx="6"/><text x="504" y="83">Preventive Maintenance</text>
+    <rect class="box" x="810" y="56" width="120" height="40" rx="6"/><text x="824" y="83">保養</text>
+    <rect class="wb" x="270" y="180" width="120" height="40" rx="6"/><text class="w" x="284" y="207">PM</text>
+    <path class="ln" d="M268,76 C240,76 240,140 224,140"/>
+    <path class="ln" d="M268,200 C245,200 245,160 224,160"/>
+    <path class="ln" d="M268,200 C245,200 245,265 224,265"/>
+    <text class="s" x="410" y="207">一個別名對到兩個概念：多義</text>
+    <rect class="box" x="960" y="110" width="240" height="70" rx="10"/>
+    <text class="t" x="1080" y="152" text-anchor="middle">缺陷</text>
+    <text class="s" x="960" y="210">下位：微粒、刮傷、殘留</text>
+    <path class="la" d="M1170,236 V184"/>
+    <rect class="box" x="960" y="240" width="240" height="56" rx="10"/>
+    <text x="1080" y="275" text-anchor="middle">微粒（別名：顆粒）</text>
+  </svg>
+  <div class="cols c3">
+    <div class="card hi"><b>概念</b>一件事，有一個固定的代號。</div>
+    <div class="card hi"><b>別名</b>這件事的各種寫法：中文、英文、縮寫。一個別名可以屬於多個概念。</div>
+    <div class="card hi"><b>關係</b>上位（微粒是一種缺陷）、組成（腔體是蝕刻機台的一部分）、相關。</div>
+  </div>
+  <div class="rule"><b>範圍相當於 SKOS</b>：SKOS 是 W3C 給詞彙表用的標準。字典只記名稱與關係，不做邏輯推論。字典本身也是一份成品：概念放在圖，別名放在表。</div>
+  <aside class="notes">例子取自原型的合成字典：45 個概念、135 個別名、38 條關係。概念代號 c:pm 這種寫法只是原型的寫法。<br>字典成品的固定形狀：部件 concepts 是圖，點的 kind 是 concept。邊只有 broader、part_of、related 三種。部件 aliases 是表，欄是 concept、text、lang、kind。平台用形狀檢查辨認字典（報告 C.4）。</aside>
+</section>
+
+<section data-sec="2">
+  <h2>成熟的做法：原文不改，旁邊加標準代號，查詢時再展開</h2>
+  <div class="cols c3">
+    <div class="card"><b>Elasticsearch</b>開源的全文搜尋引擎。官方文件建議：多數情況在查詢時展開同義詞。建索引時展開，只在測試證明值得時才用。</div>
+    <div class="card"><b>PubMed</b>美國國家醫學圖書館的醫學文獻搜尋。文獻入庫時自動標上 MeSH 主題詞。MeSH 是它的醫學主題詞表。查詢時，PubMed 把詞對到 MeSH，自動帶入更具體的下層主題詞，並顯示轉換後的查詢。</div>
+    <div class="card"><b>OMOP</b>醫療資料的共同資料模型。每筆紀錄同時存原始值與標準概念代號。它另有一張預先算好的表，記每個概念的各層上位。</div>
+  </div>
+  <div class="cards">
+    <div class="card hi"><b>共同的做法</b>原文保留，旁邊加標準代號。同義詞與下位概念在查詢時展開。詞表換版時，系統批次更新舊資料的標註。</div>
+    <div class="card"><b>補充</b>PubMed 從 2024 年起用新的自動標註工具，約三分之一的自動標註另有人工審查。MeSH 換版時，改名或移動的主題詞會套到舊文獻。新增的主題詞通常不回頭標舊文獻。</div>
+  </div>
+  <aside class="notes">出處（2026-12-21 查證）：<br>Elasticsearch：https://www.elastic.co/docs/solutions/search/full-text/search-with-synonyms<br>PubMed 標註、查詢轉換、帶入下層：https://pubmed.ncbi.nlm.nih.gov/help/ 。2024 年的自動標註工具 MTIX：https://www.nlm.nih.gov/pubs/techbull/ma24/ma24_mtix.html<br>MeSH 換版：https://www.nlm.nih.gov/pubs/techbull/nd22/nd22_medline_pubmed_yep.html 。「新增的主題詞通常不回頭」只在搜尋摘要看到，沒有開原頁。<br>OMOP：https://ohdsi.github.io/CommonDataModel/cdm54.html 。只核對了 CONDITION_OCCURRENCE 與 CONCEPT_ANCESTOR。</aside>
+</section>
+
+<!-- ============ 做法 ============ -->
+
+<section data-sec="3">
+  <h2>我們的三個原則都跟著成熟的做法，而且先量再做</h2>
+  <div class="four" style="grid-template-columns:repeat(3,1fr)">
+    <div><span class="n">1</span><b>不改寫原文，只加標註</b><span>原文一字不動。平台在旁邊記下「這段字對到哪個概念」。</span><span class="y">同 OMOP：原始值與標準代號並存。</span></div>
+    <div><span class="n">2</span><b>同義詞在查詢時展開</b><span>查「預防保養」時，把 PM、保養也加進查詢。</span><span class="y">同 Elasticsearch 的建議。字典換版時不用重建索引。</span></div>
+    <div><span class="n">3</span><b>上下位在查詢時展開</b><span>查「缺陷」時，也找微粒、刮傷、殘留。</span><span class="y">同 PubMed：查詢時帶入下層主題詞。</span></div>
+  </div>
+  <div class="cards">
+    <div class="card hi"><b>先量再做</b>原則 2 與 3 不需要標註。我們先做查詢時展開，並量效果。效果不夠時，才做原則 1 的標註。</div>
+    <div class="card"><b>平台只做字串比對</b>平台不用語言模型判斷意思。所以結果可以重現。代價是字典的品質決定標註的品質，見第 15 張。</div>
+  </div>
+  <aside class="notes">原則 1 是報告的方向 3。原則 2、3 是方向 5。「只做字串比對」是方向 6。<br>「先量再做」是研究報告之後的再次檢討（修改 1），報告沒有這一條。理由：原型裡最大的改善來自查詢時加別名，這一步不需要標註。<br>可能被問：為什麼不在寫入時把同義詞加進索引？答：Elasticsearch 的文件指出，建索引時展開會增加儲存，改了規則要重建索引。我們的字典會換版，所以在查詢時展開。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>字典與知識格式無關，所以平台在四種部件這一層標註</h2>
+  <p class="cap">平台的每份成品由部件組成。每個部件只能是四種形狀之一。標註的規則只看形狀，不看格式。所以不同格式的成品都用同一套規則。</p>
+  <table class="d big">
+    <tr><th>部件</th><th>標哪些文字</th><th>不標</th><th>原型的標註數</th></tr>
+    <tr><td><span class="ty s">文字段</span></td><td>每一段的全文</td><td>段落的代號與出處</td><td>4,014</td></tr>
+    <tr><td><span class="ty f">檔案</span></td><td>文字檔的全文</td><td>二進位檔、檔案路徑</td><td>1,626</td></tr>
+    <tr><td><span class="ty r">表</span></td><td>文字欄的值</td><td>數字欄、表名、表頭</td><td>165</td></tr>
+    <tr><td><span class="ty g">圖</span></td><td>點的名稱、點與線的文字屬性</td><td>點與線的種類</td><td>84</td></tr>
+  </table>
+  <div class="cols">
+    <div class="card"><b>文字段</b>可以搜尋的段落。<b>表</b>列與欄。<b>檔案</b>一個個檔。<b>圖</b>點與線。</div>
+    <div class="card wb"><b>代價</b>表的數字欄不標，所以用數字寫的機台編號標不到。圖的識別屬性也會被標。</div>
+  </div>
+  <aside class="notes">四種部件的程式名稱：retrieval（文字段）、rdb（表）、graph（圖）、files（檔案）。每筆用「部件、rid、欄位」識別，位置是欄位文字內的字元區間。用 rid 不用 key，因為 key 可以重複。<br>文字段要標全文。Milvus 的 text 欄只存前 60,000 位元組，發佈時平台手上有全文。<br>圖的識別屬性：AAS 的 props.idShort 標了 25 列，props.id 標了 3 列。標註數是四份示範成品的合計（報告 A.2、B.5）。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>平台在發佈完成後標註，標註失敗不影響已發佈的內容</h2>
+  <svg class="fig" viewBox="0 0 1200 330" role="img" aria-label="發佈完成與字典換版兩個事件，觸發同一個標註動作">
+    <rect class="box" x="0" y="20" width="300" height="110" rx="10"/>
+    <text class="t" x="20" y="58">事件一：發佈完成</text>
+    <text x="20" y="92">內容與向量已經寫入</text>
+    <text class="s" x="20" y="118">提供者不用改</text>
+    <rect class="box" x="0" y="170" width="300" height="110" rx="10"/>
+    <text class="t" x="20" y="208">事件二：字典換版</text>
+    <text x="20" y="242">共用字典發佈新版</text>
+    <text class="s" x="20" y="268">每份成品各觸發一次</text>
+    <path class="la" d="M302,75 C350,75 350,140 396,140"/>
+    <path class="la" d="M302,225 C350,225 350,170 396,170"/>
+    <rect class="hi" x="400" y="70" width="340" height="170" rx="12"/>
+    <text class="a" x="420" y="108">同一個動作：標註</text>
+    <text x="420" y="146">一個成品版本</text>
+    <text x="420" y="178">＋ 一個字典版本</text>
+    <text class="s" x="420" y="214">可以重做，不改內容</text>
+    <path class="la" d="M742,120 C800,120 800,75 856,75"/>
+    <rect class="hi" x="860" y="20" width="340" height="110" rx="10"/>
+    <text class="t" x="880" y="58">標註</text>
+    <text x="880" y="92">附加在成品旁邊</text>
+    <text class="s" x="880" y="118">查詢時才用到</text>
+    <rect class="box" x="860" y="170" width="340" height="110" rx="10"/>
+    <text class="t" x="880" y="208">已發佈的內容</text>
+    <text x="880" y="242">不動，照常可以查</text>
+    <text class="s" x="880" y="268">標註失敗也一樣</text>
+    <text class="w" x="400" y="318">標註失敗或還沒做完：查詢回報「這個版本還沒有標註」</text>
+  </svg>
+  <div class="cols c3">
+    <div class="card hi"><b>為什麼在發佈之外</b>標註是附加層，不應該擋住內容。字典出錯時，不會擋住任何 project 的發佈。</div>
+    <div class="card"><b>不在 Compose 做</b>Compose 是把知識組成成品的一步。每個 Compose 都要各做一次。</div>
+    <div class="card wb"><b>代價</b>發佈後有一小段時間還沒有標註。字典換版時本來就有這段時間。</div>
+  </div>
+  <aside class="notes">這是研究報告之後的再次檢討（修改 2），與報告不同。報告 B.1 建議在 publish_parts 裡、formats.write 之後標註，失敗時整個位置刪掉。代價是字典出錯會擋住所有 project 的發佈。<br>新案：平台只有一個動作「對某個成品版本、用某個字典版本做標註」。發佈完成後觸發一次，字典換版時再觸發一次。報告 B.3 的 annotation_sets 記每個部件版本目前用哪一版字典，也可以記「還沒有標註」。<br>project 參考哪份字典：建議在 control 新增 dictionary_refs 表（報告 C.1）。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>一筆標註記下哪一段字對到哪個概念，原文不動</h2>
+  <div class="cols n">
+    <div>
+      <p class="lbl">原文（一段文字，示意）</p>
+<pre class="code">週五 <em>PM</em> 後<b>更換 O-ring</b></pre>
+      <p class="note" style="margin-top:.5em">原文一字不改。標註另外存。</p>
+    </div>
+    <div>
+      <p class="lbl after">這段文字的四筆標註</p>
+      <table class="d">
+        <tr><th>位置</th><th>原文的字</th><th>概念</th><th>候選數</th><th>預設算命中</th></tr>
+        <tr><td>第 4–5 個字</td><td>PM</td><td>預防保養</td><td>2</td><td>是（主要的意思）</td></tr>
+        <tr class="bad"><td>第 4–5 個字</td><td>PM</td><td>專案經理</td><td>2</td><td>否</td></tr>
+        <tr><td>第 8–16 個字</td><td>更換 O-ring</td><td>密封件更換</td><td>1</td><td>是</td></tr>
+        <tr class="hl"><td>第 11–16 個字</td><td>O-ring</td><td>O 形環</td><td>1</td><td>是（內層）</td></tr>
+      </table>
+      <p class="note" style="margin-top:.4em">每筆另記：哪個部件、哪一筆資料、哪個欄位、哪一版字典。</p>
+    </div>
+  </div>
+  <div class="cols c3">
+    <div class="card"><b>候選數</b>大於 1 表示多義。字典標明主要的意思，見第 12 張。</div>
+    <div class="card"><b>存在部件旁邊</b>刪掉成品版本時，標註一起刪。</div>
+    <div class="card"><b>撤回一筆資料時</b>它的標註一起刪。</div>
+  </div>
+  <aside class="notes">位置以字元計，不以位元組計。程式裡存成從 0 起算、含頭不含尾的區間：PM 是 [3, 5)，更換 O-ring 是 [7, 16)，O-ring 是 [10, 16)。這個例子用原型的比對程式實際跑過（matcher_inner.py）。<br>「預設算命中」與內層的 O 形環是研究報告之後的再次檢討（修改 3、4），報告的表沒有這兩項。<br>建議的表：每個部件位置一張 annotations 表，放在該位置的 PostgreSQL schema。欄：rid、field、start、end、surface、concept、n_candidates、dictionary。files 要比照 D194 另建附屬 schema。用外鍵連到 items 或 lineage，erase 時跟著刪（報告 B.2）。標註存原文的字，所以不能放在跨 project 的共用表（D73）。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>字典換版時，平台對每份成品再做一次標註，內容與向量不動</h2>
+  <div class="card hi"><b>與發佈後標註是同一個動作</b>只是觸發的事件不同。發佈完成觸發一次，字典換版再觸發一次。</div>
+  <ol class="steps">
+    <li><b>讀回資料</b><span>平台讀回成品各部件的資料。</span></li>
+    <li><b>用新字典比對</b><span>平台寫入新版的標註。舊版的標註先保留。</span></li>
+    <li><b>一次切換</b><span>平台在一個交易內把「目前用的字典版本」改成新版。</span></li>
+    <li><b>刪掉舊標註</b><span>平台刪掉舊版字典的標註。查詢只讀目前的版本。</span></li>
+  </ol>
+  <div class="cols">
+    <div class="card hi"><b>原型的成本（實測）</b>讀回 4 份示範成品的 2,186 段文字，用 0.2 秒。用字典比對，用 383 毫秒。不重新發佈，不重算向量。</div>
+    <div class="card"><b>只重算每份成品目前的版本</b>舊版本保留舊標註。前提：概念代號永不改、不重用。示範資料有 143 個部件版本。</div>
+  </div>
+  <aside class="notes">「同一個動作」是研究報告之後的再次檢討（修改 2）。報告把發佈時標註與換版重算分成兩件事。<br>這一步對應 PubMed 的年末處理：詞表換版後，批次更新舊文獻。<br>control 新增 annotation_sets(name, version, part, dictionary, status, rows, at)，記每個部件版本目前用哪一版字典（報告 B.3）。<br>只重算 current 的理由：D109 規定 lineage 取發佈當下的狀態。383 毫秒是只取最長時量的。每個起點各取最長時沒有分成品量。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>查詢時帶概念代號，平台回傳實際展開成什麼</h2>
+  <div class="ba">
+    <div><p class="lbl">取用方的查詢</p>
+<pre class="code">查：缺陷
+概念：<b>缺陷</b>（c:defect）
+展開：下位（預設）</pre>
+      <div class="cards" style="margin-top:.5em">
+        <div class="card"><b>關鍵字搜尋</b>平台把展開後的別名加進查詢文字。</div>
+        <div class="card"><b>過濾</b>平台只留有標註到這些概念的資料。</div>
+      </div>
+    </div>
+    <div class="arr">→</div>
+    <div><p class="lbl after">平台的回應多一欄</p>
+<pre class="code">用的字典：共用字典 2026-12-21.1 版
+要求的概念：缺陷
+展開成：缺陷、<em>微粒</em>、<em>殘留</em>、<em>刮傷</em>
+加進查詢的別名：Particle、Scratch、微粒、…</pre>
+      <p class="note" style="margin-top:.4em">取用方看得到：用了哪版字典、展開成哪些概念、加了哪些別名。</p>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="card"><b>哪些查詢可以帶概念</b>四種部件的查詢都可以。讀單一檔案、沿著圖走時不帶。</div>
+    <div class="card"><b>規則</b>向量搜尋不加別名，只做過濾。展開只走上下位，不走組成與相關。</div>
+  </div>
+  <div class="card hi"><b>第一步不用改平台</b>agent 先用現有的查詢讀字典，自己把別名加進關鍵字搜尋。用概念過濾要等決定做標註之後。</div>
+  <aside class="notes">取用方的 agent 透過 MCP 查詢。實際的回應欄位：concepts.dictionary、requested、expanded、aliases_added（報告 E.2）。MCP 是 agent 連接平台的標準介面。<br>建議 search、select、list、match 加 concepts 與 expand 兩個參數。read 可加 annotations: true。文字段的過濾：先查標註表得到 rid 清單，再用 Milvus 的 id in 過濾。清單上限建議 1 萬（報告 E.2、E.3）。<br>展開由取用層用遞迴 SQL 讀字典，不用 traverse，因為 traverse 最多 5 步、200 項。只走 broader，不走 part_of 與 related（報告 E.4）。PubMed 也顯示轉換後的查詢。<br>「第一步不用改平台」是研究報告之後的再次檢討（修改 1）：先由 agent 用現有的 select 與 search 展開（報告 E.6），量過效果再決定做不做概念過濾。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>比對規則：看邊界、每個起點各取最長、多義時用主要的意思</h2>
+  <div class="cols c3">
+    <div class="card hi"><b>看邊界</b>英數字的別名，前後不能接英數字。
+      <small>PM 不比對 PMOS、3PM。<br>中文沒有邊界限制。「PM後更換」比對到 PM。</small></div>
+    <div class="card hi"><b>每個起點各取最長</b>同一個起點取最長的別名。不同起點的比對可以重疊，所以內層的概念也標到。
+      <small>「更換 O-ring」標成密封件更換，裡面的 O-ring 另標 O 形環。<br>原型：O 形環的標註從 572 筆變成 685 筆。全部標註從 5,915 筆變成 6,121 筆。</small></div>
+    <div class="card hi"><b>多義時用主要的意思</b>字典為每個多義的別名標明主要的意思。主要的意思預設算命中。其他候選照樣記錄，預設不算。
+      <small>原型把 PM 的主要意思設成預防保養。<br>算命中的標註：預防保養 200 筆全部算。專案經理從 189 筆變成 0 筆。</small></div>
+  </div>
+  <div class="cards">
+    <div class="card wb"><b>代價</b>字典維護者要為每個多義的別名決定主要的意思。內層的新標註有一部分重複：新增的 206 筆中，78 筆與外層是同一個概念。</div>
+    <div class="card"><b>領域字典</b>領域字典可能消掉大部分多義。例如蝕刻領域的字典裡，PM 就是預防保養。</div>
+    <div class="card"><b>大小寫與寫法</b>縮寫分大小寫，其他別名不分。全形「ＰＭ」也比對到。O-ring、O_ring、O ring、oring 算同一個寫法。</div>
+  </div>
+  <aside class="notes">「每個起點各取最長」與「主要的意思」是研究報告之後的再次檢討（修改 3、4）。報告建議只取最長、多義時全部候選都算命中。<br>原型數字出自 measure_v2_result.json：同一批 2,186 段文字、同一份合成字典。專案經理的 189 筆全部來自 PM。示範資料沒有單獨寫「專案經理」的地方，所以算命中的是 0 筆。預防保養 200 筆裡，189 筆來自 PM。<br>內層新增 206 筆：O 形環 113、腔體壓力 56、扣留 19、製程管制 15、漏率 3。<br>正規化：逐字 NFKC，每個字記住原文位置，不去空白（報告 D.1）。推測：逐字與整串 NFKC 在少數組合字元上可能不同。</aside>
+</section>
+
+<!-- ============ 原型 ============ -->
+
+<section data-sec="4">
+  <h2>原型量到的數字（一）：標註很快，比對程式要用對做法</h2>
+  <div class="big">
+    <div><div class="num">2,186<small>段</small></div><div class="what">4 份示範成品裡可以標註的文字</div></div>
+    <div><div class="num">6,121<small>筆</small></div><div class="what">產生的標註（只取最長時 5,915 筆）。PM 多義 189 處</div></div>
+    <div><div class="num">383<small>毫秒</small></div><div class="what">4 份成品的比對時間合計（只取最長）</div></div>
+    <div><div class="num">15.7<small>秒</small></div><div class="what">1 萬個別名比對 3 萬 5 千段文字（只取最長時 15.0 秒）</div></div>
+  </div>
+  <div class="cols">
+    <div>
+      <p class="lbl">1 萬個別名 × 3 萬 5 千段文字（共 956 萬字）</p>
+      <table class="d">
+        <tr><th>做法</th><th>建立</th><th>比對</th></tr>
+        <tr class="bad"><td>所有別名排成一長串選項</td><td>0.39 秒</td><td>約 1,230 秒（外推：500 段實測 17.55 秒）</td></tr>
+        <tr><td>樹狀（trie 形），只取最長</td><td>1.11 秒</td><td>15.0 秒（實測）。每段中位數 0.155 毫秒</td></tr>
+        <tr class="hl"><td>樹狀，每個起點各取最長</td><td>2.16 秒</td><td>15.68 秒（實測）。每段中位數 0.162 毫秒</td></tr>
+      </table>
+      <p class="note" style="margin-top:.3em">樹狀：別名依共同的開頭排成樹。比一長串快約 80 倍。兩個樹狀的時間各量一次，量的時間不同。</p>
+    </div>
+    <div class="cards">
+      <div class="card"><b>合成字典</b>45 個概念、135 個別名、38 條關係。</div>
+      <div class="card"><b>用概念過濾文字段</b>468 段的成品上搜尋一次。不過濾 2.9 毫秒。過濾清單有 1 萬個代號時 19.9 毫秒。</div>
+      <div class="card"><b>環境</b>筆電，單一行程，只用 Python 標準函式庫。不加新的套件。</div>
+    </div>
+  </div>
+  <p class="src">出處：原型量測（合成資料）。3 萬 5 千段文字從示範成品隨機抽取，別名是亂數字串。</p>
+  <aside class="notes">四份成品：graphrag-demo/rag-graphrag、graphrag-demo/rag-aas、pipeline-demo/rag-knowledge、pipeline-demo/okf-knowledge。只取最長時，比對時間分別是 48.9、102.1、84.1、147.7 毫秒（報告 B.5）。<br>速度：只取最長是 bench_TrieMatcher_35000.json（報告 D.4），每段最大 29.5 毫秒。每個起點各取最長是這一輪量的 bench_InnerTrieMatcher_35000.json，同一批資料、同一個種子，每段最大 29.9 毫秒。兩者各量一次，差距可能含量測誤差。6,121 筆出自 measure_v2_result.json。<br>推測：時間大致與總字數成正比。真實詞彙的開頭重疊比亂數字串多，速度可能不同。<br>過濾時間是 Milvus 的 BM25 搜尋，平均 5 次（報告 E.3）。大的 collection 還沒量。</aside>
+</section>
+
+<section data-sec="4">
+  <h2>原型量到的數字（二）：查詢時加別名，原本查不到的資料查得到了</h2>
+  <table class="d">
+    <tr><th>查詢</th><th>成品</th><th>有標註的段落</th><th>原句</th><th>原句 ＋ 別名</th><th>原句 ＋ 別名 ＋ 概念過濾</th></tr>
+    <tr><td>預防保養</td><td>示範 A</td><td>12/87</td><td>0（0）</td><td>10（10）</td><td>10（10）</td></tr>
+    <tr><td>預防保養</td><td>示範 C</td><td>25/468</td><td>0（0）</td><td>10（10）</td><td>10（10）</td></tr>
+    <tr><td>統計製程管制</td><td>示範 A</td><td>5/87</td><td>3（0）</td><td>9（5）</td><td>5（5）</td></tr>
+    <tr class="hl"><td>統計製程管制</td><td>示範 C</td><td>14/468</td><td>10（1）</td><td>10（1）</td><td>10（10）</td></tr>
+    <tr><td>故障偵測與分類</td><td>示範 C</td><td>29/468</td><td>10（1）</td><td>10（10）</td><td>10（10）</td></tr>
+    <tr><td>缺陷</td><td>示範 B</td><td>13/167</td><td>2（2）</td><td>10（10）</td><td>10（10）</td></tr>
+    <tr><td>問題處理</td><td>示範 B</td><td>32/167</td><td>0（0）</td><td>10（10）</td><td>10（10）</td></tr>
+    <tr><td>問題處理</td><td>示範 C</td><td>48/468</td><td>10（1）</td><td>10（5）</td><td>10（10）</td></tr>
+    <tr><td>腔體參數</td><td>示範 C</td><td>91/468</td><td>10（4）</td><td>10（10）</td><td>10（10）</td></tr>
+    <tr><td>製造執行系統</td><td>示範 C</td><td>7/468</td><td>5（0）</td><td>10（3）</td><td>7（7）</td></tr>
+    <tr class="bad"><td>專案經理</td><td>示範 C</td><td>25/468</td><td>0（0）</td><td>10（10）</td><td>10（10）</td></tr>
+  </table>
+  <p class="cap">數字是關鍵字搜尋前 10 筆的回傳筆數。括號內是其中有標註到該概念（含下位）的筆數。加別名這一步不需要標註。</p>
+  <div class="cols">
+    <div class="card wb"><b>判準是標註本身</b>括號內的數字不是人工判斷，所以會高估。概念過濾一欄的改善也是這樣量的，不能當證據。</div>
+    <div class="card wb"><b>基準只有關鍵字搜尋，沒有開向量</b>向量搜尋可能已經補上一部分同義詞。這一點沒有量。</div>
+  </div>
+  <aside class="notes">只用關鍵字搜尋（BM25）。向量搜尋沒有做，因為環境沒有設定 embedding 服務。<br>成品：示範 A 是 graphrag-demo/rag-graphrag，示範 B 是 graphrag-demo/rag-aas，示範 C 是 pipeline-demo/rag-knowledge（報告 E.5）。<br>橘色一列：專案經理的 10 筆全部是預防保養的段落。<br>這兩個限制是研究報告之後再次檢討的理由（修改 1）：所以我們先做查詢時展開，再用有人工答案、含向量基準的查詢集量效果。<br>示範 B 沒有「統計製程管制」「製造執行系統」，所以不列。</aside>
+</section>
+
+<section data-sec="4">
+  <h2>原型看到的三個問題，各有處理方式</h2>
+  <div class="cols c3">
+    <div class="cards">
+      <div class="card wb"><b>多義</b>示範資料的 PM 全部是預防保養。保留全部候選時，查「專案經理」得到 10 筆預防保養的段落。</div>
+      <div class="card hi"><b>處理：主要的意思</b>字典把 PM 的主要意思設成預防保養。原型：專案經理預設算命中的標註從 189 筆變成 0 筆。</div>
+    </div>
+    <div class="cards">
+      <div class="card wb"><b>內層漏標</b>「更換 O-ring」113 處只標成密封件更換，沒有標 O 形環。用概念查 O 形環會漏掉這些段落。上下位展開補不到。</div>
+      <div class="card hi"><b>處理：每個起點各取最長</b>原型：O 形環的標註從 572 筆變成 685 筆。</div>
+    </div>
+    <div class="cards">
+      <div class="card wb"><b>別名的品質</b>誤比對：YE 是良率的縮寫，但原文 33 處多半指部門。漏比對：原文寫「O-ring 更換」115 處，字序不同。字典沒有 wafer，114 處標不到。</div>
+      <div class="card hi"><b>處理：字典維護者</b>維護者修正太廣或錯的別名，補上常見的寫法。平台不猜意思。</div>
+    </div>
+  </div>
+  <div class="rule"><b>結論</b>：平台只做字串比對。所以字典的品質決定標註的品質。</div>
+  <aside class="notes">前兩項的處理是研究報告之後的再次檢討（修改 3、4），數字出自 measure_v2_result.json。<br>原型的字典是依合成樣本寫的。YE 與 leak 的誤比對，一部分來自原型自己寫的別名。leak 對到「漏率」，但原文「chamber leak」講的是洩漏這件事。<br>其他漏比對：「更換 lid O-ring」15 處，中間多一個字。字典沒有的詞：ER 52 處、EPD 35 處、TMP 24 處（報告 B.5）。<br>示範資料沒有小寫縮寫與複數（例如 pm、defects），這兩種規則還沒被考驗。</aside>
+</section>
+
+<!-- ============ 權限 ============ -->
+
+<section data-sec="5">
+  <h2>權限：不建跨成品的概念索引，用概念查詢要有字典的權限</h2>
+  <div class="cols">
+    <div class="card wb"><b>風險</b>如果平台建一張表「哪些成品提到概念 X」，查這張表就會知道沒有權限的成品存在。平台的規定是：沒有權限的成品，看起來要與不存在一樣。</div>
+    <div class="cards">
+      <div class="card hi"><b>標註只放在各部件旁邊</b>平台不建跨成品的概念索引。</div>
+      <div class="card hi"><b>只查有權限的成品</b>平台只在呼叫者指定或有權限的成品上查。這與現在的文字查詢相同。</div>
+      <div class="card hi"><b>用概念查詢要有字典的權限</b>展開的結果是字典的內容。沒有權限時，平台回「沒有權限」。</div>
+    </div>
+  </div>
+  <div class="cards">
+    <div class="card"><b>第一期</b>只支援開放給所有取用 project 的共用字典。專案代號這類受限的詞彙，之後再做。</div>
+  </div>
+  <aside class="notes">「沒有權限的成品看起來與不存在一樣」是 D104。fan-out 的做法同 access.query。沒有字典 grant 時回 no_grant（報告 E.7）。<br>標註回傳的概念代號也是字典的內容。第 2.7 節提到受限的詞彙 project，它的代號不應回給沒有字典 grant 的人。<br>撤回過濾還沒接上。接上時，標註表也要套用同一個條件，否則概念查詢會透露被撤回的資料。</aside>
+</section>
+
+<!-- ============ 分期 ============ -->
+
+<section data-sec="6">
+  <h2>分五期做：先展開並量效果，量出不夠時才做標註</h2>
+  <ol class="steps">
+    <li class="todo"><b>字典成品</b><span>字典有固定的形狀，由詞條表轉成。<br><i>驗收：合成的詞條表轉成字典成品，通過形狀檢查。</i></span></li>
+    <li class="todo"><b>查詢時展開</b><span>agent 用現有的查詢讀字典，把別名加進搜尋。平台不用改。<br><i>驗收：在合成資料上重現第 14 張「原句 ＋ 別名」一欄。</i></span></li>
+    <li class="todo"><b>量效果</b><span>用有人工答案的查詢集比較。基準包含向量搜尋。<br><i>驗收：一張有字典與沒有字典的比較表。依這張表決定第 4 期。</i></span></li>
+    <li class="todo"><b>標註（有條件）</b><span>量出查詢展開不夠時才做：比對程式、標註、用概念查詢、字典換版重算。<br><i>驗收：標註與預期相同。換版後內容與向量不變。</i></span></li>
+    <li class="todo"><b>權限</b><span>字典的權限、受限字典。<br><i>驗收：沒有字典權限時，概念查詢回「沒有權限」。</i></span></li>
+  </ol>
+  <aside class="notes">這個分期是研究報告之後的再次檢討（修改 1），與報告 H.1 不同。<br>第 1 到 3 期沒有行數估計。<br>報告 H.1 的行數估計是推測，只適用於標註的部分，也就是新的第 4、5 期：比對程式約 120 行加測試，發佈時標註約 75 行，查詢約 110 行，字典換版約 55 行，權限約 30 行。發佈時標註改成發佈後觸發，這個估計可能不同。<br>第 2 期：agent 用 select 查字典的 aliases 表，再用 search 的 keyword mode（報告 E.6）。</aside>
+</section>
+
+<section data-sec="6">
+  <h2>風險與還不知道的事</h2>
+  <div class="cols">
+    <div class="cards">
+      <p class="lbl after">風險</p>
+      <div class="card wb"><b>概念代號被改</b>舊版本保留舊標註。字典刪除或合併代號時，舊標註指到不存在的概念。需要規則：代號永不改、不重用。</div>
+      <div class="card wb"><b>字典品質</b>泛稱、錯的別名、主要的意思選錯，使標註與查詢出錯。這是字典維護者的責任。</div>
+      <div class="card wb"><b>常見的概念超過過濾清單的上限</b>清單上限建議 1 萬筆。大成品裡常見的概念可能超過。過濾的實際上限沒有查證。</div>
+      <div class="card wb"><b>撤回過濾還沒接上</b>接上前，概念查詢可能回傳被撤回的資料。</div>
+    </div>
+    <div class="cards">
+      <p class="lbl">還不知道的事</p>
+      <div class="card todo"><b>字典的規模</b>實際有多少概念、多少別名，上下位有幾層。</div>
+      <div class="card todo"><b>縮寫的習慣</b>實際文件的大小寫。示範資料沒有小寫縮寫與複數。</div>
+      <div class="card todo"><b>向量搜尋補上多少</b>向量搜尋可能已經補上一部分同義詞。第 3 期量。</div>
+      <div class="card todo"><b>誰負責字典</b>共用詞彙的中央團隊會不會負責這份字典。</div>
+    </div>
+  </div>
+  <aside class="notes">報告 H.2 列了 7 項風險，這裡挑 3 項，另加「常見的概念超過上限」。這一項是研究報告之後的再次檢討。報告 E.3 建議上限 1 萬個 rid，超過時回 bad_request。Milvus 過濾式的長度上限沒有查證。<br>「主要的意思選錯」是修改 3 帶來的新風險。<br>報告 H.3 另一項還不知道的事：取用方的 agent 會不會用概念條件，還是只用文字查詢。</aside>
+</section>
+
+<!-- ============ 請決定 ============ -->
+
+<section data-sec="7">
+  <h2>請決定的 9 個事項，每項附建議</h2>
+  <table class="d">
+    <tr><th>#</th><th>事項</th><th>建議</th></tr>
+    <tr class="hl"><td>1</td><td>先展開再決定標註</td><td>同意先做查詢時展開並量效果，再決定做不做標註。量效果用有人工答案的查詢集，基準包含向量搜尋。</td></tr>
+    <tr><td>2</td><td>什麼時候連結概念</td><td>原本的設計是在 Cluster 階段連結概念。改成發佈完成後標註，失敗不影響內容。字典換版時用同一個動作重做。記成新決策。</td></tr>
+    <tr><td>3</td><td>project 怎麼參考字典</td><td>平台新增一張設定表，記每個 project 參考哪份字典。預設用最新版，可以固定版本。字典的形狀固定：概念放在圖，別名放在表。</td></tr>
+    <tr><td>4</td><td>字典換版時重算哪些</td><td>只重算每份成品目前的版本。舊版本保留舊標註。</td></tr>
+    <tr><td>5</td><td>標註放在哪裡</td><td>放在每個部件旁邊，刪版本時一起刪。我們判斷不算兩個 project 的內容混放。請確認。</td></tr>
+    <tr><td>6</td><td>比對規則</td><td>每個起點各取最長，內層的概念也標。縮寫分大小寫。圖的識別屬性也標。</td></tr>
+    <tr><td>7</td><td>多義</td><td>字典為每個多義的別名標明主要的意思。主要的意思預設算命中，其他候選記錄但不算。回應附上候選數。</td></tr>
+    <tr><td>8</td><td>查詢怎麼過濾與展開</td><td>文字段：先查標註，再過濾，清單上限 1 萬筆。上下位只沿「上位」展開。</td></tr>
+    <tr><td>9</td><td>權限</td><td>第一期不檢查誰能參考字典。之後只允許共用詞彙的字典。用概念查詢要有字典的權限。</td></tr>
+  </table>
+  <aside class="notes">第 1、2、6、7 項是研究報告之後的再次檢討（修改 1 到 4），與報告 H.4 的建議不同。<br>對照報告 H.4：1 = 新增。2 = #7（第 2.7 節「接入點：Cluster 階段的實體連結」），改成發佈完成後。3 = #1、#2、#15（dictionary_refs，形狀檢查）。4 = #3。5 = #4、#8（B-1，D73 混放的判斷是推測）。6 = #11、#12、#13，#11 改成每個起點各取最長。7 = #14，改成主要的意思。8 = #9、#10。9 = #5、#6（D55），受限字典要擁有者核准。</aside>
+</section>
+
+<section data-sec="7">
+  <h2>還沒做的事</h2>
+  <div class="cards">
+    <div class="card todo"><b>沒有量向量查詢</b>原型只比較了關鍵字搜尋。環境沒有設定 embedding 服務。</div>
+    <div class="card todo"><b>沒有用有人工答案的查詢集</b>第 14 張的判準是標註本身。第 3 期才量。</div>
+    <div class="card todo"><b>沒有量大資料量的過濾時間</b>過濾時間只在 468 段的成品上量過。</div>
+    <div class="card todo"><b>分群與彙整使用字典是之後的事</b>Cluster（分群）與 Synthesize（彙整成一則知識）之後可以讀標註。這份提案不包含。</div>
+    <div class="card todo"><b>沒有用真實資料</b>字典、成品與量測的文字全部是合成的。</div>
+  </div>
+  <footer class="links">
+    既有的決策：<a href="design-notes.html#D54">設計紀錄</a>第 2.7 節「跨 project 共用詞彙」。
+    相關的簡報：<a href="slides-okf-conversion.html">slides-okf-conversion.html</a>（四種部件與統一的 OKF 轉換）。
+  </footer>
+  <aside class="notes">設計紀錄的相關決策：D54（維護者）、D55（形態）、D56（連結方式）。<br>研究與原型的報告不放在 repo。報告的出處寫「原型量測（合成資料）」。這份簡報的四項修改是研究報告之後的再次檢討，所以與報告的建議不同。<br>可能被問：下一步？答：請先決定第 19 張的事項。決定後從第 1 期開始。第 2 期不改平台。</aside>
+</section>
+
+<div class="hint">← → 換頁 · N 講者備忘</div>
+<script>
+  // 頁碼與段落導覽
+  const SECS = ['提案', '問題', '字典', '做法', '原型', '權限', '分期與風險', '請決定'];
+  const slides = [...document.querySelectorAll('section')];
+  // 每個段落的第一張，導覽列連到這裡
+  const first = SECS.map((_, k) => slides.findIndex(s => s.dataset.sec == k) + 1);
+  slides.forEach((s, i) => {
+    s.id = 's' + (i + 1); s.dataset.n = i + 1; s.dataset.t = slides.length;
+    if (s.dataset.sec === undefined || i === 0) return;
+    const map = document.createElement('div');
+    map.className = 'map';
+    map.innerHTML = SECS.map((name, k) => `<a href="#s${first[k]}"${k == s.dataset.sec ? ' class="on"' : ''}>${name}</a>`).join('');
+    s.prepend(map);
+  });
+  // 方向鍵與空白鍵換頁，N 切換講者備忘
+  addEventListener('keydown', e => {
+    if (e.key === 'n' || e.key === 'N') { document.body.classList.toggle('notes'); return; }
+    const d = ({ArrowRight:1, ArrowDown:1, ' ':1, PageDown:1, ArrowLeft:-1, ArrowUp:-1, PageUp:-1})[e.key];
+    if (!d) return; e.preventDefault();
+    scrollTo(0, (Math.round(scrollY / innerHeight) + d) * innerHeight);
+  });
+</script>
+</body>
+</html>

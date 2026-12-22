@@ -11,6 +11,7 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
                                                                                      ↓
                      core.compose.knowledge → topics、insights、evidence 三個部件的紀錄
                      core.compose.okf_any（conversions 的 label: knowledge）→ <project>/okf-knowledge
+                     core.compose.rag_any（同一份 sources，label: knowledge）→ <project>/rag-knowledge
                      core.compose.chunks（只讀單元）→ <project>/naive-rag
 ```
 
@@ -56,7 +57,7 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 
 `evidence` 讓 Synthesize 失敗或被關閉時，主題頁仍列出依據。
 
-示範設定在 `core.compose.okf_any` 加一筆 `conversions`：
+示範設定在 `core.compose.okf_any` 加一筆 `conversions`。`core.compose.rag_any` 用同一份 `sources`（D205），轉出的檢索段落發佈成 `<project>/rag-knowledge`，說明見 [`generic-rag-compose.md`](generic-rag-compose.md)：
 
 ```yaml
 conversions:
@@ -169,4 +170,5 @@ conversions:
 ## 8. 驗證
 
 - 單元測試用假的 model（`tests/test_knowledge.py`、`tests/test_platform.py`）。涵蓋：恰好一群、主題存在、重問、沿用 `prev`、引用與數字核對、conflict 的來源條件、交代、分批、Synthesize 失敗時依據仍在、整條通過 `okf.check`。
-- 真實模型的實跑：見 [`../experiments/default-pipeline.md`](../experiments/default-pipeline.md)。
+- 真實模型的實跑（2026-12-18，3 份合成 PPTX，量測一次）：見 [`../experiments/default-pipeline.md`](../experiments/default-pipeline.md) E5、E6。第一次 181 筆事實分成 9 群，加入第三份後 18 群，舊單元都留在原群。沒有一次呼叫超過字數上限。
+- 實跑看到的品質問題（人工觀察一頁）：point 大多一筆事實一句，沒有濃縮。改善方向列在 E5，還沒有做。

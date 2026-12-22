@@ -51,6 +51,7 @@
 | `slides-artifact.html` | 主管 | 成品管理系統：部件與型別、GraphRAG 例子、請主管決定的事 |
 | `slides-developer.html` | 平台開發者 | pipeline 怎麼開發、資料實際怎麼存。第 37–46 張是統一 OKF Compose |
 | `slides-okf-conversion.html` | 主管、組長、同事 | 任何成品怎麼轉成統一的 OKF：四條規則、四個保證、結果與限制 |
+| `slides-ontology.html` | 主管、組長 | 知識本體字典的設計提案：發佈時標註、查詢時展開、原型的數字、請決定的事項 |
 | `archive/slides-2026-12-06-overview.html` | — | 歷史紀錄：2026-12-06 的全平台規劃簡報（原 `slides.html`） |
 
 根目錄另有說明頁 `generic-okf.html`：通用 OKF 轉換的捲動式長版說明，給組長。
@@ -135,6 +136,7 @@
 | [okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md) | 平台上實跑的另外兩份成品：OKF 與 AAS，各 4 個部件 |
 | [default-pipeline.md](interfaces/default-pipeline.md) | 給 pipeline 提供者：預設 pipeline 的後半段（主題分群、主題綜合、知識 Compose）；三份契約、設定、上下文長度、限制。可執行的範例在 `samples/pipeline/` |
 | [generic-okf-compose.md](interfaces/generic-okf-compose.md) | 通用 OKF Compose（第一階段）：任何成品的部件只看型別轉成 OKF 成品；設定、轉換規則、葉子併入、限制 |
+| [generic-rag-compose.md](interfaces/generic-rag-compose.md) | 統一 Hybrid Search RAG Compose：任何成品的部件只看型別切成檢索段落；四條規則、段落鍵、`src` 回指、四個保證、與統一 OKF 的對照、限制 |
 | [naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md) | 平台上實跑的 Naive RAG（1 個部件）與 Hybrid Search RAG（2 個部件）；MCP `search` 的三種 mode 與比較結果 |
 | [interface-agent-team.md](interfaces/interface-agent-team.md) | 給取用方（Agent 系統開發團隊）：身分、grant、操作、義務（草稿，尚未經雙方確認） |
 
@@ -160,8 +162,9 @@
 
 | 檔案 | 說明 |
 |---|---|
-| [default-pipeline.md](experiments/default-pipeline.md) | 預設 pipeline 的實驗紀錄：合成語料的分群評分、平台上的替身實跑、真實模型的重跑步驟、上下文長度的推估。量測腳本是 `samples/pipeline/measure.py` |
+| [default-pipeline.md](experiments/default-pipeline.md) | 預設 pipeline 的實驗紀錄：合成語料的分群評分、平台上的替身實跑、上下文長度的推估、真實模型的兩次實跑（含品質觀察）。量測腳本是 `samples/pipeline/measure.py` |
 | [okf-conversion.md](experiments/okf-conversion.md) | 通用 OKF 轉換的實驗紀錄：示範資料的結果、大的合成成品在平台上的轉換與發佈（修正前後）、`meta` 上限、2c 提示的推估。量測腳本是 `samples/graphrag/okf_bench.py` |
+| [rag-conversion.md](experiments/rag-conversion.md) | 統一 Hybrid Search RAG 轉換的實驗紀錄：示範資料的段數與名次（假向量與真實向量）、大的合成成品在記憶體中的轉換、檢索檢查 |
 
 ### archive/
 

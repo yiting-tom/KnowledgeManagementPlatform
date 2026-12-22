@@ -5,6 +5,7 @@
 ```
 PPTX／PDF → Extract → Densify（頁單元、原子事實）→ core.cluster.topics → core.synthesize.topics
          → core.compose.knowledge → core.compose.okf_any → <project>/okf-knowledge
+                                  → core.compose.rag_any → <project>/rag-knowledge
                                   → core.compose.chunks   → <project>/naive-rag
 ```
 
@@ -33,7 +34,8 @@ uv run python samples/pipeline/run.py clean
 
 - Project 名稱預設 `pipeline-demo`。用環境變數 `KMP_PROJECT` 換。
 - 換成自己的文件時，只要換掉 `build` 後面的路徑。
-- `build` 發佈兩份成品：`<project>/okf-knowledge`（主題頁）與 `<project>/naive-rag`（一個單元一段的檢索索引）。
+- 實跑紀錄（2026-12-18，真實模型）：sample-01、sample-02 約 6 分鐘，9 群、131 筆知識。加入 sample-03 約 3 分鐘，18 群。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。
+- `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
 
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 
@@ -45,11 +47,12 @@ uv run python samples/pipeline/run.py clean
 
 ### (a) 只改設定
 
-改 `run.py` 的 `PROFILE`，再執行 `run.py profile` 與 `run.py build`（不帶檔案）。設定只寫要覆蓋的鍵。`set_profile` 每次存整份設定，所以 `core.compose.okf_any` 的 `conversions` 要留著。
+改 `run.py` 的 `PROFILE`，再執行 `run.py profile` 與 `run.py build`（不帶檔案）。設定只寫要覆蓋的鍵。`set_profile` 每次存整份設定，所以 `core.compose.okf_any` 與 `core.compose.rag_any` 的 `conversions` 要留著。
 
 ```python
 PROFILE = {
     "core.compose.okf_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]},
+    "core.compose.rag_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]},
     "core.cluster.topics": {
         "unit": "page",                     # 以頁分群，不用原子事實
         "assign": {"prompt": "……自己的歸類提示詞，可用 {topics}、{units}……"},
@@ -150,3 +153,4 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
   - 主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次不歸群。依預設值推估約 600 個主題會到上限。
   - 合併主題只做一輪。落在不同批的同義提議不會合併。
   - 字數不是 token 數。實際的 token 數要看閘道回報（`measure.py` 會記錄）。
+- 實測（2026-12-18，sample-01 到 sample-03）：最長的提示 11,262 字，最多的 prompt token 6,796。每群都只有一批，沒有一次被上限擋下。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。

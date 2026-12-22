@@ -1,0 +1,39 @@
+name: core.compose.rag_any
+version: 0.1.0
+stage: compose
+# 讀同一個 project 中其他 Compose 的紀錄（四種部件型別），不讀已發佈的成品 [D205]
+input_types: ["core/graph.node@0", "core/graph.edge@0", "core/row@0", "core/file@0", "core/chunk@0"]
+# core.compose.okf_any 也讀這裡輸出的 core/chunk@0，兩者互讀：以 before 排在它之前，否則安裝時是循環 [D145、D205]
+before: ["core.compose.okf_any"]
+# 每筆 conversions 輸出一批段落，每筆的 part 是該筆的 label。發佈成 retrieval 部件 chunks [D206]
+output_types: ["core/chunk@0"]
+deterministic: true
+models: []
+unit_of_work: project
+optional: true
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    conversions:   # 一筆：一份來源成品的部件 → 一份檢索成品的段落。sources 與 core.compose.okf_any 完全相同
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [label, sources]
+        properties:
+          label: {type: string, pattern: "^[a-z][a-z0-9_]{0,23}$"}   # 輸出紀錄的 part；發佈時 chunks 部件用它當 label
+          title: {type: array, items: {type: string}}                # 標題欄位的順序（提示），預設 [title, name, code]
+          skip: {type: array, items: {type: string}}                 # 不切段的部件名（提示）。其紀錄列為略過並寫明原因 [D210]
+          sources:   # 與 publish_parts 的 parts 同形
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [name, type, composer]
+              properties:
+                name: {type: string, pattern: "^[a-z][a-z0-9_]{0,23}$"}
+                type: {enum: [graph, rdb, files, retrieval]}
+                composer: {type: string}
+                label: {type: string}

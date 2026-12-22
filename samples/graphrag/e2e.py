@@ -49,6 +49,18 @@ AAS_PARTS = [  # 見 plugins/compose_aas
 CONVERSIONS = [{"label": "graphrag", "sources": PARTS}, {"label": "aas", "sources": AAS_PARTS}]
 
 
+# 統一 Hybrid Search RAG Compose 的設定：sources 與 CONVERSIONS 相同。graphrag 的 sources 檔與 passages 內容重複，示範用 skip [D210]。
+# 見 docs/interfaces/generic-rag-compose.md 與 rag_any.py
+RAG_CONVERSIONS = [{"label": "graphrag", "sources": PARTS, "skip": ["sources"]}, {"label": "aas", "sources": AAS_PARTS}]
+
+
+def rag_any(project: str) -> dict[str, list[dict]]:
+    """統一 Hybrid Search RAG Compose 轉出的成品：{<project>/rag-<label>: 部件清單}。段落部件 chunks，加上原樣附上的來源部件，
+    命中後可以用段落的 src 在同一份成品回到原紀錄。由 rag_any.py 發佈，build 不發佈。"""
+    return {f"{project}/rag-{c['label']}": [{"name": "chunks", "type": "retrieval", "composer": "core.compose.rag_any", "label": c["label"]},
+                                            *c["sources"]] for c in RAG_CONVERSIONS}
+
+
 def okf_any_parts(label: str) -> list[dict]:
     """通用 OKF Compose 一筆 conversions 的輸出：四個部件都以 label 選紀錄。"""
     return [{"name": n, "type": t, "composer": "core.compose.okf_any", "label": label}
@@ -93,7 +105,7 @@ def clean(project: str = PROJECT, artifact: str = ARTIFACT) -> None:
     from kmp_platform import artifact as registry, control, storage
     from kmp_platform.config import pg
     control.init()
-    for name in [artifact, *others(project), *okf_any(project)]:
+    for name in [artifact, *others(project), *okf_any(project), *rag_any(project)]:
         registry.drop(name)
     if dp := control.data_project(project):
         storage.drop_project(dp["key"])

@@ -1,0 +1,2 @@
+# 預設不轉換任何東西。project 在 conversions 列出「哪份來源成品的哪些部件 → 哪個 label」，見 docs/interfaces/generic-rag-compose.md
+conversions: []

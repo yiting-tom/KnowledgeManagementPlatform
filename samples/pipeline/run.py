@@ -1,4 +1,5 @@
-"""預設 pipeline：PPTX／PDF → Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose → 通用 OKF Compose。
+"""預設 pipeline：PPTX／PDF → Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose → 通用 OKF Compose
+與統一 Hybrid Search RAG Compose。
 說明見 samples/pipeline/README.md 與 docs/interfaces/default-pipeline.md。
 
 需要平台套件、deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus）與模型閘道（KMP_GATEWAY_URL、KMP_GATEWAY_KEY）。
@@ -22,20 +23,23 @@ sys.path.insert(0, str(REPO))
 PROJECT = os.environ.get("KMP_PROJECT", "pipeline-demo")
 # 裝哪些 plugin（plugins/ 下的目錄名稱）。要圖片的 OCR 與描述時加 extract_render、extract_ocr、extract_figure_type、extract_figure
 PLUGINS = ["extract_pptx", "extract_pdf", "extract_blocks", "densify_basic", "densify_facts",
-           "cluster_topics", "synthesize_topics", "compose_chunks", "compose_knowledge", "compose_okf_any"]
+           "cluster_topics", "synthesize_topics", "compose_chunks", "compose_knowledge", "compose_okf_any", "compose_rag_any"]
 # 知識 Compose 的三個部件 → 一份 OKF 成品。部件名與 label 是 core.compose.knowledge 的契約
 KNOWLEDGE = [
     {"name": "topics", "type": "graph", "composer": "core.compose.knowledge"},
     {"name": "insights", "type": "retrieval", "composer": "core.compose.knowledge", "label": "insights"},
     {"name": "evidence", "type": "retrieval", "composer": "core.compose.knowledge", "label": "evidence"},
 ]
-PROFILE = {"core.compose.okf_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]}}  # 要調整的設定寫在這裡，見 README
+# 同一份來源清單同時給通用 OKF Compose 與統一 Hybrid Search RAG Compose [D205]
+PROFILE = {"core.compose.okf_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]},
+           "core.compose.rag_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]}}  # 要調整的設定寫在這裡，見 README
 
 
 def artifacts(project: str) -> dict[str, list[dict]]:
-    """發佈的成品：{名稱: 部件清單}。"""
+    """發佈的成品：{名稱: 部件清單}。rag-knowledge 是段落部件 chunks 加上原樣附上的知識部件，命中後用段落的 src 回到原紀錄。"""
     from samples.graphrag.e2e import NAIVE_PARTS, okf_any_parts
-    return {f"{project}/okf-knowledge": okf_any_parts("knowledge"), f"{project}/naive-rag": NAIVE_PARTS}
+    rag = [{"name": "chunks", "type": "retrieval", "composer": "core.compose.rag_any", "label": "knowledge"}, *KNOWLEDGE]
+    return {f"{project}/okf-knowledge": okf_any_parts("knowledge"), f"{project}/rag-knowledge": rag, f"{project}/naive-rag": NAIVE_PARTS}
 
 
 def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE) -> dict:
@@ -72,7 +76,7 @@ def clean(project: str = PROJECT) -> None:
 
 
 async def tour(project: str = PROJECT, show=print) -> list[tuple[str, dict, dict]]:
-    """取用方的讀法：list／read 逐層讀 → read 一張主題頁 → search → traverse。回傳 [(工具, 參數, 結果)]。"""
+    """取用方的讀法：list／read 逐層讀 → read 一張主題頁 → search → traverse → search rag-knowledge。回傳 [(工具, 參數, 結果)]。"""
     from samples.graphrag.e2e import _mcp
     steps = []
     async with _mcp(steps, show) as call:
@@ -85,6 +89,7 @@ async def tour(project: str = PROJECT, show=print) -> list[tuple[str, dict, dict
             await call("read", **a, part="bundle", path=first)
             await call("traverse", **a, part="links", start=first[:-3], direction="both")
         await call("search", **a, part="search", text="摘要", top_k=3)
+        await call("search", artifact=f"{project}/rag-knowledge", part="chunks", text="摘要", top_k=3)  # 段落的 src 指回知識部件的紀錄
     return steps
 
 

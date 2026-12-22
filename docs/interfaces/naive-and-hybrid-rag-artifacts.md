@@ -17,6 +17,17 @@ sample-02.pptx ┘          （都不呼叫 model）                            
 
 兩份成品不需要新的 Compose。它們只是新的部件清單，取既有 Compose 的輸出。
 
+另有統一 Hybrid Search RAG Compose（`core.compose.rag_any`，[`generic-rag-compose.md`](generic-rag-compose.md)）。差別：
+
+| 項目 | 本文的兩份成品 | 統一 Hybrid Search RAG Compose |
+|---|---|---|
+| 段落從哪來 | `core.compose.chunks` 的頁單元，一頁一段 | 任何成品的四種部件（graph、rdb、files、retrieval），只看型別 |
+| 長文字 | 不切 | 依 1,000 字的預算切段，重疊 100 字 |
+| 回到原紀錄 | 只有 `locators`（來源與頁） | 每段的 `src`：部件、型別、鍵或表或路徑、紀錄 id，檔案另帶字元位置 |
+| 示範的成品 | `naive-rag`、`hybrid-rag` | `rag-graphrag`、`rag-aas`、預設 pipeline 的 `rag-knowledge` |
+
+兩者並存。`naive-rag` 在預設 pipeline 仍會發佈。
+
 ## 1. 怎麼跑
 
 內建 plugin（pipeline 以迴圈執行）。先跑過 `e2e.py build`：
