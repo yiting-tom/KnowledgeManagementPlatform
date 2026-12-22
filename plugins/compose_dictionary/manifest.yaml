@@ -1,0 +1,13 @@
+name: core.compose.dictionary
+version: 0.1.0
+stage: compose
+# 詞條表是一般文件裡的表格。Densify 的頁單元帶著頁上的表格（tables），這裡依表頭認出三種詞條表
+input_types: ["core/unit.page@0"]
+# 字典成品的兩個部件：concepts（graph 的 node、edge）與 aliases（rdb 的列）。形狀見 kmp.dictionary
+output_types: ["core/graph.node@0", "core/graph.edge@0", "core/row@0"]
+deterministic: true
+models: []
+unit_of_work: project
+# 只有中央團隊的字典 project 需要。其他 project 沒有詞條表時，這個 plugin 不輸出任何紀錄
+optional: true
+config_schema: {type: object, additionalProperties: false}

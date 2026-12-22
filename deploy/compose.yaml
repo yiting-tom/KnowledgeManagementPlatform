@@ -24,5 +24,9 @@ services:
       COMMON_STORAGETYPE: local
       DEPLOY_MODE: STANDALONE
     ports: ["127.0.0.1:19530:19530"]
-    volumes: ["milvus:/var/lib/milvus"]
+    volumes:
+      - milvus:/var/lib/milvus
+      # 內嵌 etcd 的 snapshot-count 調低，避免重啟時 panic。原因見 milvus/embedEtcd.yaml。
+      - ./milvus/user.yaml:/milvus/configs/user.yaml:ro
+      - ./milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
 volumes: { pg: {}, minio: {}, milvus: {} }

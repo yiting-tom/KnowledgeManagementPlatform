@@ -33,9 +33,13 @@
 | pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 7. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md)、[`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md) 8. [`docs/interfaces/generic-okf-compose.md`](docs/interfaces/generic-okf-compose.md)（把自己的成品多轉一份 OKF） |
 | 取用方 | 1. 本頁「平台核心」 2. [`docs/interfaces/interface-agent-team.md`](docs/interfaces/interface-agent-team.md) 3. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)（怎麼接 MCP 客戶端） 4. [`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md)（`search` 的三種 mode） 5. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 第 10 節（每種型別能怎麼查） |
 | 平台開發者 | 1. 本頁 2. [`slides-developer.html`](slides-developer.html)（pipeline 怎麼開發、資料實際怎麼存） 3. [`design-notes.html`](design-notes.html)：先看名詞對照與決策索引 4. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 5. [`docs/architecture/README.md`](docs/architecture/README.md)，再開 [`explorer.html`](docs/architecture/explorer.html) 6. [`docs/data-model/data-model.md`](docs/data-model/data-model.md) 7. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 8. `openspec/changes/` 中進行中的變更 |
-| 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html)、[`slides-okf-conversion.html`](slides-okf-conversion.html)（任何成品怎麼轉成統一的 OKF）、[`slides-ontology.html`](slides-ontology.html)（知識本體字典：平台要怎麼做，設計提案） |
+| 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html)、[`slides-okf-conversion.html`](slides-okf-conversion.html)（任何成品怎麼轉成統一的 OKF）、[`slides-ontology.html`](slides-ontology.html)（ontology 字典：怎麼接進現有平台，設計提案） |
 
 全部文件的索引見 [`docs/README.md`](docs/README.md)。
+
+ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條表做成字典 artifact，Agent 讀字典把 alias 加進 query。示範的 rdb 路徑與 retrieval 路徑都實跑過（2026-12-23）。retrieval 路徑用了字典後回傳整份資料，原因未查。用法與限制見 [`docs/interfaces/ontology-dictionary.md`](docs/interfaces/ontology-dictionary.md)。成熟做法的研究見 [`docs/experiments/ontology-research.md`](docs/experiments/ontology-research.md)，這些是建議，還沒有逐項決定。
+
+新的平台流程（2026-12-23 定的方向，**還沒實作**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/artifact/platform-flow.md`](docs/artifact/platform-flow.md) 與 `design-notes.html` D215–D219。
 
 ## 目錄結構
 
@@ -44,11 +48,11 @@ spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
 samples/              合成的測試資料（不含任何真實資料）；samples/pipeline/ 是預設 pipeline（主題分群、綜合、依主題分頁的 OKF），samples/graphrag/ 是成品的示範
 packages/
-  kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.compose / kmp.okf
+  kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.compose / kmp.okf / kmp.dictionary
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、services、artifact、formats、access、mcp_server、agent_runtime、driver
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
-plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any
+plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
 agents/<name>/        每個 agent 一個目錄，只依賴 kmp-sdk：qa
 tests/
   acceptance/         九個驗收測試（F1）
@@ -111,5 +115,6 @@ docker compose -f deploy/compose.yaml down -v    # 清除，含資料
 
 - Extract 的 plugin、跨格式共用的輸出、標記與表格、原子事實、profile：[`docs/pipeline/extract.md`](docs/pipeline/extract.md)。
 - OCR 與 embedding 服務的部署：[`docs/operations/runbook-ocr.md`](docs/operations/runbook-ocr.md) 第 7 節。
+- 開發環境的儲存問題（Milvus 重啟時 panic、睡眠後容器時鐘落後）的原因與處理：[`docs/operations/runbook-dev-storage.md`](docs/operations/runbook-dev-storage.md)。
 - 測試的分層、樣本、基準與數字：[`docs/testing/testing-strategy.md`](docs/testing/testing-strategy.md)。
 - 既有的 agent 程式（`agents/qa`、`agent_runtime`）依需求方決定先保留不動，當作 access layer 的測試取用方。

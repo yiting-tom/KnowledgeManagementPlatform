@@ -26,7 +26,7 @@
 <body>
 
 <h1>知識管理平台 設計紀錄</h1>
-<p class="meta">最後更新 2026-12-18 ・
+<p class="meta">最後更新 2026-12-23 ・
   <span class="tag ok">已確認</span>需求方給定或同意
   <span class="tag prop">提案</span>待確認的設計建議
   <span class="tag open">未決</span>待回答
@@ -139,7 +139,7 @@
   <tr><td><a href="#D124">D124</a></td><td>修改設定前是否須先評估</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D125">D125</a></td><td>重跑的最小單位：改一類圖片的提示詞，如何避免所有圖片重新呼叫 model</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D126">D126</a></td><td>實作 extract-components 時由設計者決定的事項</td><td>已確認</td><td>受 D176 影響</td></tr>
-  <tr><td><a href="#D127">D127</a></td><td>測試 1 在 Extract 拆成部件後未穩定通過（14、16、15／20），如何處理</td><td>已確認</td><td></td></tr>
+  <tr><td><a href="#D127">D127</a></td><td>測試 1 在 Extract 拆成部件後未穩定通過（14、16、15／20），如何處理</td><td>已確認</td><td>D218（待確認）提議把建向量從 publish 拆出</td></tr>
   <tr><td><a href="#D128">D128</a></td><td>檔案的原生結構與讀者看到的畫面不一致時，Extract 以哪個為準</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D129">D129</a></td><td>隱藏的投影片與講者備忘稿不在放映畫面上，如何處理</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D130">D130</a></td><td>Extract 的 node type 全照 pptx 長出來，加其他格式時如何不牽動下游</td><td>已確認</td><td></td></tr>
@@ -198,7 +198,7 @@
   <tr><td><a href="#D167">D167</a></td><td>define-artifact-formats 提案中由設計者決定的事項</td><td>提案</td><td>被 D178 部分取代</td></tr>
   <tr><td><a href="#D178">D178</a></td><td>Artifact 是一種格式，還是四種基本型別的組合（範圍變更，取代 D165 的「一個 artifact 一種格式」）</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D180">D180</a></td><td>Naive RAG 成品與 Hybrid Search RAG 成品由哪些部件組成</td><td>已確認</td><td></td></tr>
-  <tr><td><a href="#D181">D181</a></td><td>通用 OKF Compose 放在哪裡</td><td>已確認</td><td></td></tr>
+  <tr><td><a href="#D181">D181</a></td><td>通用 OKF Compose 放在哪裡</td><td>已確認</td><td>受 D215 影響（平台在 publish 之後對每份 artifact 轉換）</td></tr>
   <tr><td><a href="#D182">D182</a></td><td>沒有提示時，圖的點怎麼分頁</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D183">D183</a></td><td>現有的 OKF Compose（<code>core.compose.okf</code>）怎麼處理</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D184">D184</a></td><td>多份成品的轉換設定</td><td>已確認</td><td></td></tr>
@@ -220,6 +220,24 @@
   <tr><td><a href="#D209">D209</a></td><td>四個保證的 RAG 版</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D210">D210</a></td><td>提示 <code>skip</code> 與 <code>title</code>；重複內容</td><td>已確認</td><td></td></tr>
   <tr><td><a href="#D211">D211</a></td><td>平台修正暫緩：批次建向量、快取清理、分批寫入</td><td>已確認</td><td></td></tr>
+</table>
+</details>
+<details><summary><b>ontology 字典（第 1、2 期）</b>（3 筆）</summary>
+<table>
+  <tr><th>#</th><th>議題</th><th>狀態</th><th>被取代或受影響</th></tr>
+  <tr><td><a href="#D212">D212</a></td><td>ontology 字典的實作順序</td><td>已確認</td><td>「量過效果再決定做 annotation」的條件被 D215 取代</td></tr>
+  <tr><td><a href="#D213">D213</a></td><td>字典 artifact 的形狀</td><td>提案</td><td></td></tr>
+  <tr><td><a href="#D214">D214</a></td><td>多義的 alias 怎麼處理</td><td>已確認</td><td></td></tr>
+</table>
+</details>
+<details><summary><b>平台流程：publish 之後到 release（2026-12-23）</b>（5 筆）</summary>
+<table>
+  <tr><th>#</th><th>議題</th><th>狀態</th><th>被取代或受影響</th></tr>
+  <tr><td><a href="#D215">D215</a></td><td>新的平台流程與實作範圍</td><td>已確認</td><td></td></tr>
+  <tr><td><a href="#D216">D216</a></td><td>第一階段 artifact 與 unified OKF artifact 的關係</td><td>待確認</td><td></td></tr>
+  <tr><td><a href="#D217">D217</a></td><td>人工驗證的範圍</td><td>待確認</td><td></td></tr>
+  <tr><td><a href="#D218">D218</a></td><td>embedding 是否從 publish 拆出</td><td>待確認</td><td></td></tr>
+  <tr><td><a href="#D219">D219</a></td><td>release 在這次範圍裡做什麼</td><td>待確認</td><td></td></tr>
 </table>
 </details>
 <details><summary><b>預設 pipeline（Cluster、Synthesize、知識 Compose）</b>（8 筆）</summary>
@@ -624,6 +642,8 @@
   <li><b>接入點</b>：Cluster 階段的實體連結；共用實體即「相同」關係在跨 project 範圍的錨點。</li>
   <li><b>敏感詞彙</b>：<del>詞彙條目同樣帶 classification；</del>專案代號等可拆成受限的詞彙 project（D10 的做法），由 grant 決定誰能取用（等級部分 D177 取消）。</li>
 </ul>
+<p><span class="tag open">未決</span>（2026-12-23 補充）上面「接入點」一項把字典接在 Cluster 階段的實體連結。新的方向是 publish 完成之後做 annotation，不在 Cluster 裡做。這一點未定。設計提案 <code>slides-ontology.html</code> 第 13–14 張的其他事項也未定：每個 project 怎麼指定字典、字典換版時重做哪些 annotation、annotation 存在哪裡、alias 怎麼對到原文、用 concept 查時怎麼過濾、誰可以用字典。已定的只有實作順序（D212）與多義的 alias（D214）。字典 artifact 的形狀（D213）是第 1 期採用的提案。</p>
+<p><span class="tag ok">已確認</span>（2026-12-23 後續說明）需求方定了新的平台流程（D215）。ontology 管理要實作。平台在 publish 之後、release 之前做 ontology 管理，也就是 annotation。上一段其他未定的事項仍未定。流程與現況對照見 <code>docs/artifact/platform-flow.md</code>。</p>
 
 <h2 id="s3">3. Pipeline：來源如何變成與消費方式無關的知識</h2>
 
@@ -1467,6 +1487,14 @@ response = g(artifacts, caller, time, request)    動態、per-request</pre>
 <tr id="D209"><td>D209</td><td>四個保證的 RAG 版</td><td>(a) 沿用 D187 的四個保證，改寫成段落的版本，用產生器測試檢驗。(b) 只用示範資料檢查。外掛保證不了的 <code>meta</code> 上限：(c) 整次轉換失敗。(d) 只回報 warning，發佈時由平台拒絕。(e) 那一段不輸出，紀錄列為略過並寫明原因。</td><td>(a) 與 (e)。不會失敗、不漏資料（含 <code>span</code> 的聯集等於全文）、一定合規（<code>formats._check("retrieval")</code> 的全部上限、文字小於 <code>TEXT_LIMIT</code>）、結果固定（打亂順序相同、資料增加時鍵不變）。重用 <code>tests/test_okf_any_gen.py</code> 的 <code>Gen</code>、<code>big</code>、<code>legal</code>：200 個小成品加 1 個大成品。檢索檢查：已知答案在 keyword 第 1、hybrid 前 3</td><td>一個點的 <code>locators</code> 太寬時，框架算出的位置會讓 <code>meta</code> 超過 65,536 位元組。這由來源紀錄決定，外掛改不了文字就修不好。(d) 讓整次發佈失敗。(e) 只少那一段，其他段照常，略過的原因寫在 <code>dropped</code>，另有 <code>rag_too_big</code> 警告。外掛的估計只看一層上游，可能與平台實際的不同。檢索檢查用假向量，只驗證流程（<code>tests/test_rag_any_search.py</code>）。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-18 同意保證。(e) 為實作時設計者決定，待確認）</td></tr>
 <tr id="D210"><td>D210</td><td>提示 <code>skip</code> 與 <code>title</code>；重複內容</td><td>重複內容：(a) 自動去重。(b) 預設全部都轉，提供者用提示排除。提示：(c) 照 OKF 2c 的完整提示。(d) 第一版只有 <code>title</code> 與 <code>skip</code>。</td><td>(b) 與 (d)。<code>title</code>：標題欄位順序，與統一 OKF 相同。<code>skip: [部件名]</code>：列出的部件不切段，其紀錄列為略過並寫明原因。示範設定對與 <code>passages</code> 重複的 <code>sources</code> 用 <code>skip</code></td><td>去重要判斷兩段文字算不算同一件事，規則只看型別做不到。<code>skip</code> 讓提供者明說哪個部件重複，略過的紀錄仍在 <code>dropped</code> 交代。示範資料上：<code>rag-graphrag</code> 不 skip 時 111 段，skip <code>sources</code> 後 87 段。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-18 同意）</td></tr>
 <tr id="D211"><td>D211</td><td>平台修正暫緩：批次建向量、快取清理、分批寫入</td><td>(a) 這一輪一起改平台核心。(b) 這一輪不改，只在文件的限制一節與實驗紀錄寫明。</td><td>(b)。<code>pipeline.py</code>、<code>storage.py</code>、<code>artifact.py</code>、<code>formats.py</code>、<code>mcp_server.py</code>、<code>gateway.py</code>、<code>profile.py</code> 都不改。大成品的平台發佈這一輪不做</td><td>三項的現況：<code>gateway.embed</code> 一段送一次請求。每段的向量存進 gateway 的快取，不清。<code>formats.write</code> 一次把一個部件的全部段落寫進 Milvus。示範資料只有 254 段，不受影響。大成品 35,487 段要 35,487 次 embedding 請求（推估）。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-18 同意暫緩）</td></tr>
+<tr id="D212"><td>D212</td><td>ontology 字典的實作順序（設計提案 <code>slides-ontology.html</code> 第 12–13 張）</td><td>(a) 一開始就做 annotation 與 MCP 的 concept 選項。(b) 先做字典 artifact 與 query 時展開，量過效果再決定做不做 annotation。</td><td>(b)。第 1 期把詞條表做成字典 artifact。第 2 期由 Agent 讀字典，把 alias 加進 query。兩期都不改平台核心。第 3 期用人工標記的題目量效果，再決定做不做第 4 期（annotation）。</td><td>(b) 便宜，可能就夠用。原型裡最大的改善來自 query 時加 alias，這一步不需要 annotation。(a) 要改 MCP 與 publish 之後的流程，改了才知道值不值得。代價：query 時展開分不出原文裡多義的 alias 是哪個意思，示範裡查「預防保養」會多找到一筆 PM 指專案經理的資料。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-23 同意）。第 1、2 期已實作（2026-12-23），見 <code>docs/interfaces/ontology-dictionary.md</code><br><b>2026-12-23 後續說明</b>：「量過效果再決定是否做 annotation」這個條件被新方向取代（D215）。ontology 管理要實作。第 1、2 期的內容不變。</td></tr>
+<tr id="D213"><td>D213</td><td>字典 artifact 的形狀</td><td>(a) 一個 rdb part，concept、alias、關係各一張表。(b) graph part <code>concepts</code> 放 concept 與關係，rdb part <code>aliases</code> 放 alias。(c) 一個 files part，放 SKOS 等標準格式的檔案。</td><td>(b)。<code>concepts</code>：node 的 kind 是 <code>concept</code>，key 是 concept 代號，props 有 <code>label</code>、<code>label_en</code>、<code>category</code>。edge 的 kind 是 <code>broader</code>、<code>part_of</code>、<code>related</code>。<code>aliases</code>：表 <code>aliases</code>，欄位是 <code>concept</code>、<code>text</code>、<code>lang</code>、<code>kind</code>（<code>label</code>、<code>abbr</code>、<code>synonym</code>）、<code>primary</code>（布林）。形狀的常數與形狀檢查 <code>is_dictionary</code> 放在 SDK 的 <code>kmp.dictionary</code>，平台核心不認得字典。詞條表是一般文件裡的表格，由 <code>core.compose.dictionary</code> 讀 Densify 頁單元的 <code>tables</code>。</td><td>(b) 用 MCP 現有的操作就能讀：<code>select</code> 用 alias 文字找 concept，<code>traverse</code> 沿 <code>broader</code> 找下位。(a) 找下位要逐層 <code>select</code>。(c) 的檔案只能整份讀，不能 query。詞條表用文件裡的表格，因為 Compose 讀不到 Acquire 的原始檔案，頁單元的 <code>tables</code> 是現有 Compose 讀表格的慣例。</td><td><span class="tag prop">提案</span>（第 1 期採用的形狀，2026-12-23，待確認）</td></tr>
+<tr id="D214"><td>D214</td><td>多義的 alias 怎麼處理（例：<code>PM</code> 對到預防保養與專案經理）</td><td>(a) 展開到全部意思。(b) 字典標明主要的意思，展開時只取主要的意思。(c) 多義的 alias 一律不展開。</td><td>(b)。aliases 表的 <code>primary</code> 標明主要的意思。只對到一個 concept 的 alias，<code>primary</code> 一律是 true。同一個 alias 文字最多一個 <code>primary</code>，多了 Compose 拒絕整份詞條表。展開時只取 <code>primary</code> 為 true 的 alias，所以查「專案經理」不加 <code>PM</code>，查「預防保養」加 <code>PM</code>。</td><td>(a) 原型查「專案經理」時加進 PM，查回的 10 筆全部是預防保養的資料。(c) 查「預防保養」時漏掉寫成 PM 的資料，失去最大的改善。(b) 的代價：主要的意思以外的用法仍會被誤找，例如 PM 指專案經理的資料也會在查「預防保養」時出現。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-23 同意）</td></tr>
+<tr id="D215"><td>D215</td><td>新的平台流程與實作範圍（artifact 到平台之後到 release）</td><td>OKF 轉換：(a) 維持 Compose plugin <code>core.compose.okf_any</code>，由 pipeline 提供者決定要不要轉（D181、D184 的現況）。(b) 平台對每份 artifact 都轉成 unified OKF artifact。annotation：(c) 維持 D212，量過效果再決定。(d) ontology 管理要實作。</td><td>(b) 與 (d)。流程：pipeline 結束 → 第一階段 artifact（由 meta type 的 part 組成）→ 到平台 → 人工驗證通過 → publish → 平台轉成 unified OKF artifact → embedding 管理 → ontology 管理 → release。unified OKF 是一份 artifact，由 meta type 的 part 組成，不是新的 meta type。這次實作的範圍：publish 之後轉成 unified OKF、embedding 管理、ontology 管理，以及擴增 meta type 的 MCP。release 之後的事不在範圍。</td><td>需求方指定。影響：D181 不選「發佈後轉換」，理由是平台缺少掃描已發佈 part 的操作。新方向是發佈後轉換，實作時要處理這一點。D212 的條件被取代。目前 publish 一完成，MCP 就讀得到新版本，release 沒有獨立的動作。四個工作包都還沒實作。現況對照與可能受影響的檔案見 <code>docs/artifact/platform-flow.md</code>。平台核心檔案要需求方同意後才改。</td><td><span class="tag ok">已確認</span>（需求方 2026-12-23 指定）</td></tr>
+<tr id="D216"><td>D216</td><td>第一階段 artifact 與 unified OKF artifact 的關係</td><td>(a) 同一份。unified OKF artifact 保留第一階段的全部 part，release 的只有它。(b) 兩份。unified OKF 另成一份 artifact（現在 <code>core.compose.okf_any</code> 的做法），兩份都 release。</td><td>(a)（預設）</td><td>取用方只要找一份 artifact。第一階段的 part 不會不見。代價：OKF 的 part 名稱（<code>bundle</code>、<code>links</code>、<code>search</code>、<code>catalog</code>）可能和第一階段的 part 名稱相同，命名規則還沒設計。</td><td><span class="tag prop">待確認</span>（2026-12-23 設計者提出）</td></tr>
+<tr id="D217"><td>D217</td><td>人工驗證的範圍</td><td>(a) 最簡單的核准動作與紀錄。不接簽核系統，不做審核介面。(b) 接既有的簽核系統（D6）。(c) 照 <code>review-before-publish</code> 的提案（D146）做候選版本、審核疊加層與審核頁。</td><td>(a)（預設）</td><td>這次的範圍到 release 為止，先讓流程走得通。(b) 與 (c) 的工作量大，而且 D146 本身仍是提案，與其他已確認的決定有衝突待整合。代價：(a) 只記「誰在何時核准哪個版本」，不能逐筆修正內容。</td><td><span class="tag prop">待確認</span>（2026-12-23 設計者提出）</td></tr>
+<tr id="D218"><td>D218</td><td>embedding 是否從 publish 拆出</td><td>(a) 維持 D127：publish 時建向量，model 記在 part 版本上。(b) 從 publish 拆出，和 ontology 管理用同一個模式：對（artifact 版本，model）執行一個可以重複執行的動作。model 換版時重跑。</td><td>(b)（預設）</td><td>換 model 時不用重新 publish，artifact 的版本不變。embedding 與 ontology 管理用同一個模式，程式與狀態可以共用。代價：要改 D127 確認過的時間點。retrieval part 在 embedding 完成前只能用 keyword 查。</td><td><span class="tag prop">待確認</span>（2026-12-23 設計者提出）</td></tr>
+<tr id="D219"><td>D219</td><td>release 在這次範圍裡做什麼</td><td>(a) 只做「標成已 release」的狀態。MCP 只讓 Agent 讀到已 release 的版本。(b) 另含 grant 簽核、通知取用方等動作。</td><td>(a)（預設）</td><td>release 之後的事不在這次範圍（D215）。(a) 讓 publish 與「Agent 讀得到」分開，這是流程成立的最小條件。代價：MCP 仍沒有 grant 檢查，(a) 的過濾不等於權限把關。</td><td><span class="tag prop">待確認</span>（2026-12-23 設計者提出）</td></tr>
 </table>
 
 <h2 id="s12">12. 未決事項 <span class="tag open">未決</span></h2>

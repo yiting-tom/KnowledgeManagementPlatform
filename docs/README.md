@@ -51,7 +51,7 @@
 | `slides-artifact.html` | 主管 | 成品管理系統：部件與型別、GraphRAG 例子、請主管決定的事 |
 | `slides-developer.html` | 平台開發者 | pipeline 怎麼開發、資料實際怎麼存。第 37–46 張是統一 OKF Compose |
 | `slides-okf-conversion.html` | 主管、組長、同事 | 任何成品怎麼轉成統一的 OKF：四條規則、四個保證、結果與限制 |
-| `slides-ontology.html` | 主管、組長 | 知識本體字典的設計提案：發佈時標註、查詢時展開、原型的數字、請決定的事項 |
+| `slides-ontology.html` | 主管、組長 | ontology 字典的設計提案：字典接在現有平台的哪裡、哪些沿用、哪些要改或新增、分期與請決定的事項，附錄有原型的數字。這份簡報寫於 2026-12-23 的方向更新之前，其中「annotation 有條件才做」已被新方向取代（D215，見 [artifact/platform-flow.md](artifact/platform-flow.md)） |
 | `archive/slides-2026-12-06-overview.html` | — | 歷史紀錄：2026-12-06 的全平台規劃簡報（原 `slides.html`） |
 
 根目錄另有說明頁 `generic-okf.html`：通用 OKF 轉換的捲動式長版說明，給組長。
@@ -79,12 +79,12 @@
 |---|---|---|
 | [architecture/](architecture/) | 架構圖（C4、資料流與信任邊界、泳道、序列、狀態、成品管理系統）、威脅模型、責任分界 | [architecture/README.md](architecture/README.md) |
 | [data-model/](data-model/) | 資料模型與 ER 圖 | [data-model/data-model.md](data-model/data-model.md) |
-| [artifact/](artifact/) | 成品的交付、存放、取用 | [artifact/artifact-management.md](artifact/artifact-management.md) |
+| [artifact/](artifact/) | 成品的交付、存放、取用，以及 publish 之後到 release 的平台流程 | [artifact/artifact-management.md](artifact/artifact-management.md) |
 | [interfaces/](interfaces/) | 給 pipeline 提供者與取用方的介面文件 | 見上方的閱讀路徑 |
 | [pipeline/](pipeline/) | Pipeline 各階段的說明 | [pipeline/extract.md](pipeline/extract.md) |
-| [operations/](operations/) | 營運手冊 | [operations/runbook-ocr.md](operations/runbook-ocr.md) |
+| [operations/](operations/) | 營運手冊：OCR 服務、開發環境的儲存 | [operations/runbook-ocr.md](operations/runbook-ocr.md) |
 | [testing/](testing/) | 測試策略 | [testing/testing-strategy.md](testing/testing-strategy.md) |
-| [experiments/](experiments/) | 實驗紀錄：可引用的量測數據，含日期、環境、方法、結果、限制 | [experiments/okf-conversion.md](experiments/okf-conversion.md) |
+| [experiments/](experiments/) | 實驗紀錄：可引用的量測數據，含日期、環境、方法、結果、限制。另有研究紀錄（文獻與來源） | [experiments/okf-conversion.md](experiments/okf-conversion.md) |
 | [archive/](archive/) | 歷史紀錄，不再更新 | 開頭一行寫明被什麼取代 |
 
 [architecture/explorer.html](architecture/explorer.html) 是架構地圖（瀏覽器直接開啟，離線可用）。地圖上每一塊的說明欄列出相關文件（到章節）與 drawio 原始檔（到頁），文件可在頁內閱讀。頁內閱讀用的是 `architecture/explorer-docs.js`。**文件或 drawio 改動後要重跑 `python3 docs/architecture/gen_explorer_docs.py`**（只用標準函式庫）。這個檔不存在時 explorer 仍可用，文件連結改為一般連結。
@@ -124,6 +124,7 @@
 | 檔案 | 說明 |
 |---|---|
 | [artifact-management.md](artifact/artifact-management.md) | 成品管理系統：為什麼、全貌、規則摘要、現況（唯一的現況表）、四種型別的 CRUD |
+| [platform-flow.md](artifact/platform-flow.md) | 2026-12-23 定的平台流程：人工驗證 → publish → 轉成 unified OKF → embedding 管理 → ontology 管理 → release。已定的方向、待確認的預設、四個工作包、現況對照表、可能受影響的檔案。**還沒實作** |
 
 ### interfaces/
 
@@ -137,6 +138,7 @@
 | [default-pipeline.md](interfaces/default-pipeline.md) | 給 pipeline 提供者：預設 pipeline 的後半段（主題分群、主題綜合、知識 Compose）；三份契約、設定、上下文長度、限制。可執行的範例在 `samples/pipeline/` |
 | [generic-okf-compose.md](interfaces/generic-okf-compose.md) | 通用 OKF Compose（第一階段）：任何成品的部件只看型別轉成 OKF 成品；設定、轉換規則、葉子併入、限制 |
 | [generic-rag-compose.md](interfaces/generic-rag-compose.md) | 統一 Hybrid Search RAG Compose：任何成品的部件只看型別切成檢索段落；四條規則、段落鍵、`src` 回指、四個保證、與統一 OKF 的對照、限制 |
+| [ontology-dictionary.md](interfaces/ontology-dictionary.md) | ontology 字典的第 1、2 期（已實作）：字典解決的問題、字典 artifact 的形狀與欄位、詞條表的寫法與完整例子、檢查、多義的規則、Agent 怎麼用 `expand`、實跑的結果、已知的限制。可執行的範例在 `samples/dictionary/` |
 | [naive-and-hybrid-rag-artifacts.md](interfaces/naive-and-hybrid-rag-artifacts.md) | 平台上實跑的 Naive RAG（1 個部件）與 Hybrid Search RAG（2 個部件）；MCP `search` 的三種 mode 與比較結果 |
 | [interface-agent-team.md](interfaces/interface-agent-team.md) | 給取用方（Agent 系統開發團隊）：身分、grant、操作、義務（草稿，尚未經雙方確認） |
 
@@ -151,6 +153,7 @@
 | 檔案 | 說明 |
 |---|---|
 | [runbook-ocr.md](operations/runbook-ocr.md) | OCR 服務的概觀、日常檢查、部署與回復、已知故障與處置；第 7 節含 embedding 服務的部署 |
+| [runbook-dev-storage.md](operations/runbook-dev-storage.md) | 開發環境的儲存問題：Milvus 重啟時 panic（`leader changed`）的原因、`snapshot-count` 的修法、救回壞掉的環境、備份 volume、健康檢查。開發機睡眠後容器時鐘落後，MinIO 回 `RequestTimeTooSkewed` |
 
 ### testing/
 
@@ -165,6 +168,7 @@
 | [default-pipeline.md](experiments/default-pipeline.md) | 預設 pipeline 的實驗紀錄：合成語料的分群評分、平台上的替身實跑、上下文長度的推估、真實模型的兩次實跑（含品質觀察）。量測腳本是 `samples/pipeline/measure.py` |
 | [okf-conversion.md](experiments/okf-conversion.md) | 通用 OKF 轉換的實驗紀錄：示範資料的結果、大的合成成品在平台上的轉換與發佈（修正前後）、`meta` 上限、2c 提示的推估。量測腳本是 `samples/graphrag/okf_bench.py` |
 | [rag-conversion.md](experiments/rag-conversion.md) | 統一 Hybrid Search RAG 轉換的實驗紀錄：示範資料的段數與名次（假向量與真實向量）、大的合成成品在記憶體中的轉換、檢索檢查 |
+| [ontology-research.md](experiments/ontology-research.md) | 研究紀錄（文獻，不是量測）：ontology 字典與 annotation 九個事項的成熟做法、來源與查證程度、對提案的建議。建議還沒有逐項決定 |
 
 ### archive/
 

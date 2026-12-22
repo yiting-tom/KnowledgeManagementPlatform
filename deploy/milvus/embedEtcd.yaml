@@ -1,0 +1,7 @@
+# 內嵌 etcd 的設定。由 user.yaml 的 etcd.config.path 指過來。
+# snapshot-count 預設 100000。重啟時 etcd 要重放上次 snapshot 之後的所有 entry。
+# 待重放的 entry 超過 5000 筆時，etcd 會拒絕寫入（ErrTooManyRequests）。
+# Milvus 啟動時的 session 初始化會忽略這個錯誤，接著在選主前讀取，然後 panic（leader changed）。
+# 把 snapshot-count 設在 5000 以下，重放量就不會超過門檻。
+name: default
+snapshot-count: 4000

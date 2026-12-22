@@ -30,6 +30,7 @@ members = [
     "kmp-plugin-cluster-topics",
     "kmp-plugin-compose-aas",
     "kmp-plugin-compose-chunks",
+    "kmp-plugin-compose-dictionary",
     "kmp-plugin-compose-graphrag",
     "kmp-plugin-compose-knowledge",
     "kmp-plugin-compose-okf",
@@ -1111,6 +1112,17 @@ requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 name = "kmp-plugin-compose-chunks"
 version = "0.1.0"
 source = { virtual = "plugins/compose_chunks" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-compose-dictionary"
+version = "0.1.0"
+source = { virtual = "plugins/compose_dictionary" }
 dependencies = [
     { name = "kmp-sdk" },
 ]

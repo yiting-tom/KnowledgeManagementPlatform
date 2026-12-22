@@ -1,0 +1,4 @@
+# Milvus 會讀 /milvus/configs/user.yaml 覆蓋預設設定。
+etcd:
+  config:
+    path: /milvus/configs/embedEtcd.yaml
