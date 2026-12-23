@@ -502,12 +502,12 @@
       <div class="card hi"><b>每個 part 版本一個 schema</b>concepts part 有 items、nodes、edges 三張 table。aliases part 有 items、t_aliases 兩張 table。<small>第 7 張、第 32 張</small></div>
       <div class="card hi"><b>control schema</b>三張 table 記 artifact、版本與 <code>current</code> 指標。<small>第 8 張</small></div>
       <div class="card hi"><b>project 的工作區</b>publish 之前，Compose 的輸出存在 project 自己的 schema，table 是 <code>records</code>。</div>
-      <div class="card todo"><b>規劃中</b>annotation 附表、annotation 的執行紀錄、ancestor 預算表、設定表、取代表。<small>第 33–34 張</small></div>
+      <div class="card todo"><b>規劃中</b>annotation 附表、annotation 的執行紀錄、ancestor 預算表、設定表、取代表。<small>第 35–36 張</small></div>
     </div>
     <div class="cards">
       <p class="lbl">Milvus<span>　向量資料庫</span></p>
       <div class="card"><b>已實作：沒有用到</b>字典沒有 retrieval part，所以不建 collection。</div>
-      <div class="card todo"><b>規劃中：用 concept 篩選 retrieval part</b>有兩個候選，還沒決定。<small>第 34 張</small></div>
+      <div class="card todo"><b>規劃中：用 concept 篩選 retrieval part</b>有兩個候選，還沒決定。<small>第 36 張</small></div>
     </div>
     <div class="cards">
       <p class="lbl">MinIO<span>　檔案儲存</span></p>
@@ -561,7 +561,7 @@
       </div>
     </div>
   </div>
-  <p class="src">schema 名稱是 <code>dp_&lt;project key&gt;_&lt;10 碼 hash&gt;</code>。hash 由 artifact 名稱、版本與 part 名稱算出。範例是合成資料（<code>samples/dictionary/terms.py</code> 的 <code>c:pm</code>，預防保養）。<code>&lt;key&gt;</code> 是 project 的代號。</p>
+  <p class="src">schema 名稱是 <code>dp_&lt;project key&gt;_&lt;10 碼 hash&gt;</code>。hash 由 artifact 名稱、版本與 part 名稱算出。範例是合成資料（<code>samples/dictionary/terms.py</code> 的 <code>c:pm</code>，預防保養）。<code>&lt;key&gt;</code> 是 project 的代號。DDL 見第 33 張。</p>
   <aside class="notes">出處：formats.py 的 _write_graph（nodes、edges）與 _write_rows（t_ 前綴、欄位型別）。形狀：plugins/compose_dictionary/__init__.py 的 drafts、packages/kmp-sdk/src/kmp/dictionary.py 的 COLUMNS。<br>rdb 的欄位型別由值決定：字串是 text，布林是 boolean。全部是 null 的欄當作 text。<br>t_aliases 的實際欄位順序是 kind、lang、text、concept、primary，與文件的順序不同。可能是 payload 存成 jsonb 時鍵的順序改變。順序不影響 query。<br>items 表另記這一列的 key：alias 是「concept|text」，例如 c:pm|PM。node 的 key 是 concept 代號。edge 沒有 key。<br>範例的 rid 取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。</aside>
 </section>
 
@@ -610,6 +610,7 @@
     <div class="card hi"><b>版本怎麼分開</b>每次 publish，平台把每個 part 寫進一個新的 schema。舊版本的 schema 保留。location 記這個 schema 的名稱。</div>
     <div class="card hi"><b>current</b>publish 把 current 改成新版本。MCP 沒有指定版本時，讀 current 指到的版本。版本號是「日期.序號」。</div>
   </div>
+  <p class="src">DDL 見第 34 張。</p>
   <aside class="notes">出處：control.py 的 DDL（第 22–29 行）、artifact.py 的 publish_parts、_next_version、resolve。<br>範例取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。<br>docs/artifact/platform-flow.md 第 4.1 節提到：current 是唯一的指標。要分開「最新 publish」與「最新 release」，可能要加欄位或加表。這一點還沒設計。<br>每個 part schema 都另有 items 表，記出處與狀態。欄位見第 32 張。</aside>
 </section>
 
@@ -1059,7 +1060,7 @@
     <div class="card"><b>27–29</b>原型的數字、看到的問題與處理</div>
     <div class="card"><b>30</b>權限</div>
     <div class="card"><b>31</b>風險與還不知道的事</div>
-    <div class="card"><b>32–34</b>字典與 ontology 管理的儲存細節</div>
+    <div class="card"><b>32–36</b>字典與 ontology 管理的儲存細節與 DDL</div>
   </div>
   <aside class="notes">附錄可以保留技術名詞，給想看細節的人。主體投影片不需要附錄也能講完。</aside>
 </section>
@@ -1354,6 +1355,113 @@ concept：<b>缺陷</b>（c:defect）
 </section>
 
 <section data-sec="7">
+  <h2>已實作 DDL（一）：字典的每個 part 版本是一個 schema</h2>
+  <p class="cap"><b>DDL</b> 是建立 table 的 SQL 語句。下面的語句照平台程式寫出，只改了排版。</p>
+  <div class="cols">
+    <div>
+      <p class="lbl">兩個 part 都有<span>　schema 與 items</span></p>
+<pre class="code"><i>-- publish 時，每個 part 版本建一個 schema</i>
+<b>create schema</b> "dp_&lt;key&gt;_&lt;hash&gt;";
+<b>comment on schema</b> "dp_&lt;key&gt;_&lt;hash&gt;" is 'kmp:graph';
+<i>-- aliases part 寫 'kmp:rdb'</i>
+
+<b>create table</b> "dp_&lt;key&gt;_&lt;hash&gt;".items (
+  rid            text primary key,
+  key            text,
+  refs           jsonb not null,
+  classification text,
+  source_project text,
+  review         text not null,
+  state          text not null,
+  locators       jsonb not null,
+  lineage        jsonb not null,
+  lineage_ids    text[] not null,
+  retained       jsonb
+);
+<i>-- 每張 table 只有 primary key 的 index。</i>
+<i>-- 程式沒有建其他 index。</i></pre>
+    </div>
+    <div>
+      <p class="lbl">concepts part（graph）<span>　nodes 與 edges</span></p>
+<pre class="code"><b>create table</b> "dp_&lt;key&gt;_&lt;hash&gt;".nodes (
+  rid   text primary key references
+        "dp_&lt;key&gt;_&lt;hash&gt;".items on delete cascade,
+  key   text not null,  <i>-- 沒有 unique 限制</i>
+  kind  text not null,
+  props jsonb not null
+);
+<b>create table</b> "dp_&lt;key&gt;_&lt;hash&gt;".edges (
+  rid    text primary key references
+         "dp_&lt;key&gt;_&lt;hash&gt;".items on delete cascade,
+  "from" text not null,  <i>-- 沒有 foreign key</i>
+  "to"   text not null,  <i>-- 沒有 foreign key</i>
+  kind   text not null,
+  props  jsonb not null
+);</pre>
+      <p class="lbl" style="margin-top:.5em">aliases part（rdb）<span>　t_aliases</span></p>
+<pre class="code"><b>create table</b> "dp_&lt;key&gt;_&lt;hash&gt;"."t_aliases" (
+  rid text primary key references
+      "dp_&lt;key&gt;_&lt;hash&gt;".items on delete cascade,
+  "kind" text, "lang" text, "text" text,
+  "concept" text, "primary" boolean
+);</pre>
+    </div>
+  </div>
+  <p class="src">程式沒有建立上面註解寫「沒有」的限制。Compose 的檢查負責：concept 代號不重複，關係的兩端與 alias 的 concept 都存在。<code>&lt;key&gt;</code> 是 project 名稱的 SHA-1 前 12 碼。<code>&lt;hash&gt;</code> 是「artifact 名稱@版本/part 名稱」的 SHA-1 前 10 碼。</p>
+  <aside class="notes">出處：formats.py 的 write（第 193–194 行，create schema 與 comment）、_write_items（第 255–257 行）、_write_graph（第 292–295 行）、_write_rows（第 274–275 行）。schema 名稱：artifact.py 的 publish_parts（第 131–132 行）、control.py 的 create_data_project（第 48 行）。<br>t_aliases 的語句由程式依資料組出。欄位型別由 _JSON_TYPE 決定：字串是 text，布林是 boolean。欄位順序依 Compose 紀錄 payload 的鍵順序。payload 存在 jsonb，jsonb 把鍵依長度再依字母排序，所以順序是 kind、lang、text、concept、primary。這與第 7 張備忘的實測順序相同。<br>字典的 rdb 列沒有顯示名稱，所以 t_aliases 沒有欄的 comment。<br>Compose 的檢查：plugins/compose_dictionary/__init__.py 的 check（第 40–69 行）。同一個（concept，text）只產生一列，見 drafts（第 83–89 行）。</aside>
+</section>
+
+<section data-sec="7">
+  <h2>已實作 DDL（二）：control 的三張 table</h2>
+  <div class="cols">
+    <div>
+<pre class="code"><b>create schema if not exists</b> control;
+
+<b>create table if not exists</b> control.artifacts (
+  name    text primary key,
+  project text not null,
+  current text
+);
+
+<b>create table if not exists</b> control.artifact_versions (
+  name        text not null,
+  version     text not null,
+  collection  text,
+    <i>-- 原本是 not null，後來用 alter table 取消</i>
+  at          timestamptz not null default now(),
+  embed_model text,
+    <i>-- 後來用 alter table 加上</i>
+  primary key (name, version)
+);</pre>
+    </div>
+    <div>
+<pre class="code"><b>create table if not exists</b> control.artifact_part_versions (
+  name        text not null,
+  version     text not null,
+  part        text not null,
+  type        text not null,
+  location    text not null,
+  composer    text not null,
+  label       text,
+  embed_model text,
+    <i>-- 後來用 alter table 加上</i>
+  primary key (name, version, part)
+);
+
+<i>-- 三張 table 之間沒有 foreign key。</i>
+<i>-- location 是 part 的 schema 名稱，</i>
+<i>-- 也沒有 foreign key 指到 schema。</i>
+<i>-- 程式沒有建 primary key 以外的 index。</i></pre>
+      <div class="cards" style="margin-top:.6em">
+        <div class="card"><b>原本的語句</b><code>alter table ... add column if not exists embed_model text</code> 兩次，<code>alter column collection drop not null</code> 一次。</div>
+      </div>
+    </div>
+  </div>
+  <p class="src"><code>control.init()</code> 執行這些語句。<code>if not exists</code> 讓重複執行不出錯。</p>
+  <aside class="notes">出處：control.py 的 DDL 字串，第 10 行（create schema）、第 22–29 行（三張 table 與三個 alter table）。<br>排版上的轉換：把 alter table 的結果合併進 create table，並用註解標出。原本的 alter table 是第 25、26、29 行。<br>現有的資料表是合併後的結構。embed_model 是表的最後一欄。</aside>
+</section>
+
+<section data-sec="7">
   <h2>規劃中（一）：annotation 附表，欄位只設計了一部分</h2>
   <div class="cols w">
     <div>
@@ -1393,7 +1501,7 @@ concept：<b>缺陷</b>（c:defect）
       </div>
     </div>
   </div>
-  <p class="src">全部是規劃，型別都尚未設計。範例是示意：假設欄位的文字是合成保養紀錄的「週五 PM 後更換 O-ring，漏率回到規格內」。「研究」指 docs/experiments/ontology-research.md。</p>
+  <p class="src">全部是規劃，型別都尚未設計。這些 table 還沒有 DDL。範例是示意：假設欄位的文字是合成保養紀錄的「週五 PM 後更換 O-ring，漏率回到規格內」。「研究」指 docs/experiments/ontology-research.md。</p>
   <aside class="notes">第 25 張備忘的欄位與 annotation_sets 出自研究報告 B.2、B.3。這份報告不在 repo。<br>docs/experiments/ontology-research.md 事項 5 建議加出處欄位，事項 2 建議 key 加 annotation 程式的版本。這兩項還沒有欄位名稱，需求方也還沒逐項決定（docs/artifact/platform-flow.md 第 3.3 節）。<br>研究事項 6 另有一個推論：去重複的鍵用（段落，起點，終點，concept 代號）。<br>附表放在 part 旁邊，刪除 artifact 版本時一起刪。files part 要比照 D194 另建 schema（第 25 張備忘）。</aside>
 </section>
 
@@ -1417,7 +1525,7 @@ concept：<b>缺陷</b>（c:defect）
       <div class="card"><b>現有的類似做法</b>collection 已有 ARRAY 欄位 <code>lineage_ids</code>。平台刪除資料時，用 <code>ARRAY_CONTAINS_ANY</code> 找它。</div>
     </div>
   </div>
-  <p class="src">「研究」指 docs/experiments/ontology-research.md。concept 篩選的參數名稱與哪些 MCP 操作加這個選項，也還沒設計（docs/artifact/platform-flow.md 第 3.4 節）。</p>
+  <p class="src">這些 table 還沒有 DDL。「研究」指 docs/experiments/ontology-research.md。concept 篩選的參數名稱與哪些 MCP 操作加這個選項，也還沒設計（docs/artifact/platform-flow.md 第 3.4 節）。</p>
   <aside class="notes">ancestor：祖先，也就是上位 concept。合成字典的上下位都只有一層，所以範例的最少與最多層數都是 1。<br>候選 B 的範例是保養紀錄第 1 筆會對到的 concept。PM 的另一個意思 c:pm-person 要不要放進陣列，文件沒有寫。<br>lineage_ids 的出處：formats.py 的 _write_retrieval（第 208 行）與刪除（第 385 行）。<br>control.dictionary_refs 出自研究報告 C.1，這份報告不在 repo。</aside>
 </section>
 
