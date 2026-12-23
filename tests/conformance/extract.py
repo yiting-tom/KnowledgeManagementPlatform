@@ -4,7 +4,8 @@
 
 records 是一個資料管理 project 的 Extract 現行輸出（含階段內部 type）；read_blob(asset) 回傳影像的位元組。
 另外給 downstream（其他階段的 record）與 internal（階段內部 type 的集合）時，檢查下游沒有收到階段內部 type。
-每種格式另外要附自己的陷阱樣本（pptx：samples/sample-03），這裡不含格式專屬的檢查。
+每種格式另外要附自己的陷阱樣本（pptx：samples/sample-03。txt、md：tests/test_extract_text.py 的合成檔。
+點陣影像：tests/test_extract_image.py 的合成影像），這裡不含格式專屬的檢查。
 """
 import io
 import json

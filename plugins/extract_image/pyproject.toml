@@ -1,0 +1,11 @@
+[project]
+name = "kmp-plugin-extract-image"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["kmp-sdk", "pillow>=10", "resvg_py>=0.5", "pypdfium2>=4"]  # resvg_py 可以不裝：不能 import 時 SVG 以 LibreOffice 轉 PDF，再以 pypdfium2 轉圖（design 10.2）
+
+[tool.uv]
+package = false  # 以目錄交付（manifest.yaml 加 __init__.py），由平台依路徑載入
+
+[tool.uv.sources]
+kmp-sdk = { workspace = true }

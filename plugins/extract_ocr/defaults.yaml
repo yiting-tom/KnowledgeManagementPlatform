@@ -1,2 +1,3 @@
 engine: rapidocr-3.10.0
+min_side: 16          # 圖片的短邊小於這個值（px）就不送 OCR
 min_confidence: 0.8   # 信心值低於這個值的文字行記一筆 warning，送人工確認

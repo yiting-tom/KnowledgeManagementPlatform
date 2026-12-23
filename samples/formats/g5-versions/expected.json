@@ -1,0 +1,23 @@
+{
+ "group": 5,
+ "changed": [
+  {
+   "old": "report-v1.md",
+   "new": "report-v2.md",
+   "where": "第 3 行",
+   "from": 412,
+   "to": 418
+  },
+  {
+   "old": "sheet-v1.xlsx",
+   "new": "sheet-v2.xlsx",
+   "where": "sheet「週報」B2",
+   "from": 412,
+   "to": 418
+  }
+ ],
+ "unchanged": [
+  "腔體清潔週期 72 小時",
+  "ET-6 的蝕刻速率 405 nm/min"
+ ]
+}

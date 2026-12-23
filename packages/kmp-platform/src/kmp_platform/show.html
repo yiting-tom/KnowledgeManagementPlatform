@@ -109,7 +109,7 @@ function draw(scroll = true) {
   const sb = document.getElementById('sources'); sb.replaceChildren();
   if (SRC.length > 1) SRC.forEach((s, i) => { const b = $(`<button class="${s === src ? 'on' : ''}" title="${esc(s)}">版本 ${i + 1}</button>`); b.onclick = () => { src = s; sel = null; draw(); }; sb.append(b, ' '); });
   for (const p of D.pages.filter((p) => p.source === src)) { const diff = D.records.some((r) => at(r).source === src && at(r).page === p.page && changed(r));
-    const b = $(`<button class="${p.page === page ? 'on' : ''}${p.retained ? ' retained' : ''}" title="${p.retained ? '隱藏的投影片' : ''}${diff ? ' 與另一版不同' : ''}">${p.page}${diff ? ' •' : ''}</button>`); b.onclick = () => { page = p.page; sel = null; draw(); }; pg.append(b, ' '); }
+    const b = $(`<button class="${p.page === page ? 'on' : ''}${p.retained ? ' retained' : ''}" title="${p.retained ? '隱藏的投影片' : ''}${diff ? ' 與另一版不同' : ''}">${esc(p.label)}${diff ? ' •' : ''}</button>`); b.onclick = () => { page = p.page; sel = null; draw(); }; pg.append(b, ' '); }
   const bad = D.runs.flatMap((r) => r.checks), n = (l) => bad.filter((c) => c.level === l).length;
   const rb = document.getElementById('runsBtn'); rb.textContent = `執行與檢查：error ${n('error')}・warning ${n('warning')}・info ${n('info')}`; rb.className = showRuns ? 'on' : ''; rb.onclick = () => { showRuns = !showRuns; draw(); };
   const fl = document.getElementById('filters'); fl.replaceChildren();

@@ -12,6 +12,8 @@ import hashlib
 import json
 import re
 
+from kmp.okf import place
+
 TYPES = {"retrieval": ("core/chunk@0",), "rdb": ("core/row@0",), "files": ("core/file@0",),
          "graph": ("core/graph.node@0", "core/graph.edge@0")}  # 與平台的 formats.TYPES 相同；SDK 不能 import 平台
 TITLE = ["title", "name", "code"]
@@ -216,8 +218,9 @@ def chunk(records: list[dict], conv: dict) -> dict:
                 count[r["payload"].get("key")] = count.get(r["payload"].get("key"), 0) + 1
             for r in rs:
                 q, ck = r["payload"], r["payload"].get("key")
-                loc = min(((x["source"], x["page"]) for x in r["lineage"].get("locators", [])), default=None)
-                head = f"〔{clip(name)}｜{clip(ck or (f'{loc[0]} 第 {loc[1]} 頁' if loc else '段落'))}〕"
+                loc = min(r["lineage"].get("locators", []), key=lambda x: (x["source"], x["page"]), default=None)
+                at = f"{loc['source']} {place(loc)}" if loc else "段落"
+                head = f"〔{clip(name)}｜{clip(ck or at)}〕"
                 body = "\n".join([q["text"], *(f"參照 {x['part']}：{x['key']}" for x in q.get("refs", []))])
                 segs = (name, ck) if ck is not None and count[ck] == 1 else (name, ck or "", r["id"])  # 沒有鍵或鍵重複：加上紀錄 id
                 emit(segs, head, body, [r], {"part": name, "type": "retrieval"} | ({"key": ck} if ck is not None else {}) | {"id": r["id"]})

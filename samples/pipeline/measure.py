@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from samples.pipeline import run  # noqa: E402
-from samples.pipeline.score import from_relations, stability  # noqa: E402
+from samples.pipeline.score import from_relations, propose_share, single_source, stability  # noqa: E402
 
 
 def standin(prompt: str) -> str:
@@ -81,6 +81,8 @@ def main(label: str, paths: list[str], use_standin: bool) -> dict:
         "facts": sum(u["type"] == "core/unit.fact@0" for u in units), "pages": sum(u["type"] == "core/unit.page@0" for u in units),
         "groups": sorted(([r["payload"]["label"], len(r["payload"]["members"])] for r in rels), key=lambda g: -g[1]),
         "grouped_units": sum(len(r["payload"]["members"]) for r in rels),
+        "cluster_metrics": {"single_source_ratio": single_source(rels, {u["id"]: u["lineage"]["locators"][0]["source"] for u in units}),
+                            "propose_share": propose_share(checks["cluster"])},  # design 11.1
         "insights": {k: sum(i["payload"]["kind"] == k for i in ins) for k in ("summary", "point", "conflict")},
         "rejected": [c["detail"] for c in checks["synthesize"] if c["code"] == "insight_rejected"],
         "warnings": {s: sorted({c["code"] for c in cs if c["level"] == "warning"}) for s, cs in checks.items()},

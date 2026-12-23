@@ -1,29 +1,45 @@
 """Cluster 主題分群 [D144, D199, D200, D204]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
 
 1. 沿用上一次的群（prev）：id 沒變的單元（id 是內容的雜湊，同一個 id 就是同樣的內容）留在原群，不再問 model。
-2. 其餘的單元（新的、改過的、上次沒成群的）依序裝成批，每批不超過 batch_chars 字：
-   擬主題（每批一次）→ 合併同義的提議（提議也分批，只有一批單元時不合併）→ 歸類（每批一次）。
+2. 其餘的單元（新的、改過的、上次沒成群的）：
+   擬主題 → 合併同義的主題 → 歸類（general-pipeline-formats design 8.1）。
+   - 擬主題：每個來源最多取 propose_per_source 筆，依頁平均抽，再依序裝成批（每批不超過 batch_chars 字）。大來源不主導主題。
+   - 合併：新主題和全部主題（含沿用的舊主題）比對，相似度達到門檻的配對送 LLM 判斷是否同一件事。重複做到沒有相似的配對，
+     最多 merge_rounds 輪。有 ctx.embed 時用名稱與說明的 embedding 的 cosine（merge_similarity），沒有時用字元 2-gram 的 Jaccard
+     （merge_similarity_ngram）。每輪一個主題最多併一次，併後保留排序在前的名稱與說明（舊主題在前），所以不會串成一個過大的主題。
+   - 重整：沿用的群中單一來源主題的比例超過 reorg_single_source_ratio 時，舊主題之間也比對並合併，記 info topics_reorganized。
+   - 歸類：全部的新單元，每批一次。整份主題清單放不進 prompt_chars 時，有 ctx.embed 就先為每個單元挑 assign_candidates 個候選主題，
+     提示只列這一批的候選。沒有 ctx.embed 時照舊送整份清單，超過上限時不送出。
 3. 程式核對歸類：每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次；仍不通過的單元不歸群，記 warning unit_not_grouped。
 4. 只有一個成員的群不產出。群的鍵是 label：名稱正規化（NFKC、小寫、空白）後相同的主題視為同一個，保留排序在前的寫法。
+5. 三個 info：topic_sources（每個主題的來源數）、single_source_topics（單一來源主題的比例）、propose_share（各來源佔擬主題批次的比例）。
 
 上下文長度：送出前估計整個提示的字數，超過 prompt_chars 時不送出，記 warning prompt_too_long。單一單元超過 batch_chars 時，
 送出的文字截到 batch_chars，記 warning unit_clipped。提示詞固定排序、temperature 0，同樣的輸入命中 gateway 的快取。
+embedding 的分數取到小數第 6 位，同分時依主題的固定順序，所以順序穩定。embedding 一律在同一步的 LLM 呼叫之前取，
+最後一次呼叫是 LLM，平台記下的 producer model 是 LLM。embedding 服務失敗時記 warning embed_failed，這次執行改用字元 2-gram。
 輸出的格式與核對寫在程式裡，不能由設定改變 [D122]。
 """
 import json
+import math
+import operator
 import re
 import unicodedata
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, StageContext, StageResult
+from kmp.reading import similar
 
 TOPICS = {"type": "object", "required": ["topics"], "properties": {"topics": {"type": "array", "items": {
     "type": "object", "required": ["label", "note"], "properties": {"label": {"type": "string"}, "note": {"type": "string"}}}}}}
 ASSIGN = {"type": "object", "required": ["assign"], "properties": {"assign": {"type": "array", "items": {
     "type": "object", "required": ["unit", "topic"], "properties": {"unit": {"type": "string"}, "topic": {"type": ["string", "null"]}}}}}}
+PAIRS = {"type": "object", "required": ["pairs"], "properties": {"pairs": {"type": "array", "items": {
+    "type": "object", "required": ["pair", "same"], "properties": {"pair": {"type": "string"}, "same": {"type": "boolean"}}}}}}
 FORMAT_TOPICS = '\n只輸出 JSON：{"topics": [{"label": "主題名稱", "note": "一句話說明範圍"}]}。沒有需要的主題時輸出 {"topics": []}。'
 FORMAT_ASSIGN = ('\n只輸出 JSON：{"assign": [{"unit": "u1", "topic": "t1"}]}。上面每個單元代號恰好出現一次；'
                  "topic 只能用上面列出的主題代號，都不合適時寫 null。")
+FORMAT_PAIRS = '\n只輸出 JSON：{"pairs": [{"pair": "p1", "same": true}]}。上面每個配對代號恰好出現一次；同一件事寫 true，不是寫 false。'
 RETRY = "\n\n上一次的回覆有以下問題，請修正後輸出完整的 JSON：\n"
 LABEL_MAX = 40  # 主題名稱的字數上限：它是 OKF 主題頁的檔名
 
@@ -64,6 +80,25 @@ def parse(answer: str, key: str) -> dict | None:
         return None
 
 
+def sample(units: list[Record], n: int) -> list[Record]:
+    """一個來源最多取 n 筆，依頁平均：小的頁全取，其餘的頁平分剩下的名額，頁內取等距的位置（不只取開頭）。確定性。"""
+    if len(units) <= n:
+        return units
+    pages = {}
+    for r in units:
+        pages.setdefault(place(r)[1], []).append(r)
+    quota, left = {}, n
+    for i, (p, rs) in enumerate(sorted(pages.items(), key=lambda kv: (len(kv[1]), kv[0]))):
+        quota[p] = min(len(rs), left // (len(pages) - i))
+        left -= quota[p]
+    return sorted((rs[(2 * j + 1) * len(rs) // (2 * quota[p])] for p, rs in pages.items() for j in range(quota[p])), key=place)
+
+
+def unit_vector(v: list[float]) -> list[float]:
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v] if n else list(v)
+
+
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
     checks, calls, sizes = [], {"propose": 0, "merge": 0, "assign": 0, "retry": 0}, []
     units = sorted((r for r in inputs if r["type"] == f"core/unit.{cfg['unit']}@0"), key=place)
@@ -91,50 +126,127 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             return ask("retry", prompt, schema, key, target, cache=False)
         return data
 
-    def topics_of(data) -> list[tuple[str, str]]:
-        return [(label_of(t["label"]), " ".join(str(t.get("note", "")).split())) for t in (data or {}).get("topics", [])
-                if isinstance(t, dict) and label_of(t.get("label", ""))]
+    vectors, embed = {}, getattr(ctx, "embed", None)
 
-    listing = lambda ts: "\n".join(f"- {l}：{n}" for l, n in ts) or "（尚無）"
+    def vec(texts: list[str]) -> bool:
+        """把還沒有向量的文字送 embedding。沒有 ctx.embed 或服務失敗時回傳 False（這次執行之後都用字元 2-gram）。"""
+        nonlocal embed
+        todo = list(dict.fromkeys(t for t in texts if t not in vectors))
+        if embed and todo:
+            try:
+                got = embed(todo)
+                if len(got) != len(todo):
+                    raise ValueError(f"送 {len(todo)} 段，回 {len(got)} 個向量")
+                vectors.update(zip(todo, map(unit_vector, got)))  # 先正規化：cosine 就是內積
+            except Exception as exc:  # 服務斷線、回覆不對：不讓整個單位失敗
+                checks.append(Check("warning", "embed_failed", "cluster", f"embedding 失敗（{type(exc).__name__}），這次改用字元 2-gram"))
+                embed = None
+        return embed is not None
+
+    def score(a: str, b: str, use_vec: bool) -> float:
+        return round(sum(map(operator.mul, vectors[a], vectors[b])) if use_vec else similar(a, b), 6)
+
+    listing = lambda ts: "\n".join(f"- {g['label']}：{g['note']}" for g in ts) or "（尚無）"
     lines = lambda batch: "\n".join(f"u{i + 1} {shown[r['id']]}" for i, r in enumerate(batch))
+    about = lambda g: f"{g['label']}：{g['note']}"
+    source = lambda m: place(by_id[m])[0]
+
+    def ranked(texts: list[str], topics: list[dict]) -> list[list[int]] | None:
+        """每段文字的主題排名（主題的位置，分數高的在前，同分依主題的順序）。沒有 embedding 時是 None。"""
+        if not vec([about(g) for g in topics] + texts):
+            return None
+        return [sorted(range(len(topics)), key=lambda i: (-score(t, about(topics[i]), True), i)) for t in texts]
 
     # 1. 沿用上一次的群：id 還在的成員留在原群
     old = sorted((r for r in prev if r["type"] == "core/relation@1" and r["payload"].get("label")), key=lambda r: r["payload"]["label"])
-    groups: dict[str, dict] = {}  # 比對鍵 -> {label, note, members}
+    groups: dict[str, dict] = {}  # 比對鍵 -> {label, note, members, old}
     for r in old:
-        g = groups.setdefault(same(r["payload"]["label"]), {"label": r["payload"]["label"], "note": r["payload"].get("note", ""), "members": []})
+        g = groups.setdefault(same(r["payload"]["label"]), {"label": r["payload"]["label"], "note": r["payload"].get("note", ""), "members": [], "old": True})
         g["members"] += [m for m in r["payload"]["members"] if m in by_id and m not in g["members"]]
     kept = {m for g in groups.values() for m in g["members"]}
     new = [r for r in units if r["id"] not in kept]
+    shares = {}
 
     if new:
-        existing = [(g["label"], g["note"]) for g in groups.values()]
         batches = fill(new, lambda r: len(shown[r["id"]]) + 6, budget)
-        # 2. 擬主題：每批一次
-        proposals = []
-        for batch in batches:
-            prompt = cfg["propose"]["prompt"].format(topics=listing(existing), units=lines(batch), proposals="") + FORMAT_TOPICS
-            proposals += topics_of(ask("propose", prompt, TOPICS, "topics", batch[0]["id"]))
-        # 3. 合併同義的提議：提議也依字數分批，每批一次
-        # ponytail: 合併只做一輪。落在不同批的同義提議不會被合併（只有名稱正規化後相同的會）；提議很多時改成逐層合併到剩一批。
-        if len(batches) > 1 and proposals:
-            merged = []
-            for chunk in fill(sorted(set(proposals)), lambda t: len(t[0]) + len(t[1]) + 4, budget):
-                prompt = cfg["merge"]["prompt"].format(topics=listing(existing), proposals=listing(chunk), units="") + FORMAT_TOPICS
-                merged += topics_of(ask("merge", prompt, TOPICS, "topics", f"merge:{chunk[0][0]}")) or chunk  # 合併失敗時保留原提議
-            proposals = merged
-        for label, note in sorted(set(proposals)):
-            groups.setdefault(same(label), {"label": label, "note": note, "members": []})
+        # 2. 擬主題：每個來源最多 propose_per_source 筆，每批一次
+        by_source = {}
+        for r in new:
+            by_source.setdefault(place(r)[0], []).append(r)
+        picked = sorted((r for rs in by_source.values() for r in sample(rs, cfg["propose_per_source"])), key=place)
+        for s, rs in by_source.items():
+            shares[s] = sum(place(r)[0] == s for r in picked) / len(picked)
+        existing = list(groups.values())
+        proposals = set()
+        for batch in fill(picked, lambda r: len(shown[r["id"]]) + 6, budget):
+            make = lambda ts: cfg["propose"]["prompt"].format(topics=listing(ts), units=lines(batch), proposals="") + FORMAT_TOPICS
+            shown_topics = existing
+            if len(make(existing)) > cfg["prompt_chars"] and (rank := ranked([shown[r["id"]] for r in batch], existing)):
+                # 現有主題太多：只列和這一批最相近的主題（依任一單元的最佳名次），放得下多少列多少
+                pos = {}
+                for order in rank:
+                    for k, i in enumerate(order):
+                        pos[i] = min(pos.get(i, k), k)
+                best = sorted(pos, key=lambda i: (pos[i], i))
+                lo, hi = 0, len(best)  # 二分找放得下的最多個數：多列一個主題，提示只會變長
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    lo, hi = (mid, hi) if len(make([existing[i] for i in sorted(best[:mid])])) <= cfg["prompt_chars"] else (lo, mid - 1)
+                shown_topics = [existing[i] for i in sorted(best[:lo])]
+            proposals |= {(label, " ".join(str(t.get("note", "")).split())) for t in (ask("propose", make(shown_topics), TOPICS, "topics", batch[0]["id"]) or {})
+                          .get("topics", []) if isinstance(t, dict) and (label := label_of(t.get("label", "")))}
+        for label, note in sorted(proposals):  # 名稱正規化後相同的提議：保留排序在前的寫法
+            groups.setdefault(same(label), {"label": label, "note": note, "members": [], "old": False})
+
+        # 3. 合併：相似的配對送 LLM 判斷，重複到沒有相似的配對或到達輪數上限
+        with_sources = [g for g in existing if g["members"]]
+        lone = sum(len({source(m) for m in g["members"]}) == 1 for g in with_sources)
+        reorg = len(with_sources) > 1 and lone / len(with_sources) > cfg["reorg_single_source_ratio"]
+        judged, moved = set(), []
+        for rnd in range(cfg["merge_rounds"] + 1 if reorg or any(not g["old"] for g in groups.values()) else 0):
+            topics = [g for g in groups.values() if g["old"]] + sorted((g for g in groups.values() if not g["old"]), key=lambda g: g["label"])
+            use_vec = vec([about(g) for g in topics])
+            # ponytail: 兩兩比對，O(主題數²)。重整時 800 個主題約 32 萬對；主題上萬時改成向量索引找近鄰。
+            found = sorted((-s, i, j) for i in range(len(topics)) for j in range(i + 1, len(topics))
+                           if (reorg or not (topics[i]["old"] and topics[j]["old"]))
+                           and (about(topics[i]), about(topics[j])) not in judged
+                           and (s := score(about(topics[i]), about(topics[j]), use_vec)) >= cfg["merge_similarity" if use_vec else "merge_similarity_ngram"])
+            if not found:
+                break
+            if rnd == cfg["merge_rounds"]:
+                checks.append(Check("warning", "merge_rounds_reached", "cluster", f"合併 {rnd} 輪後仍有 {len(found)} 對相似的主題沒有判斷"))
+                break
+            busy, pairs = set(), []
+            for _, i, j in found:  # 每輪一個主題最多出現在一對：併後的主題保留原本的名稱與說明，下一輪再和其他主題比
+                if i not in busy and j not in busy:
+                    pairs.append((i, j))
+                    busy |= {i, j}
+            for chunk in fill(pairs, lambda p: len(about(topics[p[0]])) + len(about(topics[p[1]])) + 10, budget):
+                code = {f"p{k + 1}": p for k, p in enumerate(chunk)}
+                prompt = cfg["merge"]["prompt"].format(topics="", units="", proposals="\n".join(
+                    f"{c} {about(topics[i])} ／ {about(topics[j])}" for c, (i, j) in code.items())) + FORMAT_PAIRS
+                verdict = {a.get("pair"): a.get("same") is True for a in (ask("merge", prompt, PAIRS, "pairs", f"merge:{topics[chunk[0][0]]['label']}") or {})
+                           .get("pairs", []) if isinstance(a, dict)}
+                for c, (i, j) in code.items():
+                    judged.add((about(topics[i]), about(topics[j])))
+                    if verdict.get(c):  # 沒有回答的配對當成不同
+                        a, b = topics[i], topics[j]
+                        a["members"] += [m for m in b["members"] if m not in a["members"]]
+                        del groups[same(b["label"])]
+                        if a["old"] and b["old"] and b["members"]:
+                            moved.append(f"{b['label']} → {a['label']}")
+        if moved:
+            checks.append(Check("info", "topics_reorganized", "cluster", f"單一來源主題 {lone}/{len(with_sources)}，超過 reorg_single_source_ratio "
+                                f"{cfg['reorg_single_source_ratio']}；合併的舊主題：{'、'.join(moved)}"[:500]))
+
         # 4. 歸類：主題依（沿用的在前、新的依名稱）固定排序，每批一次；核對不通過時附上問題重問一次
-        topics = [g for g in groups.values() if g["label"] in {l for l, _ in existing}] + \
-            sorted((g for g in groups.values() if g["label"] not in {l for l, _ in existing}), key=lambda g: g["label"])
-        codes = {f"t{i + 1}": g for i, g in enumerate(topics)}
-        topic_lines = "\n".join(f"{c} {g['label']}：{g['note']}" for c, g in codes.items()) or "（無）"
-        # ponytail: 主題清單整份放進每一批的提示。主題多到提示超過 prompt_chars 時這一批不送出、記 prompt_too_long；
-        # 之後改成兩層（先挑候選主題，再歸類）或依主題分段。
-        for batch in batches:
+        topics = [g for g in groups.values() if g["old"]] + sorted((g for g in groups.values() if not g["old"]), key=lambda g: g["label"])
+
+        def assign(batch: list[Record], listed: list[dict]):
             mine = {f"u{i + 1}": r for i, r in enumerate(batch)}
-            prompt = cfg["assign"]["prompt"].format(topics=topic_lines, units=lines(batch), proposals="") + FORMAT_ASSIGN
+            codes = {f"t{i + 1}": g for i, g in enumerate(listed)}
+            prompt = cfg["assign"]["prompt"].format(topics="\n".join(f"{c} {about(g)}" for c, g in codes.items()) or "（無）",
+                                                    units=lines(batch), proposals="") + FORMAT_ASSIGN
 
             def check(data):
                 got, bad, problems, seen = {}, set(), [], set()
@@ -157,7 +269,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
 
             data = ask("assign", prompt, ASSIGN, "assign", batch[0]["id"])
             if data is None and len(prompt) > cfg["prompt_chars"]:
-                continue  # 沒有送出：這一批的單元這次不歸群
+                return prompt  # 沒有送出：這一批的單元這次不歸群
             got, bad, problems = check(data)
             if problems and data is not None:  # data 是 None 時 ask 已經重問過一次
                 again = ask("retry", prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20]), ASSIGN, "assign", batch[0]["id"])
@@ -166,16 +278,48 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             for u, t in got.items():
                 if t is not None:
                     codes[t]["members"].append(mine[u]["id"])
-            checks += [Check("warning", "unit_not_grouped", mine[u]["id"], "歸類兩次都沒有通過核對") for u in sorted(bad)]
+            checks.extend(Check("warning", "unit_not_grouped", mine[u]["id"], "歸類兩次都沒有通過核對") for u in sorted(bad))
+            return prompt
+
+        whole = lambda batch: cfg["assign"]["prompt"].format(topics="\n".join(f"t{i + 1} {about(g)}" for i, g in enumerate(topics)) or "（無）",
+                                                             units=lines(batch), proposals="") + FORMAT_ASSIGN
+        for batch in batches:
+            rank = ranked([shown[r["id"]] for r in batch], topics) if len(whole(batch)) > cfg["prompt_chars"] else None
+            if rank is None:  # 放得下，或沒有 embedding：整份清單（放不下時 ask 記 prompt_too_long）
+                assign(batch, topics)
+                continue
+            # 兩層歸類：每個單元的前 assign_candidates 個主題是候選。依序加入單元，提示放不下時另起一批
+            sub, picked_topics = [], set()
+            for r, order in zip(batch, rank):
+                cand = picked_topics | set(order[:cfg["assign_candidates"]])
+                listed = lambda ids: [topics[i] for i in sorted(ids)]
+                size = len(cfg["assign"]["prompt"].format(topics="\n".join(f"t{i + 1} {about(g)}" for i, g in enumerate(listed(cand))),
+                                                          units=lines(sub + [r]), proposals="") + FORMAT_ASSIGN)
+                if sub and size > cfg["prompt_chars"]:
+                    assign(sub, listed(picked_topics))
+                    sub, cand = [], set(order[:cfg["assign_candidates"]])
+                sub.append(r)
+                picked_topics = cand
+            if sub:
+                assign(sub, [topics[i] for i in sorted(picked_topics)])
 
     origin = "model" if any(calls.values()) else "program"  # 全部沿用上一次的群時沒有問 model
-    out = []
+    out, spread = [], []
     for g in sorted(groups.values(), key=lambda g: g["label"]):
         members = sorted(dict.fromkeys(g["members"]), key=lambda m: place(by_id[m]))
         if len(members) < 2:  # 只有一個成員的群不產出：那個單元自成一群（A1 5.4）
             continue
+        spread.append(len({source(m) for m in members}))
         out.append(Draft("core/relation@1", {"origin": origin, "kind": "related", "members": members, "label": g["label"], "note": g["note"]},
                          [{"id": m, "rev": by_id[m]["version"]["rev"]} for m in members]))
+    if spread:
+        checks.append(Check("info", "topic_sources", "cluster", "每個主題的來源數：" + "、".join(
+            f"{n} 個來源 {spread.count(n)} 個主題" for n in sorted(set(spread)))))
+        checks.append(Check("info", "single_source_topics", "cluster", f"單一來源的主題 {spread.count(1)}/{len(spread)}（{spread.count(1) / len(spread):.3f}）"))
+    if shares:
+        top = sorted(shares.items(), key=lambda kv: (-kv[1], kv[0]))
+        checks.append(Check("info", "propose_share", "cluster", "擬主題批次中各來源的比例：" + "、".join(f"{s} {v:.3f}" for s, v in top[:10])
+                            + (f"、其他 {len(top) - 10} 個來源 {sum(v for _, v in top[10:]):.3f}" if len(top) > 10 else "")))
     if any(calls.values()):
         sizes.sort()
         checks.append(Check("info", "model_calls", "cluster", f"擬主題 {calls['propose']}、合併 {calls['merge']}、歸類 {calls['assign']}、"

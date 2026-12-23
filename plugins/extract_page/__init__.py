@@ -5,6 +5,7 @@
 頁面上沒有元素對應的內容，產出為以頁面影像為對象的 core/node.figure（figure_type: page）：它是 model 對這張影像的描述。
 輸出的格式與引用檢查寫在程式裡，不能由設定改變 [D122]。位置來自框架算好的 lineage.locators [D135]。
 只在整頁解讀可能帶來新資訊的頁呼叫 model（reasons）；跳過的頁留一筆 info（page_not_read）。always: true 每頁都解讀 [D152]。
+單獨上傳的影像檔（page_image 帶 standalone: true）一律跳過，always 也一樣：整張圖已由圖片描述處理（general-pipeline-formats design 4.4）。
 """
 import base64
 import io
@@ -128,6 +129,10 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     for page, nodes in sorted(pages.items()):
         image = next((n for n in nodes if _kind(n) == "page_image"), None)
         if image is None:
+            continue
+        if image["payload"].get("standalone"):
+            skipped[image["id"]] = "單獨上傳的影像檔，整張圖已由圖片描述處理"
+            checks.append(Check("info", "page_not_read", image["id"], f"第 {page} 頁未做整頁解讀：{skipped[image['id']]}"))
             continue
         data = ctx.blob.read(image["payload"]["asset"])
         if not cfg["always"] and not reasons(nodes, data, cfg):  # 跳過要留下紀錄，不能靜默 [D152]

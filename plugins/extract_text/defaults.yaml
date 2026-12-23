@@ -1,0 +1,8 @@
+# 頁與段落的大小以估計 token 計算：中日韓字數加上其他字元數除以 2（design 4.3、10.4）
+page_target: 1000   # 同一個父標題下相鄰的小段合併到這個大小
+page_max: 1500      # 超過時平均切開
+node_max: 500       # 段落超過時依句子切成數筆文字
+split_level: 2      # 層級小於等於它的 md 標題是可以切頁的位置
+max_pages: 500      # 成本上限
+on_limit: reject    # 超過 max_pages 時拒收（reject）或只處理前面的頁（truncate）
+encodings: [utf-8, cp950]   # 沒有 BOM 時依序嚴格解碼。確定是 GBK 的檔可以把 gbk 放在 cp950 之前

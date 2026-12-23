@@ -6,7 +6,7 @@ output_types: ["core/node.page_image@0"]
 deterministic: true
 models: []
 unit_of_work: document
-formats: ["pptx"]   # 只處理 pptx；其他格式的文件對它沒有輸入 [D153]
+formats: ["pptx", "ppt"]   # ppt 先以 kmp.office 轉成 pptx（design 4.8）；其他格式的文件對它沒有輸入 [D153]
 config_schema:
   type: object
   additionalProperties: false

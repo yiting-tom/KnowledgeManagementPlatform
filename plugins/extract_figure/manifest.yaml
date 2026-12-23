@@ -1,5 +1,5 @@
 name: core.extract.figure
-version: 0.7.0
+version: 0.8.0
 stage: extract
 input_types: ["core/node.picture@0", "core/node.ocr@0", "core/node.figure_type@0", "core/node.text@0", "core/node.structure@0"]
 output_types: ["core/node.figure@0"]   # 貼圖的表格改由 core.extract.table_image 轉出 [D143]
@@ -9,7 +9,7 @@ deterministic: false
 models: ["aird-35b-200k", "aird-35b"]
 unit_of_work: document
 optional: true
-prompt_variables: [context, slide_title, nearby_text, row_header, col_header, ocr_text, highlights]
+prompt_variables: [context, origin, slide_title, nearby_text, row_header, col_header, ocr_text, highlights]
 config_schema:
   type: object
   additionalProperties: false
@@ -18,6 +18,7 @@ config_schema:
     max_tokens: {type: integer, minimum: 1}
     reasoning: {type: boolean}
     min_area: {type: number, minimum: 0, maximum: 1}
+    min_side: {type: integer, minimum: 1}
     nearby: {type: integer, minimum: 0}
     retries: {type: integer, minimum: 0, maximum: 5}
     retry_if_contains: {type: array, items: {type: string}}

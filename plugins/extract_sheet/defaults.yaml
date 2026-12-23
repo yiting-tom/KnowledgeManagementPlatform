@@ -1,0 +1,11 @@
+encodings: [utf-8, cp950]   # 沒有 BOM 時依序嚴格解碼。確定是 GBK 的檔可以把 gbk 放在 cp950 之前
+list_max_rows: 200000       # 清單超過時預設拒收 too_many_rows（design 10.4，沒有依據）
+max_cols: 256               # 表超過時預設拒收 too_many_cols（design 10.4，沒有依據）
+on_limit: reject            # 超過上限時拒收（reject）或只讀前面（truncate）。截斷時在頁上、warning、表說明、表卡寫明
+report_max_rows: 500        # 報表超過時留 warning large_report
+max_cells: 1000000          # xlsx 開檔前的 cell 數上限，超過時拒收 too_many_cells（design 4.6）。實測 100 萬個 cell 最大記憶體約 1.7 GB
+max_pixels: 89478485        # sheet 內圖片的像素數上限，超過時略過這張圖（design 10.4）
+max_side: 8000              # sheet 內圖片的長邊超過時等比例縮小
+hidden: exclude             # 隱藏的 sheet、列、欄預設不輸出，只記數量與位置（design 4.6，決定 5）。include：輸出並標記
+comments: include           # 註解輸出內文，不輸出作者。exclude：不輸出
+layout_overrides: []        # 例：[{file: "季報*.csv", layout: report}、{file: "*.xlsx", sheet: "明細", layout: list}]

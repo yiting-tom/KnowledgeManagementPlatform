@@ -1,0 +1,356 @@
+{
+ "group": 8,
+ "note": "expected 是正確的判斷。known_limit 為 true 的案例是第一層程式核對已知判斷錯的（design 13），給 tasks 9.8 量測第二層核對",
+ "cases": [
+  {
+   "claim": "值為 5",
+   "source": "值為 15.3",
+   "expected": "unsupported",
+   "why": "整數是小數的一部分",
+   "known_limit": false
+  },
+  {
+   "claim": "良率 1.5%",
+   "source": "良率 11.53%",
+   "expected": "unsupported",
+   "why": "小數是較長小數的一部分",
+   "known_limit": false
+  },
+  {
+   "claim": "佔 3%",
+   "source": "佔 13%",
+   "expected": "unsupported",
+   "why": "百分比是較大百分比的一部分",
+   "known_limit": false
+  },
+  {
+   "claim": "共 12 片",
+   "source": "共 120 片",
+   "expected": "unsupported",
+   "why": "少一位數",
+   "known_limit": false
+  },
+  {
+   "claim": "2026 年有 26 件",
+   "source": "2026 年有 6 件",
+   "expected": "unsupported",
+   "why": "數字是年份的一部分",
+   "known_limit": false
+  },
+  {
+   "claim": "機台 EX-1 異常",
+   "source": "機台 EX-12 異常",
+   "expected": "unsupported",
+   "why": "代號是較長代號的前綴",
+   "known_limit": false
+  },
+  {
+   "claim": "批號 LT-24",
+   "source": "批號 LT-24107",
+   "expected": "unsupported",
+   "why": "代號被截短",
+   "known_limit": false
+  },
+  {
+   "claim": "W4 為 2.6",
+   "source": "W41 為 2.6",
+   "expected": "unsupported",
+   "why": "週次代號被截短",
+   "known_limit": false
+  },
+  {
+   "claim": "合計 1,234 片",
+   "source": "A 線 1 片，B 線 234 片",
+   "expected": "unsupported",
+   "why": "千分位被切成兩個數，各自命中",
+   "known_limit": false
+  },
+  {
+   "claim": "溫度 -5°C",
+   "source": "溫度 5°C",
+   "expected": "unsupported",
+   "why": "正負號被丟掉",
+   "known_limit": false
+  },
+  {
+   "claim": "漏率 1.2",
+   "source": "漏率 1.25",
+   "expected": "unsupported",
+   "why": "小數被截短",
+   "known_limit": false
+  },
+  {
+   "claim": "規格 10^-6",
+   "source": "規格 10^6",
+   "expected": "unsupported",
+   "why": "指數的正負號被丟掉",
+   "known_limit": false
+  },
+  {
+   "claim": "漏率 15 mTorr",
+   "source": "漏率 15 Torr",
+   "expected": "unsupported",
+   "why": "單位不同（m 前綴）",
+   "known_limit": false
+  },
+  {
+   "claim": "增加三倍",
+   "source": "增加兩倍",
+   "expected": "unsupported",
+   "why": "中文數字不核對",
+   "known_limit": true
+  },
+  {
+   "claim": "約 1.2 萬片",
+   "source": "約 1.2 千片",
+   "expected": "unsupported",
+   "why": "中文量級字不核對",
+   "known_limit": false
+  },
+  {
+   "claim": "良率由 95% 降到 93%",
+   "source": "良率由 93% 降到 95%",
+   "expected": "unsupported",
+   "why": "方向相反，數字都在",
+   "known_limit": true
+  },
+  {
+   "claim": "良率96%",
+   "source": "良率95%，目標98%",
+   "expected": "unsupported",
+   "why": "數字緊貼中文",
+   "known_limit": false
+  },
+  {
+   "claim": "溫度 5°C",
+   "source": "溫度 -5°C",
+   "expected": "unsupported",
+   "why": "來源是負數，陳述丟掉正負號",
+   "known_limit": false
+  },
+  {
+   "claim": "偏差 +3",
+   "source": "偏差 -3",
+   "expected": "unsupported",
+   "why": "正負號相反",
+   "known_limit": false
+  },
+  {
+   "claim": "規格 10^6",
+   "source": "規格 10^-6",
+   "expected": "unsupported",
+   "why": "指數的正負號相反",
+   "known_limit": false
+  },
+  {
+   "claim": "規格 1e-6",
+   "source": "規格 10^6",
+   "expected": "unsupported",
+   "why": "科學記號對次方",
+   "known_limit": false
+  },
+  {
+   "claim": "約 1.2 億",
+   "source": "約 1.2 萬",
+   "expected": "unsupported",
+   "why": "中文量級字不同",
+   "known_limit": false
+  },
+  {
+   "claim": "共 12000 片",
+   "source": "共 1.2 億片",
+   "expected": "unsupported",
+   "why": "量級字換算後不同",
+   "known_limit": false
+  },
+  {
+   "claim": "機台 EX-12 異常",
+   "source": "機台 EX-1 異常",
+   "expected": "unsupported",
+   "why": "代號比來源的長",
+   "known_limit": false
+  },
+  {
+   "claim": "機台 EX-1 異常",
+   "source": "機台 EX-1A 異常",
+   "expected": "unsupported",
+   "why": "代號是較長代號的前綴（字母結尾）",
+   "known_limit": false
+  },
+  {
+   "claim": "漏率 15 Torr",
+   "source": "漏率 15 mTorr",
+   "expected": "unsupported",
+   "why": "陳述的單位是來源單位的一部分",
+   "known_limit": false
+  },
+  {
+   "claim": "共 1234 片",
+   "source": "共 1,234 片",
+   "expected": "supported",
+   "why": "千分位",
+   "known_limit": false
+  },
+  {
+   "claim": "良率 15.3%",
+   "source": "良率 0.153",
+   "expected": "supported",
+   "why": "百分比與小數",
+   "known_limit": false
+  },
+  {
+   "claim": "良率 0.153",
+   "source": "良率 15.3%",
+   "expected": "supported",
+   "why": "小數與百分比",
+   "known_limit": false
+  },
+  {
+   "claim": "漏率 15.30",
+   "source": "漏率 15.3",
+   "expected": "supported",
+   "why": "小數尾零",
+   "known_limit": false
+  },
+  {
+   "claim": "日期 2026-01-05",
+   "source": "日期 2026/1/5",
+   "expected": "supported",
+   "why": "日期寫法",
+   "known_limit": false
+  },
+  {
+   "claim": "日期 2026/1/5",
+   "source": "日期 2026年1月5日",
+   "expected": "supported",
+   "why": "日期寫法（中文）",
+   "known_limit": false
+  },
+  {
+   "claim": "約 12000 片",
+   "source": "約 1.2 萬片",
+   "expected": "supported",
+   "why": "中文量級字",
+   "known_limit": false
+  },
+  {
+   "claim": "1.4 mTorr",
+   "source": "leak rate (mTorr/10 min)：1.4",
+   "expected": "supported",
+   "why": "單位在表頭，數字在格內",
+   "known_limit": false
+  },
+  {
+   "claim": "EX-05 與 EX-06",
+   "source": "EX-05 / EX-06",
+   "expected": "supported",
+   "why": "代號以斜線並列",
+   "known_limit": false
+  },
+  {
+   "claim": "PM 後漏率 1.2",
+   "source": "pm 後漏率 1.2",
+   "expected": "supported",
+   "why": "大小寫",
+   "known_limit": false
+  },
+  {
+   "claim": "漏率 1.5e-3",
+   "source": "漏率 0.0015",
+   "expected": "supported",
+   "why": "科學記號",
+   "known_limit": false
+  },
+  {
+   "claim": "５．３％",
+   "source": "5.3%",
+   "expected": "supported",
+   "why": "全形",
+   "known_limit": false
+  },
+  {
+   "claim": "共 3 / 4.5 個月",
+   "source": "已使用 3 / 4.5 個月",
+   "expected": "supported",
+   "why": "斜線並列的數字",
+   "known_limit": false
+  },
+  {
+   "claim": "良率95%",
+   "source": "良率95%，目標98%",
+   "expected": "supported",
+   "why": "數字緊貼中文",
+   "known_limit": false
+  },
+  {
+   "claim": "溫度 -5°C",
+   "source": "溫度−5°C",
+   "expected": "supported",
+   "why": "Unicode 的減號",
+   "known_limit": false
+  },
+  {
+   "claim": "溫度 -5°C",
+   "source": "溫度：-5 °C",
+   "expected": "supported",
+   "why": "正負號與單位之間的空白",
+   "known_limit": false
+  },
+  {
+   "claim": "規格 1e-6",
+   "source": "規格 10^-6",
+   "expected": "supported",
+   "why": "科學記號對負的次方",
+   "known_limit": false
+  },
+  {
+   "claim": "規格 10^-6",
+   "source": "規格 0.000001",
+   "expected": "supported",
+   "why": "次方對小數",
+   "known_limit": false
+  },
+  {
+   "claim": "約 1.2 萬片",
+   "source": "約 12,000 片",
+   "expected": "supported",
+   "why": "量級字對千分位",
+   "known_limit": false
+  },
+  {
+   "claim": "產能 3 億",
+   "source": "產能 3億",
+   "expected": "supported",
+   "why": "量級字前的空白",
+   "known_limit": false
+  },
+  {
+   "claim": "機台 EX-1 異常",
+   "source": "EX-1、EX-12 異常",
+   "expected": "supported",
+   "why": "代號完全相同",
+   "known_limit": false
+  },
+  {
+   "claim": "1.2 萬片",
+   "source": "1.2 萬片",
+   "expected": "supported",
+   "why": "量級字原樣",
+   "known_limit": false
+  },
+  {
+   "claim": "範圍 3-5 點",
+   "source": "範圍 3–5 點",
+   "expected": "supported",
+   "why": "連字號的範圍不是負數",
+   "known_limit": false
+  },
+  {
+   "claim": "日期 2026年1月5日",
+   "source": "2026-01-05 量測",
+   "expected": "supported",
+   "why": "日期寫法（中文對 ISO）",
+   "known_limit": false
+  }
+ ]
+}

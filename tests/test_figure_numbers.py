@@ -58,7 +58,8 @@ def test_fabricated_and_miscopied_values_are_flagged_not_deleted():
 
 
 def test_retry_that_marks_estimates_is_accepted():
-    result, calls = run("缺陷 3 個，集中在邊緣", "缺陷 ≈3 個，集中在邊緣", ocr=None)  # 圖上沒有字：計數必須標成估計
+    # 圖上沒有字（OCR 執行了、讀不到文字）：計數必須標成估計。沒有 OCR 紀錄表示 OCR 拒絕了這張圖，另有 figure_without_ocr
+    result, calls = run("缺陷 3 個，集中在邊緣", "缺陷 ≈3 個，集中在邊緣", ocr="")
     [d] = result.outputs
     assert len(calls) == 2 and "\n3\n" in calls[1]
     assert d.payload["text"] == "缺陷 ≈3 個，集中在邊緣" and "unsupported" not in d.payload and not result.checks
@@ -94,3 +95,23 @@ def test_trailing_zeros_are_the_same_value():
 def test_dates_and_times_compare_as_a_whole():
     """實測：OCR 有 2026/10/09，描述寫成 2026/09；逐個數字比都找得到，整串比才抓得到。"""
     assert figure.unsupported_numbers("Date: 2026/09，14:41，頁 2/5，10/09", "2026/10/09 (Fri) 14:41 | 2 / 5") == ["2026/09"]
+
+
+def test_reader_marks_unverified_values():
+    """寫出 figure 的文字時，unsupported 的數值前加「〔未核對〕」，其他數值不變（design 7.4 第 2 點）。"""
+    from kmp.reading import reader
+    result, _ = run("LT-24107 壓力 93 mTorr（應為 92），數值 12.5。批號 LT-99999。報告 LT-55555")
+    [d] = result.outputs
+    node = {"id": "fig", "type": d.type, "payload": d.payload}
+    assert reader([node])(node) == "LT-24107 壓力 〔未核對〕93 mTorr（應為 92），數值 〔未核對〕12.5。批號 〔未核對〕LT-99999。報告 〔未核對〕LT-55555"
+
+
+def test_unverified_mark_only_on_whole_values():
+    """數值要整個對上才標：1993、112.5、12.55、LT-99999A 不標。全形的數字也標，原文的字不變。"""
+    from kmp.reading import reader
+    node = {"id": "fig", "type": "core/node.figure@0",
+            "payload": {"origin": "model", "target": "pic", "text": "1993 年 93 點、１２.５、112.5、12.55、LT-99999A、LT-99999。",
+                        "unsupported": ["93", "12.5", "LT-99999"]}}
+    assert reader([node])(node) == "1993 年 〔未核對〕93 點、〔未核對〕１２.５、112.5、12.55、LT-99999A、〔未核對〕LT-99999。"
+    page = {"id": "pg", "type": "core/node.figure@0", "payload": node["payload"] | {"figure_type": "page", "text": "數值 93"}}
+    assert reader([page])(page) == "頁面上另有（僅來自整頁解讀）：數值 〔未核對〕93"

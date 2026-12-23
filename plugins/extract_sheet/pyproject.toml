@@ -1,0 +1,11 @@
+[project]
+name = "kmp-plugin-extract-sheet"
+version = "0.2.0"
+requires-python = ">=3.11"
+dependencies = ["kmp-sdk", "openpyxl>=3.1", "pillow>=10"]
+
+[tool.uv]
+package = false  # 以目錄交付（manifest.yaml 加 __init__.py），由平台依路徑載入
+
+[tool.uv.sources]
+kmp-sdk = { workspace = true }

@@ -1,0 +1,24 @@
+name: core.extract.image
+version: 0.1.0
+stage: extract
+input_types: ["core/source@1"]
+output_types: ["core/node.container@0", "core/node.page_image@0", "core/node.picture@0", "core/node.text@0"]   # text：SVG 內的文字
+deterministic: true
+models: []
+unit_of_work: document
+formats: ["png", "jpg", "jpeg", "webp", "tif", "tiff", "svg"]   # 點陣影像與 SVG（design 4.4、4.5）
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    max_pixels: {type: integer, minimum: 1, maximum: 89478485}   # 安全上限：只能調低
+    max_side: {type: integer, minimum: 16}
+    min_side: {type: integer, minimum: 1}
+    tile_aspect: {type: number, minimum: 1}
+    tile_height: {type: number, minimum: 1}
+    tile_overlap: {type: number, minimum: 0, maximum: 0.5}
+    max_pages: {type: integer, minimum: 1}
+    on_limit: {enum: ["reject", "truncate"]}
+    max_svg_bytes: {type: integer, minimum: 1, maximum: 10485760}   # 安全上限：只能調低
+    svg_max_elements: {type: integer, minimum: 1, maximum: 100000}  # 安全上限：只能調低
+    timeout: {type: integer, minimum: 1}

@@ -86,7 +86,14 @@ def _recognize(path: str, field: str, project: str, engine: str, image: bytes, m
     """OCR 服務上的一個端點。引擎與 model 用同一份核准清單，依（引擎、影像內容）快取。"""
     if engine not in allowed:
         raise PermissionError(f"manifest 未宣告的 OCR 引擎：{engine}")
-    send = lambda: _post(env("KMP_OCR_URL").rstrip("/") + path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
+    def send():  # 重試後仍連不上、逾時、429 或 5xx：丟出 ServiceUnavailable，處理單位之後重試。4xx 照原樣丟出
+        from .services import ServiceUnavailable  # 在函式內 import，避免 pipeline、services、gateway 循環 import
+        try:
+            return _post(env("KMP_OCR_URL").rstrip("/") + path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
+        except (TimeoutError, urllib.error.URLError) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code != 429 and exc.code < 500:
+                raise
+            raise ServiceUnavailable("ocr 引擎", type(exc).__name__) from exc
     extra = [] if path == "/ocr" else [path]  # 端點也在鍵裡；/ocr 不加，既有的 OCR 快取仍有效
     return _cached(project, engine, [hashlib.sha256(image).hexdigest(), media_type, *extra], cache, send)[0]
 

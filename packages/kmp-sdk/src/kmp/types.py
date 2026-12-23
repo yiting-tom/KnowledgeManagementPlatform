@@ -24,6 +24,8 @@ _SPANS = {"type": "array", "items": {"type": "object", "required": ["start", "en
 _COMMON = {"origin": {"enum": list(ORIGINS)}, "visibility": {"enum": ["visible", "retained"]}, "retained_as": {"enum": list(RETAINED_AS)},
            "template": {"enum": list(TEMPLATES)}}
 _STR, _INT = {"type": "string"}, {"type": "integer", "minimum": 0}
+DERIVED = ("ocr", "figure", "chart_estimate")  # 事實與知識的取得方式（general-pipeline-formats design 7.4）
+_DERIVED = {"type": "array", "minItems": 1, "uniqueItems": True, "items": {"enum": list(DERIVED)}}
 
 
 def _node(required: list[str], **properties) -> dict:
@@ -40,8 +42,18 @@ SCHEMAS: dict[str, dict] = {
                                cells={"type": "array", "items": {"type": "object", "required": ["row", "col", "text"], "properties": {
                                    "row": _INT, "col": _INT, "rowspan": {"type": "integer", "minimum": 1}, "colspan": {"type": "integer", "minimum": 1},
                                    "text": _STR, "header": {"type": "boolean"}, "fill": _COLOR, "spans": _SPANS,
-                                   "formula": _STR}}}),  # formula：試算表的公式；text 是它顯示的值
-    "core/node.picture@0": _node([], asset=_STR, media_type=_STR, alt=_STR, name=_STR,  # asset：讀者看到的樣子（已套用裁切、旋轉、翻轉、遮蓋）
+                                   "formula": _STR,  # formula：試算表的公式；text 是它顯示的值
+                                   # 試算表（xlsx）的 cell：value 是原始的值（數字、布林、文字），text 是顯示的寫法。
+                                   # date 為 true 時 value 是 ISO 8601 的日期或時間。錯誤值與沒有快取值的 formula 的 value 是 null。
+                                   # hidden：隱藏的列或欄（設定 hidden: include 時才輸出）
+                                   "value": {"type": ["number", "boolean", "string", "null"]}, "date": {"type": "boolean"},
+                                   "hidden": {"type": "boolean"}}}},
+                               # 試算表的表（general-pipeline-formats design 5.4）：layout 是資料清單（list）或報表（report）。
+                               # list 的資料列寫進 rdb，不逐列變成事實。total_rows：截斷時原檔的資料列數。
+                               # hidden_rows：隱藏的列（表內的列號，從 0 起算），只在設定 hidden: include 時出現
+                               layout={"enum": ["list", "report"]}, total_rows=_INT, hidden_rows={"type": "array", "items": _INT}),
+    # asset：讀者看到的樣子（已套用裁切、旋轉、翻轉、遮蓋）。standalone：單獨上傳的影像檔，沒有周圍的文字（core.extract.image）
+    "core/node.picture@0": _node([], asset=_STR, media_type=_STR, alt=_STR, name=_STR, standalone={"type": "boolean"},
                                  cell={"type": "object", "required": ["row", "col"], "properties": {
                                      "row": _INT, "col": _INT, "row_header": _STR, "col_header": _STR, "source": _STR}}),
     "core/node.chart@0": _node(["text"], text=_STR, kind=_STR, title=_STR, axes={"type": "object"},
@@ -50,7 +62,9 @@ SCHEMAS: dict[str, dict] = {
     "core/node.container@0": _node(["kind"], kind={"enum": list(CONTAINER_KINDS)}, title=_STR, name=_STR,
                                    width={"type": "number"}, height={"type": "number"}),
     # ---- 共用解讀 ----
-    "core/node.page_image@0": _node(["asset", "media_type", "width", "height"], asset=_STR, media_type=_STR, width=_INT, height=_INT),
+    # standalone：整頁就是單獨上傳的影像檔，內容已由同一頁的 picture 涵蓋（core.extract.image）。OCR 與整頁解讀略過它
+    "core/node.page_image@0": _node(["asset", "media_type", "width", "height"], asset=_STR, media_type=_STR, width=_INT, height=_INT,
+                                    standalone={"type": "boolean"}),
     "core/node.ocr@0": _node(["target", "lines", "text"], target=_STR, target_type=_STR, text=_STR,
                              lines={"type": "array", "items": {"type": "object", "required": ["text", "bbox", "confidence"]}}),
     "core/node.figure_type@0": _node(["target", "figure_type"], target=_STR, figure_type=_STR),
@@ -73,7 +87,8 @@ SCHEMAS: dict[str, dict] = {
         {"if": {"required": ["basis"], "properties": {"basis": {"const": "legend"}}}, "then": {"required": ["evidence"]}}]},
     # ---- Densify ----
     # 原子事實 [D139]：一句可以單獨閱讀的陳述。topic 是它所屬的主題（通常是頁標題）；origin 為 model 或 program（表格逐列）
-    "core/unit.fact@0": _node(["text"], text={"type": "string", "minLength": 1}, topic=_STR),
+    # derived：取得方式，選填（general-pipeline-formats design 7.4）。ocr（OCR 讀出的文字）、figure（圖片描述）、chart_estimate（描述中帶 ≈ 的數值）
+    "core/unit.fact@0": _node(["text"], text={"type": "string", "minLength": 1}, topic=_STR, derived=_DERIVED),
     # ---- Cluster ----
     # 群組 [D144, D199, D200]：一筆多成員的 related 關係。members 是單元的 id（support 即成員），label 是主題名稱，project 內唯一。
     # same、conflict、supersede 之後用同一個形狀（兩個成員、不需要 label）。origin：model（這次執行問過 model）或 program（沿用上一次的群）
@@ -82,7 +97,8 @@ SCHEMAS: dict[str, dict] = {
     # ---- Synthesize ----
     # 一句知識 [D203]：summary（一群最多一筆）、point、conflict（只標出衝突，不判斷誰對）。topic 是所屬群的 label
     "core/knowledge.insight@0": _node(["kind", "statement", "topic"], kind={"enum": list(INSIGHT_KINDS)},
-                                      statement={"type": "string", "minLength": 1}, topic={"type": "string", "minLength": 1}, note=_STR),
+                                      statement={"type": "string", "minLength": 1}, topic={"type": "string", "minLength": 1}, note=_STR,
+                                      derived=_DERIVED),  # 引用事實的 derived 的聯集，選填
 }
 
 # ---- 成品部件的紀錄（openspec/changes/define-artifact-formats design 2）----

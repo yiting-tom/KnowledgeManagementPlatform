@@ -14,10 +14,22 @@
 | `sample-pdf-01.pdf`、`sample-pdf-01-scan.pdf` | 5 頁的 PDF（D153）：標題與內文、陷阱（白色字、被圖片蓋住的字）、兩層清單、註腳、雙欄版面、內嵌圖片與圖說、有合併儲存格的表格、跨頁且無框線的表格、頁首頁尾、中英混排。掃描版是每頁以 150 dpi 轉成影像再包成 PDF，沒有文字層。`sample-pdf-01.expected.json` 兩版共用 | `uv run python samples/gen_pdf01.py`（需要 LibreOffice、Pillow、pypdfium2；重新產生時內容相同、位元組不同） |
 | `graphrag/` | 不是給 pipeline 的測試檔：GraphRAG 成品的 Compose 範例（虛構的上游事實、Compose、本機檢查器），配合 `docs/interfaces/compose-guide-graphrag.md`。只用標準函式庫，見該目錄的 `README.md` | 手寫 |
 | `table-shots/` | 13 張表格截圖（`*.png`），表格周圍有導覽列、工具列、篩選列、標題、註腳、側欄、第二張表等表格以外的內容，用來量表格辨識框出的範圍（D149）。每張圖的答案在同名的 `.json`（表格的範圍與各列內容） | `python3 gen_table_shots.py` |
+| `formats/` | general pipeline 的八組合成資料（design 11.2）。每組一個目錄，`expected.json` 是已知答案：1 number format（含研究 E1 的 41 個格式）、2 chart（有、沒有資料標籤的 PNG，與有快取值的 xlsx chart）、3 主題（8 個主題分在 md、txt、pptx、xlsx）、4 conflict（同一批與不同批）與同內容不同格式的配對、5 版本（只差一個數字）、6 失敗（損壞、加密、不支援的副檔名、零位元組、超過上限、內容與副檔名不符）、8 數字核對的對抗組。第 7 組（800 個主題）與第 3 組的 3,000 列大表只留產生程式，不放進 repo | `uv run python samples/gen_formats.py`（`--large` 另產生大檔到 `formats/large/`）。不需要 model 與 LibreOffice。固定亂數種子。zip 成員的時間與 `docProps/core.xml` 的時間固定，重跑得到逐位元組相同的檔（PNG、JPEG 在同一版 Pillow 下相同）。`tests/test_gen_formats.py` 核對重跑結果與已知答案 |
 | `*.expected.json` | 標準答案：每頁應被擷取到的事實、所在頁、載體種類（`kind`）、貼圖來源（`carrier`）；`sample-03`、`sample-04`、`sample-pdf-01` 另有各自的陷阱與預期項目 | 同各樣本 |
 | `sample-01.extract.json`、`sample-02.extract.json`、`sample-03.extract.json` | Extract 的逐項答案（D148）：原生文字、表格、圖表、圖片等應被擷取的項目，供 `tests/conformance/extract_score.py` 評分 | 不是程式產生：由 python-pptx 讀出初稿後對照各自的產生腳本逐項校對；`tests/test_extract_score.py` 核對它與 pptx 沒有脫節 |
 
 需要 `python-pptx`、`Pillow`、`matplotlib`、`openpyxl`（`sample-03` 的嵌入活頁簿），以及 macOS 的黑體字型（路徑在 `gen_sample.py` 的 `CJK_FONT`，換機器時要改）。
+
+## 格式與外部工具
+
+pipeline 讀 16 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、png、jpg、jpeg、webp、tif、tiff、svg。下列格式要外部工具：
+
+- ppt、xls：LibreOffice（`soffice`）先轉成 pptx、xlsx。沒有時拒收 `converter_missing`。
+- xlsx 內的 EMF、WMF 圖片：LibreOffice 轉成 PNG。沒有時略過這張圖，warning `unsupported_image`。
+- svg：Python 套件 `resvg_py` 轉圖，沒有時用 LibreOffice。兩者都沒有時只輸出文字，warning `svg_render_failed`。
+- pptx 的轉圖（`core.extract.render`）：LibreOffice。
+
+pdf、影像檔、ppt、含圖片的 pptx 與 md 另需 OCR 服務。用 `KMP_NO_TOOLS=1` 在有工具的機器上重現沒有工具的情況。細節見 `docs/interfaces/default-pipeline.md` 1.2 節。
 
 ## 與驗收測試的對應
 

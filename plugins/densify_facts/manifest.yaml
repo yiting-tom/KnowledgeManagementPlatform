@@ -1,5 +1,5 @@
 name: core.densify.facts
-version: 0.1.0
+version: 0.3.0
 stage: densify
 input_types: ["core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.figure@0", "core/node.ocr@0",
               "core/node.structure@0"]
@@ -16,3 +16,6 @@ config_schema:
     model: {type: string}
     max_tokens: {type: integer, minimum: 1}
     prompt: {type: string}
+    sample_rows: {type: integer, minimum: 0}       # 表說明帶幾列樣本。0：不帶（資料的內容不進檢索的文字）
+    top_values: {type: integer, minimum: 0, maximum: 3}   # 類別欄列出幾個最常見的值。0：不列
+    long_text_chars: {type: integer, minimum: 1}   # 清單中平均超過這個字數的文字欄逐列產生事實（design 5.2）

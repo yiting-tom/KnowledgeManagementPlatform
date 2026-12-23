@@ -94,6 +94,87 @@ def test_single_page_bytes_are_stable():
     assert module.one_page(pdf, 2) == module.one_page(pdf, 2)  # /ID 歸零：gateway 的快取鍵才穩定
 
 
+PAD = bytes.fromhex("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A")
+
+
+def rc4(key: bytes, data: bytes) -> bytes:
+    s, j, out = list(range(256)), 0, bytearray()
+    for i in range(256):
+        j = (j + s[i] + key[i % len(key)]) % 256
+        s[i], s[j] = s[j], s[i]
+    i = j = 0
+    for c in data:
+        i = (i + 1) % 256
+        j = (j + s[i]) % 256
+        s[i], s[j] = s[j], s[i]
+        out.append(c ^ s[(s[i] + s[j]) % 256])
+    return bytes(out)
+
+
+def encrypted_pdf(user: str, owner: str) -> bytes:
+    """合成的一頁 PDF，以 RC4 40-bit（標準安全處理 R2）加密（研究 2.24，general-pipeline-lab/c/enc_lab.py）。內容是一個藍色方塊。"""
+    pad, fid, perms = lambda pw: (pw.encode() + PAD)[:32], b"0123456789abcdef", -44
+    o = rc4(hashlib.md5(pad(owner)).digest()[:5], pad(user))
+    key = hashlib.md5(pad(user) + o + perms.to_bytes(4, "little", signed=True) + fid).digest()[:5]
+    content = rc4(hashlib.md5(key + (4).to_bytes(3, "little") + b"\0\0").digest()[:10], b"0 0 1 rg 10 10 50 50 re f")
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>",
+            b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+            b"<< /Filter /Standard /V 1 /R 2 /O <%s> /U <%s> /P %d >>" % (o.hex().encode(), rc4(key, PAD).hex().encode(), perms)]
+    buf, offsets = io.BytesIO(b""), []
+    buf.write(b"%PDF-1.4\n")
+    for n, obj in enumerate(objs, 1):
+        offsets.append(buf.tell())
+        buf.write(b"%d 0 obj\n" % n + obj + b"\nendobj\n")
+    xref = buf.tell()
+    buf.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % x for x in offsets))
+    buf.write(b"trailer\n<< /Size %d /Root 1 0 R /Encrypt 5 0 R /ID [<%s> <%s>] >>\nstartxref\n%d\n%%%%EOF\n"
+              % (len(objs) + 1, fid.hex().encode(), fid.hex().encode(), xref))
+    return buf.getvalue()
+
+
+def run_on(data: bytes):
+    _, module = pipeline.load_package(REPO / "plugins" / "extract_pdf")
+    blobs = {"src": data}
+    ctx = SimpleNamespace(ocr=SimpleNamespace(document=lambda engine, page, media_type: {"ocr": False, "items": []}),
+                          blob=SimpleNamespace(read=blobs.__getitem__, put=lambda d, m: "assets/x"), map=lambda fn, xs: [fn(x) for x in xs])
+    src = {"id": "src", "type": "core/source@1", "version": {"rev": 1}, "payload": {"filename": "a.pdf"}}
+    return module.run(ctx, [src], [], {"engine": "docling-2.155.0", "scale": 1, "picture_scale": 1})
+
+
+def test_pdf_with_user_password_is_rejected():
+    """有開啟密碼的 PDF：拒收 encrypted，detail pdf_password。訊息不帶函式庫的例外文字（design 4.9）。"""
+    from kmp import safety
+    with pytest.raises(safety.Rejected) as info:
+        run_on(encrypted_pdf("user", "owner"))
+    e = info.value
+    assert (type(e).__name__, e.detail) == ("encrypted", "pdf_password") and "pdf_password" in str(e)
+    assert "PDFium" not in str(e) and "password" not in str(e).replace("pdf_password", "") and e.__suppress_context__
+
+
+def test_pdf_with_owner_password_only_is_read():
+    """只有權限密碼的 PDF：不給密碼就能開，照常處理，留 info pdf_permissions_only。"""
+    result = run_on(encrypted_pdf("", "owner"))
+    assert [d.type for d in result.outputs] == ["core/node.container@0", "core/node.page_image@0"]
+    assert [(c.level, c.code) for c in result.checks] == [("info", "pdf_permissions_only")]
+    assert not any(c.code == "pdf_permissions_only" for c in run_on(PDF.read_bytes()).checks)
+
+
+@pytest.mark.parametrize("err_code, code, detail", [(5, "encrypted", "pdf_security_unsupported"), (3, "corrupt_file", None)])
+def test_pdf_open_errors_map_to_fixed_codes(monkeypatch, err_code, code, detail):
+    from kmp import safety
+    _, module = pipeline.load_package(REPO / "plugins" / "extract_pdf")
+
+    def fail(*a, **k):
+        raise pdfium.PdfiumError("library text", err_code=err_code)
+    monkeypatch.setattr(pdfium, "PdfDocument", fail)
+    blobs = {"src": b"%PDF-1.4 broken"}
+    ctx = SimpleNamespace(blob=SimpleNamespace(read=blobs.__getitem__), map=lambda fn, xs: [fn(x) for x in xs])
+    with pytest.raises(safety.Rejected) as info:
+        module.run(ctx, [{"id": "src", "type": "core/source@1", "version": {"rev": 1}, "payload": {}}], [], {})
+    assert (type(info.value).__name__, info.value.detail) == (code, detail) and "library text" not in str(info.value)
+
+
 def test_formats_route_documents(stores, tmp_path, monkeypatch):
     """宣告 formats 的 plugin 只處理該格式的文件；沒宣告的照舊處理全部 [D153]。"""
     monkeypatch.setattr(pipeline, "_plugins", {})

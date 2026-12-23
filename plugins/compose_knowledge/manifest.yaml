@@ -1,5 +1,5 @@
 name: core.compose.knowledge
-version: 0.1.0
+version: 0.2.0
 stage: compose
 input_types: ["core/relation@1", "core/knowledge.insight@0", "core/unit.fact@0", "core/unit.page@0"]
 # 三個部件的紀錄：topics（graph，一群一點）、insights（retrieval，part: insights）、evidence（retrieval，part: evidence）

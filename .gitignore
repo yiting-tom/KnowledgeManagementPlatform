@@ -7,3 +7,4 @@ out/
 .env
 *.env
 .playwright-mcp/
+samples/formats/large/

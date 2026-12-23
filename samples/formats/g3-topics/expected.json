@@ -1,0 +1,278 @@
+{
+ "group": 3,
+ "topics": [
+  {
+   "topic": "清洗機 WC-1 的純水用量",
+   "tool": "清洗機 WC-1",
+   "facts": [
+    {
+     "text": "清洗機 WC-1 的純水用量上週平均為 36.9 公升/批",
+     "value": 36.9,
+     "unit": "公升/批",
+     "file": "topics.md",
+     "where": "標題「清洗機 WC-1 的純水用量」"
+    },
+    {
+     "text": "清洗機 WC-1 的純水用量本週平均為 53.6 公升/批",
+     "value": 53.6,
+     "unit": "公升/批",
+     "file": "topics.txt",
+     "where": "第 3 行"
+    },
+    {
+     "text": "清洗機 WC-1 的純水用量管制上限為 89.1 公升/批",
+     "value": 89.1,
+     "unit": "公升/批",
+     "file": "topics.pptx",
+     "where": "第 1 張投影片"
+    },
+    {
+     "text": "清洗機 WC-1 的純水用量目標值為 59.6 公升/批",
+     "value": 59.6,
+     "unit": "公升/批",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 2 列"
+    }
+   ]
+  },
+  {
+   "topic": "蝕刻機 ET-2 的腔體壓力",
+   "tool": "蝕刻機 ET-2",
+   "facts": [
+    {
+     "text": "蝕刻機 ET-2 的腔體壓力上週平均為 35.8 mTorr",
+     "value": 35.8,
+     "unit": "mTorr",
+     "file": "topics.md",
+     "where": "標題「蝕刻機 ET-2 的腔體壓力」"
+    },
+    {
+     "text": "蝕刻機 ET-2 的腔體壓力本週平均為 11.5 mTorr",
+     "value": 11.5,
+     "unit": "mTorr",
+     "file": "topics.txt",
+     "where": "第 4 行"
+    },
+    {
+     "text": "蝕刻機 ET-2 的腔體壓力管制上限為 52.9 mTorr",
+     "value": 52.9,
+     "unit": "mTorr",
+     "file": "topics.pptx",
+     "where": "第 2 張投影片"
+    },
+    {
+     "text": "蝕刻機 ET-2 的腔體壓力目標值為 47.1 mTorr",
+     "value": 47.1,
+     "unit": "mTorr",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 3 列"
+    }
+   ]
+  },
+  {
+   "topic": "曝光機 LX-3 的對準誤差",
+   "tool": "曝光機 LX-3",
+   "facts": [
+    {
+     "text": "曝光機 LX-3 的對準誤差上週平均為 2.4 nm",
+     "value": 2.4,
+     "unit": "nm",
+     "file": "topics.md",
+     "where": "標題「曝光機 LX-3 的對準誤差」"
+    },
+    {
+     "text": "曝光機 LX-3 的對準誤差本週平均為 5.5 nm",
+     "value": 5.5,
+     "unit": "nm",
+     "file": "topics.txt",
+     "where": "第 5 行"
+    },
+    {
+     "text": "曝光機 LX-3 的對準誤差管制上限為 1 nm",
+     "value": 1.0,
+     "unit": "nm",
+     "file": "topics.pptx",
+     "where": "第 3 張投影片"
+    },
+    {
+     "text": "曝光機 LX-3 的對準誤差目標值為 1.7 nm",
+     "value": 1.7,
+     "unit": "nm",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 4 列"
+    }
+   ]
+  },
+  {
+   "topic": "研磨機 CM-4 的研磨墊壽命",
+   "tool": "研磨機 CM-4",
+   "facts": [
+    {
+     "text": "研磨機 CM-4 的研磨墊壽命上週平均為 882.5 小時",
+     "value": 882.5,
+     "unit": "小時",
+     "file": "topics.md",
+     "where": "標題「研磨機 CM-4 的研磨墊壽命」"
+    },
+    {
+     "text": "研磨機 CM-4 的研磨墊壽命本週平均為 705.2 小時",
+     "value": 705.2,
+     "unit": "小時",
+     "file": "topics.txt",
+     "where": "第 6 行"
+    },
+    {
+     "text": "研磨機 CM-4 的研磨墊壽命管制上限為 689.4 小時",
+     "value": 689.4,
+     "unit": "小時",
+     "file": "topics.pptx",
+     "where": "第 4 張投影片"
+    },
+    {
+     "text": "研磨機 CM-4 的研磨墊壽命目標值為 832.8 小時",
+     "value": 832.8,
+     "unit": "小時",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 5 列"
+    }
+   ]
+  },
+  {
+   "topic": "鍍膜機 PV-5 的膜厚均勻度",
+   "tool": "鍍膜機 PV-5",
+   "facts": [
+    {
+     "text": "鍍膜機 PV-5 的膜厚均勻度上週平均為 3 %",
+     "value": 3.0,
+     "unit": "%",
+     "file": "topics.md",
+     "where": "標題「鍍膜機 PV-5 的膜厚均勻度」"
+    },
+    {
+     "text": "鍍膜機 PV-5 的膜厚均勻度本週平均為 4.9 %",
+     "value": 4.9,
+     "unit": "%",
+     "file": "topics.txt",
+     "where": "第 7 行"
+    },
+    {
+     "text": "鍍膜機 PV-5 的膜厚均勻度管制上限為 3.6 %",
+     "value": 3.6,
+     "unit": "%",
+     "file": "topics.pptx",
+     "where": "第 5 張投影片"
+    },
+    {
+     "text": "鍍膜機 PV-5 的膜厚均勻度目標值為 4.8 %",
+     "value": 4.8,
+     "unit": "%",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 6 列"
+    }
+   ]
+  },
+  {
+   "topic": "擴散爐 DF-6 的升溫時間",
+   "tool": "擴散爐 DF-6",
+   "facts": [
+    {
+     "text": "擴散爐 DF-6 的升溫時間上週平均為 33.9 分鐘",
+     "value": 33.9,
+     "unit": "分鐘",
+     "file": "topics.md",
+     "where": "標題「擴散爐 DF-6 的升溫時間」"
+    },
+    {
+     "text": "擴散爐 DF-6 的升溫時間本週平均為 28.1 分鐘",
+     "value": 28.1,
+     "unit": "分鐘",
+     "file": "topics.txt",
+     "where": "第 8 行"
+    },
+    {
+     "text": "擴散爐 DF-6 的升溫時間管制上限為 39.3 分鐘",
+     "value": 39.3,
+     "unit": "分鐘",
+     "file": "topics.pptx",
+     "where": "第 6 張投影片"
+    },
+    {
+     "text": "擴散爐 DF-6 的升溫時間目標值為 59.6 分鐘",
+     "value": 59.6,
+     "unit": "分鐘",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 7 列"
+    }
+   ]
+  },
+  {
+   "topic": "量測機 MT-7 的校正週期",
+   "tool": "量測機 MT-7",
+   "facts": [
+    {
+     "text": "量測機 MT-7 的校正週期上週平均為 31.4 天",
+     "value": 31.4,
+     "unit": "天",
+     "file": "topics.md",
+     "where": "標題「量測機 MT-7 的校正週期」"
+    },
+    {
+     "text": "量測機 MT-7 的校正週期本週平均為 34.6 天",
+     "value": 34.6,
+     "unit": "天",
+     "file": "topics.txt",
+     "where": "第 9 行"
+    },
+    {
+     "text": "量測機 MT-7 的校正週期管制上限為 8.9 天",
+     "value": 8.9,
+     "unit": "天",
+     "file": "topics.pptx",
+     "where": "第 7 張投影片"
+    },
+    {
+     "text": "量測機 MT-7 的校正週期目標值為 23.8 天",
+     "value": 23.8,
+     "unit": "天",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 8 列"
+    }
+   ]
+  },
+  {
+   "topic": "搬運車 AG-8 的每日充電次數",
+   "tool": "搬運車 AG-8",
+   "facts": [
+    {
+     "text": "搬運車 AG-8 的每日充電次數上週平均為 7.4 次",
+     "value": 7.4,
+     "unit": "次",
+     "file": "topics.md",
+     "where": "標題「搬運車 AG-8 的每日充電次數」"
+    },
+    {
+     "text": "搬運車 AG-8 的每日充電次數本週平均為 11.9 次",
+     "value": 11.9,
+     "unit": "次",
+     "file": "topics.txt",
+     "where": "第 10 行"
+    },
+    {
+     "text": "搬運車 AG-8 的每日充電次數管制上限為 3.6 次",
+     "value": 3.6,
+     "unit": "次",
+     "file": "topics.pptx",
+     "where": "第 8 張投影片"
+    },
+    {
+     "text": "搬運車 AG-8 的每日充電次數目標值為 8 次",
+     "value": 8.0,
+     "unit": "次",
+     "file": "topics.xlsx",
+     "where": "sheet「管制」第 9 列"
+    }
+   ]
+  }
+ ],
+ "note": "每個主題 4 筆事實，分在 md、txt、pptx、xlsx。--large 另產生 3,000 列的清單與報表（large/g3-big-tables）"
+}

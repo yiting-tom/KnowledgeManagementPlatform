@@ -5,6 +5,8 @@
   沒有看得到的文字層的頁由服務以 OCR 讀出（origin: ocr）；文字層裡讀者看不到的字由服務標出，這裡不產出 [D128]。
 - 位置只寫在 locator：頁碼、kind: page、範圍框、閱讀順序、anchor（docling 的 ref，例如 #/texts/12），有框線的表格另帶 grid。
 - 表格與貼圖表格（extract_table_image）同一套處理：kmp.tables.keep_fills、finish。跨頁的表格每頁一筆。
+- 開不了的檔以固定代碼拒收（design 4.9）：有開啟密碼是 encrypted（pdf_password），不支援的安全處理是 encrypted
+  （pdf_security_unsupported），其他是 corrupt_file。只有權限密碼的檔照常處理，留 info pdf_permissions_only。
 """
 import io
 import re
@@ -14,7 +16,7 @@ from urllib.error import URLError
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
-from kmp import tables
+from kmp import safety, tables
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, StageContext, StageResult
 
@@ -61,6 +63,18 @@ def ordered(items: list[dict]) -> list[dict]:
     return out[:-1]
 
 
+def open_pdf(data: bytes):
+    """開檔。函式庫的例外改成只含代碼的 Rejected：訊息不帶函式庫的文字。"""
+    try:
+        return pdfium.PdfDocument(data)
+    except pdfium.PdfiumError as exc:
+        err = exc.err_code
+    if err in (raw.FPDF_ERR_PASSWORD, raw.FPDF_ERR_SECURITY):
+        safety.reject("encrypted", "檔案有密碼保護。請移除密碼後重新上傳。",
+                      "pdf_password" if err == raw.FPDF_ERR_PASSWORD else "pdf_security_unsupported")
+    safety.reject("corrupt_file", "PDF 打不開。請確認檔案完整，或重新匯出後上傳。")
+
+
 def png(image) -> bytes:
     buf = io.BytesIO()
     image.save(buf, "PNG")
@@ -71,7 +85,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     out, checks = [], []
     for src in (n for n in inputs if n["type"].startswith("core/source")):  # 框架只交給這裡 PDF（manifest 的 formats）
         with PDFIUM:  # 開檔與切頁
-            pdf = pdfium.PdfDocument(ctx.blob.read(src["id"]))
+            pdf = open_pdf(ctx.blob.read(src["id"]))
+            if raw.FPDF_GetSecurityHandlerRevision(pdf.raw) != -1:  # 有 /Encrypt，不給密碼就能開：只有權限密碼
+                checks.append(Check("info", "pdf_permissions_only", src["id"], "只有權限密碼，沒有開啟密碼：照常處理"))
             data = [one_page(pdf, i) for i in range(len(pdf))]
         note = lambda level, code, page, detail="": checks.append(Check(level, code, src["id"], f"第 {page} 頁" + (f"：{detail}" if detail else "")))
 

@@ -1,5 +1,5 @@
 name: core.extract.ocr
-version: 0.2.0
+version: 0.3.0
 stage: extract
 input_types: ["core/node.picture@0", "core/node.page_image@0"]
 output_types: ["core/node.ocr@0"]
@@ -11,4 +11,5 @@ config_schema:
   additionalProperties: false
   properties:
     engine: {type: string}
+    min_side: {type: integer, minimum: 1}
     min_confidence: {type: number, minimum: 0, maximum: 1}

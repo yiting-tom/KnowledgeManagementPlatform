@@ -35,17 +35,23 @@ def actor(producer: str, version: str) -> str:
     return f"{producer}/{version}"
 
 
+def place(loc: dict) -> str:
+    """出處的頁標示（general-pipeline-formats design 6）。locator 有 label 時用 label（例 txt、md 的「第 120 行起」），
+    page 只用來排序與分組。沒有 label 時寫「第 N 頁」：pptx 與 pdf 的顯示不變。"""
+    return loc.get("label") or f"第 {loc['page']} 頁"
+
+
 def sources(locators: list[dict], resource, title=None) -> list[dict]:
     """locators（{source, page, kind?}）→ sources[]：每個（來源、頁）一筆，依首次出現的順序。
 
-    resource(來源 id) 回傳 bundle 內的路徑（以 / 開頭）或 URI。title(locator) 預設為「<來源>，<kind> <頁>」。
+    resource(來源 id) 回傳 bundle 內的路徑（以 / 開頭）或 URI。title(locator) 預設為「<來源>，<kind> <頁>」，locator 有 label 時為「<來源>，<label>」。
     """
     out = {}
     for loc in locators:
         sid = f"{loc['source']}-p{loc['page']}"
         if sid not in out:
             out[sid] = {"id": sid, "resource": resource(loc["source"]),
-                        "title": title(loc) if title else f"{loc['source']}，{loc.get('kind', 'page')} {loc['page']}"}
+                        "title": title(loc) if title else f"{loc['source']}，" + (loc.get("label") or f"{loc.get('kind', 'page')} {loc['page']}")}
     return list(out.values())
 
 

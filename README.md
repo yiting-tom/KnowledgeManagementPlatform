@@ -20,7 +20,7 @@
 
 向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。`rag-graphrag`、`rag-aas` 也用 bge-m3 發佈過一次（2026-12-18，[`docs/experiments/rag-conversion.md`](docs/experiments/rag-conversion.md) R5）。
 
-預設 pipeline（`samples/pipeline/`）：2026-12-18 用真實模型跑過 3 份合成 PPTX，見 [`docs/experiments/default-pipeline.md`](docs/experiments/default-pipeline.md) E5、E6。PDF 沒有跑。
+預設 pipeline（`samples/pipeline/`）：2026-12-18 用真實模型跑過 3 份合成 PPTX，見 [`docs/experiments/default-pipeline.md`](docs/experiments/default-pipeline.md) E5、E6。PDF 沒有跑。16 種副檔名的支援（`openspec/changes/general-pipeline-formats/`）已實作，只用假的 model 測過。真的 model 還沒跑，伺服器上的安裝與量測（第 9 階段）還沒做。決策見 `design-notes.html` D220–D232。
 
 範圍：agent 由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由 grant 決定（D177）。內建 plugin 在平台行程內執行，不以隔離為設計目標，由平台團隊審核（D176）。其他團隊的 plugin 各自架服務（D156）。
 
@@ -52,7 +52,7 @@ packages/
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、services、artifact、formats、access、mcp_server、agent_runtime、driver
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
-plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十一個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
+plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十四個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_sheets、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
 agents/<name>/        每個 agent 一個目錄，只依賴 kmp-sdk：qa
 tests/
   acceptance/         九個驗收測試（F1）

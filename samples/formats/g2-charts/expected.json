@@ -1,0 +1,24 @@
+{
+ "group": 2,
+ "values": {
+  "EX-01": 93.5,
+  "EX-02": 88.2,
+  "EX-03": 91.0,
+  "EX-04": 76.4,
+  "EX-05": 85.9
+ },
+ "unit": "%",
+ "files": {
+  "chart-labels.png": {
+   "labels": true
+  },
+  "chart-nolabels.png": {
+   "labels": false,
+   "note": "沒有資料標籤：值要從刻度估讀"
+  },
+  "chart.xlsx": {
+   "sheet": "良率",
+   "chart_cache": true
+  }
+ }
+}

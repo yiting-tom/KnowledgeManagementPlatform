@@ -1,0 +1,392 @@
+{
+ "group": 1,
+ "file": "number-formats.xlsx",
+ "note": "text 是 Excel 的顯示字串。extract_sheet 在日期的顯示字串後加（ISO 日期）。scored 為 false 的 3 個格式依地區而變，不計分（tests/test_numfmt.py 的 LOCALE）",
+ "cells": [
+  {
+   "sheet": "E1",
+   "cell": "B2",
+   "format": "0.0%",
+   "text": "15.3%",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B3",
+   "format": "0%",
+   "text": "15%",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B4",
+   "format": "0.00%",
+   "text": "15.35%",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B5",
+   "format": "#,##0.00",
+   "text": "1,234.50",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B6",
+   "format": "#,##0",
+   "text": "1,235",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B7",
+   "format": "#,##0.000",
+   "text": "1,234,567.891",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B8",
+   "format": "General",
+   "text": "0.3",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B9",
+   "format": "General",
+   "text": "123456789012",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B10",
+   "format": "General",
+   "text": "1234567890123456",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B11",
+   "format": "General",
+   "text": "0.000012345",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B12",
+   "format": "General",
+   "text": "1E-10",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B13",
+   "format": "0000",
+   "text": "0042",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B14",
+   "format": "00000",
+   "text": "00042",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B15",
+   "format": "0.00E+00",
+   "text": "1.23E+05",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B16",
+   "format": "#,##0.00;[Red](#,##0.00)",
+   "text": "(1,234.50)",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B17",
+   "format": "0;-0;\"zero\"",
+   "text": "-5",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B18",
+   "format": "0;-0;\"zero\"",
+   "text": "zero",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B19",
+   "format": "\"NT$\"#,##0",
+   "text": "NT$1,235",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B20",
+   "format": "[$$-409]#,##0.00",
+   "text": "$1,234.50",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B21",
+   "format": "_(* #,##0.00_);_(* (#,##0.00);_(* \"-\"??_);_(@_)",
+   "text": " 1,234.50 ",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B22",
+   "format": "# ?/?",
+   "text": " 1/2",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B23",
+   "format": "# ??/??",
+   "text": "1  1/4 ",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B24",
+   "format": "#,##0.0,\"K\"",
+   "text": "1.2K",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B25",
+   "format": "#,##0,,\"M\"",
+   "text": "1M",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B26",
+   "format": "yyyy/m/d",
+   "text": "2026/1/5",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B27",
+   "format": "yyyy-mm-dd",
+   "text": "2026-01-05",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B28",
+   "format": "m/d/yyyy",
+   "text": "1/5/2026",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B29",
+   "format": "d-mmm-yy",
+   "text": "5-Jan-26",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B30",
+   "format": "mmmm d, yyyy",
+   "text": "January 5, 2026",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B31",
+   "format": "ddd",
+   "text": "Mon",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B32",
+   "format": "yyyy-mm-dd hh:mm:ss",
+   "text": "2026-01-05 13:07:09",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B33",
+   "format": "h:mm AM/PM",
+   "text": "1:07 PM",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B34",
+   "format": "h:mm:ss",
+   "text": "13:07:09",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B35",
+   "format": "hh:mm",
+   "text": "13:07",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B36",
+   "format": "[h]:mm",
+   "text": "27:30",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B37",
+   "format": "@",
+   "text": "00123",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B38",
+   "format": "General",
+   "text": "ABC",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B39",
+   "format": "General",
+   "text": "TRUE",
+   "scored": true
+  },
+  {
+   "sheet": "E1",
+   "cell": "B40",
+   "format": "[$-zh-TW]e/m/d",
+   "text": "2026-01-05",
+   "scored": false
+  },
+  {
+   "sheet": "E1",
+   "cell": "B41",
+   "format": "[$-404]e\"年\"m\"月\"d\"日\"",
+   "text": "2026-01-05",
+   "scored": false
+  },
+  {
+   "sheet": "E1",
+   "cell": "B42",
+   "format": "mm-dd-yy",
+   "text": "2026-01-05",
+   "scored": false
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B2",
+   "format": "#,##0",
+   "text": "1,235",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B3",
+   "format": "#,##0.00",
+   "text": "1,234.57",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B4",
+   "format": "#,##0.000",
+   "text": "1,234.568",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B5",
+   "format": "0.00E+00",
+   "text": "1.23E+03",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B6",
+   "format": "00000",
+   "text": "01235",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B7",
+   "format": "0.0%",
+   "text": "123456.8%",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B8",
+   "format": "General",
+   "text": "1234.5678",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B9",
+   "format": "0.0%",
+   "text": "4.4%",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B10",
+   "format": "0.00%",
+   "text": "4.37%",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B11",
+   "format": "0.000",
+   "text": "0.044",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B12",
+   "format": "000",
+   "text": "007",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B13",
+   "format": "0.0",
+   "text": "7.0",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B14",
+   "format": "yyyy-mm-dd",
+   "text": "2026-01-05",
+   "scored": true
+  },
+  {
+   "sheet": "同一值",
+   "cell": "B15",
+   "format": "yyyy/m/d",
+   "text": "2026/1/5",
+   "scored": true
+  }
+ ]
+}

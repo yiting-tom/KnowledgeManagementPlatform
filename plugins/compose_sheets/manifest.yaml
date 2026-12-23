@@ -1,0 +1,15 @@
+name: core.compose.sheets
+version: 0.1.0
+stage: compose
+input_types: ["core/unit.page@0"]
+# 資料清單的兩個部件：rdb（每列一筆）與 files（每張清單一張表卡）
+output_types: ["core/row@0", "core/file@0"]
+deterministic: true
+models: []
+unit_of_work: project
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    sample_rows: {type: integer, minimum: 0}               # 表卡帶幾列樣本。0：不帶
+    top_values: {type: integer, minimum: 0, maximum: 3}    # 類別欄列出幾個最常見的值。0：不列

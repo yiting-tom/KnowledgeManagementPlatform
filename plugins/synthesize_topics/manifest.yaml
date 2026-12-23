@@ -1,5 +1,5 @@
 name: core.synthesize.topics
-version: 0.1.0
+version: 0.3.0
 stage: synthesize
 # 群（Cluster 的 relation）與它的成員單元。不屬於任何群的單元列為捨棄
 input_types: ["core/relation@1", "core/unit.fact@0", "core/unit.page@0"]
@@ -19,3 +19,6 @@ config_schema:
     prompt_chars: {type: integer, minimum: 1000}   # 一次呼叫整個提示的上限；超過時不送出
     prompt: {type: string}                          # 一批事實 → point、conflict（只有一批時另含 summary）
     summary: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}   # 多批時：各批的句子 → 一句 summary
+    conflict: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}  # 多批時：跨批的候選配對 → 是否矛盾
+    conflict_similarity: {type: number, minimum: 0, maximum: 1}   # 候選配對的門檻：遮住數字後的字元 2-gram Jaccard
+    conflict_pairs_max: {type: integer, minimum: 0}               # 每個主題最多判斷幾對

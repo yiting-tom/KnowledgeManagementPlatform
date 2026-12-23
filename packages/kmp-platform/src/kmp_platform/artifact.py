@@ -10,7 +10,7 @@ from functools import cache
 
 from kmp.types import PART_NAME
 
-from . import control, formats, gateway, storage
+from . import control, formats, gateway, report, storage
 from .config import pg
 
 
@@ -133,7 +133,7 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     done, model, get = [], {}, _cached(key)
     try:
         for p in parts:
-            items = [item(project, key, r, get) for r in chosen[p["name"]]]
+            items = report.items(project, key) if p["composer"] == report.COMPOSER else [item(project, key, r, get) for r in chosen[p["name"]]]
             model[p["name"]] = gateway.embed_model() if p["type"] == "retrieval" and items else None
             vectors = gateway.embed(project, model[p["name"]], [i["payload"]["text"] for i in items]) if model[p["name"]] else None
             formats.write(p["type"], loc[p["name"]], items, dense=vectors)

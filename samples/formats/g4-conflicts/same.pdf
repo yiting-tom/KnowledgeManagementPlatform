@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 93 >>
+stream
+BT /F1 16 Tf 22 TL 60 740 Td (Tool ST-31 yield 94.2%) Tj T* (Tool ST-32 yield 90.7%) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 107 >>
+stream
+BT /F1 16 Tf 22 TL 60 740 Td (Lot LT-5501 passed final test) Tj T* (Lot LT-5502 passed final test) Tj T* ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000334 00000 n 
+0000000460 00000 n 
+0000000618 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+744
+%%EOF

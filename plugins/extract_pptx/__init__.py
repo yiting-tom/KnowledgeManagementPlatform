@@ -13,24 +13,23 @@
 位置只寫在 locator（投影片序號、範圍框、閱讀順序、anchor），payload 不含位置 [D135]。
 anchor 是圖形在檔案裡的路徑，例如 `shape:17`、`group:5/shape:17`、`layout/shape:4`、`shape:9/cell:1,2`、`background`、`notes`。
 儲存格圖片與連接線的讀法移植自原型 KE 的 blocks.py。
+開檔前以 kmp.safety 檢查大小、加密、檔頭與 zip 的上限，不通過時以固定代碼拒收（design 4.9）。嵌入的活頁簿也先檢查 zip 的上限。
+ppt（design 4.8）：檔頭是舊版 Office（CFB）時以 kmp.office 轉成 pptx 再照 pptx 處理，info converted_from_legacy。
+檔頭是 zip 時直接讀。加密的檔在轉檔前拒收。EMF、WMF 圖片以 kmp.office 轉成 PNG。
 """
 import io
 import json
 import math
 import re
-import shutil
-import subprocess
-import tempfile
 import zipfile
 from collections import Counter
-from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 from pptx import Presentation
 from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.oxml.ns import qn
 
-from kmp import tables
+from kmp import office, safety, tables
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
 
@@ -134,22 +133,13 @@ def _cover(shape, blob=None) -> tuple[str, str] | None:
 # ---- 圖片 ----
 
 def _to_png(blob: bytes, ext: str) -> bytes | None:
-    """EMF、WMF 以 LibreOffice 轉成 PNG。轉不了時回傳 None。"""
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
-    # 先認檔頭：LibreOffice 會把認不得的內容當成文字檔，轉出一張「印著亂碼的圖」
-    known = blob[40:44] == b" EMF" if ext == "emf" else blob[:4] == b"\xd7\xcd\xc6\x9a" or blob[:4] in (b"\x01\x00\x09\x00", b"\x02\x00\x09\x00")
-    if not soffice or not known:
+    """EMF、WMF 以 LibreOffice（kmp.office）轉成 PNG。轉不了時回傳 None。"""
+    try:
+        data = office.picture(blob, ext)
+        Image.open(io.BytesIO(data)).verify()
+        return data
+    except Exception:
         return None
-    with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, f"in.{ext}").write_bytes(blob)
-        try:
-            subprocess.run([soffice, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to", "png", "--outdir", tmp,
-                            f"{tmp}/in.{ext}"], check=True, capture_output=True, timeout=120)
-            data = Path(tmp, "in.png").read_bytes()
-            Image.open(io.BytesIO(data)).verify()
-            return data
-        except Exception:
-            return None
 
 
 def _crop(blip_fill) -> list[float]:
@@ -318,23 +308,16 @@ def _table(shape, part) -> tuple[int, int, list[dict]]:
     return rows, cols, cells
 
 
-def _show(v, fmt: str = "") -> str:
-    """儲存格顯示的值。ponytail: 只處理百分比；其餘數字格式（千分位、小數位數、日期格式）照原值輸出。"""
-    if v is None:
-        return ""
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return f"{v * 100:g}%" if fmt.endswith("%") else _num(v)
-    return str(v).strip()
-
-
 def _sheet(blob: bytes) -> tuple[int, int, list[dict]] | None:
     """嵌入的活頁簿：與 _table 相同的結構。不是 xlsx 時回傳 None。
 
     只讀嵌入時顯示的範圍（活頁簿的 oleSize）；沒有記錄時讀使用中的工作表有內容的範圍。值取顯示的值，公式另存在 formula。
+    顯示的值由 kmp.tables.display（show 加日期的 ISO 8601）依 number format 產生，和 core.extract.sheet 同一套規則（general-pipeline-formats design 7.3）。
     """
     try:
         from openpyxl import load_workbook
         from openpyxl.utils import range_boundaries
+        safety.check_zip(blob)  # 不通過時和讀不出來一樣：不當成表格
         book = zipfile.ZipFile(io.BytesIO(blob)).read("xl/workbook.xml")
         shown, typed = load_workbook(io.BytesIO(blob), data_only=True).active, load_workbook(io.BytesIO(blob)).active
     except Exception:
@@ -351,7 +334,7 @@ def _sheet(blob: bytes) -> tuple[int, int, list[dict]] | None:
                 continue
             cell, formula, (rs, cs) = shown.cell(r, c), typed.cell(r, c).value, spans.get((r, c), (1, 1))
             d = {"row": r - r0, "col": c - c0} | ({"rowspan": rs} if rs > 1 else {}) | ({"colspan": cs} if cs > 1 else {}) | {
-                "text": _show(cell.value, cell.number_format or "")}
+                "text": tables.display(cell.value, cell.number_format, epoch1904=shown.parent.epoch.year == 1904)}
             if isinstance(formula, str) and formula.startswith("="):
                 d["formula"] = formula
             # ponytail: 只認明寫的色碼；Excel 的佈景主題色與條件式格式不解析
@@ -398,10 +381,6 @@ def _fills(shot, cells: list[dict], xs: list[float], ys: list[float], header_row
     tables.keep_fills(seen, cells, header_rows)
 
 
-def _num(v) -> str:
-    return "" if v is None else str(int(v)) if float(v).is_integer() else str(v)
-
-
 def _chart(chart) -> dict:
     """種類、標題、座標軸、各數列的資料。散佈圖與泡泡圖的點是 (x, y)，其餘是 類別=數值。"""
     payload, lines, axes = {}, [], {}
@@ -433,10 +412,11 @@ def _chart(chart) -> dict:
             if xs := pts("xVal"):
                 ys, sizes = pts("yVal"), pts("bubbleSize")
                 points = [{"x": x, "y": y} | ({"size": sizes[i]} if i < len(sizes) else {}) for i, (x, y) in enumerate(zip(xs, ys))]
-                shown = ", ".join(f"({_num(p['x'])}, {_num(p['y'])}" + (f", 大小 {_num(p['size'])})" if "size" in p else ")") for p in points)
+                shown = ", ".join(f"({tables.show(p['x'])}, {tables.show(p['y'])}" + (f", 大小 {tables.show(p['size'])})" if "size" in p else ")")
+                                  for p in points)
             else:
                 points = [{"category": c, "y": v} for c, v in zip(cats, s.values)]
-                shown = ", ".join(f"{p['category']}={_num(p['y'])}" for p in points)
+                shown = ", ".join(f"{p['category']}={tables.show(p['y'])}" for p in points)
             series.append({"name": s.name, "points": points})
             lines.append(f"{s.name}: {shown}")
     return payload | ({"axes": axes} if axes else {}) | {"series": series, "text": "\n".join(lines)}
@@ -478,7 +458,15 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     images = [n for n in inputs if n["type"].startswith("core/node.page_image")]  # 頁面轉圖沒有執行時是空的：底色只讀檔案裡明寫的
     for src in (n for n in inputs if n["type"].startswith("core/source")):
         shots = {n["lineage"]["locators"][0]["page"]: n for n in images if n["lineage"]["locators"][0]["source"] == src["id"]}
-        prs = Presentation(io.BytesIO(ctx.blob.read(src["id"])))
+        # ponytail: 同一份 ppt 被轉三次（這裡一次，core.extract.render 轉 pptx 與 pdf 各一次）。上限是每份多約 10 秒。
+        # 升級：轉出的 pptx 存成 asset，由 render 讀取（要改平台的 plugin 之間傳遞資料的方式）。
+        data = office.legacy(ctx.blob.read(src["id"]), "ppt", "pptx",
+                             note=lambda level, code, detail: checks.append(Check(level, code, src["id"], detail)))
+        safety.check_office(data)
+        try:
+            prs = Presentation(io.BytesIO(data))
+        except Exception:  # 函式庫的例外文字不進 check
+            safety.reject("corrupt_file", "簡報打不開。請確認檔案完整，或以 PowerPoint 重新存檔後上傳。")
         w, h = prs.slide_width, prs.slide_height
         canvas = [0, 0, w, h]
         once = {}  # (type, payload) -> 範本內容的那一筆

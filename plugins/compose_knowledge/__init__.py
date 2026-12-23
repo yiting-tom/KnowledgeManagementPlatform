@@ -7,6 +7,7 @@
 | evidence | retrieval（`part: evidence`） | 群裡的每個單元一段，refs 指到該群的點。Synthesize 失敗或被關閉時，主題頁仍列出依據 |
 
 未經審核的標示：每個點的 props 帶 review: none，主題頁的欄位表看得到；每段知識的標題也標明。
+取得方式：知識的 derived 含 figure 或 chart_estimate 時，標題另加「（含圖片判讀的數字）」；只含 ocr 時加「（含 OCR 讀取的文字）」。
 部件名與 part 標籤（topics、insights、evidence）是給換掉 Cluster 或 Synthesize 的人的契約，不由設定改變。
 """
 from kmp.contract import Record
@@ -38,7 +39,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         if rel is None:  # 群已經不在：知識跟著不出現
             continue
         p = r["payload"]
-        text = f"# {TITLE[p['kind']]}（模型綜合，未經審核）\n\n{p['statement']}" + (f"\n\n說明：{p['note']}" if p.get("note") else "")
+        how = set(p.get("derived", []))  # 取得方式（general-pipeline-formats design 7.4）：取用方從標題看得出數字的來源
+        mark = "（含圖片判讀的數字）" if how & {"figure", "chart_estimate"} else "（含 OCR 讀取的文字）" if "ocr" in how else ""
+        text = f"# {TITLE[p['kind']]}（模型綜合，未經審核）{mark}\n\n{p['statement']}" + (f"\n\n說明：{p['note']}" if p.get("note") else "")
         out.append(Draft("core/chunk@0", {"part": "insights", "text": text, "refs": [{"part": "topics", "key": rel["payload"]["label"]}]}, sup(r)))
         used.add(r["id"])
     return StageResult(outputs=out, dropped=[Dropped(r["id"], "不屬於任何主題") for r in inputs if r["id"] not in used])

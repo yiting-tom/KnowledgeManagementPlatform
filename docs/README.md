@@ -146,7 +146,7 @@
 
 | 檔案 | 說明 |
 |---|---|
-| [extract.md](pipeline/extract.md) | Extract 的十一個 plugin、跨格式共用的輸出、標記與表格、原子事實、profile |
+| [extract.md](pipeline/extract.md) | Extract 的十四個 plugin、跨格式共用的輸出、標記與表格、原子事實、profile |
 
 ### operations/
 
@@ -169,6 +169,7 @@
 | [okf-conversion.md](experiments/okf-conversion.md) | 通用 OKF 轉換的實驗紀錄：示範資料的結果、大的合成成品在平台上的轉換與發佈（修正前後）、`meta` 上限、2c 提示的推估。量測腳本是 `samples/graphrag/okf_bench.py` |
 | [rag-conversion.md](experiments/rag-conversion.md) | 統一 Hybrid Search RAG 轉換的實驗紀錄：示範資料的段數與名次（假向量與真實向量）、大的合成成品在記憶體中的轉換、檢索檢查 |
 | [ontology-research.md](experiments/ontology-research.md) | 研究紀錄（文獻，不是量測）：ontology 字典與 annotation 九個事項的成熟做法、來源與查證程度、對提案的建議。建議還沒有逐項決定 |
+| [general-pipeline-research.md](experiments/general-pipeline-research.md) | 研究紀錄（文獻、原始碼與合成資料的本機實驗）：general pipeline 的格式、切頁、編碼、上限、影像、SVG、加密、Cluster、Synthesize、去重、回報、驗收。每題有選項、依據、查證程度與建議。腳本在 `experiments/general-pipeline-lab/` |
 
 ### archive/
 

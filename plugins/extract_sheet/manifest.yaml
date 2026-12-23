@@ -1,0 +1,36 @@
+name: core.extract.sheet
+version: 0.3.0
+stage: extract
+input_types: ["core/source@1"]
+output_types: ["core/node.container@0", "core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.picture@0"]
+deterministic: true
+models: []
+unit_of_work: document
+formats: ["csv", "xlsx", "xlsm", "xls"]   # 試算表（design 4.6、4.7）。xls 先以 kmp.office 轉成 xlsx（design 4.8）
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    encodings:
+      type: array
+      minItems: 1
+      items: {enum: ["utf-8", "utf-16", "cp950", "gbk", "shift_jis", "euc-kr"]}
+    list_max_rows: {type: integer, minimum: 1}     # 成本上限：清單的資料列數
+    max_cols: {type: integer, minimum: 1}          # 成本上限：表的欄數
+    on_limit: {enum: ["reject", "truncate"]}
+    report_max_rows: {type: integer, minimum: 1}   # 提醒：報表的列數
+    max_cells: {type: integer, minimum: 1, maximum: 1000000}       # 安全上限：xlsx 的 cell 數，只能調低
+    max_pixels: {type: integer, minimum: 1, maximum: 89478485}     # 安全上限：sheet 內圖片的像素數，只能調低
+    max_side: {type: integer, minimum: 16}                         # sheet 內圖片的長邊，超過時縮小
+    hidden: {enum: ["exclude", "include"]}         # 隱藏的 sheet、列、欄（含篩選隱藏的列）
+    comments: {enum: ["include", "exclude"]}       # 註解（note、threaded comment）
+    layout_overrides:                              # 依檔名與 sheet 名稱指定清單或報表，排在判斷規則之前（design 5.4 規則 1）
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [file, layout]
+        properties:
+          file: {type: string, minLength: 1}       # 檔名的萬用字元，例 季報*.csv
+          sheet: {type: string, minLength: 1}      # sheet 名稱的萬用字元。csv 的 sheet 名稱是 CSV
+          layout: {enum: ["list", "report"]}

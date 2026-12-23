@@ -95,6 +95,9 @@ class StageContext(Protocol):  # 5.2：新增 handle 屬於 spec 變更
     ocr: OcrHandle
     blob: BlobHandle
     source: SourceHandle
+    # 文字 -> 向量，每段文字一個，用平台的 embedding model（general-pipeline-formats design 9.1）。沒有設定 embedding 服務時是 None。
+    # plugin 在它是 None 或不存在時（例如驗收測試的 fake driver）也要能完成。
+    embed: Callable[[list[str]], list[list[float]]] | None
 
     def log(self, message: str, **fields: Any) -> None: ...
     def metric(self, name: str, value: float) -> None: ...

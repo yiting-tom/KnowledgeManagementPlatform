@@ -265,6 +265,7 @@ def _locators(support: list[dict], by_id: dict) -> list[dict]:
             found.setdefault((loc["source"], loc["page"]), {})[canonical(loc)] = loc
     return [next(iter(locs.values())) if len(locs) == 1 else
             {"source": source, "page": page} | {k: v for k, v in next(iter(locs.values())).items() if k == "kind"}
+            | next(({"label": x["label"]} for x in locs.values() if x.get("label")), {})  # 頁層級的顯示說明，同一頁的 node 都相同
             for (source, page), locs in sorted(found.items())]
 
 
@@ -321,6 +322,15 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
             return result
         return call
 
+    embed_model = gateway.embed_model()
+
+    def embed(texts):  # ctx.embed：用平台的 embedding model，和發佈時共用快取
+        # ponytail: 輸入指紋不含 embedding model。換 model 時已執行的單位不會自動重跑，要重跑時改 plugin 的設定或版本。
+        with _calls:
+            vectors = gateway.embed(project, embed_model, list(texts))
+        used().append(embed_model)
+        return vectors
+
     def pmap(fn, items):  # ctx.map：同時處理多個項目，結果依項目順序 [D151]
         items = list(items)
         if threading.current_thread().name.startswith("kmp-map") or len(items) < 2:  # 巢狀呼叫時逐一執行，免得佔滿執行緒而卡住
@@ -349,7 +359,7 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
 
     ctx = SimpleNamespace(model=SimpleNamespace(call=call_model), ocr=SimpleNamespace(read=recognize(gateway.ocr), table=recognize(gateway.table),
                                                                                  document=recognize(gateway.document)),
-                          blob=SimpleNamespace(read=read_blob, put=put_blob), map=pmap,
+                          blob=SimpleNamespace(read=read_blob, put=put_blob), map=pmap, embed=embed if embed_model else None,
                           log=lambda message, **fields: None, metric=lambda name, value: None)
     svc = getattr(run, "service", None)
     try:

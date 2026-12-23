@@ -10,6 +10,13 @@ max_tokens: 6000
 # model 的上下文約 200k token；中文一字約一個 token，40,000 字加上回覆的 max_tokens 仍遠低於上限。
 batch_chars: 12000
 prompt_chars: 40000
+# 下面的值都沒有品質的依據（design 8.1），要在伺服器上量測後調整（tasks 9.6）。
+propose_per_source: 200          # 擬主題時每個來源最多取幾筆。200 是研究 batches.py 用的值：大表佔擬主題批次的比例從 80% 降到約 25%
+merge_similarity: 0.5            # 有 ctx.embed 時：主題名稱與說明的 embedding cosine 達到這個值才送 LLM 判斷（TopicGPT 用 MiniLM 與 0.5）
+merge_similarity_ngram: 0.5      # 沒有 ctx.embed 時：字元 2-gram 的 Jaccard 門檻。能不能代替 embedding 沒有驗證
+merge_rounds: 5                  # 合併最多幾輪。design 沒有給值。每輪一個主題最多併一次，5 輪最多把 32 個同義的主題併成 1 個
+assign_candidates: 20            # 主題清單放不進 prompt_chars 時，每個單元的候選主題數（只在有 ctx.embed 時）
+reorg_single_source_ratio: 0.5   # 沿用的群中單一來源主題的比例超過這個值時，舊主題之間也比對並合併
 
 propose:
   prompt: |
@@ -29,14 +36,11 @@ propose:
 
 merge:
   prompt: |
-    你是知識庫的主題規劃員。下面的主題提議是分批產生的，常有同義或高度重疊的提議。
-    請把講同一件事的提議合併成一個，給它能涵蓋全部的名稱與一句說明；不重疊的提議照原樣保留。
-    名稱不可與現有主題相同。
+    你是知識庫的主題規劃員。下面每一行是一對主題，格式是「配對代號 主題甲：說明 ／ 主題乙：說明」。
+    請判斷每一對是不是講同一件事。同一件事的意思是：一個單元歸到其中一個主題時，歸到另一個主題也一樣合適。
+    只是領域相近、或一個是另一個的一部分時，不算同一件事。
 
-    現有主題：
-    {topics}
-
-    主題提議：
+    主題配對：
     {proposals}
 
 assign:

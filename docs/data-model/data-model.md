@@ -91,12 +91,12 @@ Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都�
 | type | 階段 | 產生者 | 讀取者 | Schema |
 |---|---|---|---|---|
 | `core/source@1` | acquire | 平台的上傳（`producer.plugin` 記為 `core.acquire.upload`） | `core.extract.render`、`core.extract.pptx`（只收 pptx）、`core.extract.pdf`（只收 pdf） | 無 |
-| `core/node.page_image@0` | extract | `render`（pptx）、`pdf` | `pptx`（只用來看表格的格線與底色，列為 dropped）、`ocr`、`marks`、`page` | `kmp.types` |
-| `core/node.container@0` | extract | `pptx`、`pdf` | 沒有 plugin 宣告要讀；合格檢查用它確認每個容器都有一筆 | `kmp.types` |
-| `core/node.text@0` | extract | `pptx`、`pdf` | `blocks`、`figure`、`highlight`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
-| `core/node.table@0` | extract | `pptx`（原生表格與嵌入的活頁簿）、`pdf`、`table_image`（`origin: ocr`） | `blocks`、`highlight`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
-| `core/node.chart@0` | extract | `pptx` | `blocks`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
-| `core/node.picture@0` | extract | `pptx`、`pdf` | `blocks`、`ocr`、`figure_type`、`figure`、`table_image`、`marks`、`page` | `kmp.types` |
+| `core/node.page_image@0` | extract | `render`（pptx）、`pdf`、`image` | `pptx`（只用來看表格的格線與底色，列為 dropped）、`ocr`、`marks`、`page` | `kmp.types` |
+| `core/node.container@0` | extract | `pptx`、`pdf`、`image`、`text`、`sheet` | 沒有 plugin 宣告要讀；合格檢查用它確認每個容器都有一筆 | `kmp.types` |
+| `core/node.text@0` | extract | `pptx`、`pdf`、`text`、`sheet`、`image`（SVG 內的文字） | `blocks`、`figure`、`highlight`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.table@0` | extract | `pptx`（原生表格與嵌入的活頁簿）、`pdf`、`text`（md 的表格）、`sheet`（帶 `layout`）、`table_image`（`origin: ocr`） | `blocks`、`highlight`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.chart@0` | extract | `pptx`、`sheet` | `blocks`、`marks`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
+| `core/node.picture@0` | extract | `pptx`、`pdf`、`image`（`standalone: true`）、`text`（md 內 `data:` 的圖片）、`sheet` | `blocks`、`ocr`、`figure_type`、`figure`、`table_image`、`marks`、`page` | `kmp.types` |
 | `core/node.ocr@0` | extract | `ocr` | `figure`、`table_image`、`page`、`densify.basic`、`densify.facts` | `kmp.types` |
 | `core/node.figure_type@0` | extract | `figure_type` | `figure`、`table_image` | `kmp.types` |
 | `core/node.figure@0` | extract | `figure`；`page`（`figure_type: page`，頁面上沒有元素對應的內容） | `page`、`densify.basic`、`densify.facts` | `kmp.types` |
@@ -252,6 +252,7 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `table_header_unclear` | warning | `densify_facts` | 判斷不出表頭，整張表保留為一筆 |
 | `fact_rejected` | warning | `densify_facts` | 有事實未通過核對，不產出 |
 | `no_fact` | error | `densify_facts` | 一頁有內容但沒有任何事實通過核對 |
+| `fact_reply_invalid` | error | `densify_facts` | 分成兩半重問後，model 的回覆仍不是合格的 JSON。detail 寫回覆的字數，不寫回覆內容。可能是超過 `max_tokens` |
 
 ## 8. 機密等級（實作現況；設計已由 D177 改變）
 

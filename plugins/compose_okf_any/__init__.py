@@ -296,8 +296,8 @@ def convert(records: list[Record], conv: dict) -> dict:
         """段落 → 每段一節：標題、圍欄裡的原文、出處。"""
         entries = []
         for name, r in items:
-            loc = min(((x["source"], x["page"]) for x in r["lineage"].get("locators", [])), default=None)
-            t = passage_title(r, f"{loc[0]}，第 {loc[1]} 頁" if loc else "段落")
+            loc = min(r["lineage"].get("locators", []), key=lambda x: (x["source"], x["page"]), default=None)
+            t = passage_title(r, f"{loc['source']}，{okf.place(loc)}" if loc else "段落")
             md = f"{level} {okf.text(t)}\n\n{okf.fence(r['payload']['text'])}" + origin([r])
             entries.append((md, [name, r["payload"].get("key"), t, r["payload"]["text"], r["payload"].get("refs", [])], [r]))
         shown, recs, more = listing(path, "passages", ["部件", "鍵", "標題", "文字", "參照"], entries)

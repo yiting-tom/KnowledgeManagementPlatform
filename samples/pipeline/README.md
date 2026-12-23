@@ -1,15 +1,15 @@
 # 預設 pipeline
 
-這個目錄是一條可以直接使用的 pipeline。它把 PPTX、PDF 整理成依主題分頁的 OKF 成品。有需求的人再改設定、換掉一段，或只取用成品。
+這個目錄是一條可以直接使用的 pipeline。它把 PPT、PPTX、PDF、XLS、XLSX、XLSM、CSV、TXT、MD 與影像檔（含 SVG）整理成依主題分頁的 OKF 成品。有需求的人再改設定、換掉一段，或只取用成品。
 
 ```
-PPTX／PDF → Extract → Densify（頁單元、原子事實）→ core.cluster.topics → core.synthesize.topics
+PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單元、原子事實）→ core.cluster.topics → core.synthesize.topics
          → core.compose.knowledge → core.compose.okf_any → <project>/okf-knowledge
                                   → core.compose.rag_any → <project>/rag-knowledge
                                   → core.compose.chunks   → <project>/naive-rag
 ```
 
-契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。
+契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。
 
 ## 檔案
 
@@ -17,11 +17,11 @@ PPTX／PDF → Extract → Densify（頁單元、原子事實）→ core.cluster
 |---|---|
 | `run.py` | `build`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
-| `score.py` | 分群的評分：BCubed precision、recall、F1，與「舊單元留在原群」的比例。只用標準函式庫 |
+| `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
 
 ## 跑一次
 
-需要 `deploy/compose.yaml` 的三個服務與模型閘道。PDF 另需 OCR 服務（`KMP_OCR_URL`）。閘道的位址與金鑰只放在環境變數。
+需要 `deploy/compose.yaml` 的三個服務與模型閘道。pdf、影像檔（含 svg）、ppt、含圖片的 pptx 與 md 另需 OCR 服務（`KMP_OCR_URL`）。閘道的位址與金鑰只放在環境變數。
 
 ```bash
 docker compose -f deploy/compose.yaml up -d
@@ -35,13 +35,63 @@ uv run python samples/pipeline/run.py clean
 - Project 名稱預設 `pipeline-demo`。用環境變數 `KMP_PROJECT` 換。
 - 換成自己的文件時，只要換掉 `build` 後面的路徑。
 - 實跑紀錄（2026-12-18，真實模型）：sample-01、sample-02 約 6 分鐘，9 群、131 筆知識。加入 sample-03 約 3 分鐘，18 群。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。
-- `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
+- `build` 只上傳已裝的 Extract plugin 宣告的 16 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、png、jpg、jpeg、webp、tif、tiff、svg。
+- 外部工具：ppt、xls、xlsx 內的 EMF 與 WMF 圖片要 LibreOffice（`soffice`）。svg 用 Python 套件 `resvg_py` 轉圖，沒有時用 LibreOffice。沒有工具時：
+
+  | 檔 | 結果 |
+  |---|---|
+  | ppt、xls | 拒收 `converter_missing`，處理報告列出這個檔 |
+  | xlsx 內的 EMF、WMF 圖片 | 略過這張圖，warning `unsupported_image` |
+  | svg | 只有文字，warning `svg_render_failed` |
+  | pptx | `core.extract.render` 拒收 `converter_missing`，`core.extract.pptx` 照常讀 |
+
+  在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 1.2 節。
+- `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁，加上資料清單的 rdb 部件 `sheets` 與表卡 `sheet_cards`）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
 
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 
 1. 欄位表：`title`、`description`、`members`（成員數）、`review: none`。
 2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。
 3. 同一節裡的依據：群裡的每筆原子事實，標題是出處。每段都帶來源註腳。
+
+## 圖片的成本
+
+預設的 `PLUGINS` 裝了讀圖片的四個 plugin：`core.extract.ocr`、`core.extract.figure_type`、`core.extract.figure`、`core.extract.table_image`。影像檔（png、jpg、jpeg、webp、tif、tiff）的知識只來自它們。它們也讀 pptx、pdf、md 內的圖片，所以這些格式多出下列呼叫。
+
+每張圖片的呼叫：
+
+| Plugin | 呼叫 | 次數 | 不送出的圖片 |
+|---|---|---|---|
+| `core.extract.ocr` | OCR 服務 | 每張不同的圖片 1 次。gateway 以影像的 sha256 快取，同一張圖只算一次 | 短邊小於 16 px（`min_side`）。單獨上傳的影像的整張 `page_image` |
+| `core.extract.figure_type` | 視覺 model | 每張圖片 1 次 | 佔頁面小於 0.3%（`min_area`，單獨上傳的影像不看）。短邊小於 16 px |
+| `core.extract.figure` | 視覺 model | 每張分類過的圖片 1 次。描述漏掉 OCR 的字或多寫了數值時重問 1 次。model 回答看不到圖片時最多再問 2 次 | 同上。類型是 `logo`（裝飾圖、圖示）的不描述 |
+| `core.extract.table_image` | OCR 服務的表格辨識（不是 model） | 類型是 `table` 的圖片 1 次 | 其他類型 |
+
+pdf 的每一頁另有一張 `page_image`，每頁送 OCR 1 次。預設的 pipeline 沒有讀這份結果的 plugin（Densify 不讀整頁影像的 OCR，整頁解讀 `core.extract.page` 不在預設清單）。
+
+repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json` 計算。視覺 model 的描述次數取決於分類的結果，表中是不含重問的上限）：
+
+| 樣本 | 頁數 | 圖片 | OCR | 分類（VLM） | 描述（VLM） |
+|---|---|---|---|---|---|
+| `sample-01.pptx` | 9 | 2 | 2 | 2 | 最多 2 |
+| `sample-02.pptx` | 10 | 19 | 19 | 19 | 最多 19 |
+| `sample-02-v2.pptx` | 10 | 19 | 19 | 19 | 最多 19 |
+| `sample-03.pptx` | 12 | 13 | 12（2 張相同） | 12（1 張小於 `min_area`） | 最多 12 |
+| `sample-04.pptx` | 6 | 4 | 4 | 3（1 張小於 `min_area`） | 最多 3 |
+| `sample-pdf-01.pdf` | 5 | 1 | 6（5 頁加 1 張圖） | 1 | 最多 1 |
+
+`sample-02-v2` 與 `sample-02` 的圖片相同時，gateway 的快取命中，不再呼叫。
+
+關掉的方法：
+
+- 圖片分類、圖片描述、貼圖表格是選用的 plugin。在 `PROFILE` 把它們設成 `enabled: False`，再執行 `run.py profile`。例：`"core.extract.figure": {"enabled": False}`。只關圖片描述時，圖片只留 OCR 的文字。只關圖片分類時，每張圖都用 `other` 的提示詞描述。
+- OCR 不是選用的 plugin，profile 不能關它（設定時回報「不是選用部件」）。理由：OCR 失敗時描述沒有依據，品質會無聲下降。要完全不讀圖片時，從 `PLUGINS` 拿掉 `extract_ocr`、`extract_figure_type`、`extract_figure`、`extract_table_image`。這時影像檔沒有知識。
+- 只想少送小圖時，調高三個 plugin 的 `min_side`，或調高圖片分類與描述的 `min_area`。
+
+沒有設定服務時，`run.py build` 在上傳前停下，印出缺哪一個環境變數、影響哪些檔，結束碼是 1：
+
+- `KMP_OCR_URL`：pdf、影像檔（含 svg）、ppt、含圖片（`ppt/media/`）的 pptx、含 `data:` 圖片的 md 需要它。
+- `KMP_GATEWAY_URL`、`KMP_GATEWAY_KEY`：裝了呼叫 model 的 plugin 時，每一種格式都需要它們。
 
 ## 三種調整層次
 
@@ -136,21 +186,22 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 
 | Plugin | 一次呼叫送出的內容 | 上限 |
 |---|---|---|
-| `core.cluster.topics` 擬主題 | 提示詞、現有的主題清單、一批單元 | 一批單元 `batch_chars`（預設 12,000 字） |
-| `core.cluster.topics` 合併 | 提示詞、現有的主題清單、一批主題提議 | 一批提議 `batch_chars` |
-| `core.cluster.topics` 歸類 | 提示詞、**全部**主題清單、一批單元 | 一批單元 `batch_chars` |
+| `core.cluster.topics` 擬主題 | 提示詞、現有的主題清單、一批取樣的單元 | 一批單元 `batch_chars`（預設 12,000 字）。主題清單放不進 `prompt_chars` 時，有 `ctx.embed` 就只列最相近、放得下的主題 |
+| `core.cluster.topics` 合併 | 提示詞、一批相似的主題配對 | 一批配對 `batch_chars` |
+| `core.cluster.topics` 歸類 | 提示詞、主題清單、一批單元 | 一批單元 `batch_chars`。主題清單放不進 `prompt_chars` 時，有 `ctx.embed` 就只列候選主題，沒有時送整份清單 |
 | `core.synthesize.topics` 每批 | 提示詞、主題、一批事實 | 一批事實 `batch_chars` |
+| `core.synthesize.topics` 跨批配對（多批時） | 提示詞、主題、兩筆事實 | 每對一次，每群最多 `conflict_pairs_max` 次 |
 | `core.synthesize.topics` summary（多批時） | 提示詞、主題、各批通過核對的句子 | 句子合計 `batch_chars` |
 
 - 兩個 plugin 都在送出前算整個提示的字數。超過 `prompt_chars`（預設 40,000 字）時不送出，記 warning `prompt_too_long`。
 - 依據：預設 model 的上下文約 200k token。中文一字約一個 token（推估，沒有量過）。40,000 字加上回覆的 `max_tokens` 仍遠低於上限。`batch_chars` 沿用原型 KE 的 12,000 字。
 - 單一單元超過 `batch_chars` 時，送出的文字截到 `batch_chars`，記 warning `unit_clipped`。它的 support 不變。
-- 大的群：Synthesize 把事實依固定順序（加入的時間、來源、頁、id）依序裝成批。每批各自產生 point 與 conflict，各自核對，引用只能指向該批。summary 由各批的句子產生，support 是那些句子引用的事實的聯集。
-- 加入新文件時，新的事實排在最後。前面裝滿的批提示不變，命中快取。每個有新成員的群重問最後一批與新增的批，再重問一次 summary。
+- 大的群：Synthesize 把事實依固定順序（加入的時間、來源、頁、id）依序裝成批。一群要分成多批時，先依事實裡的第一個代號排序。每批各自產生 point 與 conflict，各自核對，引用只能指向該批。程式另找落在不同批的候選配對，逐對問 model。summary 由各批的句子產生，support 是那些句子引用的事實的聯集。
+- 加入新文件時，只有一批的群把新的事實排在最後。多批的群把有代號的新事實插在同一個代號的位置，插入點之後的批重問。前面的批提示不變，命中快取。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 第 5 節。
 - 已知的限制：
-  - 兩筆矛盾的事實落在不同批時，conflict 可能偵測不到。
+  - 跨批的 conflict 只找含同一個代號、遮住數字後文字相近的配對。沒有代號的矛盾仍可能偵測不到。
   - 各批的句子合計超過 `batch_chars` 時不產生 summary，記 warning `summary_skipped`。
-  - 主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次不歸群。依預設值推估約 600 個主題會到上限。
-  - 合併主題只做一輪。落在不同批的同義提議不會合併。
+  - 沒有 `ctx.embed`、而且主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次不歸群。依預設值推估約 600 個主題會到上限。
+  - 合併最多做 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。
   - 字數不是 token 數。實際的 token 數要看閘道回報（`measure.py` 會記錄）。
 - 實測（2026-12-18，sample-01 到 sample-03）：最長的提示 11,262 字，最多的 prompt token 6,796。每群都只有一批，沒有一次被上限擋下。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。

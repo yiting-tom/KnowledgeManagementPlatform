@@ -179,8 +179,8 @@ Plugin 的兩種執行方式（服務型 plugin 已確認，D156、D157；協定
 
 變更 `extract-components` 起陸續實作的設計，依據 D117–D125、D128–D145、D153。原始檔為 `architecture.drawio` 的第 6 頁，2026-12-09 已對照 `plugins/extract_*` 的 manifest 重畫。各 plugin 讀寫的 type 與設定方式見根目錄 `README.md` 的「Extract 的部件」。
 
-- Extract 由十一個 plugin 組成，以 record 的 type 串接，框架據此排出順序；兩個 plugin 互相讀對方輸出的 type 時，由 manifest 的 `before` 決定先後。圖上分四層：
-  1. **原生結構**，依副檔名分派（manifest 的 `formats`；其他副檔名的文件對它沒有輸入，因此不執行）：pptx 為頁面轉圖（`render`）→ 解析（`pptx`，也讀頁面影像來對齊表格格線、取樣底色）；pdf 為 PDF 解析（`pdf`，本機轉頁面影像與裁圖，版面經 `ctx.ocr.document` 交給 OCR 服務的 docling）。都不呼叫生成式 model。
+- Extract 由十四個 plugin 組成（general-pipeline-formats 加了 `text`、`image`、`sheet`。圖上還沒有畫這三個，D220），以 record 的 type 串接，框架據此排出順序；兩個 plugin 互相讀對方輸出的 type 時，由 manifest 的 `before` 決定先後。圖上分四層：
+  1. **原生結構**，依副檔名分派（manifest 的 `formats`；其他副檔名的文件對它沒有輸入，因此不執行）：pptx 為頁面轉圖（`render`）→ 解析（`pptx`，也讀頁面影像來對齊表格格線、取樣底色）；pdf 為 PDF 解析（`pdf`，本機轉頁面影像與裁圖，版面經 `ctx.ocr.document` 交給 OCR 服務的 docling）。txt 與 md 為 `text`，影像檔與 svg 為 `image`，xlsx、xlsm、xls、csv 為 `sheet`。ppt 與 xls 先經 LibreOffice 轉檔。都不呼叫生成式 model。
   2. **逐張圖片**：OCR（`ctx.ocr.read`）、圖片分類（視覺 model）、貼圖表格（類型為 `table` 的圖片經 `ctx.ocr.table`，TableFormer 加 OpenCV，產出 `origin: ocr` 的 `core/node.table`，不經生成式 model）。
   3. **元素之間的關係**：版面關係（程式）、標記解讀（程式找出標記，視覺 model 看局部影像判定標到什麼，程式核對）、標示的裁決（底色、文字顏色、螢光標示與標記分組，交給只讀文字的 model 判定意義，程式核對圖例）。版面關係也讀貼圖表格產出的表格，所以排在第 2 層之後。
   4. **描述與整頁**：圖片描述（讀已裁決的標示）、整頁解讀（只輸出元素之間的關係）。

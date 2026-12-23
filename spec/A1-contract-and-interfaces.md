@@ -101,13 +101,14 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
   "range": "B2:D9",                    // 選填：格狀容器內的儲存格範圍
   "order": 17,                         // 選填：容器內的閱讀順序
   "anchor": "shape:17",                // 選填：格式原生的定位，plugin 自訂，框架不解讀
+  "label": "第 120 行起",              // 選填：頁層級、給人看的位置說明。同一頁的 locator 都相同。有它時出處顯示它，不顯示 page
   "grid": {"xs": [...], "ys": [...]},  // 選填：表格的格線位置（正規化），各比欄數、列數多一；看不到的列不列出 [D140]
   "line": [0.62, 0.66, 0.43, 0.78] }   // 選填：線條的起點與終點（正規化）；有箭頭時終點是箭頭所指的一端 [D140]
 ```
 
 精度要求：至少到容器；能定位到區塊時應提供 `region` 或 `range`。位置回答兩件事：在哪個容器、在容器裡的哪裡 [D131]。章節這類邏輯階層不是容器，以 Extract 的關係（`core/node.structure` 的 `section`）表達。
 
-**`lineage.locators`** [D135]：框架在提交時為每筆 record 記錄，內容是沿 `support` 走到來源版本所得的 locator，各帶來源版本的 id（`source`）。同一來源、同一容器有多個不同區域時只留到容器。它與 `inputs` 一樣是框架記錄的欄位，不計入 id 與指紋。衍生的 record（OCR、圖片描述、下游各階段）因此不需要在 payload 重複位置。
+**`lineage.locators`** [D135]：框架在提交時為每筆 record 記錄，內容是沿 `support` 走到來源版本所得的 locator，各帶來源版本的 id（`source`）。同一來源、同一容器有多個不同區域時只留到容器（保留 `kind` 與 `label`）。它與 `inputs` 一樣是框架記錄的欄位，不計入 id 與指紋。衍生的 record（OCR、圖片描述、下游各階段）因此不需要在 payload 重複位置。
 
 **`within`** [D139]：指向上游 record 的 `support` 可以帶 `within`，把位置縮小到上游 record 的一部分，例如表格的一列：`{"id": "…/n-3f2a", "rev": 1, "within": {"range": "A17:J17", "region": [0.02, 0.61, 0.98, 0.64]}}`。框架算 `lineage.locators` 時以 `within` 的 `region`、`range` 取代上游的值，並去掉 `grid`。`within` 只能縮小，不得指到上游 record 的範圍之外；它和 locator 一樣不計入 id 與指紋。
 

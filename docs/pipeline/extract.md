@@ -4,25 +4,28 @@
 |---|---|
 | 狀態 | 已實作（2026-12-10 從根目錄 `README.md`「Extract 的部件」逐字搬來） |
 | 讀者 | 平台開發者、要加新格式 Extract plugin 的人 |
-| 規範 | `openspec/specs/extract-*`、`openspec/specs/stage-components/`；決策見 `design-notes.html` D117–D154 |
+| 規範 | `openspec/specs/extract-*`、`openspec/specs/stage-components/`；決策見 `design-notes.html` D117–D154、D220–D231 |
 
 名詞：Extract 由多個 **Extract plugin** 組成。舊文件稱它們「Extract 的部件」。「部件」現在只指成品的組成部分（D178）。
 
-Extract 由十一個 plugin 組成，各自記錄、略過、提交與檢視（D117–D121、D140、D143、D145、D153）。一份文件由哪些 plugin 處理，看 manifest 的 `formats`（副檔名）：`render` 與 `pptx` 只處理 pptx，`pdf` 只處理 PDF，其餘 plugin 讀共用層，兩種格式都處理。順序不用另外定義：一個 plugin 的 `output_types` 與另一個的 `input_types` 相符，後者就排在前者之後並讀得到它的產出。兩個 plugin 互相讀對方輸出的 type 時（標示的裁決、圖片描述、整頁解讀都牽涉 `structure`），由 manifest 的 `before` 決定先後：裁決 → 圖片描述 → 整頁解讀。
+Extract 由十四個 plugin 組成，各自記錄、略過、提交與檢視（D117–D121、D140、D143、D145、D153）。一份文件由哪些 plugin 處理，看 manifest 的 `formats`（副檔名）：`render` 與 `pptx` 只處理 pptx 與 ppt，`pdf` 只處理 PDF，`text` 處理 txt 與 md，`image` 處理影像檔與 svg，`sheet` 處理 xlsx、xlsm、xls、csv。其餘 plugin 沒有 `formats`，讀共用層，每種格式都處理（D220）。順序不用另外定義：一個 plugin 的 `output_types` 與另一個的 `input_types` 相符，後者就排在前者之後並讀得到它的產出。兩個 plugin 互相讀對方輸出的 type 時（標示的裁決、圖片描述、整頁解讀都牽涉 `structure`），由 manifest 的 `before` 決定先後：裁決 → 圖片描述 → 整頁解讀。
 
 | Plugin（目錄） | 讀 | 寫 | 呼叫 | 選用 |
 |---|---|---|---|---|
-| `core.extract.render`（`extract_render`） | 來源 | `page_image` | LibreOffice | |
-| `core.extract.pptx`（`extract_pptx`） | 來源、`page_image`（只用來看表格在畫面上的格線與底色） | `text`、`table`（原生表格與嵌入的活頁簿）、`chart`、`picture`、`container`；階段內部的 `pptx/connector`、`pptx/shape` | LibreOffice（只用來轉 EMF／WMF） | |
+| `core.extract.render`（`extract_render`） | 來源（pptx、ppt） | `page_image` | LibreOffice | |
+| `core.extract.pptx`（`extract_pptx`） | 來源、`page_image`（只用來看表格在畫面上的格線與底色） | `text`、`table`（原生表格與嵌入的活頁簿）、`chart`、`picture`、`container`；階段內部的 `pptx/connector`、`pptx/shape` | LibreOffice（轉 EMF／WMF，以及把 ppt 轉成 pptx） | |
 | `core.extract.pdf`（`extract_pdf`） | 來源（PDF） | `page_image`、`container`（`kind: page`）、`text`、`table`、`picture`；有文字層的頁 `origin: native`，沒有可用文字層的頁改用整頁 OCR（`origin: ocr`） | OCR 服務的 `/document`（docling，一次一頁，不經生成式 model） | |
+| `core.extract.image`（`extract_image`） | 來源（png、jpg、jpeg、webp、tif、tiff、svg） | 每張影像或每個 TIFF frame 一頁：`container`（`kind: page`）、`page_image`、`picture`（`standalone: true`）。asset 是去掉 metadata 的 8-bit RGB PNG。長擷圖切成重疊的片，每片一筆 `picture`。`label` 是「影像」或「第 N 個 frame」（general-pipeline-formats design 4.4）。svg 清除後用 `resvg_py` 轉圖，SVG 內的文字輸出成 `text`（design 4.5） | LibreOffice（只在沒有 `resvg_py` 時轉 svg） | |
+| `core.extract.text`（`extract_text`） | 來源（txt、md） | 依標題與估計 token 切頁：`container`（`kind: document`）、`text`、`table`（md 的表格）、`picture`（md 內 `data:` 的圖片）。`page` 是頁首的字元位移，`label` 是「第 N 行起」（design 4.2、4.3、6） | — | |
+| `core.extract.sheet`（`extract_sheet`） | 來源（xlsx、xlsm、xls、csv） | 一個 sheet 一頁：`container`（`kind: sheet`）、`text`、`table`（帶 `layout: list` 或 `report`）、`chart`、`picture`。`label` 是「sheet「名稱」」。隱藏的 sheet、列、欄預設不輸出（design 4.6、4.7、5.4） | LibreOffice（xls 轉 xlsx、EMF 與 WMF 圖片轉 PNG） | |
 | `core.extract.blocks`（`extract_blocks`） | 上面的元素 | `structure`（`origin: program`）：flow、cell、group、contain | — | |
-| `core.extract.ocr`（`extract_ocr`） | `picture`、`page_image` | `ocr` | OCR 服務 | |
+| `core.extract.ocr`（`extract_ocr`） | `picture`、`page_image` | `ocr`。短邊小於 16 px 的圖、單獨上傳的影像的 `page_image`（`standalone: true`）不送出。單張圖回 4xx 時留 warning `ocr_failed`，其他圖照常 | OCR 服務 | |
 | `core.extract.figure_type`（`extract_figure_type`） | `picture` | `figure_type` | 視覺 model | ✓ |
 | `core.extract.figure`（`extract_figure`） | `picture`、`ocr`、`figure_type`、`text`、`structure`（已裁決的標示） | `figure`；描述裡的數值與代碼要在該圖片的 OCR 裡讀得到，或由 model 標成估計值（≈），否則重問一次，仍不符就保留描述、記 `figure_number_unsupported` 並在 payload 的 `unsupported` 列出（D150） | 視覺 model | ✓ |
 | `core.extract.table_image`（`extract_table_image`） | `picture`、`figure_type`、`ocr` | `table`（`origin: ocr`）：類型為 `table` 的圖片，一張表一筆 | OCR 服務的表格辨識（不經 model） | ✓ |
 | `core.extract.marks`（`extract_marks`） | `page_image`、`text`、`table`、`picture`、`chart`、`pptx/connector`、`pptx/shape` | `structure`（`kind: mark`，`origin: model`）：疊在其他元素上的標記 | 視覺 model（只有找到可能的標記時） | ✓ |
 | `core.extract.highlight`（`extract_highlight`） | `text`、`table`、`structure`（標記） | `structure`（`kind: emphasis`，`origin: model`）：標示的意義 | 只讀文字的 model（有標示的頁一次） | ✓ |
-| `core.extract.page`（`extract_page`） | `page_image` 與以上各種 node | `structure`（`origin: model`）：元素之間的關係；`figure`：頁面上沒有元素對應的內容 | 視覺 model（只有需要時，D152：頁上有圖片或圖表、沒有文字的圖形、沒接上的箭頭、並排的元素、或元素以外的內容；其餘頁留 info `page_not_read`，`always: true` 每頁都解讀） | ✓ |
+| `core.extract.page`（`extract_page`） | `page_image` 與以上各種 node | `structure`（`origin: model`）：元素之間的關係；`figure`：頁面上沒有元素對應的內容 | 視覺 model（只有需要時，D152：頁上有圖片或圖表、沒有文字的圖形、沒接上的箭頭、並排的元素、或元素以外的內容；其餘頁留 info `page_not_read`，`always: true` 每頁都解讀。單獨上傳的影像一律跳過） | ✓ |
 
 ## 跨格式共用的輸出（變更 `extract-shared-types`，D128–D138）
 
@@ -96,7 +99,7 @@ uv run python -m tests.conformance.extract_score <label> --rescore --against bas
 Densify 有兩個 plugin，產出並存：`densify_basic` 一頁一筆（`core/unit.page`，不呼叫 model），`densify_facts` 把每一頁拆成一句一件事、可以單獨閱讀的陳述（`core/unit.fact`）。兩者都成為 chunk，`unit` 欄標明是哪一種。
 
 - **表格由程式逐列拆**，不呼叫 model：每個資料列一筆，寫成「表頭：值；…」。多層表頭寫成「上層 / 下層」，空白格寫「無」，合併儲存格的值註明「同上」「同左」。位置指到該列（`support` 的 `within`）。判斷不出表頭的表格整張保留為一筆，記 warning `table_header_unclear`。
-- **其餘內容一頁呼叫一次 model**，回覆事實與它引用的元素。程式核對：引用的代號存在；事實裡的數字、含數字的代號、全大寫的縮寫都出自引用的元素（或頁標題）。不通過的不產出，記 warning `fact_rejected`；一頁沒有任何事實通過記 error `no_fact`。頁單元仍在，內容不會因此消失。
+- **其餘內容一頁呼叫一次 model**，回覆事實與它引用的元素。程式核對：引用的代號存在；事實裡的數字、含數字的代號、全大寫的縮寫都出自引用的元素（或頁標題）。不通過的不產出，記 warning `fact_rejected`；一頁沒有任何事實通過記 error `no_fact`。回覆不是合格的 JSON 時（常見原因是超過 `max_tokens` 被截斷），程式把這一頁的元素分成兩半，每一半問一次。成功那一半的事實保留。仍失敗的那一半記 error `fact_reply_invalid`。只有一個元素時不分，直接記。頁單元仍在，內容不會因此消失。
 - **每個輸入都有交代**：被引用，或由 model 列為略過並附原因；兩者皆非的由框架記 `input_unaccounted`。
 - 依據的內容來自備忘稿或隱藏的投影片時，事實沿用 `visibility: retained`，文字前加上〔備忘稿〕或〔隱藏的投影片〕。
 - `densify_facts` 是選用的，關閉後 pipeline 照常走完，artifact 只剩頁單元。提示詞與 model 可由 project 設定；輸出格式與核對不能。

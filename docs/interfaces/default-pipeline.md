@@ -1,8 +1,10 @@
 # 預設 pipeline：主題分群、主題綜合、知識 Compose
 
-給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。
+給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。
 
 ## 1. 全貌
+
+Extract 讀 16 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md 與影像檔（png、jpg、jpeg、webp、tif、tiff、svg）。下圖以 PPTX、PDF 為例。圖片的成本見第 8 節。資料清單（csv）見 1.1 節。外部工具見 1.2 節。
 
 ```
 PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0 ───────────────┐
@@ -19,6 +21,38 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 - 三個 plugin 都是選用的（`optional: true`），處理單位都是 `project`。關掉任何一個，pipeline 照常走完。
 - 通用 OKF Compose 的轉換規則沒有改。主題頁是它對 graph 部件的一般處理：一個點一頁，指到這個點的段落併進這一頁（D182、D192）。
 
+### 1.1 資料清單（csv）
+
+csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet「CSV」」）。csv 一律是資料清單（`layout: list`）。清單的列不逐列變成事實：
+
+- `core.densify.facts` 為每張清單產生一筆表說明（`origin: program`，不呼叫 model）。表說明有欄名、型別、計數、min 與 max、最常見的值、3 列樣本。它照一般的事實進 Cluster 與 Synthesize。
+- 平均超過 `long_text_chars`（30 字）的文字欄，與鍵欄一起逐列變成事實（術語表的說明）。
+- `core.compose.sheets` 把每一列寫進 `<project>/okf-knowledge` 的 rdb 部件 `sheets`，每張清單一張表卡寫進 files 部件 `sheet_cards`。Agent 以 MCP 的 `select` 查列。每列有固定欄 `source`、`page`、`row`（原檔的列號）。
+- 表卡轉成 OKF 文件（`sheet_cards/<表名>.md`）。`rag-knowledge` 與 `naive-rag` 不帶表卡與 `sheets`。
+- 隱私：表說明與表卡帶樣本列與最常見的值。`sample_rows`、`top_values` 設成 0 時不帶。
+
+設計見 `openspec/changes/general-pipeline-formats/design.md` 4.7、5 節。
+
+### 1.2 外部工具
+
+三種格式要外部工具。伺服器沒有這些工具時，其他格式照常處理。
+
+| 格式 | 讀的 plugin | 外部工具 | 沒有工具時 |
+|---|---|---|---|
+| ppt | `core.extract.pptx`、`core.extract.render` | LibreOffice（`soffice`）把 ppt 轉成 pptx | 拒收 `converter_missing` |
+| xls | `core.extract.sheet` | LibreOffice 把 xls 轉成 xlsx | 拒收 `converter_missing` |
+| xlsx 內的 EMF、WMF 圖片 | `core.extract.sheet` | LibreOffice 轉成 PNG | 略過這張圖，留 warning `unsupported_image`。其他內容照常 |
+| svg | `core.extract.image` | 先用 Python 套件 `resvg_py` 轉圖，沒有時用 LibreOffice | 只輸出 SVG 的文字，留 warning `svg_render_failed` |
+| pptx | `core.extract.render`（轉圖） | LibreOffice 把 pptx 轉成 PDF | 拒收 `converter_missing`。`core.extract.pptx` 照常讀原生內容 |
+
+- 副檔名是 ppt 或 xls、內容是 zip 時，plugin 直接讀，不轉檔。內容是 HTML、CSV 或其他格式時拒收 `format_mismatch`。加密的檔在轉檔前拒收 `encrypted`。
+- 轉檔後的文件有 info `converted_from_legacy`。provenance 指向原檔。
+- xls 轉檔時 LibreOffice 重算全部的 formula。用到 volatile 函式或外部參照的 cell 的 text 留空，並有 warning `legacy_recalculated`。
+- LibreOffice 每次用一個新的暫時 profile，關掉 macro、不更新連結、擋下外部連結（design 10.3）。逾時時程式終止整個程序群組。版本低於 24.8.4 時有 warning `office_outdated`。
+- 環境變數 `KMP_NO_TOOLS=1` 讓程式當作沒有 LibreOffice 與 `resvg_py`。用它在有工具的機器上重現伺服器的情況：`KMP_NO_TOOLS=1 uv run pytest -q`，需要工具的測試略過。
+
+合成資料：`samples/gen_formats.py` 產生 design 11.2 的八組資料與已知答案，見 [`samples/README.md`](../../samples/README.md)。
+
 ## 2. 三個 plugin
 
 ### 2.1 `core.cluster.topics`（Cluster）
@@ -27,13 +61,25 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 |---|---|
 | 輸入 | `core/unit.fact@0`（預設）。設定 `unit: page` 時改用 `core/unit.page@0` |
 | 輸出 | `core/relation@1`，一群一筆。只有一個成員的群不產出 |
-| 做法 | 擬主題（每批一次）→ 合併同義的提議（多批時）→ 歸類（每批一次）。全部由 LLM 做，程式核對 |
+| 做法 | 擬主題（每批一次）→ 合併同義的主題（相似的配對才問）→ 歸類（每批一次）。主題由 LLM 擬與判斷，程式挑配對、挑候選、核對 |
+| 擬主題的取樣 | 每個來源最多取 `propose_per_source` 筆，依頁平均抽（小的頁全取，其餘平分，頁內取等距的位置）。歸類仍處理全部的新單元 |
+| 合併 | 新主題和全部主題（含沿用的舊主題）比對。只有一批時也合併。相似度達到門檻的配對送 LLM 判斷是否同一件事。重複做到沒有相似的配對，最多 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。每輪一個主題最多併一次，併後保留排序在前的名稱與說明（舊主題在前） |
+| 相似度 | 有 `ctx.embed` 時用「名稱：說明」的 embedding 的 cosine（`merge_similarity`）。沒有時用字元 2-gram 的 Jaccard（`merge_similarity_ngram`）。embedding 失敗時記 warning `embed_failed`，這次執行改用 2-gram |
+| 重整 | 沿用的群中單一來源主題的比例超過 `reorg_single_source_ratio` 時，舊主題之間也比對並合併。被併掉的舊主題的單元移到合併後的主題，記 info `topics_reorganized`。只在有新單元的執行發生 |
+| 兩層歸類 | 整份主題清單放不進 `prompt_chars`、而且有 `ctx.embed` 時，每個單元取 cosine 最高的 `assign_candidates` 個主題當候選，提示只列這一批的候選。擬主題的「現有主題」也只列和這一批最相近、放得下的主題。沒有 `ctx.embed` 時照舊送整份清單 |
 | 程式核對 | 每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次。仍不通過的單元不歸群，記 warning `unit_not_grouped` |
-| 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次沒成群的單元 |
+| 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次沒成群的單元。例外是重整 |
 | 群的鍵 | `label`。名稱正規化（NFKC、小寫、去掉空白）後相同的主題視為同一個，保留排序在前的寫法 |
 | `origin` | 這次執行問過 model 時是 `model`。全部沿用上一次的群時是 `program` |
 
-提示詞固定排序，`temperature` 為 0。同樣的輸入命中 gateway 的快取。每次執行另記一筆 info `model_calls`：各步驟的呼叫數、重問數、提示字數的最大值與中位數。
+提示詞固定排序，`temperature` 為 0。同樣的輸入命中 gateway 的快取。取樣、配對、候選都是確定性的：embedding 的分數取到小數第 6 位，同分時依主題的固定順序。每次執行另記幾筆 info：
+
+- `model_calls`：各步驟的呼叫數、重問數、提示字數的最大值與中位數。
+- `topic_sources`：每個主題的來源數的分布。
+- `single_source_topics`：單一來源主題的比例。
+- `propose_share`：各來源佔擬主題批次的比例。
+
+embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM，所以平台記在 producer 的 model 是 LLM。
 
 ### 2.2 `core.synthesize.topics`（Synthesize）
 
@@ -43,7 +89,10 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 | 輸出 | `core/knowledge.insight@0`，一句一筆 |
 | 種類 | `summary`（這個主題講了什麼，一群最多一筆）、`point`（一個重點）、`conflict`（不同出處互相矛盾，只標出、不判斷誰對） |
 | `support` | 只放引用的事實。所屬的群以 `payload.topic` 表示 |
-| 程式核對 | 種類合法。引用的代號存在於這一批。陳述與 note 的數字與代號出自引用的事實（`kmp.reading.unsupported`）。conflict 至少引用兩筆，且出處（來源、頁）不同。summary 最多一筆。每筆事實不是被引用就是列入 `dropped` |
+| 程式核對 | 種類合法。引用的代號存在於這一批。陳述與 note 的數字與代號出自引用的事實（`kmp.reading.unsupported`）。依據只有引用的事實的文字，不含主題名稱與出處字串。陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。估讀值的規則也適用：事實寫「≈45%」時，知識要寫「約」或「≈」。conflict 至少引用兩筆，且出處（來源、頁）不同。summary 最多一筆。每筆事實不是被引用就是列入 `dropped` |
+| 相同的事實 | 正規化後文字相同的事實併成一個代號，出處列出全部來源（例「〔文件 A 第 1 頁；文件 B 第 3 頁〕」）。引用它的知識的 `support` 有每一筆 |
+| 跨批的 conflict | 一群要分成多批時，先依事實裡的第一個代號排序再切批。各批處理完後，程式找候選配對：來源不同、含同一個代號、遮住數字後字元 2-gram Jaccard 不低於 `conflict_similarity`、數值不同、落在不同批。每對問 LLM 一次，最多 `conflict_pairs_max` 對，超過時記 info `conflict_pairs_truncated` |
+| `derived` | 知識的 `derived` 是引用事實的 `derived` 的聯集（見 3.2 節） |
 | 不通過 | 附上問題重問一次。仍不通過的陳述丟棄，記 warning `insight_rejected` |
 | 交代 | 不屬於任何群的單元、群的 relation 本身列入捨棄清單 |
 
@@ -54,6 +103,8 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 | `topics` | graph | 一群一點：`key` 是 `label`，`kind` 是 `topic`，`props` 是 `title`、`description`、`members`（成員數）、`review`（`none`） |
 | `insights` | retrieval（`part: insights`） | 一句知識一段。`refs` 指到該群的點。文字的第一行是「# 摘要（模型綜合，未經審核）」這類標題 |
 | `evidence` | retrieval（`part: evidence`） | 群裡的每個單元一段。`refs` 指到該群的點 |
+
+知識的 `derived` 含 `figure` 或 `chart_estimate` 時，標題另加「（含圖片判讀的數字）」。只含 `ocr` 時加「（含 OCR 讀取的文字）」。
 
 `evidence` 讓 Synthesize 失敗或被關閉時，主題頁仍列出依據。
 
@@ -99,10 +150,19 @@ conversions:
   "kind": "point",              // summary、point、conflict 之一
   "statement": "一句完整的陳述",
   "topic": "腔體漏率",           // 所屬群的 label
-  "note": "conflict 時說明各方說法" }   // 選填
+  "note": "conflict 時說明各方說法",   // 選填
+  "derived": ["figure", "chart_estimate"] }   // 選填：引用事實的取得方式的聯集
 ```
 
 `support` 是引用的單元。數字與代號要出自它們。
+
+`derived` 也出現在事實（`core/unit.fact@0`）上，由 `core.densify.facts` 寫入，值是下列的集合，沒有時不寫這個欄位：
+
+- `ocr`：事實引用了 OCR 讀出的 node（圖片的 OCR、影像中的表格、掃描頁）。
+- `figure`：事實引用了圖片描述。
+- `chart_estimate`：引用的圖片描述裡有「≈」的數值。
+
+原生的文字、表格與 chart 沒有 `derived`。
 
 ### 3.3 知識 Compose 的部件
 
@@ -116,10 +176,20 @@ conversions:
 | | `model`、`max_tokens` | 見 `defaults.yaml` | 只能用 manifest 列出的 model |
 | | `batch_chars` | 12000 | 一批單元或主題提議的字數上限 |
 | | `prompt_chars` | 40000 | 一次呼叫整個提示的上限 |
-| | `propose.prompt`、`merge.prompt`、`assign.prompt` | 見 `defaults.yaml` | 可用 `{topics}`、`{units}`、`{proposals}` |
+| | `propose_per_source` | 200 | 擬主題時每個來源最多取幾筆。研究 `batches.py` 用的值，沒有品質依據，待量測 |
+| | `merge_similarity`、`merge_similarity_ngram` | 0.5、0.5 | 合併的門檻：embedding cosine、字元 2-gram Jaccard。前者取自 TopicGPT（MiniLM），bge-m3 上沒有量測。後者沒有驗證 |
+| | `merge_rounds` | 5 | 合併最多幾輪。design 沒有給值，待量測 |
+| | `assign_candidates` | 20 | 兩層歸類的候選數。沒有依據，待量測 |
+| | `reorg_single_source_ratio` | 0.5 | 重整的門檻。沒有依據，待量測 |
+| | `propose.prompt`、`merge.prompt`、`assign.prompt` | 見 `defaults.yaml` | 可用 `{topics}`、`{units}`、`{proposals}`。`merge.prompt` 的 `{proposals}` 是主題配對 |
 | `core.synthesize.topics` | `model`、`max_tokens`、`batch_chars`、`prompt_chars` | 同上 | |
-| | `prompt`、`summary.prompt` | 見 `defaults.yaml` | 可用 `{topic}`、`{kinds}`、`{facts}`、`{statements}` |
+| | `conflict_similarity`、`conflict_pairs_max` | 0.6、50 | 跨批 conflict 候選的門檻與每個主題的上限。沒有依據，待量測 |
+| | `prompt`、`summary.prompt`、`conflict.prompt` | 見 `defaults.yaml` | 可用 `{topic}`、`{kinds}`、`{facts}`、`{statements}`。`conflict.prompt` 的 `{facts}` 是兩筆事實 |
 | `core.compose.knowledge` | （無） | | 部件名是契約，不由設定改變 |
+| `core.extract.sheet` | `list_max_rows`、`max_cols`、`on_limit` | 200000、256、`reject` | 超過時拒收，或 `truncate` 只讀前面並在頁上、表說明、表卡寫明 |
+| | `layout_overrides` | `[]` | 依檔名（與 sheet 名稱）指定清單或報表 |
+| `core.densify.facts` | `sample_rows`、`top_values`、`long_text_chars` | 3、3、30 | 表說明的樣本列數、最常見的值的個數、逐列產生事實的文字長度 |
+| `core.compose.sheets` | `sample_rows`、`top_values` | 3、3 | 表卡的樣本列數、最常見的值的個數 |
 
 輸出的格式、知識的種類與程式核對寫在程式裡，設定改不了（D122）。
 
@@ -129,27 +199,43 @@ conversions:
 
 | 呼叫 | 送出的內容 | 上限 |
 |---|---|---|
-| 擬主題 | 提示詞、現有的主題清單、一批單元 | 一批 `batch_chars` |
-| 合併主題 | 提示詞、現有的主題清單、一批提議 | 一批 `batch_chars` |
-| 歸類 | 提示詞、全部主題清單、一批單元 | 一批 `batch_chars` |
+| 擬主題 | 提示詞、現有的主題清單、一批取樣的單元 | 一批 `batch_chars`。主題清單放不進 `prompt_chars` 時，有 `ctx.embed` 就只列最相近、放得下的主題 |
+| 合併主題 | 提示詞、一批主題配對 | 一批 `batch_chars` |
+| 歸類 | 提示詞、全部主題清單、一批單元 | 一批 `batch_chars`。主題清單放不進 `prompt_chars` 時，有 `ctx.embed` 就只列候選，提示放不下時再分小批 |
 | 綜合（每批） | 提示詞、主題、一批事實 | 一批 `batch_chars` |
+| 跨批配對（多批時） | 提示詞、主題、兩筆事實 | 每對一次，每群最多 `conflict_pairs_max` 次 |
 | summary（多批時） | 提示詞、主題、各批通過核對的句子 | 句子合計 `batch_chars` |
 
 1. 送出前估計。兩個 plugin 都在送出前算整個提示的字數。超過 `prompt_chars` 時不送出，記 warning `prompt_too_long`。
 2. 上限的依據。預設 model 的上下文約 200k token。中文一字約一個 token（推估）。40,000 字加上回覆的 `max_tokens` 遠低於上限。`batch_chars` 沿用原型 KE 的 12,000 字。
 3. 單一單元太長。送出的文字截到 `batch_chars`，記 warning `unit_clipped`。support 仍指向它。
-4. 切批。事實依固定順序依序裝滿：加入的時間（`version.at`）、來源、頁、id。同樣的輸入得到同樣的批。
+4. 切批。事實依固定順序依序裝滿：加入的時間（`version.at`）、來源、頁、id。一群要分成多批時，先依事實裡的第一個代號排序。同樣的輸入得到同樣的批。
 5. 大的群。一群超過一批時，每批各自產生 point 與 conflict，各自核對，引用只能指向該批。summary 由各批的句子產生。它的 support 是那些句子引用的事實的聯集，數字與代號也以聯集核對。
-6. 新增事實。新的事實排在最後，前面裝滿的批不變，命中快取。有新成員的群重問最後一批、新增的批與 summary。一筆新事實通常讓一個群多問 1 批加 1 次 summary（只有一批時就是那一批）。例外：群由一批變成兩批以上時，允許的種類少了 summary，提示全部改變，所有批都重問一次。
+6. 新增事實。只有一批的群：新的事實排在最後，重問那一批。多批的群：沒有代號的新事實排在最後，有代號的插在同一個代號的位置，插入點之後的批重問，前面的批命中快取。另外重問 summary 與新出現的跨批配對。群由一批變成兩批以上時，允許的種類少了 summary，順序也改成依代號，所有批都重問一次。
 7. 分群的批。Cluster 的擬主題、合併、歸類都分批。
+8. 規模（假的 model 與假的 embedding，`tests/test_knowledge.py`）：800 個沿用的主題（整份清單約 4.2 萬字）加 40 筆新事實，每次提示都不超過 40,000 字，沒有被略過的批。一份 3,000 筆的大表加 20 份簡報與 5 張影像，大表佔擬主題批次的 24.5%。
 
 已知的限制：
 
-- 跨批的衝突：兩筆矛盾的事實落在不同批時，可能偵測不到。升級路徑：以各批的句子再問一次跨批的衝突，或先依對象（代號、機台）排序再切批。
+- 跨批的衝突：只找含同一個代號、遮住數字後文字相近的配對。沒有代號、或寫法差很多的矛盾仍可能偵測不到。同一個來源內的矛盾不找。
+- 數值對但關係錯的陳述：方向相反（「由 95% 降到 93%」寫成「由 93% 降到 95%」）、中文數字（「三倍」對「兩倍」）、比較與加總錯誤仍會通過核對。這次不做第二層核對，要先在伺服器量測（design 第 13 節）。
+- 頁碼的引用：陳述寫「第 N 頁」「第 N 行」時，只在 N 是引用事實自己的頁或行時去掉再核對。其他寫法（「p.7」「slide 7」）會被當成數字核對，可能被誤擋。
+- 主題清單太長而沒有 `ctx.embed`：歸類照舊送整份清單，超過 `prompt_chars` 時那一批不送出，那些單元這次不歸群。依預設值推估約 600 個主題到上限（每個主題約 40 字，推估）。
+- 重整與兩層歸類的比對是兩兩比對：800 個主題重整時約 32 萬對，主題上萬時要改成向量索引。
 - summary 的輸入太長：各批的句子合計超過 `batch_chars` 時不產生 summary，記 warning `summary_skipped`。升級路徑：句子也分批，逐層綜合到剩一句。
-- 主題清單太長：歸類時整份主題清單放進每一批。超過 `prompt_chars` 時那一批不送出，那些單元這次不歸群。依預設值推估約 600 個主題到上限（每個主題約 40 字，推估）。升級路徑：兩層歸類（先挑候選主題，再歸類）。
-- 合併只做一輪：落在不同批的同義提議不會合併，只有正規化後同名的會。
 - `version.at` 在單元換 rev 時會改變，順序可能跟著變，那時批也會變。
+
+既有 project 重跑時（general-pipeline-formats 第 7 階段）：
+
+| Plugin | 版本 | 提示不變、命中快取 | 重新花費 |
+|---|---|---|---|
+| `core.densify.facts` | 0.2.0 → 0.3.0 | 全部。提示詞沒有改 | 無。引用 OCR 或圖片描述的事實多了 `derived`，id 改變 |
+| `core.cluster.topics` | 0.1.0 → 0.2.0 | 沒有新單元時不呼叫 model，群原樣輸出 | id 改變的事實（上一列）是新單元，重問擬主題與歸類。合併的提示是新的格式。來源超過 200 筆新事實時擬主題的批改變 |
+| `core.synthesize.topics` | 0.2.0 → 0.3.0 | 只有一批的群，而且沒有正規化後相同的事實、引用的事實 id 沒變 | 多批的群（依代號排序）、有相同事實的群、成員 id 改變的群。另加跨批配對的呼叫 |
+| `core.compose.knowledge` | 0.1.0 → 0.2.0 | 不呼叫 model | 無 |
+
+- 沿用的群：id 沒變的單元留在原群，名稱不變。例外是重整：沿用的群中單一來源主題超過一半，而且這次有新單元時，相似的舊主題可能合併，被併掉的主題的名稱消失，有 info `topics_reorganized`。
+- 契約：`core/relation@1` 與 `core/knowledge.insight@0` 的必填欄位不變，`derived` 是選填。部件名 `topics`、`insights`、`evidence` 與主題頁的路徑不變。知識的標題可能多「（含圖片判讀的數字）」或「（含 OCR 讀取的文字）」。
 
 ## 6. 未經審核的標示
 
@@ -161,14 +247,54 @@ conversions:
 
 ## 7. 沒有做的事
 
-- embedding 分群、處理單位 `group`、審核流程。
+- embedding 分群（embedding 只用來挑合併的配對與歸類的候選）、處理單位 `group`、審核流程。
 - `same`、`supersede` 關係，主題的合併與拆分，次要主題，實體頁。
 - 趨勢這種知識。
 - chunk 帶所屬的主題（`cluster-semantic-groups` 原提案的 3.1）。
 - 分群品質的標準答案只有合成語料（`tests/test_knowledge.py`）。真實文件的評分要人標註，評分程式是 `samples/pipeline/score.py`。
 
-## 8. 驗證
+## 8. 圖片的成本
 
-- 單元測試用假的 model（`tests/test_knowledge.py`、`tests/test_platform.py`）。涵蓋：恰好一群、主題存在、重問、沿用 `prev`、引用與數字核對、conflict 的來源條件、交代、分批、Synthesize 失敗時依據仍在、整條通過 `okf.check`。
+預設的 `PLUGINS` 裝了讀圖片的四個 plugin：`core.extract.ocr`、`core.extract.figure_type`、`core.extract.figure`、`core.extract.table_image`。影像檔（png、jpg、jpeg、webp、tif、tiff）的知識只來自它們。它們也讀 pptx、pdf、md 內的圖片，所以這些格式多出下列呼叫。
+
+每張圖片的呼叫：
+
+| Plugin | 呼叫 | 次數 | 不送出的圖片 |
+|---|---|---|---|
+| `core.extract.ocr` | OCR 服務 | 每張不同的圖片 1 次。gateway 以影像的 sha256 快取，同一張圖只算一次 | 短邊小於 16 px（`min_side`）。單獨上傳的影像的整張 `page_image` |
+| `core.extract.figure_type` | 視覺 model | 每張圖片 1 次 | 佔頁面小於 0.3%（`min_area`，單獨上傳的影像不看）。短邊小於 16 px |
+| `core.extract.figure` | 視覺 model | 每張分類過的圖片 1 次。描述漏掉 OCR 的字或多寫了數值時重問 1 次。model 回答看不到圖片時最多再問 2 次 | 同上。類型是 `logo`（裝飾圖、圖示）的不描述 |
+| `core.extract.table_image` | OCR 服務的表格辨識（不是 model） | 類型是 `table` 的圖片 1 次 | 其他類型 |
+
+pdf 的每一頁另有一張 `page_image`，每頁送 OCR 1 次。預設的 pipeline 沒有讀這份結果的 plugin（Densify 不讀整頁影像的 OCR，整頁解讀 `core.extract.page` 不在預設清單）。
+
+repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json` 計算。視覺 model 的描述次數取決於分類的結果，表中是不含重問的上限）：
+
+| 樣本 | 頁數 | 圖片 | OCR | 分類（VLM） | 描述（VLM） |
+|---|---|---|---|---|---|
+| `sample-01.pptx` | 9 | 2 | 2 | 2 | 最多 2 |
+| `sample-02.pptx` | 10 | 19 | 19 | 19 | 最多 19 |
+| `sample-02-v2.pptx` | 10 | 19 | 19 | 19 | 最多 19 |
+| `sample-03.pptx` | 12 | 13 | 12（2 張相同） | 12（1 張小於 `min_area`） | 最多 12 |
+| `sample-04.pptx` | 6 | 4 | 4 | 3（1 張小於 `min_area`） | 最多 3 |
+| `sample-pdf-01.pdf` | 5 | 1 | 6（5 頁加 1 張圖） | 1 | 最多 1 |
+
+`sample-02-v2` 與 `sample-02` 的圖片相同時，gateway 的快取命中，不再呼叫。
+
+關掉的方法：
+
+- 圖片分類、圖片描述、貼圖表格是選用的 plugin。在 `PROFILE` 把它們設成 `enabled: False`，再執行 `run.py profile`。例：`"core.extract.figure": {"enabled": False}`。只關圖片描述時，圖片只留 OCR 的文字。只關圖片分類時，每張圖都用 `other` 的提示詞描述。
+- OCR 不是選用的 plugin，profile 不能關它（設定時回報「不是選用部件」）。理由：OCR 失敗時描述沒有依據，品質會無聲下降。要完全不讀圖片時，從 `PLUGINS` 拿掉 `extract_ocr`、`extract_figure_type`、`extract_figure`、`extract_table_image`。這時影像檔沒有知識。
+- 只想少送小圖時，調高三個 plugin 的 `min_side`，或調高圖片分類與描述的 `min_area`。
+
+沒有設定服務時，`run.py build` 在上傳前停下，印出缺哪一個環境變數、影響哪些檔，結束碼是 1：
+
+- `KMP_OCR_URL`：pdf、影像檔（含 svg）、ppt、含圖片（`ppt/media/`）的 pptx、含 `data:` 圖片的 md 需要它。
+- `KMP_GATEWAY_URL`、`KMP_GATEWAY_KEY`：裝了呼叫 model 的 plugin 時，每一種格式都需要它們。
+
+## 9. 驗證
+
+- 單元測試用假的 model（`tests/test_knowledge.py`、`tests/test_platform.py`）。涵蓋：恰好一群、主題存在、重問、沿用 `prev`、引用與數字核對、conflict 的來源條件、交代、分批、Synthesize 失敗時依據仍在、整條通過 `okf.check`。第 7 階段另加：每來源取樣、重複合併與輪數上限、embedding 失敗、800 個主題的兩層歸類、重整、核對依據、估讀值、跨批 conflict、相同事實合併、`derived`。
+- 評分：`samples/pipeline/score.py` 有 BCubed、穩定度、單一來源主題的比例（`single_source`）、各來源佔擬主題批次的比例（`propose_share`）、兩次執行的 ARI（`ari`）。`measure.py` 的輸出有 `cluster_metrics`。
 - 真實模型的實跑（2026-12-18，3 份合成 PPTX，量測一次）：見 [`../experiments/default-pipeline.md`](../experiments/default-pipeline.md) E5、E6。第一次 181 筆事實分成 9 群，加入第三份後 18 群，舊單元都留在原群。沒有一次呼叫超過字數上限。
 - 實跑看到的品質問題（人工觀察一頁）：point 大多一筆事實一句，沒有濃縮。改善方向列在 E5，還沒有做。

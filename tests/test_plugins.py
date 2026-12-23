@@ -4,6 +4,7 @@ import hashlib
 from fnmatch import fnmatchcase
 import io
 import json
+import re
 import shutil
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ from pptx.opc.packuri import PackURI
 from pptx.oxml import parse_xml
 from pptx.util import Inches
 
+from kmp import office
 from kmp.types import POSITION_KEYS as _POSITION_KEYS, SCHEMAS
 from kmp_platform.pipeline import _locators, load_package
 
@@ -199,6 +201,101 @@ def test_blocks(parsed):
 
 OCR_LINES = [{"text": "Yield 92.5%", "bbox": [0.1, 0.1, 0.5, 0.2], "confidence": 0.97},
              {"text": "LCL", "bbox": [0.1, 0.5, 0.2, 0.6], "confidence": 0.55}]
+
+
+def _repacked(deck: bytes, extra: dict[str, bytes]) -> bytes:
+    """把 deck 重新打包，另加 extra 的成員。"""
+    import zipfile
+    src, buf = zipfile.ZipFile(io.BytesIO(deck)), io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in src.infolist():
+            z.writestr(i, src.read(i))
+        for name, data in extra.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("make, code, detail", [
+    (lambda deck: _repacked(deck, {"ppt/media/bomb.bin": b"\0" * 2_000_000}), "zip_limits", None),  # 壓縮比約 1000 倍
+    (lambda deck: b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 504 + "EncryptionInfo".encode("utf-16-le") + b"\0" * 64, "encrypted", "ooxml_password"),
+    (lambda deck: b"%PDF-1.4\n" + deck, "format_mismatch", None),
+    (lambda deck: _repacked(deck, {})[:-200], "corrupt_file", None),
+])
+def test_pptx_is_checked_before_opening(deck, make, code, detail):
+    """core.extract.pptx 開檔前以 kmp.safety 檢查（design 4.9）：zip bomb、加密、副檔名與內容不符、損壞。"""
+    from kmp import safety
+    with pytest.raises(safety.Rejected) as info:
+        parse(make(deck))
+    assert (type(info.value).__name__, info.value.detail) == (code, detail)
+
+
+# ---- ppt（general-pipeline-formats 第 8 階段，design 4.8）----
+
+def run_plugin(name: str, data: bytes, filename: str = "a.ppt", env=None):
+    """回傳（result, records）。"""
+    blobs = {"src": data}
+    source = {"id": "src", "type": "core/source@1", "version": {"rev": 1}, "payload": {"filename": filename}}
+    manifest, module, cfg = plugin(name)
+    result = module.run(make_ctx(blobs), [source], [], cfg)
+    return result, records(result, manifest, [source])
+
+
+def test_ppt_is_declared_by_both_plugins():
+    assert plugin("extract_pptx")[0]["formats"] == plugin("extract_render")[0]["formats"] == ["pptx", "ppt"]
+
+
+@pytest.mark.parametrize("name", ["extract_pptx", "extract_render"])
+def test_ppt_by_content(name, deck, monkeypatch):
+    """副檔名是 ppt：檔頭是 zip 時照 pptx 讀，不轉檔（render 仍要 LibreOffice 轉圖）。檔頭是 HTML 時拒收 format_mismatch。
+    加密的 ppt 在轉檔前拒收 encrypted。沒有 LibreOffice 時拒收 converter_missing。"""
+    from kmp import safety
+    from .test_safety import current_user
+    monkeypatch.setenv("KMP_NO_TOOLS", "1")
+    if name == "extract_pptx":
+        result, nodes = run_plugin(name, deck)
+        assert [at(n)["page"] for n in nodes if kind(n) == "container"] == [1, 2]
+        assert "converted_from_legacy" not in {c.code for c in result.checks}
+    for data, code, detail in [(b"<html><body>\xe7\xb0\xa1\xe5\xa0\xb1</body></html>", "format_mismatch", None),
+                               (b"Slide 1 title\nplain text", "format_mismatch", None),
+                               (current_user(0xF3D1C4DF), "encrypted", "legacy_password"),
+                               (current_user(0xE391C05F), "converter_missing", None)] + \
+                              ([(deck, "converter_missing", None)] if name == "extract_render" else []):
+        with pytest.raises(safety.Rejected) as info:
+            run_plugin(name, data)
+        assert (info.value.code, info.value.detail) == (code, detail)
+
+
+def ten_slides() -> bytes:
+    """10 張投影片，第 4 張隱藏。每張的標題是「投影片 N」。"""
+    prs = Presentation()
+    for n in range(1, 11):
+        slide = prs.slides.add_slide(prs.slide_layouts[5])
+        slide.shapes.title.text = f"投影片 {n}"
+        slide.shapes.add_textbox(Inches(1), Inches(2), Inches(4), Inches(1)).text_frame.text = f"良率 9{n}.5%"
+        if n == 4:
+            slide._element.set("show", "0")
+    buf = io.BytesIO()
+    prs.save(buf)
+    return buf.getvalue()
+
+
+@pytest.mark.skipif(not office.find(), reason="需要 LibreOffice")
+def test_ppt_is_converted_and_both_plugins_agree_on_pages():
+    """spec：上傳 10 張投影片的 ppt：產出 10 張投影片的元素與頁面影像，locator 的來源是原本的 ppt。兩個 plugin 的頁碼一致。"""
+    from kmp import office, safety
+    ppt = office.convert(ten_slides(), "pptx", "ppt")
+    assert safety.sniff(ppt) == "cfb" and safety.cfb_encryption(ppt) is None
+    parsed_ = run_plugin("extract_pptx", ppt)
+    rendered = run_plugin("extract_render", ppt)
+    pages = lambda nodes, k: [at(n)["page"] for n in nodes if kind(n) == k]
+    assert pages(parsed_[1], "container") == pages(rendered[1], "page_image") == list(range(1, 11))
+    assert all(s["id"] == "src" for n in parsed_[1] + rendered[1] for s in n["lineage"]["support"])
+    titles = [n["payload"]["text"] for n in parsed_[1] if n["payload"].get("role") == "title"]
+    assert titles == [f"投影片 {n}" for n in range(1, 11)]
+    hidden = lambda nodes, k: [at(n)["page"] for n in nodes if kind(n) == k and n["payload"]["visibility"] == "retained"]
+    assert hidden(parsed_[1], "container") == hidden(rendered[1], "page_image") == [4]
+    for result, _ in (parsed_, rendered):
+        assert [c.code for c in result.checks if c.code == "converted_from_legacy"] == ["converted_from_legacy"]
 
 
 @pytest.fixture(scope="module")
@@ -554,11 +651,55 @@ def test_facts_from_the_model_are_verified():
 
     result = module.run(make_ctx({}, [reply(fact("停機 8 hr", "n3"))]), nodes, [], cfg)  # 一頁沒有任何事實通過
     assert not result.outputs and [(c.level, c.code) for c in result.checks] == [("warning", "fact_rejected"), ("error", "no_fact")]
-    ctx = make_ctx({}, ["不是 JSON", reply(fact("蝕刻異常：停機 7.5 hr", "n3"))])  # 回覆不是合格的 JSON：不讀快取重問一次
-    assert [d.payload["text"] for d in module.run(ctx, nodes, [], cfg).outputs] == ["蝕刻異常：停機 7.5 hr"] and [c["cache"] for c in ctx.calls] == [True, False]
+    ctx = make_ctx({}, [reply(fact("蝕刻異常：停機 7.5 hr", "n3"))])  # 正常的回覆：一頁問一次，讀快取，prompt 與之前相同
+    assert [d.payload["text"] for d in module.run(ctx, nodes, [], cfg).outputs] == ["蝕刻異常：停機 7.5 hr"] and [c["cache"] for c in ctx.calls] == [True]
+    assert ctx.calls[0]["prompt"] == prompt
 
 
-@pytest.mark.skipif(not shutil.which("soffice"), reason="需要 LibreOffice")
+def test_facts_reply_that_is_not_json_is_split_in_half():
+    """回覆不是合格的 JSON（例如超過 max_tokens 被截斷）：節點分成兩半各問一次。成功那一半的事實保留，失敗那一半記 fact_reply_invalid。"""
+    nodes = [_node("h", "text", text="蝕刻異常", role="title"), _node("a", "text", text="CH_PRESS 達 92 mTorr", role="body"),
+             _node("b", "text", text="停機 7.5 hr", role="body"), _node("c", "text", text="更換 O-ring 後恢復", role="body")]
+    manifest, module, cfg = plugin("densify_facts")
+    cut = '{"facts": [{"text": "蝕刻異常：停機 7.5 hr", "refs": ["n3"]}, {"text": "蝕刻異常：更換'  # 截斷的 JSON
+
+    def answer(prompt):
+        if "n1 [title]" in prompt and "n4 [body]" not in prompt:  # 前一半
+            return json.dumps({"facts": [{"text": "蝕刻異常：CH_PRESS 達 92 mTorr", "refs": ["n2"]}, {"text": "蝕刻異常：停機 7.5 hr", "refs": ["n3"]}],
+                               "skipped": [{"ref": "n1", "reason": "主題"}]}, ensure_ascii=False)
+        return cut
+    ctx = make_ctx({}, answer)
+    result = module.run(ctx, nodes, [], cfg)
+    assert len(ctx.calls) == 3 and all(c["cache"] for c in ctx.calls)  # 整頁一次，兩半各一次。不再不讀快取重問
+    assert ["n4 [body]" in c["prompt"] for c in ctx.calls] == [True, False, True] and "n2 [body]" not in ctx.calls[2]["prompt"]
+    assert [d.payload["text"] for d in result.outputs] == ["蝕刻異常：CH_PRESS 達 92 mTorr"]  # 前一半引用了不在這一半的 n3：不通過
+    codes = [(c.level, c.code, c.target) for c in result.checks]
+    assert ("error", "fact_reply_invalid", "h") in codes and "no_fact" not in [c[1] for c in codes]
+    (bad,) = [c for c in result.checks if c.code == "fact_reply_invalid"]
+    assert f"{len(cut)} 字" in bad.detail and "max_tokens" in bad.detail and "第 1 頁" in bad.detail and "更換" not in bad.detail  # 不帶回覆內容
+
+    ctx = make_ctx({}, [cut])  # 每一次都截斷：只剩一個節點時不再分，直接記
+    result = module.run(ctx, nodes[1:2], [], cfg)
+    assert len(ctx.calls) == 1 and not result.outputs and [(c.level, c.code) for c in result.checks] == [("error", "fact_reply_invalid")]
+    ctx = make_ctx({}, [cut])
+    result = module.run(ctx, nodes, [], cfg)
+    assert len(ctx.calls) == 3 and [c.code for c in result.checks] == ["fact_reply_invalid", "fact_reply_invalid"] and not result.outputs
+
+
+@pytest.mark.parametrize("claim, passes", [("Lot 12 有 34 片已出貨，A 線 56 片、另 78 片待出貨", True),  # 接縫兩邊的數字各自是依據
+                                            ("Lot 1234 片", False),    # 主題與元素接起來才有的數字不是依據
+                                            ("A 線 5678 片", False)])  # 兩個元素接起來才有的數字不是依據
+def test_facts_basis_keeps_seams_between_pieces(claim, passes):
+    """核對的依據是主題與各元素的文字。各段之間有分隔，「…12」接「34…」不會變成 1234。"""
+    nodes = [_node("h", "text", text="Lot 12", role="title"), _node("a", "text", text="34 片已出貨，A 線 56", role="body"),
+             _node("b", "text", text="78 片待出貨", role="body")]
+    manifest, module, cfg = plugin("densify_facts")
+    reply = json.dumps({"facts": [{"text": claim, "refs": ["n2", "n3"]}], "skipped": []}, ensure_ascii=False)
+    result = module.run(make_ctx({}, [reply]), nodes, [], cfg)
+    assert [d.payload["text"] for d in result.outputs] == ([claim] if passes else [])
+
+
+@pytest.mark.skipif(not office.find(), reason="需要 LibreOffice")
 def test_render_one_image_per_page(parsed):
     manifest, module, cfg = plugin("extract_render")
     result = module.run(make_ctx(parsed.blobs), [parsed.source], [], cfg)
@@ -699,3 +840,408 @@ def test_figure_type_classifier_settings(parsed, ocred):
     ctx = make_ctx(parsed.blobs, ['{"type": "chart"}'])
     module.run(ctx, ocred.pics, [], cfg | {"classifier": cfg["classifier"] | {"max_tokens": 2000, "reasoning": True}})
     assert all(c["max_tokens"] == 2000 and c["chat_template_kwargs"] == {"enable_thinking": True} for c in ctx.calls)
+
+
+def _as_document(nodes):
+    """把 pptx 的 node 改成 pdf 的樣子：locator 的 kind 是 page。"""
+    out = copy.deepcopy(nodes)
+    for n in out:
+        for loc in n["lineage"]["locators"]:
+            loc["kind"] = "page"
+    return out
+
+
+def _sent(parsed, ocred, nodes):
+    """圖片分類與圖片描述送出的每次呼叫（提示詞與選項）的 sha256。gateway 以 messages 與選項當快取的鍵。"""
+    pics, rest = [n for n in nodes if kind(n) == "picture"], [n for n in nodes if kind(n) != "picture"]
+    manifest, module, cfg = plugin("extract_figure_type")
+    ctx = make_ctx(parsed.blobs, ['{"type": "chart"}'])
+    types = records(module.run(ctx, pics, [], cfg), manifest, pics)
+    calls = ctx.calls
+    manifest, module, cfg = plugin("extract_figure")
+    ctx = make_ctx(parsed.blobs, ["一張管制圖，Yield 92.5%"])
+    module.run(ctx, pics + rest + types, [], cfg)
+    return hashlib.sha256(json.dumps(calls + ctx.calls, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+# 改動前（core.extract.figure_type 0.3.0、core.extract.figure 0.7.0）送出的呼叫。逐字相同時，既有 project 的 gateway 快取仍然命中
+BEFORE_ORIGIN = {"slide": "6da87bdf7e077e514084b62dadf22800a2e4c307b2d042e5d89032406b6f2447",
+                 "page": "6da87bdf7e077e514084b62dadf22800a2e4c307b2d042e5d89032406b6f2447"}
+
+
+def test_prompts_of_slides_and_documents_are_unchanged(parsed, ocred):
+    """加 {origin}、screen、code 之後，簡報與文件的圖片送出的提示詞與改動前逐字相同（general-pipeline-formats 4.5）。"""
+    nodes = ocred.pics + ocred.nodes + [n for n in parsed.nodes if kind(n) == "text"]
+    assert {"slide": _sent(parsed, ocred, nodes), "page": _sent(parsed, ocred, _as_document(nodes))} == BEFORE_ORIGIN
+
+
+def standalone(size=(200, 120), color="white"):
+    """core.extract.image 讀一張合成的影像：回傳（records, blobs）。"""
+    manifest, module, cfg = plugin("extract_image")
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, "PNG")
+    blobs = {"img": buf.getvalue()}
+    src = {"id": "img", "type": "core/source@1", "version": {"rev": 1}, "payload": {"filename": "a.png"}}
+    return records(module.run(make_ctx(blobs), [src], [], cfg), manifest, [src]), blobs
+
+
+ORIGINS = {"slide": "簡報中的圖片", "page": "文件中的圖片", "standalone": "單獨上傳的影像檔，沒有周圍的文字"}
+
+
+def test_figure_type_knows_a_standalone_image_and_offers_screen_and_code(parsed, ocred):
+    """spec：單獨上傳的擷圖。送出的提示詞含「單獨上傳的影像檔」，類別清單含 screen 與 code。簡報與文件的清單沒有它們。"""
+    recs, blobs = standalone()
+    pics = [r for r in recs if kind(r) == "picture"]
+    manifest, module, cfg = plugin("extract_figure_type")
+    ctx = make_ctx(blobs, ['{"type": "screen"}'])
+    (typed,) = module.run(ctx, pics, [], cfg).outputs
+    prompt = ctx.calls[0]["prompt"]
+    assert "單獨上傳的影像檔" in prompt and "- screen：" in prompt and "- code：" in prompt and "簡報" not in prompt.split("\n")[0]
+    assert typed.payload["figure_type"] == "screen"
+    ctx = make_ctx(parsed.blobs, ['{"type": "screen"}'])  # 簡報的圖片沒有 screen 這個選項：回答它也不算
+    assert [d.payload["figure_type"] for d in module.run(ctx, ocred.pics, [], cfg).outputs] == ["other", "other"]
+    assert "- screen：" not in ctx.calls[0]["prompt"]
+
+
+def test_origin_variable_for_three_sources(parsed, ocred):
+    """{origin} 在三種來源各自填入對應的文字（design 4.4）。預設的提示詞只在單獨上傳的影像用到它，project 的提示詞可以用它。"""
+    from kmp_platform import profile
+    recs, blobs = standalone()
+    blobs |= parsed.blobs
+    pics = {"slide": ocred.pics[:1], "page": _as_document(ocred.pics[:1]), "standalone": [r for r in recs if kind(r) == "picture"]}
+    for name in ("extract_figure_type", "extract_figure"):
+        manifest, module, cfg = plugin(name)
+        assert "origin" in manifest["prompt_variables"]
+        if name == "extract_figure_type":
+            cfg = cfg | {"classifier": cfg["classifier"] | {"prompt": "來源：{origin}\n{types}", "standalone": {"prompt": "來源：{origin}\n{types}"}}}
+        else:
+            cfg = cfg | {"types": cfg["types"] | {"other": {"prompt": "來源：{origin}\n{context}"}}}
+        profile.validate(manifest, plugin(name)[2], {k: cfg[k] for k in ("classifier", "types") if k in cfg})  # 儲存設定時接受 {origin}
+        for where, inputs in pics.items():
+            ctx = make_ctx(blobs, ['{"type": "other"}' if name == "extract_figure_type" else "一張圖"])
+            module.run(ctx, inputs, [], cfg)
+            assert ctx.calls[0]["prompt"].startswith(f"來源：{ORIGINS[where]}\n"), (name, where)
+
+
+def test_figure_describes_a_standalone_image_by_its_type():
+    """單獨上傳的影像：上下文寫出它的來源。screen 與 code 各有提示詞，dashboard 的估讀值加「≈」，code 保留縮排。"""
+    recs, blobs = standalone()
+    pic = next(r for r in recs if kind(r) == "picture")
+    manifest, module, cfg = plugin("extract_figure")
+    for figure_type, words in (("screen", ["畫面名稱", "≈"]), ("code", ["縮排"]), ("logo", None)):
+        typed = {"id": "t", "type": "core/node.figure_type@0", "version": {"rev": 1}, "lineage": pic["lineage"],
+                 "payload": {"origin": "model", "target": pic["id"], "figure_type": figure_type}}
+        ocr = {"id": "o", "type": "core/node.ocr@0", "version": {"rev": 1}, "lineage": pic["lineage"],
+               "payload": {"origin": "ocr", "target": pic["id"], "target_type": "picture", "text": "", "lines": []}}
+        ctx = make_ctx(blobs, ["一個登入畫面"])
+        result = module.run(ctx, [pic, typed, ocr], [], cfg)
+        if words is None:  # logo 不描述
+            assert not ctx.calls
+            continue
+        prompt = ctx.calls[0]["prompt"]
+        assert prompt.startswith("圖片來源：單獨上傳的影像檔，沒有周圍的文字\n") and all(w in prompt for w in words), figure_type
+        assert [d.payload["figure_type"] for d in result.outputs] == [figure_type] and not result.checks
+
+
+def test_standalone_tiles_are_not_dropped_by_area():
+    """長擷圖的片佔整張的比例可能小於 min_area：單獨上傳的影像不看 min_area，只看 min_side。"""
+    recs, blobs = standalone((20, 20000))
+    pics = [r for r in recs if kind(r) == "picture"]
+    assert len(pics) > 100 and (at(pics[0])["region"][3] - at(pics[0])["region"][1]) < 0.003
+    manifest, module, cfg = plugin("extract_figure_type")
+    ctx = make_ctx(blobs, ['{"type": "text"}'])
+    assert len(module.run(ctx, pics[:2], [], cfg).outputs) == 2
+
+
+def test_screen_and_code_are_not_sent_to_the_table_engine(ocred):
+    """貼圖表格只辨識 types 列出的類型（預設 table）：screen 與 code 不送表格引擎。"""
+    manifest, module, cfg = plugin("extract_table_image")
+    for figure_type in ("screen", "code"):
+        inputs = table_inputs(ocred, [])
+        inputs[2]["payload"]["figure_type"] = figure_type
+        sent = []
+        result = module.run(make_ctx({}, table=lambda image: sent.append(image) or []), inputs, [], cfg)
+        assert not sent and not result.outputs
+
+
+def test_densify_reads_code_and_screen_descriptions_verbatim():
+    """Densify 的 reading 不依類型改寫描述：code 的縮排與換行原樣交給 model，screen 的「≈」保留。"""
+    from kmp.reading import reader
+    code = {"id": "f1", "type": "core/node.figure@0", "lineage": {"locators": [{"page": 1}]},
+            "payload": {"origin": "model", "target": "p", "figure_type": "code", "text": "def f(x):\n    return x + 1"}}
+    screen = {"id": "f2", "type": "core/node.figure@0", "lineage": {"locators": [{"page": 1}]},
+              "payload": {"origin": "model", "target": "p2", "figure_type": "screen", "text": "良率 ≈92%"}}
+    text = reader([code, screen])
+    assert text(code) == "def f(x):\n    return x + 1" and text(screen) == "良率 ≈92%"
+
+
+def _locators_before_label(support, by_id):
+    """加 label 之前的 _locators（原樣保留），用來比對 pptx 與 pdf 的結果沒有變。"""
+    from kmp_platform.pipeline import canonical
+    found = {}
+    for s in support:
+        for loc in [{"source": s["id"], **s["locator"]}] if "locator" in s else by_id[s["id"]]["lineage"].get("locators", []):
+            if "within" in s:
+                loc = {k: v for k, v in loc.items() if k != "grid"} | s["within"]
+            found.setdefault((loc["source"], loc["page"]), {})[canonical(loc)] = loc
+    return [next(iter(locs.values())) if len(locs) == 1 else
+            {"source": source, "page": page} | {k: v for k, v in next(iter(locs.values())).items() if k == "kind"}
+            for (source, page), locs in sorted(found.items())]
+
+
+def test_locators_of_pptx_and_pdf_are_unchanged_by_label(parsed):
+    """_locators 保留 label 的改動（general-pipeline-formats design 6）：沒有 label 的 locator 合併結果逐位元組相同。"""
+    from .test_extract_pdf import run_plugin
+    _, pdf, _ = run_plugin()
+    groups = [[s for n in parsed.nodes for s in n["lineage"]["support"]], [s for d in pdf.outputs for s in d.support]]
+    for support in groups:
+        cases = [[s] for s in support] + [support] + [support[i:i + 2] for i in range(len(support) - 1)]
+        for case in cases:
+            old, new = _locators_before_label(case, {}), _locators(case, {})
+            assert json.dumps(new, ensure_ascii=False, sort_keys=False).encode() == json.dumps(old, ensure_ascii=False, sort_keys=False).encode()
+        assert not any("label" in s["locator"] for s in support)
+
+
+def test_locators_keep_label_when_a_page_merges():
+    support = [{"id": "s", "locator": {"page": 57, "kind": "document", "label": "第 3 行起", "order": i, "anchor": f"line:{i}-{i}"}} for i in (1, 2)]
+    assert _locators(support, {}) == [{"source": "s", "page": 57, "kind": "document", "label": "第 3 行起"}]
+    assert _locators(support[:1], {}) == [{"source": "s"} | support[0]["locator"]]
+
+
+def three_pictures():
+    """三張單獨上傳的影像（顏色不同）與一張 10×10 的小圖：回傳（pictures, blobs）。"""
+    pics, blobs = [], {}
+    for i, (color, size) in enumerate([("red", (60, 40)), ("green", (60, 40)), ("blue", (60, 40)), ("black", (10, 10))]):
+        buf = io.BytesIO()
+        Image.new("RGB", size, color).save(buf, "PNG")
+        blobs[asset := f"assets/{i}"] = buf.getvalue()
+        pics.append({"id": f"pic{i}", "type": "core/node.picture@0", "version": {"rev": 1},
+                     "lineage": {"locators": [{"source": "img", "page": i + 1, "kind": "page", "region": [0, 0, 1, 1]}]},
+                     "payload": {"origin": "native", "asset": asset, "media_type": "image/png", "standalone": True}})
+    return pics, blobs
+
+
+def test_ocr_rejecting_one_picture_does_not_fail_the_others():
+    """spec：一張圖被 OCR 拒絕。另外兩張有 OCR 文字，被拒絕的那張有 ocr_failed，處理單位不是 failed。小於 16 px 的圖沒有送出。"""
+    from urllib.error import HTTPError
+    pics, blobs = three_pictures()
+    sent = []
+
+    def read(image):
+        sent.append(image)
+        if image == blobs["assets/1"]:
+            raise HTTPError("http://ocr/ocr", 400, "Bad Request", {}, None)
+        return OCR_LINES[:1]
+    manifest, module, cfg = plugin("extract_ocr")
+    result = module.run(make_ctx(blobs, ocr=read), pics, [], cfg)
+    assert [d.payload["target"] for d in result.outputs] == ["pic0", "pic2"]
+    assert [(c.level, c.code, c.target) for c in result.checks] == [("warning", "ocr_failed", "pic1")] and "400" in result.checks[0].detail
+    assert blobs["assets/3"] not in sent and [d.input_id for d in result.dropped] == ["pic3"]  # 小圖不送 OCR
+
+    ocr = records(result, manifest, pics)
+    describe = lambda prompt: "一張照片，Yield 92.5%" if "Yield" in prompt else "一張照片"  # 沒有 OCR 的圖：描述不寫數值
+    for name, answer in (("extract_figure_type", ['{"type": "photo"}']), ("extract_figure", describe)):
+        manifest, module, cfg = plugin(name)
+        ctx = make_ctx(blobs, answer)
+        result = module.run(ctx, pics + ocr, [], cfg)
+        assert len(ctx.calls) == 3  # 小圖不分類、不描述
+        assert [d.payload["target"] for d in result.outputs] == ["pic0", "pic1", "pic2"]
+    assert [(c.level, c.code, c.target) for c in result.checks] == [("warning", "figure_without_ocr", "pic1")]  # 描述仍執行
+
+
+@pytest.mark.parametrize("error", [lambda: __import__("urllib.error").error.HTTPError("http://ocr/ocr", 429, "Too Many", {}, None),
+                                   lambda: ConnectionError("down")])
+def test_ocr_other_failures_still_stop_the_unit(error):
+    """4xx 以外（429、連不上）：例外照樣丟出。gateway 把它們轉成 ServiceUnavailable，處理單位之後重試（design 9.3）。"""
+    pics, blobs = three_pictures()
+    manifest, module, cfg = plugin("extract_ocr")
+    with pytest.raises(Exception):
+        module.run(make_ctx(blobs, ocr=lambda image: (_ for _ in ()).throw(error())), pics, [], cfg)
+
+
+def test_ocr_skips_the_page_image_of_a_standalone_image(parsed):
+    """單獨上傳的影像：整張的 page_image 不送 OCR，內容由 picture（或各片）涵蓋。pptx 與 pdf 的 page_image 照常送出。"""
+    recs, blobs = standalone((1080, 6000))
+    manifest, module, cfg = plugin("extract_ocr")
+    sent = []
+    result = module.run(make_ctx(blobs, ocr=lambda image: sent.append(image) or []), feed(manifest, recs), [], cfg)
+    page = next(r for r in recs if kind(r) == "page_image")
+    assert blobs[page["payload"]["asset"]] not in sent and len(sent) == len([r for r in recs if kind(r) == "picture"]) > 1
+    assert [d.input_id for d in result.dropped] == [page["id"]] and not result.checks
+    _, image = page_inputs(parsed)
+    result = module.run(make_ctx(parsed.blobs, ocr=lambda image: OCR_LINES), [image], [], cfg)
+    assert [d.payload["target"] for d in result.outputs] == [image["id"]]
+
+
+@pytest.mark.parametrize("always", [False, True])
+def test_page_skips_a_standalone_image(always):
+    """單獨上傳的影像不做整頁解讀：整張圖已由圖片描述處理。always: true 也一樣。不呼叫 model，留 info page_not_read。"""
+    recs, blobs = standalone((300, 200))
+    manifest, module, cfg = plugin("extract_page")
+    ctx = make_ctx(blobs, ['{"relations": [], "unmatched": ["x"]}'])
+    result = module.run(ctx, feed(manifest, recs), [], cfg | {"always": always})
+    assert not ctx.calls and not result.outputs
+    assert [(c.level, c.code) for c in result.checks] == [("info", "page_not_read")] and "單獨上傳的影像" in result.checks[0].detail
+
+
+def _densified(nodes) -> str:
+    """頁單元與原子事實的輸出（payload、support、check、略過）加上送給 model 的每次呼叫，取 sha256。"""
+    def answer(prompt):
+        listed = re.findall(r"^(n\d+) \[[^\]]+\] (.*)$", prompt, re.M)
+        return json.dumps({"facts": [{"text": t, "refs": [c]} for c, t in listed], "skipped": []}, ensure_ascii=False)
+    out = []
+    for name in ("densify_basic", "densify_facts"):
+        manifest, module, cfg = plugin(name)
+        ctx = make_ctx({}, answer)
+        res = module.run(ctx, feed(manifest, nodes), [], cfg)
+        # derived（第 7 階段，design 7.4）不算：它只加在引用 OCR 或圖片描述的事實上，test_densify_derived_only_on_ocr_and_figure_facts 另外檢查
+        out.append([[d.type, {k: v for k, v in d.payload.items() if k != "derived"}, d.support] for d in res.outputs]
+                   + [[c.level, c.code, c.target, c.detail] for c in res.checks]
+                   + [[d.input_id, d.reason] for d in res.dropped] + ctx.calls)
+    return hashlib.sha256(json.dumps(out, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+# 改動前（core.densify.basic 0.5.0、core.densify.facts 0.2.0，第 5 階段之前）pptx 與 pdf 的頁單元、事實與提示詞
+BEFORE_LAYOUT = {"slide": "13c780d63b3ebb699f0de151fbb70f6f652bc5eeeebcad4c0ff6511ec6397812",
+                 "page": "13c780d63b3ebb699f0de151fbb70f6f652bc5eeeebcad4c0ff6511ec6397812"}
+
+
+def test_densify_of_slides_and_documents_is_unchanged_by_layout(parsed, ocred):
+    """table 加 layout 之後，沒有 layout 的表（pptx、pdf）的頁單元、事實、提示詞與改動前逐字相同（tasks 5.3、5.4）。"""
+    nodes = parsed.nodes + ocred.nodes
+    assert any(kind(n) == "table" for n in nodes)
+    assert {"slide": _densified(nodes), "page": _densified(_as_document(nodes))} == BEFORE_LAYOUT
+
+
+def test_densify_derived_only_on_ocr_and_figure_facts(parsed, ocred):
+    """第 7 階段加的 derived：pptx 的事實中，只有引用 OCR 或圖片描述的帶 derived，提示詞不變（上一個測試的雜湊含提示詞）。"""
+    nodes = parsed.nodes + ocred.nodes
+    by_id = {n["id"]: n for n in nodes}
+    manifest, module, cfg = plugin("densify_facts")
+    def answer(prompt):
+        listed = re.findall(r"^(n\d+) \[[^\]]+\] (.*)$", prompt, re.M)
+        return json.dumps({"facts": [{"text": t, "refs": [c]} for c, t in listed], "skipped": []}, ensure_ascii=False)
+    res = module.run(make_ctx({}, answer), feed(manifest, nodes), [], cfg)
+    from_image = lambda d: any(kind(by_id[s["id"]]) in ("ocr", "figure") or by_id[s["id"]]["payload"].get("origin") == "ocr" for s in d.support)
+    assert any("derived" in d.payload for d in res.outputs)
+    assert all(("derived" in d.payload) == from_image(d) for d in res.outputs)
+
+
+def sheet_records(text: str, name="a.csv", **cfg) -> list[dict]:
+    """core.extract.sheet 讀一份合成的 csv，回傳 records。"""
+    manifest, module, defaults = plugin("extract_sheet")
+    src = {"id": "src", "type": "core/source@1", "version": {"rev": 1}, "payload": {"filename": name}}
+    return records(module.run(make_ctx({"src": text.encode()}), [src], [], defaults | cfg), manifest, [src])
+
+
+def test_basic_unit_carries_layout_sheet_and_range():
+    """清單的表：頁單元的 tables 另帶 layout、sheet 名稱、範圍（tasks 5.3）。值是 cell 的原文，不合併空白，欄內換行保留。"""
+    recs = sheet_records('機台,備註\nEX-07,"需複查\n第二次"\n\nEX-08,  正常  \n')
+    manifest, densify, _ = plugin("densify_basic")
+    (unit,) = densify.run(make_ctx({}), feed(manifest, recs), [], {}).outputs
+    table_id = next(r["id"] for r in recs if kind(r) == "table")
+    assert unit.payload["tables"] == [{"node": table_id, "headers": ["機台", "備註"], "rows": [["EX-07", "需複查\n第二次"], ["", ""], ["EX-08", "  正常  "]],
+                                       "layout": "list", "sheet": "CSV", "range": "A1:B4"}]
+    recs = sheet_records("批號,良率\n" + "".join(f"L{i},0.9\n" for i in range(8)), list_max_rows=5, on_limit="truncate")
+    (unit,) = densify.run(make_ctx({}), feed(manifest, recs), [], {}).outputs
+    assert unit.payload["tables"][0]["total_rows"] == 8 and "〔已截斷：本 sheet 有 8 列，只讀前 5 列〕" in unit.payload["text"]
+
+
+def test_basic_unit_text_of_a_large_list_is_a_preview():
+    """3,000 列的清單：頁單元的可讀文字只留前段（檢索段落有大小上限），tables 帶全部的列給 core.compose.sheets。"""
+    from kmp import sheets
+    recs = sheet_records("批號,機台,良率\n" + "".join(f"L{i:05d},T{i % 5},0.9{i % 10}\n" for i in range(3000)))
+    manifest, densify, _ = plugin("densify_basic")
+    (unit,) = densify.run(make_ctx({}), feed(manifest, recs), [], {}).outputs
+    assert len(unit.payload["text"]) < sheets.PREVIEW + 100 and "資料清單共 3,000 列" in unit.payload["text"]
+    assert "批號: L00000 | 機台: T0 | 良率: 0.90" in unit.payload["text"] and len(unit.payload["tables"][0]["rows"]) == 3000
+
+
+def _facts(recs, **cfg):
+    manifest, module, defaults = plugin("densify_facts")
+    ctx = make_ctx({}, ['{"facts": [], "skipped": []}'])
+    res = module.run(ctx, feed(manifest, recs), [], defaults | cfg)
+    return res, ctx
+
+
+LOTS = "批號,機台,良率,日期,備註\n" + "".join(f"L{i:05d},T{i % 5},{'N/A' if i % 8 == 0 else f'0.9{i % 10}'},2026-01-{i % 28 + 1:02d},ok\n"
+                                            for i in range(3000))
+
+
+def test_facts_of_a_3000_row_list_is_one_description():
+    """3,000 列的清單只產生一筆表說明（origin: program）：min、max、最常見的 3 個值、3 列樣本。不逐列產生事實，不問 model（tasks 5.4）。"""
+    from kmp.reading import unsupported
+    recs = sheet_records(LOTS)
+    res, ctx = _facts(recs)
+    (desc,) = res.outputs
+    text = desc.payload["text"]
+    assert desc.payload["origin"] == "program" and not list(Draft202012Validator(SCHEMAS[desc.type]).iter_errors(desc.payload))
+    assert ctx.calls == [] and [(d.input_id, d.reason) for d in res.dropped] == [(recs[1]["id"], "只有 sheet 名稱，表格已由程式處理")]
+    assert not [c for c in res.checks if c.level != "info"]
+    assert "3,000 列" in text and "最小 0.90，最大 0.99" in text and "最小 2026-01-01，最大 2026-01-28" in text
+    assert "最常見 T0（600 次）、T1（600 次）、T2（600 次）" in text and "非空 2,625" in text
+    assert "第 2 列：批號：L00000；機台：T0；良率：N/A；日期：2026-01-01；備註：ok" in text and "第 4 列：" in text and "第 5 列：" not in text
+    # 表說明的數字：程式算的計數之外，每個值都出自原表，所以引用它的知識能通過核對
+    source = next(r for r in recs if kind(r) == "table")["payload"]["text"]
+    values = re.sub(r"非空 [\d,]+|相異 [\d,]+|（[\d,]+ 次）|第 \d+ 列|前 \d+ 列|[\d,]+ 列|範圍 [A-Z]+\d+:[A-Z]+\d+|rdb 欄名 \w+|表 \w+|sheet「\w+」", "", text)
+    assert unsupported(values, source) == []
+    assert unsupported("良率的最大值是 0.99，共 3000 列", text) == [] and unsupported("良率的最大值是 0.98", text) == ["0.98"]
+
+
+def test_facts_of_a_list_without_samples_or_top_values():
+    """隱私：sample_rows、top_values 設成 0 時，表說明不帶樣本列與最常見的值。"""
+    res, _ = _facts(sheet_records(LOTS), sample_rows=0, top_values=0)
+    (desc,) = res.outputs
+    assert "樣本" not in desc.payload["text"] and "最常見" not in desc.payload["text"] and "L00000" not in desc.payload["text"]
+
+
+def test_facts_of_a_glossary_keep_one_fact_per_row():
+    """術語表：說明欄平均超過 long_text_chars（30 字），每一列產生一筆含術語與說明的事實，位置指到該列（design 5.2）。"""
+    rows = "".join(f"TERM-{i},第 {i} 個術語的說明，描述它在製程中的意義、使用的情境與常見的誤解，長度超過三十個字。\n" for i in range(60))
+    recs = sheet_records("術語,說明\n" + rows)
+    res, ctx = _facts(recs)
+    desc, *rows = res.outputs
+    assert desc.payload["text"].startswith("資料清單：表 ") and len(rows) == 60 and ctx.calls == []
+    assert rows[0].payload["text"] == "CSV：術語：TERM-0；說明：第 0 個術語的說明，描述它在製程中的意義、使用的情境與常見的誤解，長度超過三十個字。"
+    manifest, *_ = plugin("densify_facts")
+    located = records(res, manifest, recs)
+    assert [at(r)["range"] for r in located[1:3]] == ["A2:B2", "A3:B3"] and at(located[1])["anchor"] == "sheet:CSV row:2"
+    assert at(located[1])["label"] == "sheet「CSV」"
+
+
+def test_facts_of_a_truncated_list_say_so():
+    recs = sheet_records("批號,良率\n" + "".join(f"L{i},0.9\n" for i in range(8)), list_max_rows=5, on_limit="truncate")
+    res, ctx = _facts(recs)
+    (desc,) = res.outputs
+    assert "只讀前 5 列，原有 8 列" in desc.payload["text"] and "select 的計數與加總只涵蓋前 5 列" in desc.payload["text"]
+    assert len(ctx.calls) == 1  # 頁上的截斷說明是一般文字，照常交給 model
+
+
+def test_facts_of_a_report_csv_are_rows_as_before():
+    """layout_overrides 改成報表的 csv：照一般的表格逐列產生事實。"""
+    recs = sheet_records("區域,營收\n北,100\n南,200\n小計,300\n", "季報.csv", layout_overrides=[{"file": "季報.csv", "layout": "report"}])
+    res, _ = _facts(recs)
+    assert [d.payload["text"] for d in res.outputs] == ["CSV：區域：北；營收：100", "CSV：區域：南；營收：200", "CSV：區域：小計；營收：300"]
+
+
+def test_embedded_workbook_uses_the_shared_number_formats():
+    """general-pipeline-formats 7.3：pptx 內嵌 workbook 的 cell 以 kmp.tables.display 產生，和 core.extract.sheet 同一套規則。
+    spec：1234.5 配 #,##0 寫成 1,235。百分比、明確的日期（加 ISO 8601）、依地區而變的日期（只寫 ISO 8601）也一樣。"""
+    import datetime as dt
+    from openpyxl import Workbook
+    from pptx.enum.shapes import PROG_ID
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["項目", "值"])
+    for v, f in [(1234.5, "#,##0"), (0.153, "0.0%"), (dt.datetime(2026, 1, 5), "yyyy/m/d"), (dt.datetime(2026, 1, 5), "mm-dd-yy")]:
+        ws.append(["x", v])
+        ws.cell(ws.max_row, 2).number_format = f
+    book = io.BytesIO()
+    wb.save(book)
+    book.seek(0)
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_ole_object(book, PROG_ID.XLSX, Inches(1), Inches(1), Inches(4), Inches(2))
+    deck = io.BytesIO()
+    prs.save(deck)
+    (t,) = [n for n in parse(deck.getvalue()).nodes if kind(n) == "table"]
+    assert [c["text"] for c in t["payload"]["cells"] if c["col"] == 1][1:] == ["1,235", "15.3%", "2026/1/5（2026-01-05）", "2026-01-05"]

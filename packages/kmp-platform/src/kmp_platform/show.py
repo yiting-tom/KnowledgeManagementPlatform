@@ -1,8 +1,9 @@
 """檢視各階段的產物與執行狀況，供校驗與監看。唯讀，直接讀資料管理端的儲存，不經 access layer。
 
   uv run python -m kmp_platform.show                      列出所有資料管理 project 與各階段的筆數
-  uv run python -m kmp_platform.show <project>            每個階段的執行狀況與產物（每筆一行）
+  uv run python -m kmp_platform.show <project>            處理報告（每個來源的狀態），再列每個階段的執行狀況與產物（每筆一行）
   uv run python -m kmp_platform.show <project> -s extract -p 3 --full   只看某階段、某頁，顯示完整內容與 lineage
+                                                         （-p 比對 locator 的 page 整數。txt、md 的 page 是字元位移，行號看 label）
   uv run python -m kmp_platform.show <project> --plugin core.extract.ocr   只看某個 plugin 的產出、狀態與 checks
   uv run python -m kmp_platform.show <project> --html out.html   匯出成單一 HTML 檔：頁面影像疊上各元素的位置，旁邊列出各階段的產物
 """
@@ -11,7 +12,7 @@ import base64
 import json
 from pathlib import Path
 
-from . import control, storage
+from . import control, pipeline, report, storage
 from .config import pg
 from .pipeline import STAGES
 
@@ -26,6 +27,8 @@ def overview() -> None:
 
 def project(name: str, stage: str | None, page: int | None, full: bool, plugin: str | None = None) -> None:
     key = control.data_project(name)["key"]
+    if not (stage or page or plugin):
+        print(report.text(report.build(name)) + ("" if pipeline._plugins else "\n（沒有載入 plugin：不判斷 pending 與 dead，plugin 一律當成非選用）"))
     for st in [stage] if stage else STAGES:
         runs = sorted((r for r in storage.runs(key, st) if plugin in (None, r["plugin"])), key=lambda r: r["at"])
         records = storage.records(key, st, plugin=plugin)
@@ -39,7 +42,8 @@ def project(name: str, stage: str | None, page: int | None, full: bool, plugin: 
             if page and page not in pages:
                 continue
             text = rec["payload"].get("text") or json.dumps(rec["payload"], ensure_ascii=False)
-            head = f"{rec['id']}  {rec['type']}  p{','.join(map(str, pages)) or '-'}  {rec['acl']['classification']}  rev{rec['version']['rev']}  {rec['state']}"
+            labels = [l.get("label") or f"p{l['page']}" for l in rec["lineage"].get("locators", [])]  # 有 label 時顯示 label
+            head = f"{rec['id']}  {rec['type']}  {','.join(dict.fromkeys(labels)) or 'p-'}  {rec['acl']['classification']}  rev{rec['version']['rev']}  {rec['state']}"
             if full:
                 producer = rec["version"]["producer"]
                 print(f"\n-- {head}\n   producer: {producer}\n   support: {[s['id'] for s in rec['lineage']['support']]}\n{text}")
@@ -61,7 +65,8 @@ def export(name: str, out: str) -> None:
     for r in records:
         if r["type"].startswith("core/node.picture") and r["payload"].get("asset") and r["payload"].get("media_type", "").startswith("image/"):
             uri(r["payload"])
-    pages = [{"source": s, "page": n, "image": uri(images[s, n]) if (s, n) in images else None,
+    labels = {(l["source"], l["page"]): l["label"] for r in records for l in r["locators"] if l.get("label")}
+    pages = [{"source": s, "page": n, "label": labels.get((s, n), str(n)), "image": uri(images[s, n]) if (s, n) in images else None,
               "retained": (s, n) in images and images[s, n].get("visibility") == "retained"}
              for s, n in sorted({(l["source"], l["page"]) for r in records for l in r["locators"]})]
     order = [r["id"] for r in storage.records(key, "acquire")]  # 來源版本，依上傳順序
@@ -74,7 +79,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project", nargs="?")
     ap.add_argument("-s", "--stage", choices=STAGES)
-    ap.add_argument("-p", "--page", type=int)
+    ap.add_argument("-p", "--page", type=int, help="locator 的 page 整數。txt、md 的 page 是字元位移，不是行號")
     ap.add_argument("--plugin", help="plugin 名稱，例如 core.extract.ocr")
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--html", metavar="檔案", help="匯出成單一 HTML 檔")

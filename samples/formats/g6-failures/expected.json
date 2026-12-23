@@ -1,0 +1,61 @@
+{
+ "group": 6,
+ "files": {
+  "corrupt.pptx": {
+   "status": "failed",
+   "code": "corrupt_file",
+   "detail": null
+  },
+  "corrupt.xlsx": {
+   "status": "failed",
+   "code": "corrupt_file",
+   "detail": null
+  },
+  "encrypted-user.pdf": {
+   "status": "failed",
+   "code": "encrypted",
+   "detail": "pdf_password"
+  },
+  "encrypted-owner.pdf": {
+   "status": "complete",
+   "code": "pdf_permissions_only",
+   "detail": null
+  },
+  "encrypted.xlsx": {
+   "status": "failed",
+   "code": "encrypted",
+   "detail": "ooxml_password"
+  },
+  "encrypted.ppt": {
+   "status": "failed",
+   "code": "encrypted",
+   "detail": "legacy_password"
+  },
+  "empty.txt": {
+   "status": "failed",
+   "code": "empty_file",
+   "detail": null
+  },
+  "notes.docx": {
+   "status": "rejected_format",
+   "code": "unsupported_format",
+   "detail": null
+  },
+  "wide.csv": {
+   "status": "failed",
+   "code": "too_many_cols",
+   "detail": null
+  },
+  "laughs.svg": {
+   "status": "failed",
+   "code": "xml_dtd",
+   "detail": null
+  },
+  "fake.ppt": {
+   "status": "failed",
+   "code": "format_mismatch",
+   "detail": null
+  }
+ },
+ "note": "沒有 plugin 認領的副檔名（source_unclaimed）不會經過 run.py：build 只上傳已裝的 Extract plugin 宣告的副檔名。這個情況由 tests/test_platform.py 的處理報告測試涵蓋"
+}

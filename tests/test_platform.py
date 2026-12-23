@@ -232,6 +232,38 @@ def test_default_chain_runs_on_the_platform(stores, monkeypatch):
     assert {r["type"] for r in pipeline._inputs(key, pipeline._plugins["core.compose.chunks"][0], f"p_{key}")} == {"core/unit.page@0"}
 
 
+def test_cluster_with_embed_records_the_llm_as_producer_model(stores, monkeypatch):
+    """general-pipeline-formats 第 7 階段：Cluster 用了 ctx.embed，最後一次呼叫仍是 LLM，紀錄的 producer model 是 LLM，不是 embedding model。"""
+    import re
+    pipeline.install_plugin(REPO / "plugins" / "cluster_topics")
+    embedded = []
+
+    def fake(project, model, messages, *, allowed, cache=True, **options):
+        p = messages[0]["content"][0]["text"]
+        if '"assign"' in p:
+            answer = {"assign": [{"unit": u, "topic": "t1"} for u in re.findall(r"^(u\d+) ", p, re.M)]}
+        elif '"pairs"' in p:
+            answer = {"pairs": [{"pair": c, "same": True} for c in re.findall(r"^(p\d+) ", p, re.M)]}
+        else:
+            answer = {"topics": [{"label": "樣本主題", "note": "全部的頁"}, {"label": "樣本的主題", "note": "全部的頁"}]}
+        return json.dumps(answer, ensure_ascii=False), model
+    monkeypatch.setattr(gateway, "call", fake)
+    monkeypatch.setattr(gateway, "embed_model", lambda: "bge-m3")
+    monkeypatch.setattr(gateway, "embed", lambda project, model, texts: embedded.extend(texts) or [[1.0, 0.0] for _ in texts])
+    dp = _project()
+    try:
+        pipeline.set_profile(dp, {"core.cluster.topics": {"unit": "page"}}, by="t")
+        pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner="u")
+        _run_all(dp)
+        key = control.data_project(dp)["key"]
+        [rel] = storage.records(key, "cluster")
+        assert embedded and rel["payload"]["label"] == "樣本主題"  # 兩個提議以 embedding 比對後合併
+        assert rel["version"]["producer"]["model"] == "aird-35b-200k"
+    finally:
+        storage.drop_project(control.data_project(dp)["key"])
+        pg().execute("delete from control.data_projects where name = %s", (dp,))
+
+
 def test_cycle_is_rejected_but_reading_own_type_is_not(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "_plugins", {})
     pipeline.install_plugin(_mini(tmp_path, "t.a", "extract", ["x/b@0"], ["x/a@0"]))
@@ -669,3 +701,116 @@ def test_publish_reads_each_upstream_record_once_and_items_are_unchanged(stores,
     calls.clear()
     artifact.publish_parts(dp, f"{dp}/c", [{"name": "chunks", "type": "retrieval", "composer": "core.compose.chunks"}])
     assert calls and max(calls.values()) == 1
+
+
+# ---- 處理報告（變更 general-pipeline-formats，design 9.2、8.3）----
+
+TXT_EXTRACT = """
+r = inputs[0]
+t = ctx.blob.read(r['id']).decode()
+if 'boom' in t:
+    raise ValueError('boom')
+return StageResult(outputs=[D('core/node.text@0', {'origin': 'native', 'role': 'body', 'text': t}, src(r, page=1))])"""
+TXT_FACTS = ("return StageResult(outputs=[D('core/unit.fact@0', {'origin': 'program', 'text': r['payload']['text'], 'topic': ''}, src(r)) "
+             "for r in inputs])")
+
+
+@pytest.fixture
+def txt_chain(stores, tmp_path, monkeypatch):
+    """extract：t.x（只收 txt，內容有 boom 時失敗）→ t.y（讀 t.x 的輸出）。densify：t.f（每筆文字一個事實）。"""
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    pipeline.install_plugin(_custom(tmp_path, "t.x", "extract", ["core/source@1"], ["core/node.text@0"], TXT_EXTRACT, formats=["txt"]))
+    pipeline.install_plugin(_mini(tmp_path, "t.y", "extract", ["core/node.text@0"], ["x/derived@0"]))
+    pipeline.install_plugin(_custom(tmp_path, "t.f", "densify", ["core/node.text@0"], ["core/unit.fact@0"], TXT_FACTS))
+    return tmp_path
+
+
+def _upload_texts(dp, tmp_path, files: dict[str, str]) -> dict[str, str]:
+    ids = {}
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        ids[name] = pipeline.upload(dp, tmp_path / name, classification="C", owner="u")
+    return ids
+
+
+def test_report_lists_each_source_with_status(txt_chain):
+    """沒有 plugin 認領的來源記 source_unclaimed。Extract 失敗的來源是 failed，列出 dead 的單位。plan() 的回傳值不變。"""
+    from kmp_platform import report
+    dp = _project()
+    ids = _upload_texts(dp, txt_chain, {"a.docx": "沒有 plugin 收 docx", "b.txt": "boom", "c.txt": "EX-07 漏率 1.4 mTorr。"})
+    _drain(dp)
+    before = pipeline.plan(dp)
+    assert before[("t.y", ids["b.txt"])] == "dead"
+    rows = {r["filename"]: r for r in report.build(dp)}
+    assert pipeline.plan(dp) == before
+    assert [rows[n]["status"] for n in ("a.docx", "b.txt", "c.txt")] == ["unclaimed", "failed", "complete"]
+    assert rows["a.docx"]["notes"] == [{"level": "warning", "code": "source_unclaimed", "detail": "沒有 plugin 處理副檔名 docx"}]
+    assert rows["b.txt"]["dead"] == ["t.y"] and rows["b.txt"]["codes"] == {"ValueError": 1} and rows["b.txt"]["errors"] == ["t.x ValueError：boom"]
+    assert (rows["c.txt"]["pages"], rows["c.txt"]["facts"], rows["c.txt"]["checks"]) == (1, 1, {"error": 0, "warning": 0, "info": 0})
+    assert [r["source"] for r in report.build(dp)] == list(ids.values())  # 依上傳的順序
+    text = report.text(report.build(dp))
+    assert "source_unclaimed" in text and "a.docx" in text and "dead：t.y" in text
+
+
+def test_report_marks_near_duplicates_and_keeps_both(txt_chain):
+    """只差一個數字的新舊版本：兩份都處理，報告記 near_duplicate_of 與相似度（design 8.3）。不相干的文件不記。"""
+    from kmp_platform import report
+    base = ("腔體漏率週報。EX-05 漏率 1.4 mTorr/10 min，EX-06 漏率 2.9 mTorr/10 min，規格 3.0。"
+            "EX-05 O-ring 已使用 3 個月，EX-06 已使用 4.5 個月。建議 EX-06 於 W42 更換。")
+    dp = _project()
+    ids = _upload_texts(dp, txt_chain, {"v1.txt": base, "v2.txt": base.replace("2.9 mTorr", "3.4 mTorr"), "other.txt": "蝕刻速率月報。ET-02 均勻度 3.1%。"})
+    _drain(dp)
+    rows = {r["filename"]: r for r in report.build(dp)}
+    assert {rows[n]["status"] for n in rows} == {"complete"} and rows["v1.txt"]["facts"] == rows["v2.txt"]["facts"] == 1
+    (note,) = rows["v2.txt"]["notes"]
+    assert (note["level"], note["code"]) == ("info", "near_duplicate_of") and ids["v1.txt"] in note["detail"] and "v1.txt" in note["detail"]
+    assert 0.7 <= float(note["detail"].rsplit(" ", 1)[1]) < 1
+    assert rows["v1.txt"]["notes"] == rows["other.txt"]["notes"] == []
+
+
+def test_report_part_is_published_and_read_through_mcp(txt_chain):
+    """composer 是 core.platform.report 的部件：發佈時由處理報告產生兩個檔，MCP 讀得到（design 9.4）。
+    報告列出全部來源，classification 是來源中最高的一級，不含檔案內容與例外訊息的原文。"""
+    from kmp_platform import mcp_server
+    dp = _project()
+    ids = _upload_texts(dp, txt_chain, {"a.docx": "沒有 plugin 收 docx", "b.txt": "boom"})
+    (txt_chain / "c.txt").write_text("EX-07 漏率 1.4 mTorr。", encoding="utf-8")
+    ids["c.txt"] = pipeline.upload(dp, txt_chain / "c.txt", classification="B", owner="u")
+    _drain(dp)
+    name = f"{dp}/report"
+    try:
+        version = artifact.publish_parts(dp, name, [{"name": "report", "type": "files", "composer": "core.platform.report"}])
+        assert mcp_server.discover(text=name)["entries"] == [
+            {"artifact": name, "version": version, "source_project": dp, "parts": [{"name": "report", "type": "files"}]}]
+        assert mcp_server.describe(name)["items"][0]["content"]["parts"] == [{"name": "report", "type": "files", "files": 2}]
+        listed = mcp_server.list_(name, part="report")["items"]
+        assert [i["content"]["path"] for i in listed] == ["processing-report.json", "processing-report.md"]
+        md = mcp_server.read(name, "processing-report.md", part="report")["items"][0]
+        js = mcp_server.read(name, "processing-report.json", part="report")["items"][0]
+        for got in (md, js):
+            assert got["classification"] == "B" and got["review"] == "auto-passed"
+            assert sorted(loc["source"] for loc in got["locators"]) == sorted(ids.values())
+            assert "boom" not in got["content"]["text"] and "EX-07" not in got["content"]["text"]  # 沒有例外訊息與檔案內容的原文
+        assert all(n in md["content"]["text"] for n in ("a.docx", "b.txt", "c.txt", "source_unclaimed", "t.x ValueError", "dead：t.y"))
+        rows = json.loads(js["content"]["text"])
+        assert [(r["filename"], r["status"]) for r in rows] == [("a.docx", "unclaimed"), ("b.txt", "failed"), ("c.txt", "complete")]
+        assert rows[1]["errors"] == ["t.x ValueError"] and rows[1]["codes"] == {"ValueError": 1}
+    finally:
+        artifact.drop(name)
+        storage.drop_project(control.data_project(dp)["key"])
+        pg().execute("delete from control.data_projects where name = %s", (dp,))
+
+
+def test_show_prints_the_report(txt_chain, capsys, monkeypatch):
+    """show 的 project 檢視先印處理報告。單獨執行 show 時沒有載入 plugin，報告註明不判斷 pending 與 dead。"""
+    from kmp_platform import show
+    dp = _project()
+    _upload_texts(dp, txt_chain, {"a.docx": "沒有 plugin 收 docx", "c.txt": "EX-07 漏率 1.4 mTorr。"})
+    _drain(dp)
+    show.project(dp, None, None, False)
+    out = capsys.readouterr().out
+    assert "處理報告" in out and "source_unclaimed" in out and "[complete] c.txt" in out
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    show.project(dp, None, None, False)
+    out = capsys.readouterr().out
+    assert "source_unclaimed" in out and "沒有載入 plugin" in out

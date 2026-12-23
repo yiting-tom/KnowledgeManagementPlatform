@@ -6,17 +6,18 @@ import copy
 import io
 import json
 import re
-import shutil
 
 import pytest
 from PIL import Image
+
+from kmp import office
 
 from .acceptance.helpers import SAMPLES
 from .conformance.extract import unmet, violations
 from .test_plugins import at, feed, kind, make_ctx, parse, plugin, records
 
 EXPECTED = json.loads((SAMPLES / "sample-03.expected.json").read_text(encoding="utf-8"))
-RENDER = bool(shutil.which("soffice"))
+RENDER = bool(office.find())  # KMP_NO_TOOLS=1 時當作沒有 LibreOffice
 needs_render = pytest.mark.skipif(not RENDER, reason="需要 LibreOffice")
 SEGMENTS = {"量測的結果": ("circle", "偏高"), "本週的重點": ("underline", "良率回升"), "處理的方式": ("frame", "清洗"), "風險的等級": ("highlight", "高度注意")}
 
@@ -118,7 +119,10 @@ def test_sample_03_table_chart_and_pictures(trap):
     assert pics["shape:10"]["payload"]["alt"] == "替代文字 ALT-18"
     assert at(pics["shape:6"])["region"][2] == 1.0       # 範圍框裁到畫布
     vector = next(n for n in trap.nodes if kind(n) == "picture" and at(n)["page"] == 6 and at(n)["anchor"] == "shape:4")
-    assert vector["payload"]["media_type"] == "image/png" and image(vector).width > 0  # EMF 已轉成可讀的格式
+    if RENDER:
+        assert vector["payload"]["media_type"] == "image/png" and image(vector).width > 0  # EMF 已轉成可讀的格式
+    else:  # 沒有 LibreOffice：EMF 保留原格式，留 unsupported_image
+        assert vector["payload"]["media_type"] == "image/x-emf"
 
 
 def test_sample_03_embedded_workbook_and_big_table(trap):

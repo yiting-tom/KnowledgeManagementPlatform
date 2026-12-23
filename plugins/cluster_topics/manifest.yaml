@@ -1,5 +1,5 @@
 name: core.cluster.topics
-version: 0.1.0
+version: 0.2.0
 stage: cluster
 # 兩種單元都認領，由設定 unit 選一種分群；另一種不用（Cluster 不必交代未用的輸入，A1 3.2）
 input_types: ["core/unit.fact@0", "core/unit.page@0"]
@@ -18,6 +18,12 @@ config_schema:
     max_tokens: {type: integer, minimum: 1}
     batch_chars: {type: integer, minimum: 100}     # 一批單元（或主題提議）的文字上限
     prompt_chars: {type: integer, minimum: 1000}   # 一次呼叫整個提示的上限；超過時不送出
+    propose_per_source: {type: integer, minimum: 1}         # 擬主題時每個來源最多取幾筆，依頁平均抽
+    merge_similarity: {type: number, minimum: 0, maximum: 1}         # embedding cosine 的門檻（有 ctx.embed 時）
+    merge_similarity_ngram: {type: number, minimum: 0, maximum: 1}   # 字元 2-gram Jaccard 的門檻（沒有 ctx.embed 時）
+    merge_rounds: {type: integer, minimum: 0}               # 合併最多幾輪。0：不合併
+    assign_candidates: {type: integer, minimum: 1}          # 兩層歸類時每個單元的候選主題數
+    reorg_single_source_ratio: {type: number, minimum: 0, maximum: 1}   # 超過時舊主題之間也合併
     propose: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
     merge: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
     assign: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}

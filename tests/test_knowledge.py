@@ -5,10 +5,12 @@
 """
 import re
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from kmp import okf
 from kmp.types import SCHEMAS
+from samples.pipeline import score as scoring
 from samples.pipeline.score import bcubed, from_relations, stability
 
 from .test_plugins import make_ctx, plugin, records
@@ -46,6 +48,10 @@ def standin(prompt: str) -> str:
     if '"assign"' in prompt:
         codes = {label.replace(" ", ""): c for c, label in re.findall(r"^(t\d+) (.+?)：", prompt, re.M)}
         return json_dump({"assign": [{"unit": u, "topic": codes.get(KEYWORDS[kw(t)][0].replace(" ", "")) if kw(t) else None} for u, t in units]})
+    if '"pairs"' in prompt:  # 合併：兩個主題含同一個關鍵字時是同一件事
+        pairs = re.findall(r"^(p\d+) (.*)$", prompt, re.M)
+        return json_dump({"pairs": [{"pair": c, "same": any(k in t.split("／")[0] and k in t.split("／")[-1] for k in KEYWORDS)}
+                                    for c, t in pairs]})
     if '"topics"' in prompt:
         found = {KEYWORDS[k] for k in KEYWORDS if k in prompt.split("現有主題", 1)[-1]}
         return json_dump({"topics": [{"label": l, "note": n} for l, n in sorted(found)]})
@@ -67,9 +73,11 @@ def json_dump(x):
     return json.dumps(x, ensure_ascii=False)
 
 
-def cluster(units, prev=(), answers=standin, **cfg):
+def cluster(units, prev=(), answers=standin, embed=None, **cfg):
     manifest, module, defaults = plugin("cluster_topics")
     ctx = make_ctx({}, answers)
+    if embed:
+        ctx.embed = embed
     res = module.run(ctx, units, list(prev), defaults | cfg)
     return res, records(res, manifest, units), ctx
 
@@ -168,7 +176,8 @@ def test_cluster_batches_propose_and_merge_and_stays_within_prompt_limit():
     res, rels, ctx = cluster(units, batch_chars=300, prompt_chars=4000)
     steps = [("propose" if "現有主題" in c["prompt"] and "主題提議" not in c["prompt"] else "merge" if "主題提議" in c["prompt"] else "assign")
              for c in ctx.calls]
-    assert steps.count("propose") > 1 and steps.count("assign") > 1 and steps.count("merge") >= 1  # 擬主題、合併、歸類都分批
+    assert steps.count("propose") > 1 and steps.count("assign") > 1  # 擬主題、歸類都分批
+    assert steps.count("merge") == 0  # 各批的提議同名：以名稱併成一個，沒有相似的配對，不問 model（design 8.1）
     assert max(len(c["prompt"]) for c in ctx.calls) <= 4000
     assert len(rels) == 1 and len(rels[0]["payload"]["members"]) == 40
 
@@ -246,6 +255,17 @@ def test_synthesize_conflict_needs_two_sources():
     c = next(i for i in ins if i["payload"]["kind"] == "conflict")
     assert {s["id"] for s in c["lineage"]["support"]} == {"v_a/u-1f", "v_b/u-1f"} and "8" in c["payload"]["note"]
     assert any("出處" in c.detail for c in res.checks if c.code == "insight_rejected")
+
+
+@pytest.mark.parametrize("statement, passes", [("Lot 12 有 34 片已出貨。", True), ("Lot 1234 片已出貨。", False)])
+def test_synthesize_basis_keeps_seam_between_cited_facts(statement, passes):
+    """核對的依據是引用的事實（design 8.2：主題名稱不再是依據）。兩筆之間有分隔，「…Lot 12」接「34 片…」不會變成 1234。"""
+    units = [fact("v_a", 1, "已檢驗的是 Lot 12"), fact("v_a", 2, "34 片已出貨。")]
+    rel = {"id": "rel", "type": "core/relation@1", "version": {"rev": 1}, "lineage": {"support": [], "locators": []},
+           "payload": {"origin": "model", "kind": "related", "label": "出貨", "note": "", "members": [u["id"] for u in units]}}
+    answer = json_dump({"insights": [{"kind": "point", "statement": statement, "refs": ["f1", "f2"]}], "dropped": []})
+    res, ins, _ = synth(units + [rel], answers=lambda prompt: answer)
+    assert [i["payload"]["statement"] for i in ins] == ([statement] if passes else [])
 
 
 def big_group(n, at=lambda i: "2026-12-18T10:00:00+08:00"):
@@ -335,3 +355,405 @@ def test_evidence_stays_when_synthesize_fails():
 def test_chunks_do_not_take_knowledge():
     manifest, module, _ = plugin("compose_chunks")
     assert manifest["input_types"] == ["core/unit.*@0"]
+
+
+# ---- 出處的頁標示依 locator 的 kind（general-pipeline-formats design 6）----
+
+def located(kind_):
+    """CORPUS 的單元，locator 帶 kind。document 的 page 是字元位移（只用來排序），顯示用 label「第 N 行起」。"""
+    units = [fact(*c) for c in CORPUS]
+    for u in units:
+        loc = u["lineage"]["locators"][0]
+        if kind_ == "document":
+            loc |= {"page": loc["page"] * 1000 + 1, "label": f"第 {loc['page'] + 100} 行起"}
+        if kind_:
+            loc["kind"] = kind_
+    return units
+
+
+@pytest.mark.parametrize("kind_, shown, footnote", [
+    ("document", "第 101 行起", "v_a，第 101 行起"),
+    (None, "第 1 頁", "v_a，page 1"),      # 舊紀錄沒有 kind：顯示不變
+    ("page", "第 1 頁", "v_a，page 1"),    # pdf：顯示不變
+    ("slide", "第 1 頁", "v_a，slide 1"),  # pptx：顯示不變
+])
+def test_source_place_follows_locator_kind(kind_, shown, footnote):
+    """txt 與 md 顯示 locator 的 label（「第 N 行起」），不顯示 page。pptx 與 pdf 沒有 label，顯示不變。"""
+    units = located(kind_)
+    _, rels = grouped(units)
+    _, ins, ctx = synth(units + rels)
+    prompt = next(c["prompt"] for c in ctx.calls if "腔體漏率" in c["prompt"])
+    assert f"〔文件 A {shown}〕 EX-07 的腔體漏率在 11/20" in prompt
+    _, parts = compose(units + rels + ins)
+    _, files = okf_bundle(parts)
+    page = files["topics/topic/腔體漏率.md"]
+    assert f"## v_a，{shown}" in page and f": {footnote}" in page
+    assert ("第 1001" not in page) if kind_ == "document" else ("行起" not in page)  # 字元位移不出現在顯示（註腳的標籤 id 仍用 page）
+
+
+
+# ---- general-pipeline-formats 第 7 階段：Cluster（design 8.1）----
+
+def uf(source, page, n, text, **kw):
+    """id 帶序號的單元：同一頁可以有多筆。"""
+    u = fact(source, page, text, **kw)
+    u["id"] = f"{source}/u-{page}-{n}"
+    return u
+
+
+def old_group(label, members, note="", rid=None):
+    return {"id": rid or f"rel-{label}", "type": "core/relation@1", "version": {"rev": 1}, "lineage": {"support": [], "locators": []},
+            "payload": {"origin": "model", "kind": "related", "label": label, "note": note, "members": [m["id"] for m in members]}}
+
+
+def step(prompt: str) -> str:
+    return ("assign" if '"assign"' in prompt else "merge" if '"pairs"' in prompt else "propose" if '"topics"' in prompt else "other")
+
+
+def scripted(topics, same=lambda a, b: True):
+    """假 model：擬主題回覆固定的 topics；合併依 same(甲, 乙)；歸類選名稱出現在單元文字裡、最長的主題。"""
+    def answer(prompt):
+        if step(prompt) == "propose":
+            return json_dump({"topics": [{"label": l, "note": n} for l, n in topics]})
+        if step(prompt) == "merge":
+            pairs = re.findall(r"^(p\d+) (.+?)：.*?／ (.+?)：", prompt, re.M)
+            return json_dump({"pairs": [{"pair": c, "same": same(a, b)} for c, a, b in pairs]})
+        codes = re.findall(r"^(t\d+) (.+?)：", prompt, re.M)
+        units = re.findall(r"^(u\d+) (.*)$", prompt, re.M)
+        pick = lambda t: max((c for c, l in codes if l in t), key=lambda c: len(dict(codes)[c]), default=None)
+        return json_dump({"assign": [{"unit": u, "topic": pick(t)} for u, t in units]})
+    return answer
+
+
+def mixed():
+    """研究 batches.py 的組成：一份 3,000 筆事實的大表（30 頁）、20 份簡報各 30 筆、5 張影像各 3 筆。"""
+    big = [uf("big", 1 + i // 100, i, f"大表 第{i}列 量測紀錄 值為 {i}。") for i in range(3000)]
+    decks = [uf(f"deck{d:02d}", 1 + i // 3, i, f"簡報{d:02d} 第{i}點 量測紀錄。") for d in range(20) for i in range(30)]
+    images = [uf(f"img{d}", 1, i, f"影像{d} 第{i}點 量測紀錄。") for d in range(5) for i in range(3)]
+    return big + decks + images
+
+
+def test_propose_takes_at_most_n_facts_per_source():
+    """7.1：擬主題時每個來源最多取 propose_per_source 筆。大表佔擬主題批次的比例不超過 25%，取樣涵蓋大表的頭尾。歸類仍處理全部事實。"""
+    units = mixed()
+    res, rels, ctx = cluster(units, answers=scripted([("量測紀錄", "全部")]))
+    assert plugin("cluster_topics")[2]["propose_per_source"] == 200
+    proposed = [line for c in ctx.calls if step(c["prompt"]) == "propose" for line in re.findall(r"^u\d+ (.*)$", c["prompt"], re.M)]
+    big = [int(re.search(r"第(\d+)列", line)[1]) for line in proposed if line.startswith("大表")]
+    assert len(proposed) == 200 + 600 + 15 and len(big) == 200 and len(big) / len(proposed) <= 0.25
+    assert min(big) < 100 and max(big) >= 2900 and len({b // 100 for b in big}) == 30  # 30 頁都有取到，不只取開頭
+    assigned = sum(len(re.findall(r"^u\d+ ", c["prompt"], re.M)) for c in ctx.calls if step(c["prompt"]) == "assign")
+    assert assigned == len(units) and sum(len(r["payload"]["members"]) for r in rels) == len(units)
+    share = next(c.detail for c in res.checks if c.code == "propose_share")
+    assert "big 0.245" in share, share
+    _, _, again = cluster(units, answers=scripted([("量測紀錄", "全部")]))
+    assert [c["prompt"] for c in again.calls] == [c["prompt"] for c in ctx.calls]  # 確定性的取樣：同樣的輸入，同樣的提示
+
+
+def test_propose_samples_evenly_over_pages():
+    """一個來源 10 頁、每頁 50 筆，上限 20：每頁 2 筆，而且不是每頁的前 2 筆。"""
+    units = [uf("doc", p, i, f"文件 第{p}頁 第{i}筆 量測紀錄。") for p in range(1, 11) for i in range(50)]
+    _, _, ctx = cluster(units, answers=scripted([("量測紀錄", "全部")]), propose_per_source=20)
+    picked = [tuple(map(int, m)) for c in ctx.calls if step(c["prompt"]) == "propose"
+              for m in re.findall(r"^u\d+ 文件 第(\d+)頁 第(\d+)筆", c["prompt"], re.M)]
+    assert len(picked) == 20 and {p for p, _ in picked} == set(range(1, 11)) and all(sum(q == p for q, _ in picked) == 2 for p in range(1, 11))
+    assert {i for _, i in picked} != {0, 1}
+
+
+LEAK = [("腔體漏率", "腔體漏率的量測"), ("腔體漏率量測", "腔體漏率的量測與異常"), ("O-ring 更換", "O-ring 的更換")]
+LEAK_UNITS = [uf("v_a", 1, 0, "EX-07 的腔體漏率為 5。"), uf("v_a", 1, 1, "EX-08 的腔體漏率量測為 3。"),
+              uf("v_b", 1, 0, "O-ring 更換週期 90 天。"), uf("v_b", 1, 1, "O-ring 更換了 3 個。")]
+
+
+def keyword_embed(calls=None):
+    """假的 embedding：含「漏率」的文字是 (1, 0)，含「O-ring」的是 (0, 1)，其他是 (0.6, 0.8)。"""
+    def embed(texts):
+        if calls is not None:
+            calls.append(list(texts))
+        return [[1.0, 0.0] if "漏率" in t else [0.0, 1.0] if "O-ring" in t else [0.6, 0.8] for t in texts]
+    return embed
+
+
+@pytest.mark.parametrize("with_embed", [False, True])
+def test_merge_runs_with_one_batch_and_only_asks_similar_pairs(with_embed):
+    """7.2：只有一批時也合併。相似的配對才送 LLM 判斷：model 說要合併時也不會把不相干的主題併在一起。ctx.embed 有與沒有各一次。"""
+    seen = []
+    res, rels, ctx = cluster(LEAK_UNITS, answers=scripted(LEAK), embed=keyword_embed(seen) if with_embed else None)
+    merges = [c["prompt"] for c in ctx.calls if step(c["prompt"]) == "merge"]
+    assert len(merges) == 1 and "腔體漏率量測" in merges[0] and "O-ring" not in merges[0]
+    assert {r["payload"]["label"]: len(r["payload"]["members"]) for r in rels} == {"腔體漏率": 2, "O-ring 更換": 2}
+    assert bool(seen) == with_embed
+    assert ctx.calls[-1]["model"] == plugin("cluster_topics")[2]["model"] and step(ctx.calls[-1]["prompt"]) == "assign"  # 最後一次呼叫是 LLM
+
+
+def test_merge_joins_a_new_topic_into_an_old_one_with_one_batch():
+    """只有一批時，新提議也和沿用的舊主題比對：同義的提議併進舊主題，舊主題的名稱不變。"""
+    first = LEAK_UNITS[:1] + [uf("v_b", 2, 0, "EX-09 的腔體漏率為 4。")]
+    prev = [old_group("腔體漏率", first, "腔體漏率的量測")]
+    new = uf("v_c", 1, 0, "EX-10 的腔體漏率量測為 6。")
+    res, rels, ctx = cluster(first + [new], prev=prev, answers=scripted(LEAK[1:2]))
+    assert [(r["payload"]["label"], len(r["payload"]["members"])) for r in rels] == [("腔體漏率", 3)]
+
+
+def test_merge_stops_at_the_round_limit():
+    """model 每一輪都說要合併：程式在 merge_rounds 停下並記 warning。不相似的主題從沒有送去判斷。"""
+    family = [(f"腔體漏率第{i:02d}組", "腔體漏率的量測") for i in range(16)]
+    units = [uf("v_a", 1, i, f"{l} 的紀錄 {i}。") for i, (l, _) in enumerate(family)] + LEAK_UNITS[2:]
+    res, rels, ctx = cluster(units, answers=scripted(family + LEAK[2:]), merge_rounds=3)
+    merges = [c["prompt"] for c in ctx.calls if step(c["prompt"]) == "merge"]
+    assert len(merges) == 3 and [len(re.findall(r"^p\d+ ", m, re.M)) for m in merges] == [8, 4, 2]
+    assert not any("O-ring" in m for m in merges)
+    assert any(c.code == "merge_rounds_reached" for c in res.checks)
+    last = next(c["prompt"] for c in reversed(ctx.calls) if step(c["prompt"]) == "assign")
+    assert len(re.findall(r"^t\d+ ", last, re.M)) == 3  # 漏率的兩個主題與 O-ring
+
+
+def test_merge_survives_embedding_failure():
+    """embedding 服務中途失敗：記 warning embed_failed，改用字元 2-gram，plugin 完成。"""
+    def broken(texts):
+        raise OSError("embedding 服務斷線")
+    res, rels, _ = cluster(LEAK_UNITS, answers=scripted(LEAK), embed=broken)
+    assert any(c.code == "embed_failed" for c in res.checks)
+    assert {r["payload"]["label"] for r in rels} == {"腔體漏率", "O-ring 更換"}
+
+
+def many_topics(n=800, new=40):
+    """規模組：n 個沿用的主題（每個兩個來源各一筆），new 筆新事實。說明很長：整份主題清單超過 prompt_chars。"""
+    units, prev = [], []
+    for i in range(n):
+        pair = [uf(f"s{i % 7}", 1, i, f"主題{i:03d} 的事實甲。"), uf(f"s{(i + 1) % 7}", 2, i, f"主題{i:03d} 的事實乙。")]
+        units += pair
+        prev.append(old_group(f"主題{i:03d}", pair, "說明" * 20, rid=f"rel-{i}"))
+    fresh = [uf("new", 1, i, f"主題{i * 37 % n:03d} 的新事實 {i}。") for i in range(new)]
+    return units + fresh, prev, fresh
+
+
+def angle_embed(n=800):
+    """假的 embedding：「主題NNN」放在單位圓上第 NNN 等分的位置。同一個主題的 cosine 是 1。"""
+    import math
+    def embed(texts):
+        out = []
+        for t in texts:
+            k = int(m[1]) if (m := re.search(r"主題(\d+)", t)) else 0
+            out.append([math.cos(2 * math.pi * k / n), math.sin(2 * math.pi * k / n)])
+        return out
+    return embed
+
+
+def test_assign_picks_candidates_first_when_topics_are_too_many():
+    """7.3：800 個主題，整份清單超過 prompt_chars。有 ctx.embed 時先挑候選：每次提示都不超過上限，沒有被略過的批，新事實都歸到對的主題。"""
+    units, prev, fresh = many_topics()
+    res, rels, ctx = cluster(units, prev=prev, answers=scripted([]), embed=angle_embed())
+    limit = plugin("cluster_topics")[2]["prompt_chars"]
+    assert not [c for c in res.checks if c.code == "prompt_too_long"]
+    assert max(len(c["prompt"]) for c in ctx.calls) <= limit
+    where = {m: r["payload"]["label"] for r in rels for m in r["payload"]["members"]}
+    assert all(where.get(u["id"]) == re.search(r"主題\d+", u["payload"]["text"])[0] for u in fresh)
+    assert step(ctx.calls[-1]["prompt"]) == "assign"
+
+
+def test_assign_without_embed_keeps_the_old_behavior():
+    """沒有 ctx.embed：整份清單，超過上限時記 prompt_too_long，plugin 仍完成。"""
+    units, prev, fresh = many_topics()
+    res, rels, ctx = cluster(units, prev=prev, answers=scripted([]))
+    assert any(c.code == "prompt_too_long" for c in res.checks) and max((len(c["prompt"]) for c in ctx.calls), default=0) <= 40000
+    assert not {u["id"] for u in fresh} & {m for r in rels for m in r["payload"]["members"]}
+
+
+def test_reorganize_old_topics_when_most_topics_have_one_source():
+    """7.4：單一來源主題的比例超過門檻時，舊主題之間也比對並合併，留 info topics_reorganized。三個分布指標都有 info。"""
+    a = [uf("v_a", 1, i, f"EX-0{i} 的腔體漏率紀錄。") for i in range(2)]
+    b = [uf("v_b", 1, i, f"EX-1{i} 的腔體漏率紀錄。") for i in range(2)]
+    o = [uf("v_a", 2, 0, "O-ring 更換週期。"), uf("v_b", 2, 0, "O-ring 更換數量。")]
+    prev = [old_group("腔體漏率A", a, "腔體漏率的量測"), old_group("腔體漏率B", b, "腔體漏率的量測"), old_group("O-ring 更換", o, "O-ring 的更換")]
+    new = [uf("v_c", 1, 0, "O-ring 更換的新紀錄。")]
+    res, rels, ctx = cluster(a + b + o + new, prev=prev, answers=scripted([]))
+    assert {r["payload"]["label"]: len(r["payload"]["members"]) for r in rels} == {"腔體漏率A": 4, "O-ring 更換": 3}
+    assert any(c.code == "topics_reorganized" and "腔體漏率B" in c.detail for c in res.checks)
+    assert {"topic_sources", "single_source_topics", "propose_share"} <= {c.code for c in res.checks if c.level == "info"}
+    _, rels2, ctx2 = cluster(a + b + o + new, prev=prev, answers=scripted([]), reorg_single_source_ratio=0.9)  # 2/3 沒有超過門檻
+    assert {r["payload"]["label"] for r in rels2} == {"腔體漏率A", "腔體漏率B", "O-ring 更換"}
+    assert not [c for c in ctx2.calls if step(c["prompt"]) == "merge"]
+
+
+@pytest.mark.parametrize("units", [[], [uf("v_a", 1, 0, "只有一筆。")], [uf("v_a", 1, i, "相同的事實。") for i in range(3)]])
+def test_cluster_edge_cases(units):
+    """沒有事實、只有一筆事實、所有事實都相同：不出錯，群至少兩個成員。"""
+    res, rels, _ = cluster(units, answers=scripted([("相同", "相同的事實")]))
+    assert all(len(r["payload"]["members"]) >= 2 for r in rels) and len(rels) == (1 if len(units) == 3 else 0)
+
+
+# ---- general-pipeline-formats 第 7 階段：Synthesize（design 7.4、8.2）----
+
+def says(*statements, kind="point"):
+    """假 model：每一批回覆同樣的陳述，引用第一筆事實；其餘事實列入 dropped。"""
+    def answer(prompt):
+        facts = re.findall(r"^(f\d+) ", prompt, re.M)
+        return json_dump({"insights": [{"kind": kind, "statement": s, "refs": facts[:1]} for s in statements],
+                          "dropped": [{"ref": f, "reason": "略過"} for f in facts[1:]]})
+    return answer
+
+
+@pytest.mark.parametrize("label, page, statement, passes", [
+    ("腔體漏率", 7, "漏率為 7。", False),                          # 研究 2.26 實驗二：「第 7 頁」不是依據
+    ("2025 年第 4 季", 3, "2025 年第 4 季的腔體漏率超出上限。", False),  # 主題名稱不是依據
+    ("腔體漏率", 7, "第 7 頁的腔體漏率超出上限。", True),             # 陳述引用它所引用事實的頁：去掉出處後再核對
+    ("腔體漏率", 7, "第 8 頁的腔體漏率超出上限。", False),            # 不是引用事實的頁
+    ("腔體漏率", 7, "腔體漏率超出上限。", True),
+])
+def test_synthesize_basis_is_only_the_cited_facts(label, page, statement, passes):
+    """7.5：核對的依據只有引用的事實的文字，不含主題名稱與出處字串（design 8.2）。"""
+    units = [fact("v_a", page, "腔體漏率超出上限。")]
+    res, ins, _ = synth(units + [old_group(label, units)], answers=says(statement))
+    assert [i["payload"]["statement"] for i in ins] == ([statement] if passes else [])
+
+
+@pytest.mark.parametrize("statement, passes", [("1月良率為45%。", False), ("1月良率約45%。", True), ("1月良率≈45%。", True)])
+def test_synthesize_keeps_the_estimate_mark(statement, passes):
+    """估讀值的規則（design 7.4 第 1 點）也用在 Synthesize：事實寫「≈45%」，知識不能寫成確定的 45%。"""
+    units = [fact("v_a", 1, "圖表：1月良率≈45%。")]
+    res, ins, _ = synth(units + [old_group("良率", units)], answers=says(statement))
+    assert [i["payload"]["statement"] for i in ins] == ([statement] if passes else [])
+
+
+def pair_answer(statement="EX-07 的腔體漏率說法不同。", conflict=True, seen=None):
+    """假 model：每批照 standin；逐對判斷時回覆 conflict。"""
+    def answer(prompt):
+        if '"conflict":' in prompt:
+            if seen is not None:
+                seen.append(prompt)
+            lines = re.findall(r"^(f\d+) 〔([^〕]*)〕 (.*)$", prompt, re.M)
+            note = "；".join(f"{w}寫 {t.split('為 ')[-1]}" for _, w, t in lines)
+            return json_dump({"conflict": conflict, "statement": statement, "note": note})
+        return standin(prompt)
+    return answer
+
+
+def cross_batch():
+    """EX-07 的漏率在簡報寫 5、在報表寫 8。中間有 12 筆同一台機台、同一個來源的巡檢紀錄，batch_chars 小，兩筆落在不同批。"""
+    a = fact("deck", 1, "EX-07 的腔體漏率為 5 mTorr/min。")
+    logs = [uf("log", 1, i, f"EX-07 巡檢第 {i} 次：外觀正常，無異音。") for i in range(12)]
+    b = fact("report", 9, "EX-07 的腔體漏率為 8 mTorr/min。")
+    return [a, *logs, b], a, b
+
+
+def test_synthesize_finds_a_conflict_across_batches():
+    """7.6：同一個代號、遮住數字後文字相近、數值不同、來源不同的兩筆事實落在不同批時，送 LLM 逐對判斷，衝突出現在知識。"""
+    units, a, b = cross_batch()
+    seen = []
+    res, ins, ctx = synth(units + [old_group("腔體漏率", units)], answers=pair_answer(seen=seen), batch_chars=300)
+    batches = [c["prompt"] for c in ctx.calls if '"insights"' in c["prompt"]]
+    assert len(batches) > 1 and not any("5 mTorr" in p and "8 mTorr" in p for p in batches)  # 不在同一批
+    assert len(seen) == 1 and "5 mTorr" in seen[0] and "8 mTorr" in seen[0] and "巡檢" not in seen[0]
+    [c] = [i for i in ins if i["payload"]["kind"] == "conflict"]
+    assert {s["id"] for s in c["lineage"]["support"]} == {a["id"], b["id"]} and "5" in c["payload"]["note"] and "8" in c["payload"]["note"]
+    _, _, again = synth(units + [old_group("腔體漏率", units)], answers=pair_answer(), batch_chars=300)
+    assert [x["prompt"] for x in again.calls] == [x["prompt"] for x in ctx.calls]  # 確定性
+
+
+def test_synthesize_pair_judged_not_a_conflict_adds_nothing():
+    units, _, _ = cross_batch()
+    res, ins, _ = synth(units + [old_group("腔體漏率", units)], answers=pair_answer(conflict=False), batch_chars=300)
+    assert not [i for i in ins if i["payload"]["kind"] == "conflict"]
+
+
+def test_synthesize_conflict_pairs_are_capped():
+    """候選配對超過 conflict_pairs_max 時只送前面的，留 info conflict_pairs_truncated。"""
+    units, a, b = cross_batch()
+    units += [fact("memo", 2, "EX-07 的腔體漏率為 6 mTorr/min。"), fact("mail", 4, "EX-07 的腔體漏率為 7 mTorr/min。")]
+    seen = []
+    res, _, _ = synth(units + [old_group("腔體漏率", units)], answers=pair_answer(seen=seen), batch_chars=300, conflict_pairs_max=2)
+    assert len(seen) == 2 and any(c.code == "conflict_pairs_truncated" for c in res.checks)
+
+
+def test_synthesize_sorts_by_code_only_when_a_group_needs_several_batches():
+    """依代號排序後切批：同一台機台的事實落在同一批。只有一批時順序不變（提示和改動前相同，命中快取）。"""
+    units = [uf(f"v_{i % 3}", 1, i, f"{'EX-07' if i % 2 else 'EX-09'} 的第 {i} 筆紀錄，內容相同。") for i in range(12)]
+    rel = old_group("紀錄", units)
+    _, _, ctx = synth(units + [rel], answers=pair_answer(conflict=False), batch_chars=200)
+    batches = [c["prompt"] for c in ctx.calls if '"insights"' in c["prompt"]]
+    assert len(batches) > 1 and sum(("EX-07" in p) and ("EX-09" in p) for p in batches) <= 1
+    _, _, one = synth(units + [rel])
+    order = re.findall(r"^f\d+ 〔[^〕]*〕 (EX-\d+) 的第 (\d+) 筆", one.calls[0]["prompt"], re.M)
+    assert [int(n) for _, n in order] == sorted(range(12), key=lambda i: (f"v_{i % 3}", f"v_{i % 3}/u-1-{i}"))  # 舊的順序：來源、頁、id
+
+
+def test_synthesize_merges_identical_facts_from_different_sources():
+    """7.7：兩個來源有正規化後相同的事實：提示只有一個代號，出處列出兩個來源。知識的 support 有兩筆，不是衝突。"""
+    same_a, same_b = fact("deck", 1, "EX-07 的腔體漏率為 5 mTorr/min。"), fact("pdf", 3, "EX-07  的腔體漏率為 5 mTorr/min。")
+    other = fact("deck", 2, "EX-07 的 O-ring 已更換。")
+    res, ins, ctx = synth([same_a, same_b, other, old_group("腔體漏率", [same_a, same_b, other])])
+    facts = re.findall(r"^(f\d+) 〔([^〕]*)〕 (.*)$", ctx.calls[0]["prompt"], re.M)
+    assert len(facts) == 2 and any("文件 A 第 1 頁" in w and "文件 B 第 3 頁" in w for _, w, _ in facts)
+    cited = {s["id"] for i in ins for s in i["lineage"]["support"]}
+    assert {same_a["id"], same_b["id"], other["id"]} <= cited and not [i for i in ins if i["payload"]["kind"] == "conflict"]
+
+
+# ---- derived：取得方式一路帶到知識與 artifact（design 7.4 第 3、4 點）----
+
+def node(id_, kind_, payload):
+    return {"id": id_, "type": f"core/node.{kind_}@0", "version": {"rev": 1},
+            "lineage": {"support": [], "locators": [{"source": "s", "page": 1}]}, "payload": payload}
+
+
+def densified():
+    """一頁：標題、圖片的 OCR、圖表的描述（帶 ≈）、原生 chart、內文。假 model 每個元素寫一筆事實。"""
+    nodes = [node("title", "text", {"origin": "native", "text": "良率週報", "role": "title"}),
+             node("ocr", "ocr", {"origin": "ocr", "target": "pic", "target_type": "picture", "text": "Yield 92.5%",
+                                 "lines": [{"text": "Yield 92.5%", "bbox": [0, 0, 1, 1], "confidence": 0.9}]}),
+             node("fig", "figure", {"origin": "model", "target": "pic", "figure_type": "chart", "text": "良率趨勢：1月 ≈45%"}),
+             node("chart", "chart", {"origin": "native", "text": "2月良率 47"}),
+             node("body", "text", {"origin": "native", "text": "3月良率 50", "role": "body"})]
+    said = {"ocr": "良率為 92.5%", "figure": "1月良率約45%", "chart": "2月良率為 47", "body": "3月良率為 50"}
+
+    def answer(prompt):
+        lines = re.findall(r"^(n\d+) \[([^\]]*)\] ", prompt, re.M)
+        return json_dump({"facts": [{"text": said[r], "refs": [c]} for c, r in lines if r in said], "skipped": []})
+    manifest, module, cfg = plugin("densify_facts")
+    res = module.run(make_ctx({}, answer), nodes, [], cfg)
+    return res, records(res, manifest, nodes)
+
+
+def test_densify_marks_how_a_fact_was_obtained():
+    """7.8：引用 OCR 的事實帶 ocr，引用圖片描述的帶 figure，描述帶 ≈ 時另帶 chart_estimate。原生 chart 與內文沒有 derived。"""
+    res, facts = densified()
+    got = {f["payload"]["text"]: f["payload"].get("derived") for f in facts}
+    assert got == {"良率為 92.5%": ["ocr"], "1月良率約45%": ["chart_estimate", "figure"], "2月良率為 47": None, "3月良率為 50": None}, got
+    assert valid(res)
+
+
+def test_knowledge_carries_derived_to_the_artifact():
+    """知識的 derived 是引用事實的聯集。主題頁上含圖片判讀的知識標題有「（含圖片判讀的數字）」，只含 OCR 的有「（含 OCR 讀取的文字）」。"""
+    _, facts = densified()
+    by = {f["payload"]["text"]: f for f in facts}
+    rel = old_group("良率", facts)
+    code = {t: f"f{i + 1}" for i, t in enumerate(["良率為 92.5%", "1月良率約45%", "2月良率為 47", "3月良率為 50"])}
+
+    def answer(prompt):
+        codes = dict((t, c) for c, t in re.findall(r"^(f\d+) 〔[^〕]*〕 (.*)$", prompt, re.M))
+        return json_dump({"insights": [
+            {"kind": "point", "statement": "1月良率約45%，另一處寫 92.5%。", "refs": [codes["1月良率約45%"], codes["良率為 92.5%"]]},
+            {"kind": "point", "statement": "良率為 92.5%。", "refs": [codes["良率為 92.5%"]]},
+            {"kind": "point", "statement": "2月良率為 47，3月良率為 50。", "refs": [codes["2月良率為 47"], codes["3月良率為 50"]]}], "dropped": []})
+    res, ins, _ = synth(facts + [rel], answers=answer)
+    assert valid(res) and len(ins) == 3
+    got = {i["payload"]["statement"]: i["payload"].get("derived") for i in ins}
+    assert got == {"1月良率約45%，另一處寫 92.5%。": ["chart_estimate", "figure", "ocr"], "良率為 92.5%。": ["ocr"], "2月良率為 47，3月良率為 50。": None}
+    _, parts = compose(facts + [rel] + ins)
+    titles = {p["payload"]["text"].split("\n")[0] for p in parts if p["payload"].get("part") == "insights"}
+    assert titles == {"# 重點（模型綜合，未經審核）（含圖片判讀的數字）", "# 重點（模型綜合，未經審核）（含 OCR 讀取的文字）", "# 重點（模型綜合，未經審核）"}
+    _, files = okf_bundle(parts)
+    assert okf.check(files) == [] and "（含圖片判讀的數字）" in files["topics/topic/良率.md"]
+
+
+def test_score_reports_the_cluster_metrics():
+    """7.9：score.py 有 design 11.1 的 Cluster 指標：單一來源主題的比例、各來源佔擬主題批次的比例、兩次執行的 ARI。"""
+    units = mixed()[:3000:10] + mixed()[3000:]
+    res, rels, _ = cluster(units, answers=scripted([("量測紀錄", "全部")]))
+    source = {u["id"]: u["lineage"]["locators"][0]["source"] for u in units}
+    rels.append(old_group("只有大表", [u for u in units if source[u["id"]] == "big"][:2]))
+    assert scoring.single_source(rels, source) == 0.5
+    share = scoring.propose_share([{"code": c.code, "detail": c.detail} for c in res.checks])
+    assert share["big"] == round(200 / 815, 3) and abs(sum(share.values()) - 1) < 0.01
+    a = {"u1": "x", "u2": "x", "u3": "y", "u4": None}
+    assert scoring.ari(a, a) == 1.0 and scoring.ari(a, {"u1": "p", "u2": "q", "u3": "q", "u4": "r"}) < 0.5

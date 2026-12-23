@@ -10,7 +10,7 @@ def test_record_and_envelope_fields_match_a1():
     assert set(contract.Version.__annotations__) == {"rev", "at", "producer", "fingerprint"}
     assert set(contract.Envelope.__annotations__) == {
         "item_id", "artifact", "content", "classification", "source_project", "review", "state", "locators", "retained"}
-    assert set(contract.Locator.__annotations__) == {"page", "kind", "region", "range", "order", "anchor", "grid", "line"}  # A1 1.3
+    assert set(contract.Locator.__annotations__) == {"page", "kind", "region", "range", "order", "anchor", "label", "grid", "line"}  # A1 1.3
     assert set(contract.RecordLineage.__annotations__) == {"support", "inputs", "inputs_fp", "locators"}
     assert set(contract.ReviewRecord.__annotations__) == {
         "target_id", "fingerprint", "action", "value", "reason", "reviewer", "at"}
@@ -68,7 +68,7 @@ def test_shared_type_schemas_accept_examples_and_reject_positions():
 
 def test_context_handles_match_a1():
     public = lambda p: {n for n in dir(p) if not n.startswith("_")} - set(dir(typing.Protocol))
-    assert set(plugin.StageContext.__annotations__) | public(plugin.StageContext) == {"model", "ocr", "blob", "source", "log", "metric", "map"}
+    assert set(plugin.StageContext.__annotations__) | public(plugin.StageContext) == {"model", "ocr", "blob", "source", "log", "metric", "map", "embed"}  # embed：general-pipeline-formats design 9.1
     assert set(agent.AgentContext.__annotations__) | public(agent.AgentContext) == {"knowledge", "model", "memory", "tools", "peers", "emit"}
     assert public(access.AccessLayer) == {"query", "trace", "discover", "request_grant", "report"}
 

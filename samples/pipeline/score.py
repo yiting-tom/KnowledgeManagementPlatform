@@ -1,4 +1,5 @@
-"""分群的評分：BCubed precision、recall、F1，加上穩定度。只用標準函式庫。
+"""分群的評分：BCubed precision、recall、F1、穩定度，加上 general-pipeline-formats design 11.1 的 Cluster 指標
+（單一來源主題的比例、各來源佔擬主題批次的比例、兩次執行的 ARI）。只用標準函式庫。
 
     from samples.pipeline.score import bcubed, stability
     bcubed({"u1": "a", "u2": "a", "u3": None}, {"u1": "x", "u2": "x", "u3": "y"})
@@ -34,6 +35,33 @@ def stability(before: dict, after: dict) -> float:
     return round(sum(after.get(i) == before[i] for i in old) / len(old), 4) if old else 1.0
 
 
+def single_source(relations: list[dict], source_of: dict) -> float:
+    """成員全部來自同一個來源的主題的比例。source_of 是 {單元 id: 來源 id}。"""
+    spread = [len({source_of[m] for m in r["payload"]["members"]}) for r in relations]
+    return round(spread.count(1) / len(spread), 4) if spread else 0.0
+
+
+def propose_share(checks: list[dict]) -> dict:
+    """Cluster 的 info propose_share → {來源: 佔擬主題批次的比例}。前 10 個來源以外的合計在「其他 N 個來源」。"""
+    detail = next((c["detail"] for c in checks if c["code"] == "propose_share"), "")
+    items = (i.rsplit(" ", 1) for i in detail.split("：", 1)[-1].split("、") if " " in i)
+    return {name: float(v) for name, v in items}
+
+
+def ari(a: dict, b: dict) -> float:
+    """兩次分群的 Adjusted Rand Index（Hubert & Arabie 1985）。群是 None 的單元自成一群。只比兩邊都有的單元。"""
+    from collections import Counter
+    from math import comb
+    items = sorted(set(a) & set(b))
+    key = lambda d, i: ("group", d[i]) if d[i] is not None else ("alone", i)
+    pairs = lambda counts: sum(comb(n, 2) for n in counts)
+    joint = pairs(Counter((key(a, i), key(b, i)) for i in items).values())
+    sa, sb, total = pairs(Counter(key(a, i) for i in items).values()), pairs(Counter(key(b, i) for i in items).values()), comb(len(items), 2)
+    expected = sa * sb / total if total else 0.0
+    top = (sa + sb) / 2
+    return round((joint - expected) / (top - expected), 4) if top != expected else 1.0
+
+
 def from_relations(relations: list[dict]) -> dict:
     """core/relation@1 的紀錄 → {單元 id: label}。"""
     return {m: r["payload"]["label"] for r in relations for m in r["payload"]["members"]}
@@ -43,4 +71,5 @@ if __name__ == "__main__":
     s = bcubed({"a": 1, "b": 1, "c": 2, "d": None}, {"a": "x", "b": "x", "c": "x", "d": "y"})
     assert s["precision"] == 1.0 and s["recall"] == round((2 / 3 * 2 + 1 / 3 + 1) / 4, 4), s
     assert stability({"a": "t", "b": None}, {"a": "t", "b": "u"}) == 1.0
+    assert ari({"a": 1, "b": 1, "c": 2}, {"a": "x", "b": "x", "c": "y"}) == 1.0
     print(s)

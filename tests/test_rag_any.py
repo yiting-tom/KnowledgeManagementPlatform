@@ -145,3 +145,12 @@ def test_manifest_and_sources_schema():
     item = lambda m: m["config_schema"]["properties"]["conversions"]["items"]["properties"]
     assert item(rag)["sources"] == item(okf)["sources"] and item(rag)["title"] == item(okf)["title"]
     assert chunking.TYPES == RAG.chunking.TYPES and chunking.TITLE == ["title", "name", "code"]
+
+
+def test_chunk_header_place_follows_locator_kind():
+    """locator 有 label 時標頭寫 label（txt、md 的「第 N 行起」）。pptx（slide）與 pdf（page）沒有 label，標頭不變（general-pipeline-formats design 6）。"""
+    c4 = next(r for r in RECORDS if r["id"] == "c4")
+    for extra, head in (({"kind": "document", "label": "第 1 行起", "page": 57}, "〔desc｜s1 第 1 行起〕"), ({"kind": "slide"}, "〔desc｜s1 第 1 頁〕"),
+                        ({"kind": "page"}, "〔desc｜s1 第 1 頁〕")):
+        r = c4 | {"lineage": {"locators": [{"source": "s1", "page": 1} | extra]}}
+        assert chunks([r], CONV)["desc//c4"]["text"] == f"{head}\n第一頁的段落"

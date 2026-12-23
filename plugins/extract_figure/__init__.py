@@ -6,17 +6,25 @@ OCR 先讀字，視覺 model 專注在版面與意義。描述與 OCR 是兩筆 
 仍不符就保留描述、記 warning figure_number_unsupported，payload 的 unsupported 列出這些數值 [D150]。
 
 貼圖的表格只在這裡描述；轉成 core/node.table 由 core.extract.table_image 以辨識引擎處理，不經 model [D143]。
+
+單獨上傳的影像檔（picture 的 standalone: true）沒有周圍的文字：上下文的第一行寫出它的來源。簡報與文件的圖片照舊，
+提示詞和加入影像檔之前逐字相同，既有 project 的 gateway 快取仍然命中。短邊小於 min_side 的圖不描述。
+這張圖沒有 OCR 的紀錄（OCR 服務拒絕了它）時仍描述，留 warning figure_without_ocr（general-pipeline-formats design 4.4）。
 """
 import base64
+import io
 import re
 import unicodedata
+
+from PIL import Image
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
 from kmp.reading import meant
 
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
-LABELS = {"slide_title": "投影片標題", "nearby_text": "附近文字", "row_header": "所在表格列", "col_header": "所在表格欄",
+ORIGINS = {"slide": "簡報中的圖片", "page": "文件中的圖片", "standalone": "單獨上傳的影像檔，沒有周圍的文字"}
+LABELS = {"origin": "圖片來源", "slide_title": "投影片標題", "nearby_text": "附近文字", "row_header": "所在表格列", "col_header": "所在表格欄",
           "ocr_text": "OCR 讀到的圖中文字（供核對拼字與數字；與圖不符時以圖為準）", "highlights": "作者加在這張圖片上的標示（已裁決）"}
 RECHECK = "\n\nOCR 在圖中讀到以下內容，但你的描述沒有提到。請再看一次圖：圖上確實有的就補進描述，圖上沒有的不要寫。\n{missing}"
 # 核對的一部分，寫在程式不放設定：project 改提示詞時不會把它弄掉 [D122, D150]
@@ -34,6 +42,19 @@ def _kind(node) -> str:
 def _at(node) -> dict:
     """這筆 node 在來源的位置：框架在提交時算好的 lineage.locators [D135]。"""
     return node["lineage"]["locators"][0]
+
+
+def origin(pic) -> str:
+    """{origin} 的值的鍵：單獨上傳的影像檔、簡報（locator 的 kind 是 slide）、其他（文件）。"""
+    return "standalone" if pic["payload"].get("standalone") else "slide" if _at(pic).get("kind") == "slide" else "page"
+
+
+def side(data: bytes) -> int:
+    """影像的短邊（px），只讀檔頭。讀不出來時回傳很大的數，照常送出。"""
+    try:
+        return min(Image.open(io.BytesIO(data)).size)
+    except Exception:
+        return 1 << 30
 
 
 def _center(box):
@@ -104,10 +125,12 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         spec = cfg["types"].get(kind) or cfg["types"]["other"]
         if not p.get("asset") or p.get("media_type") not in IMAGE_TYPES:
             reasons[pic["id"]] = f"沒有可讀的影像（{p.get('media_type')}）"
-        elif (box[2] - box[0]) * (box[3] - box[1]) < cfg["min_area"]:
+        elif not p.get("standalone") and (box[2] - box[0]) * (box[3] - box[1]) < cfg["min_area"]:  # 影像檔的片可能很小，只看 min_side
             reasons[pic["id"]] = "面積低於門檻"
         elif spec.get("skip"):
             reasons[pic["id"]] = f"類型 {kind} 設定為不描述"
+        elif side(data := ctx.blob.read(p["asset"])) < cfg["min_side"]:
+            reasons[pic["id"]] = f"短邊小於 {cfg['min_side']} px"
         if pic["id"] in reasons:
             continue
 
@@ -122,13 +145,16 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         judged = [s for s in by_kind.get("structure", []) if s["payload"]["kind"] == "emphasis" and "meaning" in s["payload"]
                   and pic["id"] in s["payload"]["members"]]  # 已裁決的標示 [D145]
         confident = "\n".join(l["text"] for l in ocr["payload"]["lines"] if l["confidence"] >= cfg["min_confidence"]) if ocr else ""
-        values = {"slide_title": title["payload"]["text"] if title else "", "nearby_text": "；".join(t["payload"]["text"] for t in near),
+        values = {"origin": ORIGINS[origin(pic)], "slide_title": title["payload"]["text"] if title else "", "nearby_text": "；".join(t["payload"]["text"] for t in near),
                   "row_header": p.get("cell", {}).get("row_header", ""), "col_header": p.get("cell", {}).get("col_header", ""),
                   "ocr_text": ocr["payload"]["text"] if ocr else "",
                   "highlights": "；".join(f"{s['payload']['signal']}：{meant(s['payload'])}" for s in judged)}
-        context = "\n".join(f"{LABELS[k]}：{v}" for k, v in values.items() if v)
+        # 來源只在單獨上傳的影像檔寫進上下文：簡報與文件的上下文和改動前相同
+        context = "\n".join(f"{LABELS[k]}：{v}" for k, v in values.items() if v and (k != "origin" or p.get("standalone")))
         prompt = spec["prompt"].format(context=context, **values) + NUMBERS_RULE
-        url = f"data:{p['media_type']};base64,{base64.b64encode(ctx.blob.read(p['asset'])).decode()}"
+        url = f"data:{p['media_type']};base64,{base64.b64encode(data).decode()}"
+        if not ocr:
+            checks.append(Check("warning", "figure_without_ocr", pic["id"], "這張圖沒有 OCR 的結果，描述沒有 OCR 文字可以核對"))
 
         def ask(text, cache=True, **options):
             return ctx.model.call(cfg["model"], [{"role": "user", "content": [

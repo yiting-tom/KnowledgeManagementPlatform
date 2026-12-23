@@ -1,0 +1,100 @@
+{
+ "group": 4,
+ "conflicts": [
+  {
+   "tool": "ET-11",
+   "quantity": "腔體壓力",
+   "unit": "mTorr",
+   "batch": "same",
+   "values": [
+    {
+     "file": "conflicts.pptx",
+     "where": "第 1 張投影片",
+     "value": 35.0
+    },
+    {
+     "file": "conflicts-report.xlsx",
+     "where": "sheet「月報」第 2 列",
+     "value": 38.5
+    }
+   ]
+  },
+  {
+   "tool": "ET-12",
+   "quantity": "腔體壓力",
+   "unit": "mTorr",
+   "batch": "same",
+   "values": [
+    {
+     "file": "conflicts.pptx",
+     "where": "第 2 張投影片",
+     "value": 42.0
+    },
+    {
+     "file": "conflicts-report.xlsx",
+     "where": "sheet「月報」第 3 列",
+     "value": 24.0
+    }
+   ]
+  },
+  {
+   "tool": "ET-91",
+   "quantity": "射頻功率",
+   "unit": "W",
+   "batch": "cross",
+   "values": [
+    {
+     "file": "conflicts.pptx",
+     "where": "第 3 張投影片",
+     "value": 1200.0
+    },
+    {
+     "file": "conflicts-report.xlsx",
+     "where": "sheet「月報」第 4 列",
+     "value": 1350.0
+    }
+   ]
+  },
+  {
+   "tool": "ET-92",
+   "quantity": "射頻功率",
+   "unit": "W",
+   "batch": "cross",
+   "values": [
+    {
+     "file": "conflicts.pptx",
+     "where": "第 4 張投影片",
+     "value": 980.0
+    },
+    {
+     "file": "conflicts-report.xlsx",
+     "where": "sheet「月報」第 5 列",
+     "value": 890.0
+    }
+   ]
+  }
+ ],
+ "cross_batch_condition": "et9-maintenance.md 讓「ET-9 系列的射頻功率」主題超過 batch_chars（12,000 字），兩邊的事實可能分在不同批。實際分批由 Cluster 與 Synthesize 決定",
+ "not_conflicts": [
+  {
+   "a": "conflicts.pptx",
+   "b": "conflicts-list.csv",
+   "why": "清單的資料列和簡報一致"
+  },
+  {
+   "a": "same.pptx",
+   "b": "same.pdf",
+   "why": "同內容（PDF 是同樣文字的匯出）"
+  },
+  {
+   "a": "same.xlsx",
+   "b": "same.csv",
+   "why": "同一張表"
+  },
+  {
+   "a": "same-chart.png",
+   "b": "same-chart.jpg",
+   "why": "同一張圖"
+  }
+ ]
+}

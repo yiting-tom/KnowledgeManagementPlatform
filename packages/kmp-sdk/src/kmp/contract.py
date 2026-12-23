@@ -15,6 +15,7 @@ class Locator(TypedDict):  # 1.3
     range: NotRequired[str]  # 格狀容器內的儲存格範圍，例如 B2:D9
     order: NotRequired[int]  # 容器內的閱讀順序
     anchor: NotRequired[str]  # 格式原生的定位，框架不解讀
+    label: NotRequired[str]  # 頁層級、給人看的位置說明（例「第 120 行起」、sheet 名稱）。同一頁的 locator 都相同，合併時保留。page 只用來排序與分組
     grid: NotRequired[dict[str, list[float]]]  # 表格的格線位置 {"xs", "ys"}，正規化；看不到的列不列出
     line: NotRequired[list[float]]  # 線條的起點與終點 x0, y0, x1, y1，正規化；有箭頭時終點是箭頭所指的一端
 

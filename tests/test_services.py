@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import threading
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -15,7 +16,7 @@ import pytest
 import yaml
 
 import kmp_service
-from kmp_platform import artifact, control, pipeline, services, storage
+from kmp_platform import artifact, control, gateway, pipeline, services, storage
 from kmp_platform.config import pg
 
 from .acceptance.helpers import REPO, uniq
@@ -337,6 +338,144 @@ def test_health_check(svc):
     assert services.check_service(name) == "up" and pipeline._plugins[name][0]["version"] not in (build,)
     point(start(outs=("x/c@0",)))  # output_types 變了：要重新註冊
     assert services.check_service(name) == "changed" and pipeline._plugins[name][0]["output_types"] == ["x/b@0"]
+
+
+# ---- 平台核心：ctx.embed 與 OCR 斷線（general-pipeline-formats design 9.1、9.3）----
+
+@pytest.fixture
+def core(monkeypatch, tmp_path):
+    """一個暫時的 project，上傳一份合成的 txt。回傳（project, 來源 id）。測完刪掉這個 project。"""
+    try:
+        control.init()
+    except Exception as exc:
+        pytest.skip(f"儲存未啟動（docker compose -f deploy/compose.yaml up -d）：{type(exc).__name__}")
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    monkeypatch.setattr(gateway, "RETRY_WAITS", (0, 0))  # 重試之間不等待
+    project = uniq("core")
+    storage.create_project(control.create_data_project(project, catalog_listed=False))
+    (tmp_path / "a.txt").write_text("合成的測試文字。", encoding="utf-8")
+    yield project, pipeline.upload(project, tmp_path / "a.txt", classification="C", owner="t")
+    storage.drop_project(control.data_project(project)["key"])
+    pg().execute("delete from control.data_projects where name = %s", (project,))
+
+
+def _fake(status, reply, hits):
+    """假的 HTTP 服務：每個 POST 回 status 與 reply（可以是「請求內容 → 回覆」的函式），請求內容記在 hits。"""
+    class Fake(BaseHTTPRequestHandler):
+        def do_POST(self):
+            hits.append(self.rfile.read(int(self.headers["Content-Length"])))
+            body = json.dumps(reply(hits[-1]) if callable(reply) else reply).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    return _serve(Fake)
+
+
+def _output(project, plugin, unit):
+    (rec,) = storage.records(control.data_project(project)["key"], "extract", unit, plugin)
+    return rec
+
+
+class _Calls:
+    """代替 pipeline._calls：記下進入的次數。"""
+    n = 0
+
+    def __enter__(self):
+        self.n += 1
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_ctx_embed_uses_the_platform_model(core, tmp_path, monkeypatch):
+    """有設定 embedding 服務時 ctx.embed 經 gateway 回傳向量，model 和平台相同，快取也共用。沒有設定時 ctx.embed 是 None。"""
+    project, sid = core
+    pipeline.install_plugin(_mini(tmp_path, "t.e", "extract", ["core/source@1"], ["x/e@0"],
+                                  "cfg = dict(cfg, word=repr(ctx.embed(['甲乙', '丙']) if ctx.embed else None))"))
+    monkeypatch.delenv("KMP_EMBED_URL", raising=False)
+    monkeypatch.delenv("KMP_EMBED_MODEL", raising=False)
+    assert pipeline.run_unit(project, "t.e", sid)["status"] == "ok"
+    rec = _output(project, "t.e", sid)
+    assert rec["payload"]["text"] == "None" and "model" not in rec["version"]["producer"]
+
+    hits, calls = [], _Calls()
+    server, url = _fake(200, lambda raw: {"model": "bge-m3", "vectors": [[float(len(json.loads(raw)["texts"][0])), 1.0]]}, hits)
+    monkeypatch.setattr(pipeline, "_calls", calls)
+    try:
+        monkeypatch.setenv("KMP_EMBED_URL", url)
+        assert pipeline.run_unit(project, "t.e", sid)["status"] == "ok"
+        rec = _output(project, "t.e", sid)
+        assert rec["payload"]["text"] == "[[2.0, 1.0], [1.0, 1.0]]" and rec["version"]["producer"]["model"] == "bge-m3"
+        assert len(hits) == 2 and calls.n == 1  # 經 gateway，受同一個並行上限限制
+        assert gateway.embed(project, gateway.embed_model(), ["甲乙", "丙"]) == [[2.0, 1.0], [1.0, 1.0]] and len(hits) == 2  # 和平台共用快取
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+OCR_PLUGIN = "cfg = dict(cfg, word=ctx.ocr.read('m', b'synthetic-image', 'image/png')[0]['text'])"
+
+
+def test_ocr_outage_keeps_unit_pending_until_the_service_returns(core, tmp_path, monkeypatch):
+    """OCR 服務連不上時處理單位是 unavailable，不提交。服務恢復後同一個單位執行成功。斷線的結果沒有進快取。"""
+    project, sid = core
+    pipeline.install_plugin(_mini(tmp_path, "t.o", "extract", ["core/source@1"], ["x/o@0"], OCR_PLUGIN))
+    monkeypatch.setenv("KMP_OCR_URL", "http://127.0.0.1:9")
+    with pytest.raises(services.ServiceUnavailable) as exc:
+        pipeline.run_unit(project, "t.o", sid)
+    assert (exc.value.name, exc.value.reason) == ("ocr 引擎", "URLError")
+    run = _runrow(project, "t.o", sid)
+    assert run["status"] == "unavailable" and run["checks"][0]["code"] == "ServiceUnavailable"
+    assert pipeline.plan(project)["t.o", sid] == "pending"
+    assert not storage.records(control.data_project(project)["key"], "extract", sid, "t.o")
+
+    hits = []
+    server, url = _fake(200, {"lines": [{"text": "第一行", "bbox": [0, 0, 1, 1], "confidence": 0.9}]}, hits)
+    try:
+        monkeypatch.setenv("KMP_OCR_URL", url)
+        assert pipeline.run_unit(project, "t.o", sid)["status"] == "ok" and len(hits) == 1
+        assert _output(project, "t.o", sid)["payload"]["text"] == "第一行"
+        assert pipeline.plan(project)["t.o", sid] == "ok"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("status, raised, tries", [(503, services.ServiceUnavailable, 3), (429, services.ServiceUnavailable, 3),
+                                                   (400, urllib.error.HTTPError, 1)])
+def test_ocr_errors_after_retries(core, monkeypatch, status, raised, tries):
+    """ocr、table、document 共用：重試後仍是 429 或 5xx 時丟出 ServiceUnavailable。4xx 不重試，照原樣丟出 HTTPError。"""
+    project, _ = core
+    hits = []
+    server, url = _fake(status, {"error": "synthetic"}, hits)
+    try:
+        monkeypatch.setenv("KMP_OCR_URL", url)
+        for fn in (gateway.ocr, gateway.table, gateway.document):
+            with pytest.raises(raised) as exc:
+                fn(project, "e", b"synthetic-image", "image/png", allowed=["e"])
+            assert type(exc.value) is raised and (status == 400 or exc.value.reason == "HTTPError")
+        assert len(hits) == 3 * tries
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_ocr_bad_request_fails_the_unit(core, tmp_path, monkeypatch):
+    """OCR 回 400 時處理單位仍是 failed，同樣的輸入不再自動執行。"""
+    project, sid = core
+    pipeline.install_plugin(_mini(tmp_path, "t.o", "extract", ["core/source@1"], ["x/o@0"], OCR_PLUGIN))
+    server, url = _fake(400, {"error": "synthetic"}, [])
+    try:
+        monkeypatch.setenv("KMP_OCR_URL", url)
+        assert pipeline.run_unit(project, "t.o", sid)["status"] == "failed"
+        assert _codes(project, "t.o", sid) == {"HTTPError"} and pipeline.plan(project)["t.o", sid] == "failed"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 # ---- 服務 + Dagster + 三個儲存 + MCP ----

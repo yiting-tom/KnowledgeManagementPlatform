@@ -4,12 +4,16 @@
 #   {kinds}       這一次允許的知識種類與說明（由程式依「一批或多批」填入）
 #   {facts}       這一批的事實，每行「代號 〔出處〕 文字」
 #   {statements}  各批已通過核對的句子（只有多批時的 summary 步驟用）
+#   conflict.prompt 用 {topic} 與 {facts}（兩筆事實）
 model: aird-35b-200k
 max_tokens: 6000
 # 上下文長度：一批事實最多 12,000 字（與 core.cluster.topics 相同），整個提示最多 40,000 字。
 # model 的上下文約 200k token；中文一字約一個 token，40,000 字加上回覆的 max_tokens 仍遠低於上限。
 batch_chars: 12000
 prompt_chars: 40000
+# 跨批的 conflict 候選（design 8.2）。兩個值都沒有依據，要在伺服器上量測後調整（tasks 9.7）。
+conflict_similarity: 0.6     # 遮住數字後，兩筆事實的字元 2-gram Jaccard 不低於這個值才算候選
+conflict_pairs_max: 50       # 每個主題最多判斷幾對。超過時留 info conflict_pairs_truncated
 
 prompt: |
   你是知識庫的綜整員。下面是歸到同一個主題的事實，來自不同文件與頁面。請整理出這個主題的知識，每筆一句。
@@ -38,3 +42,14 @@ summary:
 
     句子：
     {statements}
+
+conflict:
+  prompt: |
+    你是知識庫的綜整員。下面兩筆事實屬於同一個主題，來自不同的出處，講同一個對象，數字不同。請判斷它們是否互相矛盾。
+    量測的時間、條件或對象其實不同時，不算矛盾。
+    是矛盾時，statement 用一句話指出矛盾的對象，note 說明各方說法（用出處稱呼），不要判斷誰對。數字、單位、代號照事實原文寫。
+
+    主題：{topic}
+
+    事實：
+    {facts}
