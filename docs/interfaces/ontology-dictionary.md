@@ -252,7 +252,7 @@ e = await expand(call, dictionary, text, narrower=True)
 3. `select` 取這些 concept 的 alias，只取 `primary` 為 true 的列。
 4. 回傳 concept 與 alias。
 
-`select` 一次取 100 列，`expand` 依 `next_offset` 取完全部的頁。`narrower` 只沿 `broader` 走，不走 `part_of` 與 `related`。預設展開下位，照設計提案第 21 張的建議。
+`select` 一次取 100 列，`expand` 依 `next_offset` 取完全部的頁。`narrower` 只沿 `broader` 走，不走 `part_of` 與 `related`。預設展開下位，照設計提案第 22 張的建議。
 
 ### 6.3 用 alias 去 query
 
