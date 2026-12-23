@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ontology 字典：怎麼接進現有平台</title>
+<title>ontology 功能：接在 publish 之後的 ontology 管理</title>
 <style>
   :root { color-scheme: light dark; --bg:#fbfaf7; --fg:#1d2430; --mute:#667085; --line:#c9c5bc; --card:#fff; --acc:#0f6e6e; --acc2:#b4541a; --soft:#e6f1f0; --warn:#fbeee4; --code:#f4f2ec; }
   @media (prefers-color-scheme: dark) { :root { --bg:#14181d; --fg:#e8eaed; --mute:#98a2b3; --line:#4a525e; --card:#1c2229; --acc:#5cc4c0; --acc2:#f0a36b; --soft:#1d3536; --warn:#3a2a1f; --code:#192026; } }
@@ -85,7 +85,7 @@
   .card.hi { border-color: var(--acc); background: var(--soft); }
   .card.wb { border-color: var(--acc2); background: var(--warn); }
   .card.wb b { color: var(--acc2); }
-  .card.todo { border-style: dashed; border-color: var(--acc); background: transparent; }
+  .card.todo { border-style: dashed; border-color: var(--mute); background: transparent; }
   .card.todo b { color: var(--mute); }
   .card code { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: .92em; }
   .card small { display: block; color: var(--mute); font-size: .88em; }
@@ -169,7 +169,7 @@
   .fig .nw { fill: var(--card); stroke: var(--tf); stroke-width: 2; }
   .fig .nwd { fill: var(--card); stroke: var(--tf); stroke-width: 2; stroke-dasharray: 7 5; }
   .fig .chg { fill: var(--warn); stroke: var(--acc2); stroke-width: 2; }
-  .fig .foc { fill: none; stroke: var(--ts); stroke-width: 7; }
+  .fig .foc { fill: none; stroke: var(--fg); stroke-opacity: .4; stroke-width: 7; }
   .fig .lk { stroke: var(--mute); stroke-width: 2; stroke-dasharray: 5 5; fill: none; }
   .fig .lnf { stroke: var(--tf); stroke-width: 2; stroke-dasharray: 7 5; fill: none; marker-end: url(#arf); }
   .fig text.ka { font-size: 16px; font-weight: 700; fill: var(--acc); }
@@ -192,11 +192,39 @@
   .kl:first-child { margin-left: 0; }
   .kl.d { border-top: 2.5px dashed var(--mute); }
   .pt.s { color: var(--acc); } .pt.c { color: var(--acc2); } .pt.n { color: var(--tf); }
+
+  /* 狀態：全份同一組詞與顏色 */
+  .st { display: inline-block; border: 1.5px solid; border-radius: 999px; padding: 0 .6em; font-size: .82em; font-weight: 650; line-height: 1.45; white-space: nowrap; vertical-align: .05em; }
+  .st.ok { color: var(--acc); background: var(--soft); }
+  .st.fix { color: var(--tf); background: var(--card); }
+  .st.wait { color: var(--ts); border-style: dashed; background: var(--card); }
+  .st.prop { color: var(--mute); border-style: dashed; background: var(--card); }
+  .status { align-items: flex-start; }
+  .status .st { font-size: 1em; padding: .1em .9em; }
+  .card.ok { border-color: var(--acc); background: var(--soft); }
+  .card.fix { border-color: var(--tf); }
+  .card.wait { border-color: var(--ts); border-style: dashed; }
+  .card.prop { border-color: var(--mute); border-style: dashed; }
+  .card .st { margin-left: .4em; font-size: .78em; }
+  ol.steps li.fix { border-color: var(--tf); background: var(--card); }
+  ol.steps li.fix::before { color: var(--tf); }
+  ol.steps li.prop { border-color: var(--mute); border-style: dashed; background: transparent; }
+  ol.steps li.prop::before { color: var(--mute); }
+  .fig .sok { fill: var(--soft); stroke: var(--acc); stroke-width: 1.5; }
+  .fig .sfix { fill: var(--card); stroke: var(--tf); stroke-width: 2; }
+  .fig .sfix.em { stroke-width: 4.5; }
+  .fig .sprop { fill: var(--card); stroke: var(--mute); stroke-width: 2; stroke-dasharray: 7 5; }
+  .fig text.kb { font-size: 16px; font-weight: 700; fill: var(--ts); }
+  .fig text.nm { font-size: 26px; font-weight: 700; fill: var(--acc2); }
+  .k.sok { background: var(--soft); border: 1.5px solid var(--acc); }
+  .k.sfix { background: var(--card); border: 2px solid var(--tf); }
+  .k.swait { background: var(--card); border: 1.5px dashed var(--ts); }
+  .k.sprop { background: var(--card); border: 1.5px dashed var(--mute); }
 </style>
 </head>
 <body>
 
-<!-- 共用箭頭與平台圖 -->
+<!-- 共用箭頭 -->
 <svg class="fig" style="position:absolute;width:0;height:0" aria-hidden="true">
   <defs>
     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
@@ -206,25 +234,22 @@
   </defs>
 </svg>
 
-<!-- ============ 提案 ============ -->
-
 <section data-sec="0">
-  <span class="eyebrow">知識管理平台 · 設計提案 · 2026-12-21</span>
-  <h1>ontology 字典：<br>怎麼接進現有平台</h1>
-  <p class="lead">同一件事常有好幾種寫法。我們提議在現有平台上加一份 ontology 字典。ontology 是一個領域裡有哪些事、彼此有什麼關係的定義。字典記下每件事（concept）與它的各種寫法（alias）。這份提案說明字典接在平台的哪裡、哪些沿用、哪些新增。</p>
+  <span class="eyebrow">知識管理平台 · 設計提案 · 2026-12-23 依 D215 更新</span>
+  <h1>ontology 功能：<br>接在 publish 之後的 ontology 管理</h1>
+  <p class="lead">同一個 concept 常有好幾種寫法。ontology 是一個領域裡有哪些事、彼此有什麼關係的定義。平台用一份 dictionary 表示 ontology。dictionary 記下每個 concept（一件事）與它的每個 alias（一種寫法）。2026-12-23 定了新的平台流程（D215）。ontology 功能接在其中的 ontology 管理這一步。</p>
   <div class="status">
-    <span class="pill wait">設計提案，尚未定案</span>
-    <span class="pill ok">原型已在 4 份示範資料上量測</span>
-    <span class="pill wait">請主管與組長決定：第 17–18 張的 9 個事項</span>
+    <span class="st ok">已實作：dictionary artifact、query 時展開</span>
+    <span class="st fix">已定，未實作：ontology 管理、MCP 擴增</span>
+    <span class="st wait">待確認：流程的四個預設 D216–D219（第 19 張）</span>
+    <span class="st prop">提案：dictionary 的形狀 D213、config table、ontology 管理的 7 個事項（第 19–20 張）</span>
   </div>
-  <p class="src">全部資料都是合成的，包括字典、示範資料與量測用的文字。按 N 看講者備忘，← → 換頁。細節在第 20 張之後的附錄。</p>
-  <aside class="notes">一句話結論：字典大部分用平台現有的東西做。第一步不用改平台。量過效果之後，再決定要不要做平台的新動作。<br>今天講四件事：現在的平台、字典接在哪裡、分期、需要決定的事。原型的數字放在附錄。<br>研究報告之後，我們又檢討了一次，改了四項設計。第一，先展開並量效果，再決定 annotation。第二，annotation 不綁在 publish 裡。第三，多義時用主要的意思。第四，內層的 concept 也標。所以這份簡報有些建議與研究報告不同。<br>可能被問：真實資料測過嗎？答：沒有。字典與示範資料都是合成的。</aside>
+  <p class="src">全部資料都是合成的，包括 dictionary、示範資料與量測用的文字。按 N 看講者備忘，← → 換頁。名詞在第 2–5 張說明。細節在第 23 張之後的附錄。</p>
+  <aside class="notes">一句話結論：dictionary 與 query 時展開已經做好，平台不用改。D215 定了 ontology 管理要做，它接在 publish 之後、release 之前。<br>四種狀態全份用同一組詞與顏色：已實作（綠）、已定未實作（紫）、待確認（藍虛線）、提案（灰虛線）。<br>今天的順序：問題、新的平台流程、ontology 功能的五個部分、dictionary、query 時展開、ontology 管理、MCP 擴增、已定與待確認的事、下一步。<br>可能被問：真實資料測過嗎？答：沒有。dictionary 與示範資料都是合成的。</aside>
 </section>
 
-<!-- ============ 問題 ============ -->
-
 <section data-sec="1">
-  <h2>同一件事有好幾種寫法，查一種寫法就漏掉其他寫法</h2>
+  <h2>同一個 concept 有好幾種寫法，query 只找得到其中一種</h2>
   <svg class="fig" viewBox="0 0 1200 340" role="img" aria-label="文件寫 PM，Agent 查預防保養，查不到">
     <rect class="box" x="0" y="20" width="330" height="120" rx="10"/>
     <text class="t" x="20" y="60">文件一</text>
@@ -246,16 +271,14 @@
   </svg>
   <div class="cols">
     <div class="card"><b>原型看到的例子</b>一份示範資料有 25 個 chunk 講預防保養。這些 chunk 寫的是 PM 這類寫法。用「預防保養」做 keyword search，一筆也找不到。</div>
-    <div class="card wb"><b>兩個問題</b>寫法不同時，query 漏掉資料。兩份資料講同一件事時，平台也無法把它們連起來。</div>
+    <div class="card wb"><b>兩個問題</b>寫法不同時，query 漏掉資料。兩份資料講同一個 concept 時，平台也無法把它們連起來。</div>
   </div>
-  <p class="cap"><b>Agent</b>：向平台查資料的 AI 程式。另一個團隊開發 Agent。<b>query</b>：向平台查資料的一次請求。<b>chunk</b>：文件切成的一段文字，是搜尋的單位。<b>keyword search</b>：依字面找資料的搜尋。</p>
-  <aside class="notes">例子來自合成的示範資料。反過來的情況也有。同一個寫法可能指不同的事。PM 也可能指專案經理。第 15 張說明這個情況。<br>「一筆也找不到」是原型的實測。示範資料是 pipeline-demo/rag-knowledge，見第 29 張。<br>Agent 不在平台的範圍內（D173）。</aside>
+  <p class="cap"><b>原型</b>：研究時寫的試做程式，不在 repo。<b>Agent</b>：向平台查資料的 AI 程式。另一個團隊開發 Agent。<b>query</b>：向平台查資料的一次請求。<b>chunk</b>：文件切成的一段文字，是搜尋的單位。<b>keyword search</b>：依字面找資料的搜尋。</p>
+  <aside class="notes">例子來自合成的示範資料。全份都用 PM 與預防保養當例子。反過來的情況也有。同一個寫法可能指不同的 concept。PM 也可能指專案經理。第 12 張說明這個情況。<br>「一筆也找不到」是原型的實測。示範資料是 pipeline-demo/rag-knowledge，見第 31 張。<br>Agent 不在平台的範圍內（D173）。</aside>
 </section>
 
-<!-- ============ 平台 ============ -->
-
 <section data-sec="2">
-  <h2>現在的平台：從寫 pipeline 到 Agent 取用</h2>
+  <h2>現在的平台：publish 一完成，Agent 就經 MCP 讀得到</h2>
   <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="現在的平台：pipeline 提供者寫 pipeline、註冊、六個階段、publish、artifact、MCP、Agent、grant">
     <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
     <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
@@ -322,25 +345,26 @@
     <tr><td><b>pipeline</b></td><td>把文件整理成知識的六個階段。pipeline 提供者用平台給的 template 寫 pipeline，並註冊到平台。</td><td><b>MCP</b></td><td>Agent 連接平台的標準介面。Agent 只經過 MCP 取用資料。</td></tr>
     <tr><td><b>artifact</b></td><td>pipeline 最後產出、給取用方讀的資料，有版本。<b>publish</b> 是平台把 artifact 寫進 storage（存資料的地方）的動作。</td><td><b>grant</b></td><td>取用許可。它決定哪個 project 能讀哪份 artifact。</td></tr>
     <tr><td><b>part</b></td><td>artifact 的組成部分。每個 part 屬於四種 <b>meta type</b> 之一：retrieval（可搜尋的 chunk）、rdb（表格）、graph（關係圖）、files（檔案目錄）。</td><td><b>project</b></td><td>平台上的工作單位。每個 project 有自己的成員與資料。</td></tr>
+    <tr><td><b>Compose</b></td><td>pipeline 的最後一個階段。它把紀錄組成 artifact 的 part。</td><td><b>template</b></td><td>平台給的 pipeline 範本。</td></tr>
   </table>
-  <p class="cap"><b>現況</b>：從寫 pipeline 到 Agent 經 MCP 取用，都跑得通。MCP 這條路還沒有接上 grant 檢查，只供本機示範。</p>
-  <aside class="notes">這張圖照專案文件畫。<br>流程：README「平台核心」第 1–6 點。pipeline 提供者用 template 寫 pipeline，架成 service，註冊到平台。Dagster 依註冊的 service 排程執行。<br>六個階段：slides-pipeline.html「六個階段，各司其職」。Acquire 是 D80 增列的第 0 階段。<br>part 與四種 meta type：D178。Agent 經 MCP 取用：D179。<br>現況：docs/artifact/artifact-management.md 第 6 節。MCP server 只走 stdio，不檢查 grant，不寫取用紀錄。另一條 query 路徑會每次即時查成員與 grant。grant 的簽核與撤銷還沒做。<br>圖裡沒有畫三個 storage 與取用紀錄。</aside>
+  <p class="cap"><b>現況</b>：從寫 pipeline 到 Agent 經 MCP 取用，都跑得通。publish 一完成，MCP 就讀得到新版本。MCP 這條路還沒有接上 grant 檢查，只供本機示範。</p>
+  <aside class="notes">這張圖照專案文件畫。<br>流程：README「平台核心」第 1–6 點。pipeline 提供者用 template 寫 pipeline，架成 service，註冊到平台。Dagster 依註冊的 service 排程執行。<br>六個階段：slides-pipeline.html「六個階段，各司其職」。Acquire 是 D80 增列的第 0 階段。<br>part 與四種 meta type：D178。Agent 經 MCP 取用：D179。<br>現況：docs/artifact/artifact-management.md 第 6 節。MCP server 只走 stdio，不檢查 grant，不寫取用紀錄。另一條 query 路徑會每次即時查成員與 grant。grant 的簽核與撤銷還沒做。<br>「publish 一完成就讀得到」：publish 把 control.artifacts 的 current 指到新版本，MCP 預設讀 current（docs/artifact/platform-flow.md 第 4 節）。<br>圖裡沒有畫三個 storage 與取用紀錄。</aside>
 </section>
 
 <section data-sec="2">
-  <h2>字典接在平台的五個地方，大部分沿用</h2>
-  <svg class="fig" viewBox="0 0 1200 440" style="--pbf:var(--soft);--pbs:var(--acc)" role="img" aria-label="同一張平台圖，標出五個接點：沿用、要改、新增">
-    <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
-    <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
+  <h2>D215 定了新流程：ontology 管理在 publish 之後、release 之前</h2>
+  <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="新的平台流程：pipeline、第一階段 artifact、人工驗證、publish、unified OKF、embedding 管理、ontology 管理、release、MCP、Agent">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
     <text class="t" x="16" y="54">pipeline 提供者</text>
     <text class="s" x="16" y="82">用 template</text>
     <text class="s" x="16" y="106">寫 pipeline</text>
     <path class="ln" d="M172,70 H206"/>
-    <rect class="pb" x="210" y="20" width="130" height="100" rx="10"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
     <text class="t" x="226" y="60">註冊</text>
     <text class="s" x="226" y="92">登記到平台</text>
     <path class="ln" d="M342,70 H376"/>
-    <rect class="pb" x="380" y="4" width="820" height="128" rx="10"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
     <text class="t" x="396" y="32">平台依排程跑六個階段</text>
     <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
@@ -360,82 +384,90 @@
     <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
     <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
-    <path class="ln" d="M1119,132 V164 H85 V196"/>
-    <rect class="pb" x="0" y="200" width="170" height="130" rx="10"/>
-    <text class="t" x="16" y="240">publish</text>
-    <text class="s" x="16" y="272">寫進 storage</text>
-    <text class="s" x="16" y="298">artifact 有版本</text>
-    <path class="ln" d="M172,265 H206"/>
-    <rect class="pb" x="210" y="200" width="450" height="130" rx="10"/>
-    <text class="t" x="226" y="236">artifact</text>
-    <text class="s" x="320" y="236">由四種 meta type 的 part 組成</text>
-    <rect class="box" x="226" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="274" y="281" text-anchor="middle">retrieval</text>
-    <rect class="box" x="332" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="380" y="281" text-anchor="middle">rdb</text>
-    <rect class="box" x="438" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="486" y="281" text-anchor="middle">graph</text>
-    <rect class="box" x="544" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="592" y="281" text-anchor="middle">files</text>
-    <path class="ln" d="M662,265 H686"/>
-    <rect class="pb" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="s" x="706" y="272">搜尋、篩選、讀取</text>
-    <text class="s" x="706" y="298">Agent 只走這裡</text>
-    <path class="ln" d="M946,265 H914"/>
-    <rect class="pb" x="950" y="200" width="250" height="130" rx="10"/>
-    <text class="t" x="966" y="240">Agent</text>
-    <text class="s" x="966" y="272">取用方的 AI 程式</text>
-    <path class="lk" d="M800,368 V332"/>
-    <rect class="pb" x="690" y="370" width="220" height="64" rx="10"/>
-    <text class="t" x="706" y="400">grant</text>
-    <text class="s" x="706" y="424">誰能讀哪份 artifact</text>
-    <text class="ka" x="226" y="322">① 字典也是一份 artifact</text>
-    <rect class="chg" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="ka" x="706" y="276">② 現在的用法</text>
-    <text class="kw" x="706" y="306">④ 加 concept 選項</text>
-    <path class="lnf" d="M85,332 V402 H206"/>
-    <rect class="nwd" x="210" y="370" width="230" height="64" rx="10"/>
-    <text class="kf" x="226" y="398">③ publish 後的 annotation</text>
-    <text class="s" x="226" y="424">新增，有條件</text>
-    <path class="lnf" d="M560,368 V334"/>
-    <rect class="nwd" x="450" y="370" width="210" height="64" rx="10"/>
-    <text class="kf" x="466" y="398">③ annotation 附表</text>
-    <text class="s" x="466" y="424">放在 part 旁邊</text>
-    <text class="ka" x="830" y="400">⑤</text>
-    <rect class="nw" x="950" y="370" width="250" height="64" rx="10"/>
-    <text class="kf" x="966" y="398">⑤ 設定表</text>
-    <text class="s" x="966" y="424">每個 project 用哪份字典</text>
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    
   </svg>
-  <p class="lg"><span class="k hi"></span>沿用，不改 <span class="k wb"></span>要改 <span class="k nw"></span>新增 <span class="k nwd"></span>新增，量過效果、不夠才做。<b>annotation</b>：記下原文某一段字對到哪個 concept 的紀錄。</p>
-  <div class="road">
-    <div><b>①</b>字典是一份 artifact</div>
-    <div><b>②</b>query 時展開</div>
-    <div><b>③</b>publish 後的 annotation</div>
-    <div><b>④</b>MCP 加 concept 選項</div>
-    <div><b>⑤</b>設定表與 grant</div>
-  </div>
-  <aside class="notes">這是全份最重要的一張。綠色是現有的平台，不改。橘色是要改的地方，只有 MCP 的 query。紫色是新增的東西。<br>annotation：一筆紀錄，記下原文某一段字對到哪個 concept。第 11 張說明。<br>④ 只在做 ③ 之後才有用，所以也是有條件。<br>接下來五張逐一說明。每張左上角的小圖標出現在講的位置。</aside>
+  <p class="lg"><span class="k sok"></span>已實作 <span class="k sfix"></span>已定，未實作 <span class="k swait"></span>待確認 <span class="k sprop"></span>提案 <span class="k" style="background:var(--card);border:1.5px solid var(--line)"></span>其他　<b style="color:var(--acc2)">要改</b>：現有的東西要改</p>
+  <table class="d" style="font-size:.52em">
+    <tr><td><b>第一階段 artifact</b></td><td>pipeline 結束時產生的 artifact。</td><td><b>人工驗證</b></td><td>人確認第一階段 artifact 可以 publish。</td></tr>
+    <tr><td><b>unified OKF artifact</b></td><td>平台把 artifact 轉成 OKF（一種知識檔案的格式）之後的 artifact。它由 meta type 的 part 組成，不是新的 meta type。</td><td><b>embedding</b></td><td>把文字轉成向量，供依意思找資料用。</td></tr>
+    <tr><td><b>annotation</b></td><td>記下原文某一段字對到哪個 concept 的紀錄。ontology 管理做的就是 annotation。</td><td><b>release</b></td><td>平台讓 Agent 讀得到某個 artifact 版本的動作。</td></tr>
+  </table>
+  <p class="cap"><b>D215 已確認</b>：這次實作轉成 unified OKF、embedding 管理、ontology 管理，並擴增 meta type 的 MCP。release 之後的事不在範圍。四個工作包都還沒實作。</p>
+  <aside class="notes">出處：design-notes.html D215（需求方 2026-12-23 指定）與 docs/artifact/platform-flow.md 第 1、3 節。<br>和上一張比：publish 不再等於讀得到。中間多了人工驗證、unified OKF、embedding 管理、ontology 管理、release。<br>每一步的順序已定。每一步怎麼做，部分是待確認的預設 D216–D219（第 19 張）。<br>現在 embedding 在 publish 裡面做（D127）。拆出來是 D218 的預設，待確認。<br>dictionary 本身也是 artifact。它自己要不要轉 unified OKF、要不要做 ontology 管理，還沒定（platform-flow.md 第 4.1 節第 7 點）。</aside>
 </section>
 
-<!-- ============ 接點 ============ -->
-
-<section data-sec="3">
-  <h2>接點一：字典本身是一份 artifact，平台不用改</h2>
-  <div class="loc">
-    <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="小圖：整條 pipeline 與 artifact">
-      <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
-    <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
+<section data-sec="2">
+  <h2>ontology 功能分五個部分：兩個已實作，兩個已定未實作，一個是提案</h2>
+  <div class="loc" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">
+    <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="新流程圖，標出 ontology 功能的五個部分">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
     <text class="t" x="16" y="54">pipeline 提供者</text>
     <text class="s" x="16" y="82">用 template</text>
     <text class="s" x="16" y="106">寫 pipeline</text>
     <path class="ln" d="M172,70 H206"/>
-    <rect class="pb" x="210" y="20" width="130" height="100" rx="10"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
     <text class="t" x="226" y="60">註冊</text>
     <text class="s" x="226" y="92">登記到平台</text>
     <path class="ln" d="M342,70 H376"/>
-    <rect class="pb" x="380" y="4" width="820" height="128" rx="10"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
     <text class="t" x="396" y="32">平台依排程跑六個階段</text>
     <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
@@ -455,85 +487,217 @@
     <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
     <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
-    <path class="ln" d="M1119,132 V164 H85 V196"/>
-    <rect class="pb" x="0" y="200" width="170" height="130" rx="10"/>
-    <text class="t" x="16" y="240">publish</text>
-    <text class="s" x="16" y="272">寫進 storage</text>
-    <text class="s" x="16" y="298">artifact 有版本</text>
-    <path class="ln" d="M172,265 H206"/>
-    <rect class="pb" x="210" y="200" width="450" height="130" rx="10"/>
-    <text class="t" x="226" y="236">artifact</text>
-    <text class="s" x="320" y="236">由四種 meta type 的 part 組成</text>
-    <rect class="box" x="226" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="274" y="281" text-anchor="middle">retrieval</text>
-    <rect class="box" x="332" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="380" y="281" text-anchor="middle">rdb</text>
-    <rect class="box" x="438" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="486" y="281" text-anchor="middle">graph</text>
-    <rect class="box" x="544" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="592" y="281" text-anchor="middle">files</text>
-    <path class="ln" d="M662,265 H686"/>
-    <rect class="pb" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="s" x="706" y="272">搜尋、篩選、讀取</text>
-    <text class="s" x="706" y="298">Agent 只走這裡</text>
-    <path class="ln" d="M946,265 H914"/>
-    <rect class="pb" x="950" y="200" width="250" height="130" rx="10"/>
-    <text class="t" x="966" y="240">Agent</text>
-    <text class="s" x="966" y="272">取用方的 AI 程式</text>
-    <path class="lk" d="M800,368 V332"/>
-    <rect class="pb" x="690" y="370" width="220" height="64" rx="10"/>
-    <text class="t" x="706" y="400">grant</text>
-    <text class="s" x="706" y="424">誰能讀哪份 artifact</text>
-      <rect class="foc" x="-6" y="2" width="1212" height="134" rx="14"/>
-      <rect class="foc" x="-6" y="194" width="662" height="142" rx="14"/>
-    </svg>
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    <text class="nm" x="606" y="404" text-anchor="end">①</text><text class="nm" x="1190" y="404" text-anchor="end">②</text><text class="nm" x="986" y="300" text-anchor="end">③</text><text class="nm" x="950" y="406" text-anchor="end">④</text><text class="nm" x="410" y="404" text-anchor="end">⑤</text>
+  </svg>
+    <table class="d" style="font-size:.6em">
+      <tr><th>部分</th><th>做什麼</th><th>狀態</th></tr>
+      <tr><td>① dictionary artifact</td><td>把 concept 與 alias 做成一份 artifact</td><td><span class="st ok">已實作</span><br>形狀是 <span class="st prop">提案</span> D213</td></tr>
+      <tr><td>② query 時展開</td><td>Agent 用 dictionary 把 query 展開成全部 alias</td><td><span class="st ok">已實作</span></td></tr>
+      <tr><td>③ ontology 管理</td><td>平台對每個 artifact 版本做 annotation</td><td><span class="st fix">已定，未實作</span> D215</td></tr>
+      <tr><td>④ MCP 擴增</td><td>MCP 的 query 加 concept 選項</td><td><span class="st fix">已定，未實作</span> D215</td></tr>
+      <tr><td>⑤ config table 與 grant</td><td>誰用哪份 dictionary、誰能用 dictionary</td><td><span class="st prop">提案</span></td></tr>
+    </table>
+  </div>
+  <p class="cap"><b>config table</b>：記每個 project 用哪份 dictionary 的 table。<b>table</b>：由列與欄組成的資料表。接下來依 ① 到 ⑤ 的順序說明。</p>
+  <aside class="notes">① 與 ② 是 D212 的第 1、2 期，2026-12-23 實作完成，平台核心沒有改（docs/interfaces/ontology-dictionary.md）。<br>③ 與 ④ 在 D215 的實作範圍內。D215 寫的是「擴增 meta type 的 MCP」。platform-flow.md 第 3.4 節把它寫成 query 加 concept 選項。<br>⑤ 不在 D215 的範圍內。它是研究事項 3、9 的建議（docs/experiments/ontology-research.md）。<br>橘色的圓圈數字是部分的編號。</aside>
+</section>
+
+<section data-sec="3">
+  <h2>① dictionary 是一份一般的 artifact：concept 放在 graph part，alias 放在 rdb part</h2>
+  <div class="loc">
+    <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="小圖：pipeline 與 dictionary">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
+    <text class="t" x="16" y="54">pipeline 提供者</text>
+    <text class="s" x="16" y="82">用 template</text>
+    <text class="s" x="16" y="106">寫 pipeline</text>
+    <path class="ln" d="M172,70 H206"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
+    <text class="t" x="226" y="60">註冊</text>
+    <text class="s" x="226" y="92">登記到平台</text>
+    <path class="ln" d="M342,70 H376"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
+    <text class="t" x="396" y="32">平台依排程跑六個階段</text>
+    <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
+    <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
+    <text class="cs" x="454" y="96" text-anchor="middle">取得檔案</text>
+    <rect class="box" x="527" y="46" width="120" height="64" rx="7"/>
+    <text class="ch" x="587" y="73" text-anchor="middle">Extract</text>
+    <text class="cs" x="587" y="96" text-anchor="middle">讀出內容</text>
+    <rect class="box" x="660" y="46" width="120" height="64" rx="7"/>
+    <text class="ch" x="720" y="73" text-anchor="middle">Densify</text>
+    <text class="cs" x="720" y="96" text-anchor="middle">整理成單元</text>
+    <rect class="box" x="793" y="46" width="120" height="64" rx="7"/>
+    <text class="ch" x="853" y="73" text-anchor="middle">Cluster</text>
+    <text class="cs" x="853" y="96" text-anchor="middle">找出關係</text>
+    <rect class="box" x="926" y="46" width="120" height="64" rx="7"/>
+    <text class="ch" x="986" y="73" text-anchor="middle">Synthesize</text>
+    <text class="cs" x="986" y="96" text-anchor="middle">彙整</text>
+    <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
+    <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
+    <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    <rect class="foc" x="-6" y="-2" width="1212" height="140" rx="14"/><rect class="foc" x="434" y="370" width="192" height="76" rx="14"/>
+  </svg>
     <div class="cards">
-      <div class="card hi"><b>和其他團隊一樣</b>中央團隊當 pipeline 提供者。它寫 pipeline、註冊，再 publish 字典。</div>
-      <div class="card hi"><b>有版本</b>每次修改都 publish 一個新版。</div>
-      <div class="card hi"><b>誰能讀</b>其他 project 預設都能讀。</div>
+      <div class="card ok"><b>和其他團隊一樣</b><span class="st ok">已實作</span><br>中央團隊當 pipeline 提供者。它寫 pipeline、註冊，再 publish dictionary。</div>
+      <div class="card ok"><b>有版本</b>每次修改都 publish 一個新版。</div>
+      <div class="card prop"><b>誰能讀</b><span class="st prop">提案</span><br>其他 project 預設都能讀（第 16 張）。</div>
     </div>
   </div>
   <table class="d" style="font-size:.6em">
-    <tr><th>字典裡的東西</th><th>放在哪種 part</th><th>例子</th></tr>
-    <tr><td><b>concept</b>：一件事，有固定的 ID</td><td>graph 的點</td><td>預防保養、設備維護、專案經理</td></tr>
-    <tr><td><b>關係</b>：上位、組成、相關</td><td>graph 的線</td><td>預防保養的上位是設備維護</td></tr>
-    <tr><td><b>alias</b>：同一件事的各種寫法</td><td>rdb 的列，每列寫明對到哪個 concept</td><td>PM、Preventive Maintenance、保養 → 預防保養</td></tr>
+    <tr><th>dictionary 裡的東西</th><th>放在哪種 part</th><th>例子</th></tr>
+    <tr><td><b>concept</b>：一件事，有固定的 concept ID，例如 c:pm</td><td>graph 的點</td><td>預防保養、設備維護、專案經理</td></tr>
+    <tr><td><b>關係</b>：broader、part_of、related</td><td>graph 的線</td><td>預防保養 broader 設備維護</td></tr>
+    <tr><td><b>alias</b>：同一個 concept 的各種寫法</td><td>rdb 的列，每列寫明對到哪個 concept，以及是不是 primary sense</td><td>PM、Preventive Maintenance、保養 → 預防保養</td></tr>
   </table>
-  <p class="cap">PM 也是專案經理的 alias。一個 alias 可以對到兩個 concept。字典只記名稱與關係，不做推論。</p>
-  <aside class="notes">字典的形狀固定：concept 與關係放在一個 graph part，alias 放在一個 rdb part。平台用形狀認出字典。欄位見附錄第 23 張的備忘與研究報告 C.4。<br>中央團隊維護共用詞彙是 D54。共用詞彙放在中央團隊的 project 是 D55。各 project 連到共用的 concept ID 是 D56。<br>原型的合成字典有 45 個 concept、135 個 alias、38 條關係。字典的範圍相當於 SKOS，SKOS 是 W3C 給詞彙表用的標準。</aside>
+  <p class="cap"><b>broader</b>：指到較廣的 concept。反方向的較窄 concept 叫 <b>narrower</b> concept。<b>part_of</b>：部分指到整體。<b>related</b>：相關。PM 也是專案經理的 alias。<b>primary sense</b>：一個 alias 有多個意思時，dictionary 標明的主要意思（D214）。PM 的 primary sense 是預防保養。</p>
+  <aside class="notes">dictionary 的形狀是 D213（提案，第 1 期採用）。SDK 的 is_dictionary 用形狀認出 dictionary，平台核心不認得 dictionary（docs/interfaces/ontology-dictionary.md 第 3 節）。欄位也見附錄第 26 張的備忘。<br>詞條表是中央團隊寫在一般文件裡的表格。Compose 的 core.compose.dictionary 讀它，產生這兩個 part。<br>中央團隊維護共用詞彙是 D54。共用詞彙放在中央團隊的 project 是 D55。各 project 連到共用的 concept ID 是 D56。<br>示範的合成 dictionary 有 45 個 concept、135 個 alias、38 條關係。dictionary 的範圍相當於 SKOS，SKOS 是 W3C 給詞彙表用的標準。</aside>
 </section>
 
 <section data-sec="3">
-  <h2>字典存在哪裡：字典 artifact 只存在 PostgreSQL</h2>
+  <h2>dictionary artifact 的資料只存在 PostgreSQL，規劃中的 table 也在這裡</h2>
   <div class="cols c3">
     <div class="cards">
       <p class="lbl">PostgreSQL<span>　表格資料庫</span></p>
-      <div class="card hi"><b>每個 part 版本一個 schema</b>concepts part 有 items、nodes、edges 三張 table。aliases part 有 items、t_aliases 兩張 table。<small>關係見第 7 張。欄位見第 8 張、第 33 張</small></div>
-      <div class="card hi"><b>control schema</b>三張 table 記 artifact、版本與 <code>current</code> 指標。<small>關係見第 7 張。欄位見第 9 張</small></div>
-      <div class="card hi"><b>project 的工作區</b>publish 之前，Compose 的輸出存在 project 自己的 schema，table 是 <code>records</code>。</div>
-      <div class="card todo"><b>規劃中</b>annotation 附表、annotation 的執行紀錄、ancestor 預算表、設定表、取代表。<small>第 36–37 張</small></div>
+      <div class="card ok"><b>每個 part 版本一個 schema</b>concepts part 有 items、nodes、edges 三張 table。aliases part 有 items、t_aliases 兩張 table。<small>關係見第 8 張。欄位見第 9 張、第 35 張</small></div>
+      <div class="card ok"><b>control schema</b>三張 table 記 artifact、版本與 <code>current</code> 指標。<small>關係見第 8 張。欄位見第 10 張</small></div>
+      <div class="card ok"><b>project 的工作區</b>publish 之前，Compose 的輸出存在 project 自己的 schema，table 是 <code>records</code>。</div>
+      <div class="card todo"><b>規劃中</b>annotation side table、annotation 的執行紀錄、ancestor table、config table、replacement table。<small>第 38–39 張</small></div>
     </div>
     <div class="cards">
       <p class="lbl">Milvus<span>　向量資料庫</span></p>
-      <div class="card"><b>已實作：沒有用到</b>字典沒有 retrieval part，所以不建 collection。</div>
-      <div class="card todo"><b>規劃中：用 concept 篩選 retrieval part</b>有兩個候選，還沒決定。<small>第 37 張</small></div>
+      <div class="card"><b>已實作：沒有用到</b>dictionary 沒有 retrieval part，所以不建 collection。</div>
+      <div class="card todo"><b>規劃中：用 concept 篩選 retrieval part</b>有兩個候選，還沒決定。<small>第 39 張</small></div>
     </div>
     <div class="cards">
       <p class="lbl">MinIO<span>　檔案儲存</span></p>
-      <div class="card"><b>字典 artifact 沒有用到</b>字典沒有 files part。</div>
-      <div class="card hi"><b>詞條表的原始檔</b>Acquire 把上傳的 pptx 存進 project 的 bucket，路徑在 <code>sources/</code> 下。這和一般文件的存法相同。</div>
+      <div class="card"><b>dictionary artifact 沒有用到</b>dictionary 沒有 files part。</div>
+      <div class="card ok"><b>詞條表的原始檔</b>詞條表是中央團隊寫 concept 與 alias 的文件。Acquire 把上傳的 pptx 存進 project 的 bucket，路徑在 <code>sources/</code> 下。這和一般文件的存法相同。</div>
       <div class="card"><b>規劃中：沒有用到</b>現有文件沒有規劃把 ontology 的資料放進 MinIO。</div>
     </div>
   </div>
-  <p class="lg"><span class="k hi"></span>已實作，有資料 <span class="k ds"></span>規劃中，還沒實作 <span class="k" style="background:var(--card);border:1.5px solid var(--line)"></span>沒有用到</p>
-  <p class="cap"><b>schema</b>：PostgreSQL 裡的一組 table。<b>collection</b>：Milvus 裡的一組向量資料。<b>bucket</b>：MinIO 裡的一組檔案。<b>table</b>：由列與欄組成的資料表。</p>
-  <aside class="notes">出處（已實作）：packages/kmp-platform/src/kmp_platform/ 的 formats.py（write、_write_items、_write_rows、_write_graph）、artifact.py（publish_parts）、control.py（DDL）、storage.py（create_project、put_blob）、pipeline.py（sources/ 路徑）。<br>2026-12-23 用唯讀的 psql 核對了 dictionary-demo 的實際 table：nodes 45 列、edges 38 列、t_aliases 135 列。<br>出處（規劃中）：docs/artifact/platform-flow.md 第 3.3 節、docs/experiments/ontology-research.md 第 1.1 節與事項 2、3、4、5、8。<br>publish 之前的 records 表：storage.py 的 create_project。它存 Compose 的每一筆紀錄，payload 放在 doc 欄（jsonb）。這張表不是字典專用。</aside>
+  <p class="lg"><span class="k sok"></span>已實作，有資料 <span class="k sprop"></span>提案，規劃中 <span class="k" style="background:var(--card);border:1.5px solid var(--line)"></span>沒有用到</p>
+  <p class="cap"><b>schema</b>：PostgreSQL 裡的一組 table。<b>collection</b>：Milvus 裡的一組向量資料。<b>bucket</b>：MinIO 裡的一組檔案。<b>side table</b>：放在 part 旁邊、存 annotation 的 table。<b>ancestor table</b>：預先算好每個 concept 各層 broader concept 的 table。<b>replacement table</b>：記 concept 停用與被誰取代的 table。</p>
+  <aside class="notes">出處（已實作）：packages/kmp-platform/src/kmp_platform/ 的 formats.py（write、_write_items、_write_rows、_write_graph）、artifact.py（publish_parts）、control.py（DDL）、storage.py（create_project、put_blob）、pipeline.py（sources/ 路徑）。<br>2026-12-23 用唯讀的 psql 核對了 dictionary-demo 的實際 table：nodes 45 列、edges 38 列、t_aliases 135 列。<br>出處（規劃中）：docs/artifact/platform-flow.md 第 3.3 節、docs/experiments/ontology-research.md 第 1.1 節與事項 2、3、4、5、8。<br>publish 之前的 records 表：storage.py 的 create_project。它存 Compose 的每一筆紀錄，payload 放在 doc 欄（jsonb）。這張表不是 dictionary 專用。</aside>
 </section>
 
 <section data-sec="3">
   <h2>已實作：8 張 table 的關係，只有 rid 有 foreign key</h2>
-  <svg class="fig" viewBox="0 0 1200 500" role="img" aria-label="ERD：control schema 的三張 table，與字典兩個 part schema 的五張 table，以及它們之間的關係">
+  <svg class="fig" viewBox="0 0 1200 500" role="img" aria-label="ERD：control schema 的三張 table，與 dictionary 兩個 part schema 的五張 table，以及它們之間的關係">
     <!-- 出處：control.py 第 22–29 行、formats.py 第 254–302 行、artifact.py 第 91–96、130–147、155–162 行、plugins/compose_dictionary/__init__.py 第 40–90 行 -->
     <rect class="fr" x="0" y="0" width="300" height="496" rx="12"/>
     <text class="ka" x="16" y="26">schema control</text>
@@ -640,19 +804,19 @@
     <text class="el" x="592" y="256" text-anchor="end">跨 schema</text>
   </svg>
   <p class="lg"><span class="kl"></span>foreign key，資料庫強制，on delete cascade <span class="kl d"></span>沒有 foreign key，程式維持的對應　　<b>PK</b> primary key　<b>FK</b> foreign key　<b>N : 1</b> 左邊是線的起點</p>
-  <p class="cap"><b>ERD</b>（entity-relationship diagram）：用方塊畫 table，用線畫 table 之間關係的圖。一個方塊只列 primary key 與關係用到的欄位。完整欄位見第 8、9 張與第 33 張，DDL 見第 34、35 張。規劃中的 table 見第 36–37 張。</p>
-  <aside class="notes">怎麼讀：左邊是 control schema。右上是 concepts part 的 schema，右下是 aliases part 的 schema。兩個 part 的 schema 都有自己的 items。<br>實線是資料庫的 foreign key。只有 nodes、edges、t_aliases 的 rid 指到同 schema 的 items，刪除 items 的列時一起刪（formats.py 第 274、292–295 行）。<br>虛線沒有 foreign key。程式在寫入與查詢時維持這些對應：resolve 用 name 與 current 找版本（artifact.py 第 94–96 行），parts 用 name 與 version 找 part（第 159–160 行）。location 是 publish 時建的 schema 名稱（第 132、144–145 行）。<br>edges 的 from、to 與 t_aliases 的 concept 都是 concept 代號。Compose 的檢查確認代號不重複，也確認它們都存在（plugins/compose_dictionary/__init__.py 第 46、51、62 行）。資料庫不檢查。<br>N : 1 的左邊是線的起點。例如一個 concept 可以有很多 alias，一個 alias 列只對到一個 concept。nodes 與 edges 是 0..1 : 1，因為 concepts part 的每筆 items 不是 node 就是 edge。<br>沒有畫：control 的其他 table（例如 grants），以及 items 的 refs 欄。字典的紀錄沒有 refs。</aside>
+  <p class="cap"><b>ERD</b>（entity-relationship diagram）：用方塊畫 table，用線畫 table 之間關係的圖。一個方塊只列 primary key 與關係用到的欄位。完整欄位見第 9、10 張與第 35 張。<b>DDL</b>（建立 table 的 SQL 語句）見第 36、37 張。規劃中的 table 見第 38–39 張。</p>
+  <aside class="notes">怎麼讀：左邊是 control schema。右上是 concepts part 的 schema，右下是 aliases part 的 schema。兩個 part 的 schema 都有自己的 items。<br>實線是資料庫的 foreign key。只有 nodes、edges、t_aliases 的 rid 指到同 schema 的 items，刪除 items 的列時一起刪（formats.py 第 274、292–295 行）。<br>虛線沒有 foreign key。程式在寫入與讀取時維持這些對應：resolve 用 name 與 current 找版本（artifact.py 第 94–96 行），parts 用 name 與 version 找 part（第 159–160 行）。location 是 publish 時建的 schema 名稱（第 132、144–145 行）。<br>edges 的 from、to 與 t_aliases 的 concept 都是 concept ID。Compose 的檢查確認 concept ID 不重複，也確認它們都存在（plugins/compose_dictionary/__init__.py 第 46、51、62 行）。資料庫不檢查。<br>N : 1 的左邊是線的起點。例如一個 concept 可以有很多 alias，一個 alias 列只對到一個 concept。nodes 與 edges 是 0..1 : 1，因為 concepts part 的每筆 items 不是 node 就是 edge。<br>沒有畫：control 的其他 table（例如 grants），以及 items 的 refs 欄。dictionary 的紀錄沒有 refs。</aside>
 </section>
 
 <section data-sec="3">
-  <h2>已實作（一）：字典的兩個 part 存成三張 table</h2>
+  <h2>dictionary 的兩個 part 存成三張 table，每個 concept、關係、alias 各一列</h2>
   <div class="cols w">
     <div>
       <p class="lbl">concepts part（graph）· <span>nodes</span>　每個 concept 一列，示範有 45 列</p>
       <table class="d">
         <tr><th>欄位</th><th>型別</th><th>說明</th><th>範例</th></tr>
         <tr><td class="m">rid</td><td class="m">text，primary key</td><td>一筆紀錄的 ID。外鍵指到 items</td><td class="m">p_&lt;key&gt;/a-b5f08fe8</td></tr>
-        <tr><td class="m">key</td><td class="m">text not null</td><td>concept 代號</td><td class="m">c:pm</td></tr>
+        <tr><td class="m">key</td><td class="m">text not null</td><td>concept ID</td><td class="m">c:pm</td></tr>
         <tr><td class="m">kind</td><td class="m">text not null</td><td>一律是 concept</td><td class="m">concept</td></tr>
         <tr><td class="m">props</td><td class="m">jsonb not null</td><td>label、label_en、category</td><td class="m">{"label": "預防保養", "label_en": "Preventive Maintenance", "category": "activity"}</td></tr>
       </table>
@@ -660,10 +824,10 @@
       <table class="d">
         <tr><th>欄位</th><th>型別</th><th>說明</th><th>範例</th></tr>
         <tr><td class="m">rid</td><td class="m">text，primary key</td><td>一筆紀錄的 ID。外鍵指到 items</td><td class="m">p_&lt;key&gt;/a-12514dc9</td></tr>
-        <tr><td class="m">from</td><td class="m">text not null</td><td>起點的 concept 代號</td><td class="m">c:pm</td></tr>
-        <tr><td class="m">to</td><td class="m">text not null</td><td>終點的 concept 代號</td><td class="m">c:maintenance</td></tr>
+        <tr><td class="m">from</td><td class="m">text not null</td><td>起點的 concept ID</td><td class="m">c:pm</td></tr>
+        <tr><td class="m">to</td><td class="m">text not null</td><td>終點的 concept ID</td><td class="m">c:maintenance</td></tr>
         <tr><td class="m">kind</td><td class="m">text not null</td><td>broader、part_of 或 related</td><td class="m">broader</td></tr>
-        <tr><td class="m">props</td><td class="m">jsonb not null</td><td>字典的關係一律是空的</td><td class="m">{}</td></tr>
+        <tr><td class="m">props</td><td class="m">jsonb not null</td><td>dictionary 的關係一律是空的</td><td class="m">{}</td></tr>
       </table>
     </div>
     <div>
@@ -675,7 +839,7 @@
         <tr><td class="m">lang</td><td class="m">text</td><td>語言</td><td class="m">en</td></tr>
         <tr><td class="m">text</td><td class="m">text</td><td>alias 的文字</td><td class="m">PM</td></tr>
         <tr><td class="m">concept</td><td class="m">text</td><td>對到哪個 concept</td><td class="m">c:pm</td></tr>
-        <tr><td class="m">primary</td><td class="m">boolean</td><td>是不是主要的意思</td><td class="m">true</td></tr>
+        <tr><td class="m">primary</td><td class="m">boolean</td><td>是不是 primary sense</td><td class="m">true</td></tr>
       </table>
       <div class="cards" style="margin-top:.6em">
         <div class="card"><b>另一列</b><code>c:pm-person</code> 的 <code>PM</code> 那一列，<code>primary</code> 是 false。</div>
@@ -684,12 +848,12 @@
       </div>
     </div>
   </div>
-  <p class="src">schema 名稱是 <code>dp_&lt;project key&gt;_&lt;10 碼 hash&gt;</code>。hash 由 artifact 名稱、版本與 part 名稱算出。範例是合成資料（<code>samples/dictionary/terms.py</code> 的 <code>c:pm</code>，預防保養）。<code>&lt;key&gt;</code> 是 project 的代號。DDL 見第 34 張。</p>
-  <aside class="notes">出處：formats.py 的 _write_graph（nodes、edges）與 _write_rows（t_ 前綴、欄位型別）。形狀：plugins/compose_dictionary/__init__.py 的 drafts、packages/kmp-sdk/src/kmp/dictionary.py 的 COLUMNS。<br>rdb 的欄位型別由值決定：字串是 text，布林是 boolean。全部是 null 的欄當作 text。<br>t_aliases 的實際欄位順序是 kind、lang、text、concept、primary，與文件的順序不同。可能是 payload 存成 jsonb 時鍵的順序改變。順序不影響 query。<br>items 表另記這一列的 key：alias 是「concept|text」，例如 c:pm|PM。node 的 key 是 concept 代號。edge 沒有 key。<br>範例的 rid 取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。</aside>
+  <p class="src">schema 名稱是 <code>dp_&lt;project key&gt;_&lt;10 碼 hash&gt;</code>。hash 由 artifact 名稱、版本與 part 名稱算出。範例是合成資料（<code>samples/dictionary/terms.py</code> 的 <code>c:pm</code>，預防保養）。<code>&lt;key&gt;</code> 是 project 的代號。<span class="st ok">已實作</span>　DDL 見第 36 張。</p>
+  <aside class="notes">出處：formats.py 的 _write_graph（nodes、edges）與 _write_rows（t_ 前綴、欄位型別）。形狀：plugins/compose_dictionary/__init__.py 的 drafts、packages/kmp-sdk/src/kmp/dictionary.py 的 COLUMNS。<br>rdb 的欄位型別由值決定：字串是 text，布林是 boolean。全部是 null 的欄當作 text。<br>t_aliases 的實際欄位順序是 kind、lang、text、concept、primary，與文件的順序不同。可能是 payload 存成 jsonb 時鍵的順序改變。順序不影響 query。<br>items 表另記這一列的 key：alias 是「concept|text」，例如 c:pm|PM。node 的 key 是 concept ID。edge 沒有 key。<br>範例的 rid 取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。</aside>
 </section>
 
 <section data-sec="3">
-  <h2>已實作（二）：control 的三張 table 記版本，current 指到目前的版本</h2>
+  <h2>control 的三張 table 記版本，current 指到目前的版本</h2>
   <div class="cols c3">
     <div>
       <p class="lbl">control.artifacts　<span>key：name</span></p>
@@ -726,32 +890,32 @@
         <tr><td class="m">label</td><td class="m">text</td><td class="m">null</td></tr>
         <tr><td class="m">embed_model</td><td class="m">text</td><td class="m">null</td></tr>
       </table>
-      <p class="note" style="margin-top:.3em">每個 part 版本一列。字典每版有兩列：concepts 與 aliases。</p>
+      <p class="note" style="margin-top:.3em">每個 part 版本一列。dictionary 每版有兩列：concepts 與 aliases。</p>
     </div>
   </div>
   <div class="cols">
-    <div class="card hi"><b>版本怎麼分開</b>每次 publish，平台把每個 part 寫進一個新的 schema。舊版本的 schema 保留。location 記這個 schema 的名稱。</div>
-    <div class="card hi"><b>current</b>publish 把 current 改成新版本。MCP 沒有指定版本時，讀 current 指到的版本。版本號是「日期.序號」。</div>
+    <div class="card ok"><b>版本怎麼分開</b>每次 publish，平台把每個 part 寫進一個新的 schema。舊版本的 schema 保留。location 記這個 schema 的名稱。</div>
+    <div class="card ok"><b>current</b>publish 把 current 改成新版本。MCP 沒有指定版本時，讀 current 指到的版本。版本號是「日期.序號」。新流程要分開 publish 與 release，這裡可能要改。</div>
   </div>
-  <p class="src">DDL 見第 35 張。</p>
-  <aside class="notes">出處：control.py 的 DDL（第 22–29 行）、artifact.py 的 publish_parts、_next_version、resolve。<br>範例取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。<br>docs/artifact/platform-flow.md 第 4.1 節提到：current 是唯一的指標。要分開「最新 publish」與「最新 release」，可能要加欄位或加表。這一點還沒設計。<br>每個 part schema 都另有 items 表，記出處與狀態。欄位見第 33 張。</aside>
+  <p class="src"><span class="st ok">已實作</span>　DDL 見第 37 張。</p>
+  <aside class="notes">出處：control.py 的 DDL（第 22–29 行）、artifact.py 的 publish_parts、_next_version、resolve。<br>範例取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。<br>docs/artifact/platform-flow.md 第 4.1 節提到：current 是唯一的指標。要分開「最新 publish」與「最新 release」，可能要加欄位或加表。這一點還沒設計。<br>每個 part schema 都另有 items 表，記出處與狀態。欄位見第 35 張。</aside>
 </section>
 
-<section data-sec="3">
-  <h2>接點二：query 時展開，Agent 用現有的 MCP query，平台不用改</h2>
+<section data-sec="4">
+  <h2>② query 時展開已實作：Agent 先用 dictionary 展開，再用每個 alias 各查一次</h2>
   <div class="loc">
-    <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="小圖：MCP 與 Agent">
-      <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
-    <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
+    <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="小圖：dictionary、MCP 與 Agent">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
     <text class="t" x="16" y="54">pipeline 提供者</text>
     <text class="s" x="16" y="82">用 template</text>
     <text class="s" x="16" y="106">寫 pipeline</text>
     <path class="ln" d="M172,70 H206"/>
-    <rect class="pb" x="210" y="20" width="130" height="100" rx="10"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
     <text class="t" x="226" y="60">註冊</text>
     <text class="s" x="226" y="92">登記到平台</text>
     <path class="ln" d="M342,70 H376"/>
-    <rect class="pb" x="380" y="4" width="820" height="128" rx="10"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
     <text class="t" x="396" y="32">平台依排程跑六個階段</text>
     <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
@@ -771,67 +935,114 @@
     <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
     <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
-    <path class="ln" d="M1119,132 V164 H85 V196"/>
-    <rect class="pb" x="0" y="200" width="170" height="130" rx="10"/>
-    <text class="t" x="16" y="240">publish</text>
-    <text class="s" x="16" y="272">寫進 storage</text>
-    <text class="s" x="16" y="298">artifact 有版本</text>
-    <path class="ln" d="M172,265 H206"/>
-    <rect class="pb" x="210" y="200" width="450" height="130" rx="10"/>
-    <text class="t" x="226" y="236">artifact</text>
-    <text class="s" x="320" y="236">由四種 meta type 的 part 組成</text>
-    <rect class="box" x="226" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="274" y="281" text-anchor="middle">retrieval</text>
-    <rect class="box" x="332" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="380" y="281" text-anchor="middle">rdb</text>
-    <rect class="box" x="438" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="486" y="281" text-anchor="middle">graph</text>
-    <rect class="box" x="544" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="592" y="281" text-anchor="middle">files</text>
-    <path class="ln" d="M662,265 H686"/>
-    <rect class="pb" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="s" x="706" y="272">搜尋、篩選、讀取</text>
-    <text class="s" x="706" y="298">Agent 只走這裡</text>
-    <path class="ln" d="M946,265 H914"/>
-    <rect class="pb" x="950" y="200" width="250" height="130" rx="10"/>
-    <text class="t" x="966" y="240">Agent</text>
-    <text class="s" x="966" y="272">取用方的 AI 程式</text>
-    <path class="lk" d="M800,368 V332"/>
-    <rect class="pb" x="690" y="370" width="220" height="64" rx="10"/>
-    <text class="t" x="706" y="400">grant</text>
-    <text class="s" x="706" y="424">誰能讀哪份 artifact</text>
-      <rect class="foc" x="684" y="194" width="522" height="142" rx="14"/>
-    </svg>
-<pre class="code" style="font-size:.66em">1. Agent 讀字典的 alias
-   預防保養 ＝ 預防保養、<b>PM</b>、
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    <rect class="foc" x="434" y="370" width="192" height="76" rx="14"/><rect class="foc" x="834" y="370" width="372" height="76" rx="14"/>
+  </svg>
+<pre class="code" style="font-size:.62em">1. Agent 呼叫 SDK 的 expand
+   預防保養 → 預防保養、<b>PM</b>、
    <b>Preventive Maintenance</b>、<b>保養</b>
-2. Agent 用全部 alias 一起做 keyword search
+2. Agent 用每個 alias 各送一次 query
+3. 依 item_id 合併，同一筆只留一次
 
-結果：寫成 PM 的 chunk 也找得到</pre>
+結果：寫成 PM 的資料也找得到</pre>
   </div>
-  <div class="cols">
-    <div class="card hi"><b>原型</b>同一份示範資料查「預防保養」，keyword search 從 0 筆變成 10 筆。</div>
-    <div class="card wb"><b>限制</b>這 10 筆對不對，是用 annotation 判斷的，不是人工判斷。所以第 3 期要用人工標記的題目再量。</div>
+  <div class="cols c3">
+    <div class="card ok"><b>平台不用改</b><span class="st ok">已實作</span><br>expand 是 SDK（平台提供的 Python 程式庫）的函式。它只用 MCP 現有的 select（篩選）與 traverse（沿 graph 走）。</div>
+    <div class="card ok"><b>實跑（合成資料）</b>8 筆保養紀錄，用 select 查「預防保養」。沒用 dictionary 1 筆，用了 4 筆。</div>
+    <div class="card wb"><b>限制</b>用 keyword search 查時，三個 query 都回傳全部 8 筆。原因還沒查。展開可能降低精確度。</div>
   </div>
-  <aside class="notes">第一步只用 MCP 現有的 query：先讀字典的 rdb part，再用 keyword mode 搜尋（研究報告 E.6）。<br>數字見第 29 張「原句 ＋ alias」一欄。前 10 筆的 10 筆都有 annotation 對到預防保養。<br>可能被問：為什麼不在寫入時把同義詞加進 index？答：Elasticsearch 的文件指出，建 index 時展開會增加 storage。改了規則也要重建 index。我們的字典會換版，所以在 query 時展開。</aside>
+  <aside class="notes">出處：docs/interfaces/ontology-dictionary.md 第 6、7、8 節。expand 是 SDK 的 kmp.dictionary.expand。<br>展開預設加上 narrower concept，只沿 broader 往下走，最多 5 層。<br>原型在 4 份示範資料上量過：keyword search 從 0 筆變成 10 筆（第 31 張）。<br>可能被問：為什麼不在寫入時把 alias 加進 index？答：Elasticsearch 的文件指出，建 index 時展開會增加 storage。改了規則也要重建 index。dictionary 會換版，所以在 query 時展開（第 24 張）。</aside>
 </section>
 
-<section data-sec="3">
-  <h2>接點三：publish 完成後做 annotation，這是平台的新動作</h2>
+<section data-sec="4">
+  <h2>query 時展開分不出原文裡的 PM 是哪個意思，所以要做 annotation</h2>
+  <div class="cols">
+    <div class="cards">
+      <p class="lbl">query 端：primary sense 解決了一半</p>
+      <div class="card wb"><b>沒有 primary sense 時</b>原型查「專案經理」時加進 PM。查回的 10 筆全部是預防保養的 chunk。</div>
+      <div class="card ok"><b>有 primary sense 之後</b><span class="st ok">已實作</span><br>查「專案經理」不再加 PM（D214）。</div>
+    </div>
+    <div class="cards">
+      <p class="lbl after">原文端：展開分不出來</p>
+      <div class="card wb"><b>實跑</b>查「預防保養」找到「季度會議：PM 說明下一季的機台採購預算」。這筆的 PM 指專案經理。</div>
+      <div class="card fix"><b>annotation 在原文端記下每個 PM</b><span class="st fix">已定，未實作</span><br>它記下 PM 對到的 concept 與候選數。原文端才有地方分辨意思。</div>
+    </div>
+  </div>
+  <div class="rule"><b>所以</b>：D212 原本要量過效果，再決定做不做 annotation。D215 取代了這個條件：ontology 管理要做。</div>
+  <aside class="notes">左邊的原型數字在 primary sense 之前量。原型的 annotation 只照字面比對，不判斷意思。<br>右邊的實跑出自 docs/interfaces/ontology-dictionary.md 第 7.1、8 節。<br>annotation 也不會自動分辨意思。研究事項 7 建議 primary sense 分三層：全域預設、依文件類別覆寫、文內全名定義。這一項還沒定（第 20 張第 5 項）。<br>原型用 primary sense 算命中：對到專案經理的 annotation 從 189 筆變成 0 筆（第 29 張）。</aside>
+</section>
+
+<section data-sec="5">
+  <h2>③ ontology 管理：平台在 embedding 管理之後、release 之前做 annotation，原文不動</h2>
   <div class="loc">
-    <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="小圖：publish 後的 annotation 與附表">
-      <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
-    <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
+    <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="小圖：ontology 管理與 dictionary">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
     <text class="t" x="16" y="54">pipeline 提供者</text>
     <text class="s" x="16" y="82">用 template</text>
     <text class="s" x="16" y="106">寫 pipeline</text>
     <path class="ln" d="M172,70 H206"/>
-    <rect class="pb" x="210" y="20" width="130" height="100" rx="10"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
     <text class="t" x="226" y="60">註冊</text>
     <text class="s" x="226" y="92">登記到平台</text>
     <path class="ln" d="M342,70 H376"/>
-    <rect class="pb" x="380" y="4" width="820" height="128" rx="10"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
     <text class="t" x="396" y="32">平台依排程跑六個階段</text>
     <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
@@ -851,73 +1062,131 @@
     <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
     <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
-    <path class="ln" d="M1119,132 V164 H85 V196"/>
-    <rect class="pb" x="0" y="200" width="170" height="130" rx="10"/>
-    <text class="t" x="16" y="240">publish</text>
-    <text class="s" x="16" y="272">寫進 storage</text>
-    <text class="s" x="16" y="298">artifact 有版本</text>
-    <path class="ln" d="M172,265 H206"/>
-    <rect class="pb" x="210" y="200" width="450" height="130" rx="10"/>
-    <text class="t" x="226" y="236">artifact</text>
-    <text class="s" x="320" y="236">由四種 meta type 的 part 組成</text>
-    <rect class="box" x="226" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="274" y="281" text-anchor="middle">retrieval</text>
-    <rect class="box" x="332" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="380" y="281" text-anchor="middle">rdb</text>
-    <rect class="box" x="438" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="486" y="281" text-anchor="middle">graph</text>
-    <rect class="box" x="544" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="592" y="281" text-anchor="middle">files</text>
-    <path class="ln" d="M662,265 H686"/>
-    <rect class="pb" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="s" x="706" y="272">搜尋、篩選、讀取</text>
-    <text class="s" x="706" y="298">Agent 只走這裡</text>
-    <path class="ln" d="M946,265 H914"/>
-    <rect class="pb" x="950" y="200" width="250" height="130" rx="10"/>
-    <text class="t" x="966" y="240">Agent</text>
-    <text class="s" x="966" y="272">取用方的 AI 程式</text>
-    <path class="lk" d="M800,368 V332"/>
-    <rect class="pb" x="690" y="370" width="220" height="64" rx="10"/>
-    <text class="t" x="706" y="400">grant</text>
-    <text class="s" x="706" y="424">誰能讀哪份 artifact</text>
-      <path class="lnf" d="M85,332 V402 H206"/>
-      <rect class="nwd" x="210" y="370" width="230" height="64" rx="10"/>
-      <text class="kf" x="226" y="408">annotation</text>
-      <rect class="nwd" x="450" y="370" width="210" height="64" rx="10"/>
-      <text class="kf" x="466" y="408">annotation 附表</text>
-      <rect class="foc" x="-6" y="194" width="672" height="246" rx="14"/>
-    </svg>
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    <rect class="foc" x="818" y="190" width="182" height="132" rx="14"/><rect class="foc" x="434" y="370" width="192" height="76" rx="14"/>
+  </svg>
     <div class="cards">
-      <div class="card"><b>annotation</b>一筆紀錄，記下原文某一段字對到哪個 concept。</div>
-      <div class="card hi"><b>什麼時候做</b>publish 完成之後。不在 Compose 裡，也不在 publish 裡。</div>
-      <div class="card hi"><b>存在哪裡</b>每個 part 旁邊一張附表。原文一字不動。</div>
+      <div class="card fix"><b>什麼時候做</b><span class="st fix">已定，未實作</span> D215<br>轉成 unified OKF、embedding 管理之後，release 之前。不在 Compose 裡，也不在 publish 裡。</div>
+      <div class="card prop"><b>存在哪裡</b><span class="st prop">提案</span><br>每個 part 旁邊一張 side table（第 20 張第 3 項）。</div>
+      <div class="card ok"><b>原文</b>一字不動。annotation 另外存。</div>
     </div>
   </div>
   <div class="cols c3">
-    <div class="card hi"><b>字典換版時</b>平台重跑同一個動作。</div>
-    <div class="card hi"><b>失敗時</b>已 publish 的內容照常可以查。</div>
-    <div class="card wb"><b>有條件</b>量過效果、不夠才做。</div>
+    <div class="card prop"><b>dictionary 換版時</b><span class="st prop">提案</span><br>平台重跑同一個動作（第 14 張）。</div>
+    <div class="card"><b>失敗時</b>已 publish 的內容不動。這個版本能不能 release，還沒設計。</div>
+    <div class="card"><b>例</b>原文「週五 PM 後更換 O-ring」不改。annotation 記下：PM 對到預防保養，O-ring 對到 O 形環（第 27 張）。</div>
   </div>
-  <p class="cap">例：原文「週五 PM 後更換 O-ring」不改。附表記兩筆：第 4–5 個字 PM 對到預防保養，第 11–16 個字 O-ring 對到 O 形環。</p>
-  <aside class="notes">「publish 完成後觸發」是研究報告之後的再次檢討（修改 2）。研究報告原本建議在 publish 裡做，失敗時整個位置刪掉。代價是字典出錯會擋住所有 project 的 publish。<br>附表放在每個 part 的位置旁邊。刪除 artifact 版本或撤回資料時，annotation 一起刪。細節見第 24–26 張。<br>annotation 與 Cluster、Synthesize 只處理單一 project 的規定（D20）不衝突，因為它不產生新知識。</aside>
+  <aside class="notes">D215 的流程：publish → 轉成 unified OKF → embedding 管理 → ontology 管理 → release。design-notes 第 2.7 節原本把 dictionary 接在 Cluster 階段，2026-12-23 的後續說明改成 publish 之後、release 之前。<br>研究報告原本建議在 publish 裡做，失敗時整個位置刪掉。代價是 dictionary 出錯會擋住所有 project 的 publish。研究之後的檢討（修改 2）改成 publish 之後。D215 也放在 publish 之後。<br>細節見第 14、27、28 張。<br>annotation 與 Cluster、Synthesize 只處理單一 project 的規定（D20）不衝突，因為它不產生新知識。</aside>
 </section>
 
-<section data-sec="3">
-  <h2>接點四：MCP 的 query 加一個 concept 選項</h2>
+<section data-sec="5">
+  <h2>dictionary 換版時，平台用同一個動作重做 annotation，不重新 publish</h2>
+  <svg class="fig" viewBox="0 0 1200 330" role="img" aria-label="流程走到 ontology 管理與 dictionary 換版兩個事件，觸發同一個 annotation 動作">
+    <rect class="box" x="0" y="20" width="300" height="110" rx="10"/>
+    <text class="t" x="20" y="58">事件一：走到 ontology 管理</text>
+    <text x="20" y="92">embedding 管理已完成</text>
+    <text class="s" x="20" y="118">每個 artifact 版本一次</text>
+    <rect class="box" x="0" y="170" width="300" height="110" rx="10"/>
+    <text class="t" x="20" y="208">事件二：dictionary 換版</text>
+    <text x="20" y="242">共用 dictionary 出新版</text>
+    <text class="s" x="20" y="268">每份 artifact 各觸發一次</text>
+    <path class="la" d="M302,75 C350,75 350,140 396,140"/>
+    <path class="la" d="M302,225 C350,225 350,170 396,170"/>
+    <rect class="hi" x="400" y="70" width="340" height="170" rx="12"/>
+    <text class="a" x="420" y="108">同一個動作：annotation</text>
+    <text x="420" y="146">一個 artifact 版本</text>
+    <text x="420" y="178">＋ 一個 dictionary 版本</text>
+    <text class="s" x="420" y="214">可以重做，不改內容</text>
+    <path class="la" d="M742,120 C800,120 800,75 856,75"/>
+    <rect class="hi" x="860" y="20" width="340" height="110" rx="10"/>
+    <text class="t" x="880" y="58">annotation</text>
+    <text x="880" y="92">附加在原文旁邊</text>
+    <text class="s" x="880" y="118">query 時才用到</text>
+    <rect class="box" x="860" y="170" width="340" height="110" rx="10"/>
+    <text class="t" x="880" y="208">已 publish 的內容</text>
+    <text x="880" y="242">不動</text>
+    <text class="s" x="880" y="268">embedding 也不重算</text>
+    <text class="w" x="400" y="318">研究的建議：寫完新的 annotation 再切換，失敗時不切換</text>
+  </svg>
+  <div class="cols c3">
+    <div class="card wait"><b>embedding 管理也用這個模式</b><span class="st wait">待確認</span> D218<br>對（artifact 版本，參考的版本）執行。參考換版時重跑。</div>
+    <div class="card ok"><b>為什麼在 publish 之後</b>dictionary 出錯時，不會擋住 publish。不在 Compose 做，因為每個 Compose 都要各做一次。</div>
+    <div class="card wb"><b>代價</b>依流程，release 在 ontology 管理之後。dictionary 出錯可能擋住 release。</div>
+  </div>
+  <aside class="notes">「同一個動作」出自研究之後的檢討（修改 2）與 docs/artifact/platform-flow.md 第 3.3 節：對（artifact 版本，參考的版本）執行，可以重複執行，參考換版時重跑。embedding 的參考是 model，ontology 的參考是 dictionary 的版本。<br>研究報告 B.1 原本建議在 publish_parts 裡、formats.write 之後做 annotation，失敗時整個位置刪掉。<br>報告 B.3 的 annotation_sets 記每個 part 版本目前用哪一版 dictionary，也可以記「還沒有 annotation」。<br>「寫完再切換」與冪等的鍵加 annotation 程式的版本，是研究事項 2 的建議，需求方還沒逐項決定。<br>失敗時能不能 release：platform-flow.md 第 3.1 節寫版本狀態依序前進，失敗的處理還沒設計。</aside>
+</section>
+
+<section data-sec="6">
+  <h2>④ MCP 擴增：query 加 concept 選項，回應列出展開的 concept 與 alias</h2>
   <div class="loc">
-    <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="小圖：MCP 要改">
-      <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
-    <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
+    <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="小圖：MCP 要改">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
     <text class="t" x="16" y="54">pipeline 提供者</text>
     <text class="s" x="16" y="82">用 template</text>
     <text class="s" x="16" y="106">寫 pipeline</text>
     <path class="ln" d="M172,70 H206"/>
-    <rect class="pb" x="210" y="20" width="130" height="100" rx="10"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
     <text class="t" x="226" y="60">註冊</text>
     <text class="s" x="226" y="92">登記到平台</text>
     <path class="ln" d="M342,70 H376"/>
-    <rect class="pb" x="380" y="4" width="820" height="128" rx="10"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
     <text class="t" x="396" y="32">平台依排程跑六個階段</text>
     <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
@@ -937,69 +1206,93 @@
     <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
     <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
-    <path class="ln" d="M1119,132 V164 H85 V196"/>
-    <rect class="pb" x="0" y="200" width="170" height="130" rx="10"/>
-    <text class="t" x="16" y="240">publish</text>
-    <text class="s" x="16" y="272">寫進 storage</text>
-    <text class="s" x="16" y="298">artifact 有版本</text>
-    <path class="ln" d="M172,265 H206"/>
-    <rect class="pb" x="210" y="200" width="450" height="130" rx="10"/>
-    <text class="t" x="226" y="236">artifact</text>
-    <text class="s" x="320" y="236">由四種 meta type 的 part 組成</text>
-    <rect class="box" x="226" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="274" y="281" text-anchor="middle">retrieval</text>
-    <rect class="box" x="332" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="380" y="281" text-anchor="middle">rdb</text>
-    <rect class="box" x="438" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="486" y="281" text-anchor="middle">graph</text>
-    <rect class="box" x="544" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="592" y="281" text-anchor="middle">files</text>
-    <path class="ln" d="M662,265 H686"/>
-    <rect class="pb" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="s" x="706" y="272">搜尋、篩選、讀取</text>
-    <text class="s" x="706" y="298">Agent 只走這裡</text>
-    <path class="ln" d="M946,265 H914"/>
-    <rect class="pb" x="950" y="200" width="250" height="130" rx="10"/>
-    <text class="t" x="966" y="240">Agent</text>
-    <text class="s" x="966" y="272">取用方的 AI 程式</text>
-    <path class="lk" d="M800,368 V332"/>
-    <rect class="pb" x="690" y="370" width="220" height="64" rx="10"/>
-    <text class="t" x="706" y="400">grant</text>
-    <text class="s" x="706" y="424">誰能讀哪份 artifact</text>
-      <rect class="chg" x="690" y="200" width="220" height="130" rx="10"/>
-      <text class="t" x="706" y="240">MCP</text>
-      <text class="kw" x="706" y="276">要改</text>
-      <rect class="foc" x="684" y="194" width="232" height="142" rx="14"/>
-    </svg>
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    <rect class="foc" x="834" y="370" width="182" height="76" rx="14"/>
+  </svg>
     <div class="cards">
-      <div class="card"><b>現在</b>Agent 給一段文字。MCP 依文字找資料。</div>
-      <div class="card wb"><b>改了之後</b>Agent 可以再給一個 concept，例如預防保養。MCP 把它的 alias 加進 keyword search，也可以只留有 annotation 對到它的資料。</div>
-      <div class="card hi"><b>回應多附三樣</b>用了哪版字典、展開成哪些 concept、加了哪些 alias。</div>
+      <div class="card ok"><b>現在</b>Agent 自己呼叫 expand，再用每個 alias 各送一次 query（第 11 張）。</div>
+      <div class="card fix"><b>改了之後</b><span class="st fix">已定，未實作</span> D215<br>Agent 給一個 concept，例如預防保養。MCP 把它的 alias 加進 keyword search，也可以只留有 annotation 對到它的資料。</div>
+      <div class="card prop"><b>回應多附三樣</b><span class="st prop">提案</span><br>用了哪版 dictionary、展開成哪些 concept、加了哪些 alias。</div>
     </div>
   </div>
   <div class="cols">
-    <div class="card"><b>範圍</b>四種 meta type 的 query 都可以帶 concept。讀單一檔案、沿著 graph 走時不帶。</div>
-    <div class="card wb"><b>有條件</b>和接點三一起做。沒有 annotation，MCP 就不能只留對到 concept 的資料。</div>
+    <div class="card prop"><b>範圍</b><span class="st prop">提案</span><br>四種 meta type 的 query 都可以帶 concept。讀單一檔案、沿著 graph 走時不帶。參數名稱還沒設計。</div>
+    <div class="card wb"><b>依賴 ③</b>沒有 annotation，MCP 就不能只留對到 concept 的資料。</div>
   </div>
-  <aside class="notes">這是對 MCP 現有 query 的修改，不是新的入口。<br>研究報告建議在幾種 query 上加兩個選項：要查的 concept，與展開的方式。附錄第 22 張有完整的例子與參數。<br>展開只沿上位與下位走，不走組成與相關。vector search 不加 alias，只做過濾。</aside>
+  <aside class="notes">這是對 MCP 現有 query 的修改，不是新的入口。MCP 現在有 9 個操作，都沒有 concept 參數（docs/artifact/platform-flow.md 第 4 節）。<br>D215 寫「擴增 meta type 的 MCP」。platform-flow.md 第 3.4 節寫：參數的名稱、哪些操作加、怎麼過濾都還沒設計。<br>研究報告建議在 search、select、list、match 加兩個選項：要查的 concept，與展開的方式。附錄第 25 張有完整的例子。<br>展開只沿 broader 走，不走 part_of 與 related。vector search 不加 alias，只做過濾。</aside>
 </section>
 
-<section data-sec="3">
-  <h2>接點五：誰用哪份字典、誰能用字典</h2>
+<section data-sec="6">
+  <h2>⑤ config table 與 grant 是提案：誰用哪份 dictionary、誰能用 dictionary</h2>
   <div class="loc">
-    <svg class="fig" viewBox="0 0 1200 440" role="img" aria-label="小圖：設定表與 grant">
-      <!-- 現在的平台（出處：README「平台核心」、slides-pipeline.html 的六個階段、docs/artifact/artifact-management.md 第 6 節） -->
-    <rect class="pb" x="0" y="20" width="170" height="100" rx="10"/>
+    <svg class="fig" viewBox="0 0 1200 446" role="img" aria-label="小圖：config table 與 grant">
+    <!-- 出處：docs/artifact/platform-flow.md 第 1.1 節（D215）。第一列照 README「平台核心」與 slides-pipeline.html -->
+    <rect class="sok" x="0" y="20" width="170" height="100" rx="10"/>
     <text class="t" x="16" y="54">pipeline 提供者</text>
     <text class="s" x="16" y="82">用 template</text>
     <text class="s" x="16" y="106">寫 pipeline</text>
     <path class="ln" d="M172,70 H206"/>
-    <rect class="pb" x="210" y="20" width="130" height="100" rx="10"/>
+    <rect class="sok" x="210" y="20" width="130" height="100" rx="10"/>
     <text class="t" x="226" y="60">註冊</text>
     <text class="s" x="226" y="92">登記到平台</text>
     <path class="ln" d="M342,70 H376"/>
-    <rect class="pb" x="380" y="4" width="820" height="128" rx="10"/>
+    <rect class="sok" x="380" y="4" width="820" height="128" rx="10"/>
     <text class="t" x="396" y="32">平台依排程跑六個階段</text>
     <rect class="box" x="394" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="454" y="73" text-anchor="middle">Acquire</text>
@@ -1019,220 +1312,246 @@
     <rect class="box" x="1059" y="46" width="120" height="64" rx="7"/>
     <text class="ch" x="1119" y="73" text-anchor="middle">Compose</text>
     <text class="cs" x="1119" y="96" text-anchor="middle">組成 artifact</text>
-    <path class="ln" d="M1119,132 V164 H85 V196"/>
-    <rect class="pb" x="0" y="200" width="170" height="130" rx="10"/>
-    <text class="t" x="16" y="240">publish</text>
-    <text class="s" x="16" y="272">寫進 storage</text>
-    <text class="s" x="16" y="298">artifact 有版本</text>
-    <path class="ln" d="M172,265 H206"/>
-    <rect class="pb" x="210" y="200" width="450" height="130" rx="10"/>
-    <text class="t" x="226" y="236">artifact</text>
-    <text class="s" x="320" y="236">由四種 meta type 的 part 組成</text>
-    <rect class="box" x="226" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="274" y="281" text-anchor="middle">retrieval</text>
-    <rect class="box" x="332" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="380" y="281" text-anchor="middle">rdb</text>
-    <rect class="box" x="438" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="486" y="281" text-anchor="middle">graph</text>
-    <rect class="box" x="544" y="250" width="96" height="46" rx="7"/>
-    <text class="ch" x="592" y="281" text-anchor="middle">files</text>
-    <path class="ln" d="M662,265 H686"/>
-    <rect class="pb" x="690" y="200" width="220" height="130" rx="10"/>
-    <text class="t" x="706" y="240">MCP</text>
-    <text class="s" x="706" y="272">搜尋、篩選、讀取</text>
-    <text class="s" x="706" y="298">Agent 只走這裡</text>
-    <path class="ln" d="M946,265 H914"/>
-    <rect class="pb" x="950" y="200" width="250" height="130" rx="10"/>
-    <text class="t" x="966" y="240">Agent</text>
-    <text class="s" x="966" y="272">取用方的 AI 程式</text>
-    <path class="lk" d="M800,368 V332"/>
-    <rect class="pb" x="690" y="370" width="220" height="64" rx="10"/>
-    <text class="t" x="706" y="400">grant</text>
-    <text class="s" x="706" y="424">誰能讀哪份 artifact</text>
-      <rect class="nw" x="950" y="370" width="250" height="64" rx="10"/>
-      <text class="kf" x="966" y="408">設定表</text>
-      <rect class="foc" x="684" y="364" width="522" height="76" rx="14"/>
-    </svg>
+    <path class="ln" d="M1119,132 V160 H85 V192"/>
+    <text class="s" x="600" y="184" text-anchor="middle">第一階段 artifact：由 meta type 的 part 組成</text>
+    <rect class="sfix" x="0" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="16" y="228" style="font-size:19px">人工驗證</text>
+    <text class="s" x="16" y="258">通過才 publish</text>
+    <text class="kb" x="16" y="292">待確認 D217</text>
+    <path class="ln" d="M172,256 H202"/>
+    <rect class="sok" x="206" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="222" y="228" style="font-size:19px">publish</text>
+    <text class="s" x="222" y="258">寫進 storage</text>
+    <text class="kw" x="222" y="292">要改</text>
+    <path class="ln" d="M378,256 H408"/>
+    <rect class="sfix" x="412" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="428" y="228" style="font-size:19px">unified OKF</text>
+    <text class="s" x="428" y="258">平台轉換每一份</text>
+    <text class="kb" x="428" y="292">待確認 D216</text>
+    <path class="ln" d="M584,256 H614"/>
+    <rect class="sfix" x="618" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="634" y="228" style="font-size:19px">embedding 管理</text>
+    <text class="s" x="634" y="258">建向量</text>
+    <text class="kb" x="634" y="292">待確認 D218</text>
+    <path class="ln" d="M790,256 H820"/>
+    <rect class="sfix em" x="824" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="840" y="228" style="font-size:19px">ontology 管理</text>
+    <text class="s" x="840" y="258">做 annotation</text>
+    <text class="kf" x="840" y="292">ontology 功能</text>
+    <path class="ln" d="M996,256 H1026"/>
+    <rect class="sfix" x="1030" y="196" width="170" height="120" rx="10"/>
+    <text class="t" x="1046" y="228" style="font-size:19px">release</text>
+    <text class="s" x="1046" y="258">Agent 才讀得到</text>
+    <text class="kb" x="1046" y="292">待確認 D219</text>
+    <path class="ln" d="M85,318 V372"/>
+    <rect class="pb" x="0" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="16" y="404">不 publish</text>
+    <text class="s" x="16" y="428">不通過時</text>
+    <rect class="sprop" x="220" y="376" width="200" height="64" rx="10"/>
+    <text class="t" x="236" y="404">config table</text>
+    <text class="s" x="236" y="428">用哪份 dictionary</text>
+    <path class="lk" d="M422,408 H438"/>
+    <rect class="sok" x="440" y="376" width="180" height="64" rx="10"/>
+    <text class="t" x="456" y="404">dictionary</text>
+    <text class="s" x="456" y="428">一份 artifact</text>
+    <path class="ln dash" d="M530,374 V354 H890 V322"/>
+    <text class="s" x="650" y="347">參考的版本</text>
+    <rect class="sok" x="640" y="376" width="175" height="64" rx="10"/>
+    <text class="t" x="656" y="404">grant</text>
+    <text class="s" x="656" y="428">誰能讀哪份 artifact</text>
+    <path class="lk" d="M817,408 H838"/>
+    <rect class="sok" x="840" y="376" width="170" height="64" rx="10"/>
+    <text class="t" x="856" y="404">MCP</text>
+    <text class="kw" x="994" y="404" text-anchor="end">要改</text>
+    <text class="s" x="856" y="428">加 concept 選項</text>
+    <path class="ln" d="M1115,318 V338 H925 V372"/>
+    <path class="ln" d="M1036,408 H1014"/>
+    <rect class="pb" x="1040" y="376" width="160" height="64" rx="10"/>
+    <text class="t" x="1056" y="404">Agent</text>
+    <text class="s" x="1056" y="428">取用方的 AI 程式</text>
+    <rect class="foc" x="214" y="370" width="212" height="76" rx="14"/><rect class="foc" x="634" y="370" width="187" height="76" rx="14"/>
+  </svg>
     <div class="cards">
-      <div class="card"><b>新增：設定表</b>記每個 project 用哪份字典。預設用最新版，可以固定版本。</div>
-      <div class="card hi"><b>沿用：grant</b>用 concept 查時，要有讀字典的 grant。沒有時，平台回「沒有權限」。</div>
+      <div class="card prop"><b>新增：config table</b><span class="st prop">提案</span><br>記每個 project 用哪份 dictionary。預設用最新版，可以固定版本。</div>
+      <div class="card prop"><b>沿用：grant</b><span class="st prop">提案</span><br>用 concept 查時，要有讀 dictionary 的 grant。沒有時，平台回「沒有權限」。</div>
     </div>
   </div>
   <div class="cards">
-    <div class="card hi"><b>不建跨 artifact 的 concept index</b>沒有 grant 的 artifact，看起來要與不存在一樣。</div>
-    <div class="card"><b>第一期</b>只支援所有 project 都能讀的共用字典。受限的字典之後再做。</div>
-    <div class="card wb"><b>現況</b>MCP 現在還沒接上 grant 檢查。</div>
+    <div class="card ok"><b>不建跨 artifact 的 concept index</b>concept index 是列出哪些 artifact 提到某個 concept 的索引。沒有 grant 的 artifact，看起來要與不存在一樣（D104）。</div>
+    <div class="card prop"><b>先做的範圍</b>只支援所有 project 都能讀的共用 dictionary。受限的 dictionary 之後再做。</div>
+    <div class="card wb"><b>現況</b>MCP 現在還沒接上 grant 檢查。D215 的四個工作包也不含 grant 檢查。</div>
   </div>
-  <aside class="notes">「沒有權限的 artifact 看起來與不存在一樣」是 D104。共用詞彙的形態是 D55。<br>grant 的機制沿用。用 concept 查時檢查讀字典的 grant，這是接點四那項修改的一部分。<br>MCP 沒有 grant 檢查的出處：docs/artifact/artifact-management.md 第 6 節。</aside>
+  <aside class="notes">⑤ 不在 D215 的實作範圍內。<br>config table 是研究報告 C.1 的建議，表名是 control.dictionary_refs。這份報告不在 repo。docs/experiments/ontology-research.md 事項 3 另建議加「釘住的版本」欄位。<br>「沒有權限的 artifact 看起來與不存在一樣」是 D104。共用詞彙的形態是 D55。<br>MCP 沒有 grant 檢查的出處：docs/artifact/artifact-management.md 第 6 節、platform-flow.md 第 4 節。</aside>
 </section>
 
-<!-- ============ 總表 ============ -->
-
-<section data-sec="4">
-  <h2>一張表看完：大部分沿用</h2>
+<section data-sec="7">
+  <h2>一張表看完：平台大部分沿用，新增的步驟都在 publish 之後</h2>
   <div class="cols c3">
     <div class="cards">
       <p class="lbl">沿用，不改</p>
-      <div class="card hi">pipeline 的 template、註冊與排程</div>
-      <div class="card hi">六個階段，含 Compose</div>
-      <div class="card hi">publish 與版本</div>
-      <div class="card hi">四種 meta type 的 part</div>
-      <div class="card hi">MCP 現有的 query（接點二只用這些）</div>
-      <div class="card hi">grant 的機制</div>
+      <div class="card ok">pipeline 的 template、註冊與排程<span class="st ok">已實作</span></div>
+      <div class="card ok">六個階段，含 Compose<span class="st ok">已實作</span></div>
+      <div class="card ok">四種 meta type 的 part<span class="st ok">已實作</span></div>
+      <div class="card ok">MCP 現有的 query<span class="st ok">已實作</span></div>
+      <div class="card ok">grant 的機制<span class="st ok">已實作</span></div>
+      <div class="card ok">① dictionary artifact、② query 時展開<span class="st ok">已實作</span></div>
     </div>
     <div class="cards">
       <p class="lbl after">要改</p>
-      <div class="card wb">MCP 的 query：加 concept 選項，並檢查讀字典的 grant（有條件）</div>
+      <div class="card fix">publish：不再等於 Agent 讀得到<span class="st fix">已定，未實作</span></div>
+      <div class="card wait">embedding：從 publish 拆出成 embedding 管理（D218）<span class="st wait">待確認</span></div>
+      <div class="card fix">④ MCP 的 query：加 concept 選項<span class="st fix">已定，未實作</span></div>
+      <div class="card prop">MCP：檢查讀 dictionary 的 grant<span class="st prop">提案</span></div>
     </div>
     <div class="cards">
       <p class="lbl" style="color:var(--tf)">新增</p>
-      <div class="card" style="border-color:var(--tf);border-style:dashed">publish 完成後的 annotation 動作，字典換版時重跑（有條件）</div>
-      <div class="card" style="border-color:var(--tf);border-style:dashed">annotation 附表，與記每個 part 版本用哪版字典的紀錄（有條件）</div>
-      <div class="card" style="border-color:var(--tf)">設定表：每個 project 用哪份字典</div>
+      <div class="card fix">人工驗證，做法待確認（D217）<span class="st fix">已定，未實作</span></div>
+      <div class="card fix">轉成 unified OKF，關係待確認（D216）<span class="st fix">已定，未實作</span></div>
+      <div class="card fix">③ ontology 管理：annotation<span class="st fix">已定，未實作</span></div>
+      <div class="card fix">release，做法待確認（D219）<span class="st fix">已定，未實作</span></div>
+      <div class="card prop">⑤ config table<span class="st prop">提案</span></div>
     </div>
   </div>
-  <aside class="notes">「有條件」表示第 3 期量出效果不夠時才做。<br>annotation 的版本紀錄是研究報告 B.3 的建議。設定表是研究報告 C.1 的建議。<br>字典本身由中央團隊做成 artifact，平台不用改。</aside>
+  <aside class="notes">出處：docs/artifact/platform-flow.md 第 4 節的現況對照表。<br>「已定，未實作」的步驟，做法有一部分是待確認的預設。括號裡是決策編號，見第 19 張。<br>embedding 管理在 D215 的範圍內。拆出 publish 是 D218 的預設，所以標待確認。</aside>
 </section>
 
-<section data-sec="5">
-  <h2>為什麼先做不用改平台的部分：便宜，可能就夠用</h2>
-  <div class="cols">
-    <div class="cards">
-      <p class="lbl">接點一、二：不用改平台</p>
-      <div class="card hi"><b>便宜</b>Agent 用 MCP 現有的 query 就能做。</div>
-      <div class="card hi"><b>改善最大</b>原型裡最大的改善來自 query 時加 alias。這一步不需要 annotation。</div>
-    </div>
-    <div class="cards">
-      <p class="lbl after">接點三、四：能解接點二解不了的事</p>
-      <div class="card wb"><b>PM 有兩個意思</b>Agent 查「專案經理」時，接點二會加進 PM。原型：查回的 10 筆全部是預防保養的 chunk。</div>
-      <div class="card hi"><b>annotation 分得出來</b>annotation 記下每個 PM 算哪個 concept。原型：算到專案經理的 annotation 從 189 筆變成 0 筆。</div>
-    </div>
-  </div>
-  <div class="rule"><b>所以</b>：先做接點一、二。用一組人工標記的題目量效果。量過之後，再決定做不做接點三、四。</div>
-  <aside class="notes">原型的 annotation 只做 string matching，不用 LLM（大型語言模型）判斷意思。PM 算哪個 concept，由字典標明的主要意思決定。原型把 PM 的主要意思設成預防保養。細節見第 27 張與第 30 張。<br>示範資料沒有單獨寫「專案經理」的地方，所以算命中的是 0 筆。<br>這是研究報告之後的再次檢討（修改 1 與 3）。</aside>
+<section data-sec="7">
+  <h2>已定的事：新流程、ontology 管理要做、primary sense</h2>
+  <table class="d" style="font-size:.62em">
+    <tr><th>事項</th><th>決定</th><th>決策</th></tr>
+    <tr class="hl"><td>新的平台流程與範圍</td><td>流程如第 4 張。這次實作轉成 unified OKF、embedding 管理、ontology 管理，並擴增 meta type 的 MCP。release 之後不在範圍。</td><td>D215 <span class="st ok">已確認</span></td></tr>
+    <tr class="hl"><td>要不要做 annotation</td><td>原本是量過效果再決定（D212）。D215 取代這個條件：ontology 管理要做。</td><td>D212、D215 <span class="st ok">已確認</span></td></tr>
+    <tr class="hl"><td>平台在哪一步把資料連到 concept</td><td>publish 之後、release 之前的 ontology 管理。不在 Cluster 做。</td><td>D215 <span class="st ok">已確認</span></td></tr>
+    <tr><td>實作順序</td><td>先做 dictionary artifact 與 query 時展開。兩期都不改平台核心。兩期已實作。</td><td>D212 <span class="st ok">已確認</span></td></tr>
+    <tr><td>多義的 alias</td><td>dictionary 標明 primary sense。展開時只取 primary sense。</td><td>D214 <span class="st ok">已確認</span></td></tr>
+  </table>
+  <p class="cap">「已確認」是決策的狀態。它不表示已實作。ontology 管理與 MCP 擴增已確認要做，還沒實作。</p>
+  <aside class="notes">出處：design-notes.html 的 D212、D214、D215，與第 2.7 節 2026-12-23 的後續說明。<br>對照舊版簡報的 9 個請決定事項：第 1 項（先展開、量過再決定）與第 2 項（什麼時候連到 concept）由 D215 定了。第 7 項的展開部分由 D214 定了。<br>第 7 項的 annotation 部分（其他候選怎麼記）D214 沒有寫，列在第 20 張第 5 項。</aside>
 </section>
 
-<!-- ============ 分期 ============ -->
+<section data-sec="7">
+  <h2>待確認（一）：dictionary 的形狀與新流程的四個預設</h2>
+  <table class="d" style="font-size:.58em">
+    <tr><th>決策</th><th>問題</th><th>預設</th><th>代價</th><th>狀態</th></tr>
+    <tr><td>D213</td><td>dictionary artifact 的形狀</td><td>graph part <code>concepts</code> 放 concept 與關係，rdb part <code>aliases</code> 放 alias。第 1 期採用</td><td>平台核心不認得 dictionary，靠 SDK 的形狀檢查</td><td><span class="st prop">提案</span></td></tr>
+    <tr><td>D216</td><td>第一階段 artifact 與 unified OKF artifact 的關係</td><td>同一份。unified OKF artifact 保留第一階段的全部 part。release 的只有它</td><td>OKF 的 part 名稱可能和第一階段的 part 名稱相同。命名規則還沒設計</td><td><span class="st wait">待確認</span></td></tr>
+    <tr><td>D217</td><td>人工驗證的範圍</td><td>最簡單的核准動作與紀錄。不接簽核系統，不做審核介面</td><td>只記誰在何時核准哪個版本，不能逐筆修正內容</td><td><span class="st wait">待確認</span></td></tr>
+    <tr><td>D218</td><td>embedding 是否從 publish 拆出</td><td>拆出，和 ontology 管理用同一個模式。換 model 時不用重新 publish</td><td>要改 D127 確認過的時間點。embedding 完成前只能用 keyword search</td><td><span class="st wait">待確認</span></td></tr>
+    <tr><td>D219</td><td>release 這次做什麼</td><td>只做「標成已 release」的狀態。MCP 只讓 Agent 讀已 release 的版本</td><td>MCP 仍沒有 grant 檢查。這個過濾不等於權限把關</td><td><span class="st wait">待確認</span></td></tr>
+  </table>
+  <p class="cap">D216 到 D219 是設計者 2026-12-23 提出的預設，需求方還沒確認。D213 是第 1 期採用的提案。</p>
+  <aside class="notes">出處：design-notes.html 的 D213、D216–D219，docs/artifact/platform-flow.md 第 2 節。<br>D216 與 ontology 管理有關：annotation 要對哪些 part 做，取決於 unified OKF artifact 是不是同一份。<br>D217 與 review-before-publish 的審核提案（D146，提案）的關係待整合。<br>D218 決定 embedding 管理與 ontology 管理能不能共用同一套程式與狀態。</aside>
+</section>
 
-<section data-sec="5">
-  <h2>分五期做：前三期不動平台</h2>
+<section data-sec="7">
+  <h2>待確認（二）：ontology 管理還有 7 個事項沒定，以下是提案</h2>
+  <table class="d" style="font-size:.56em">
+    <tr><th>#</th><th>問題</th><th>提案</th></tr>
+    <tr><td>1</td><td>每個 project 怎麼指定用哪份 dictionary？</td><td>平台新增 config table。預設用最新版，可以固定版本。</td></tr>
+    <tr><td>2</td><td>dictionary 換版時，平台要重做哪些 artifact 版本的 annotation？</td><td>只重做每份 artifact 目前的版本。舊版本保留舊 annotation。</td></tr>
+    <tr><td>3</td><td>平台把 annotation 存在哪裡？</td><td>存在每個 part 旁邊的 side table。刪除 artifact 版本時一起刪。我們判斷這樣不算把兩個 project 的內容混放。</td></tr>
+    <tr><td>4</td><td>平台怎麼把 alias 對到原文？</td><td>每個起點各取最長，所以內層的 concept 也標到。縮寫分大小寫。graph 上的識別名稱也標。研究建議改成全部記下（選項 A）。</td></tr>
+    <tr><td>5</td><td>一個 alias 有兩個意思時，annotation 怎麼記？</td><td>primary sense 預設算命中。其他意思也記下，但預設不算。query 結果附上候選數。</td></tr>
+    <tr><td>6</td><td>用 concept 查時，平台怎麼過濾與展開？</td><td>展開只沿 broader 走到 narrower concept。retrieval part 的過濾有兩個候選：ID 清單或 ARRAY 欄位（第 39 張）。</td></tr>
+    <tr><td>7</td><td>誰可以用 dictionary？</td><td>先不檢查誰能參考 dictionary。之後只允許參考共用的 dictionary。用 concept 查要有讀 dictionary 的 grant。</td></tr>
+  </table>
+  <p class="src">全部是 <span class="st prop">提案</span>。研究的建議見 docs/experiments/ontology-research.md 第 3 節，需求方還沒逐項決定。</p>
+  <aside class="notes">design-notes.html 第 2.7 節 2026-12-23 的補充寫明這些事項未定：每個 project 怎麼指定 dictionary、換版時重做哪些 annotation、annotation 存在哪裡、alias 怎麼對到原文、用 concept 查時怎麼過濾、誰可以用 dictionary。第 5 項是 D214 沒有寫到的 annotation 部分。<br>docs/artifact/platform-flow.md 第 3.3 節把「寫進 part 旁邊的附表」寫成工作包的內容。design-notes 第 2.7 節寫存在哪裡未定。這裡以 design-notes 為準，標成提案。<br>對照研究報告 H.4：第 1 項是 #1、#2、#15。第 2 項是 #3。第 3 項是 #4、#8，混放的規定是 D73，我們的判斷是推測。第 4 項是 #11、#12、#13，#11 改成每個起點各取最長（修改 3）。第 5 項是 #14，改成 primary sense（修改 4）。第 6 項是 #9、#10。第 7 項是 #5、#6（D55），受限的 dictionary 要擁有者核准。<br>細節：比對規則見第 29 張，權限見第 33 張。</aside>
+</section>
+
+<section data-sec="8">
+  <h2>下一步：第 1、2 期已實作，接著做 ontology 管理與 MCP 擴增</h2>
   <ol class="steps">
-    <li class="todo"><b>字典 artifact</b><span>中央團隊把詞條表做成字典 artifact。<span class="pt s">平台：不動</span><br><i>驗收：字典通過形狀檢查。</i></span></li>
-    <li class="todo"><b>query 時展開</b><span>Agent 讀字典，把 alias 加進搜尋。<span class="pt s">平台：不動</span><br><i>驗收：在合成資料上重現原型的結果（第 29 張）。</i></span></li>
-    <li class="todo"><b>量效果</b><span>用人工標記的題目比較有字典與沒有字典。基準包含 vector search。<span class="pt s">平台：不動</span><br><i>驗收：一張比較表。依這張表決定做不做第 4 期。</i></span></li>
-    <li class="todo"><b>annotation（有條件）</b><span>第 3 期量出不夠時才做。<span class="pt n">新增：annotation 與附表</span><span class="pt c">修改：MCP 加 concept 選項</span><br><i>驗收：annotation 與預期相同。字典換版後，內容不變。</i></span></li>
-    <li class="todo"><b>權限</b><span>字典的 grant、受限的字典。<span class="pt s">沿用：grant</span><span class="pt c">修改：MCP 檢查讀字典的 grant</span><br><i>驗收：沒有讀字典的 grant 時，用 concept 查會回「沒有權限」。</i></span></li>
+    <li><b>dictionary artifact</b><span><span class="st ok">已實作</span> 中央團隊把詞條表做成 dictionary artifact。<span class="pt s">平台：不動</span><br><i>驗收：dictionary 通過形狀檢查。</i></span></li>
+    <li><b>query 時展開</b><span><span class="st ok">已實作</span> Agent 讀 dictionary，把 alias 加進 query。<span class="pt s">平台：不動</span><br><i>驗收：示範資料實跑（第 11 張）。</i></span></li>
+    <li class="fix"><b>量效果</b><span><span class="st fix">已定，未實作</span> 用人工標記的題目比較有 dictionary 與沒有 dictionary。基準包含 vector search。<br><i>不再用來決定做不做第 4 期（D215）。</i></span></li>
+    <li class="fix"><b>ontology 管理與 MCP 擴增</b><span><span class="st fix">已定，未實作</span> D215 的範圍。<span class="pt n">新增：annotation</span><span class="pt c">修改：MCP 加 concept 選項</span><br><i>驗收：annotation 與預期相同。dictionary 換版後，內容不變。</i></span></li>
+    <li class="prop"><b>權限</b><span><span class="st prop">提案</span> dictionary 的 grant、受限的 dictionary。<span class="pt c">修改：MCP 檢查讀 dictionary 的 grant</span></span></li>
   </ol>
-  <p class="cap"><b>vector search</b>：用 embedding 依意思相近找資料的搜尋。embedding 是用一串數字表示文字意思的方法。它可能已經補上一部分 alias。現有的分期沒有寫設定表在哪一期做。</p>
-  <aside class="notes">這個分期是研究報告之後的再次檢討（修改 1），與研究報告 H.1 不同。<br>第 1 到 3 期沒有行數估計。研究報告 H.1 的行數估計是推測，只適用於第 4、5 期。比對程式約 120 行加測試。annotation 約 75 行。query 約 110 行。字典換版約 55 行。權限約 30 行。annotation 改成 publish 完成後觸發，所以這個估計可能不同。<br>第 1 期的形狀檢查：研究報告寫平台用形狀認出字典。這個檢查是平台程式還是驗收用的檢查，現有資料沒有寫。</aside>
+  <p class="cap"><b>vector search</b>：用 embedding 依意思相近找資料的搜尋。它可能已經補上一部分 alias。D215 的其他工作包是版本狀態與人工驗證、轉成 unified OKF、embedding 管理（docs/artifact/platform-flow.md 第 3 節）。平台核心檔案要需求方同意後才改。</p>
+  <aside class="notes">五期出自 D212。第 1、2 期 2026-12-23 實作完成。<br>第 3 期是 D212 確認的分期之一。D215 取代的是「量過再決定做不做第 4 期」這個條件。研究事項 1 寫：量測方式的建議仍可用在第 3 期。<br>研究報告 H.1 的行數估計是推測，只適用於第 4、5 期。比對程式約 120 行加測試。annotation 約 75 行。query 約 110 行。dictionary 換版約 55 行。權限約 30 行。ontology 管理改在 publish 之後，所以這個估計可能不同。<br>config table 在哪一期做，現有的分期沒有寫。</aside>
 </section>
 
-<!-- ============ 請決定 ============ -->
-
-<section data-sec="6">
-  <h2>請決定的事項（一）：第 1 到 5 項</h2>
-  <table class="d" style="font-size:.64em">
-    <tr><th>#</th><th>問題</th><th>建議</th></tr>
-    <tr class="hl"><td>1</td><td>要不要先在 query 時展開，量過效果再決定做不做 annotation？</td><td>同意。量效果用人工標記的題目。比較的基準包含 vector search。</td></tr>
-    <tr><td>2</td><td>平台在什麼時候把資料連到 concept？</td><td>原本的設計在 Cluster 這一步連結。改成 publish 完成後做 annotation。annotation 失敗不影響內容。字典換版時用同一個動作重做。把這一項記成新決策。</td></tr>
-    <tr><td>3</td><td>每個 project 怎麼指定用哪份字典？</td><td>平台新增一張設定表，記每個 project 用哪份字典。預設用最新版，可以固定版本。字典的形狀固定：concept 放在 graph，alias 放在 rdb。</td></tr>
-    <tr><td>4</td><td>字典換版時，平台要重做哪些 artifact 版本的 annotation？</td><td>只重做每份 artifact 目前的版本。舊版本保留舊 annotation。</td></tr>
-    <tr><td>5</td><td>平台把 annotation 存在哪裡？</td><td>存在每個 part 旁邊。刪除 artifact 版本時一起刪。我們判斷這樣不算把兩個 project 的內容混放。請確認。</td></tr>
-  </table>
-  <aside class="notes">第 1、2 項是研究報告之後的再次檢討（修改 1、2），與研究報告 H.4 的建議不同。<br>對照研究報告 H.4。第 1 項是新增。第 2 項是 #7，原本是 design-notes 第 2.7 節「接入點：Cluster 階段的實體連結」。第 3 項是 #1、#2、#15，也就是設定表與形狀檢查。第 4 項是 #3。第 5 項是 #4、#8，混放的規定是 D73，我們的判斷是推測。</aside>
-</section>
-
-<section data-sec="6">
-  <h2>請決定的事項（二）：第 6 到 9 項</h2>
-  <table class="d" style="font-size:.64em">
-    <tr><th>#</th><th>問題</th><th>建議</th></tr>
-    <tr><td>6</td><td>平台怎麼把 alias 對到原文？</td><td>長的詞與裡面的短詞都標。例：「更換 O-ring」標成密封件更換，裡面的 O-ring 另標 O 形環。縮寫分大小寫。graph 上的識別名稱也標。</td></tr>
-    <tr><td>7</td><td>一個 alias 有兩個意思時，平台怎麼算？</td><td>字典為這個 alias 標明主要的意思。主要的意思預設算命中。其他意思也記下，但預設不算。query 結果附上候選數。</td></tr>
-    <tr><td>8</td><td>用 concept 查時，平台怎麼過濾與展開？</td><td>查 retrieval part 時，平台先查 annotation，再用結果過濾。一次最多 1 萬筆。展開只沿上位與下位走。</td></tr>
-    <tr><td>9</td><td>誰可以用字典？</td><td>第一期不檢查誰能參考字典。之後只允許參考共用詞彙的字典。用 concept 查要有讀字典的 grant。</td></tr>
-  </table>
-  <aside class="notes">第 6、7 項是研究報告之後的再次檢討（修改 3、4），與研究報告 H.4 的建議不同。<br>對照研究報告 H.4。第 6 項是 #11、#12、#13，#11 改成每個起點各取最長。第 7 項是 #14，改成主要的意思。第 8 項是 #9、#10。第 9 項是 #5、#6（D55），受限字典要擁有者核准。<br>細節：比對規則見第 27 張，權限見第 31 張。</aside>
-</section>
-
-<section data-sec="6">
-  <h2>還沒做的事</h2>
+<section data-sec="8">
+  <h2>還沒做的事：ontology 管理沒有程式，效果也還沒用人工題目量過</h2>
   <div class="cards">
-    <div class="card todo"><b>沒有量 vector search</b>原型只比較了 keyword search。環境沒有設定 embedding service。</div>
-    <div class="card todo"><b>沒有用人工標記的題目</b>原型用 annotation 本身判斷結果對不對。第 3 期才量。</div>
-    <div class="card todo"><b>沒有量大資料量的過濾時間</b>過濾時間只在 468 個 chunk 的示範資料上量過。</div>
-    <div class="card todo"><b>Cluster 與 Synthesize 還不用字典</b>這兩個階段之後可以讀 annotation。這份提案不包含。</div>
-    <div class="card todo"><b>沒有用真實資料</b>字典、示範資料與量測的文字全部是合成的。</div>
+    <div class="card fix"><b>ontology 管理與 MCP 擴增還沒實作</b>annotation 與 concept 選項都沒有程式。平台核心檔案要需求方同意後才改。</div>
+    <div class="card"><b>沒有量 vector search</b>原型只比較了 keyword search。環境沒有設定 embedding service。</div>
+    <div class="card"><b>沒有用人工標記的題目</b>原型用 annotation 本身判斷結果對不對。第 3 期才量。</div>
+    <div class="card"><b>沒有量大資料量的過濾時間</b>過濾時間只在 468 個 chunk 的示範資料上量過。</div>
+    <div class="card"><b>Cluster 與 Synthesize 還不用 dictionary</b>這兩個階段之後可以讀 annotation。這份提案不包含。</div>
+    <div class="card"><b>沒有用真實資料</b>dictionary、示範資料與量測的文字全部是合成的。</div>
   </div>
   <footer class="links">
     既有的決策：<a href="design-notes.html#D54">設計紀錄</a>第 2.7 節「跨 project 共用詞彙」。
-    相關的簡報：<a href="slides-pipeline.html">slides-pipeline.html</a>（pipeline 的六個階段）、<a href="slides-okf-conversion.html">slides-okf-conversion.html</a>（四種 meta type 與統一的 OKF 轉換）。
+    流程：<a href="docs/artifact/platform-flow.md">docs/artifact/platform-flow.md</a>。相關的簡報：<a href="slides-pipeline.html">slides-pipeline.html</a>（pipeline 的六個階段）、<a href="slides-okf-conversion.html">slides-okf-conversion.html</a>（四種 meta type 與統一的 OKF 轉換）。
   </footer>
-  <aside class="notes">設計紀錄的相關決策：D54（維護者）、D55（形態）、D56（連結方式）。<br>研究與原型的報告不放在 repo。報告的出處寫「原型量測（合成資料）」。<br>可能被問：下一步？答：請先決定第 17–18 張的事項。決定後從第 1 期開始。前三期不動平台。</aside>
+  <aside class="notes">設計紀錄的相關決策：D54（維護者）、D55（形態）、D56（連結方式）。<br>研究與原型的報告不放在 repo。報告的出處寫「原型量測（合成資料）」。<br>可能被問：下一步？答：請先確認第 19 張的預設與第 20 張的事項。第 1、2 期已實作。接著做 ontology 管理與 MCP 擴增。</aside>
 </section>
 
-<!-- ============ 附錄 ============ -->
-
-<section data-sec="7">
+<section data-sec="9">
   <span class="eyebrow">附錄</span>
   <h1>附錄：細節</h1>
   <p class="lead">附錄放主體投影片背後的細節與原型的數字。</p>
   <div class="cols c3">
-    <div class="card"><b>21</b>成熟系統的做法</div>
-    <div class="card"><b>22–26</b>query、part、annotation、換版的細節</div>
-    <div class="card"><b>27</b>比對規則</div>
-    <div class="card"><b>28–30</b>原型的數字、看到的問題與處理</div>
-    <div class="card"><b>31</b>權限</div>
-    <div class="card"><b>32</b>風險與還不知道的事</div>
-    <div class="card"><b>33–37</b>字典與 ontology 管理的儲存細節與 DDL</div>
+    <div class="card"><b>24</b>成熟系統的做法</div>
+    <div class="card"><b>25</b>query 帶 concept 的例子</div>
+    <div class="card"><b>26–28</b>annotation 的範圍、一筆 annotation、換版的步驟</div>
+    <div class="card"><b>29</b>比對規則</div>
+    <div class="card"><b>30–32</b>原型的數字、看到的問題與處理</div>
+    <div class="card"><b>33–34</b>權限、風險與還不知道的事</div>
+    <div class="card"><b>35–37</b>已實作：items table 與 DDL</div>
+    <div class="card"><b>38–39</b>規劃中的 table</div>
   </div>
   <aside class="notes">附錄可以保留技術名詞，給想看細節的人。主體投影片不需要附錄也能講完。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>成熟的做法：原文不改，旁邊加標準 ID，query 時再展開</h2>
+<section data-sec="9">
+  <h2>成熟的做法：原文不改，旁邊加 concept ID，query 時再展開</h2>
   <div class="cols c3">
-    <div class="card"><b>Elasticsearch</b>開源的 full-text search engine。官方文件建議：多數情況在 query 時展開同義詞。建 index 時展開，只在測試證明值得時才用。<small>我們跟著：同義詞在 query 時展開。字典換版時不用重建 index。</small></div>
-    <div class="card"><b>PubMed</b>美國國家醫學圖書館的醫學文獻搜尋。文獻入庫時自動標上 MeSH 主題詞。MeSH 是它的醫學主題詞表。query 時，PubMed 把詞對到 MeSH，自動帶入更具體的下層主題詞，並顯示轉換後的 query。<small>我們跟著：上下位在 query 時展開。查「缺陷」時，也找微粒、刮傷、殘留。</small></div>
-    <div class="card"><b>OMOP</b>醫療資料的共同資料模型。每筆紀錄同時存原始值與標準 concept ID。它另有一張預先算好的表，記每個 concept 的各層上位。<small>我們跟著：原文一字不動，旁邊記下對到哪個 concept。</small></div>
+    <div class="card"><b>Elasticsearch</b>開源的 full-text search engine。官方文件建議：多數情況在 query 時展開同義詞。建 index 時展開，只在測試證明值得時才用。<small>我們跟著：alias 在 query 時展開。dictionary 換版時不用重建 index。</small></div>
+    <div class="card"><b>PubMed</b>美國國家醫學圖書館的醫學文獻搜尋。文獻入庫時自動標上 MeSH 主題詞。MeSH 是它的醫學主題詞表。query 時，PubMed 把詞對到 MeSH，自動帶入更具體的下層主題詞，並顯示轉換後的 query。<small>我們跟著：narrower concept 在 query 時展開。查「設備維護」時，也找預防保養。</small></div>
+    <div class="card"><b>OMOP</b>醫療資料的共同資料模型。每筆紀錄同時存原始值與標準 concept ID。它另有一張預先算好的表，記每個 concept 的各層 broader concept。<small>我們跟著：原文一字不動，旁邊記下對到哪個 concept。</small></div>
   </div>
   <div class="cards">
-    <div class="card hi"><b>共同的做法</b>原文保留，旁邊加標準 ID。同義詞與下位 concept 在 query 時展開。詞表換版時，系統批次更新舊資料的 annotation。</div>
+    <div class="card ok"><b>共同的做法</b>原文保留，旁邊加 concept ID。alias 與 narrower concept 在 query 時展開。詞表換版時，系統批次更新舊資料的 annotation。</div>
     <div class="card"><b>補充</b>PubMed 從 2024 年起用新的自動 annotation 工具，約三分之一的自動 annotation 另有人工審查。MeSH 換版時，改名或移動的主題詞會套到舊文獻。新增的主題詞通常不回頭標舊文獻。</div>
   </div>
   <aside class="notes">出處（2026-12-21 查證）：<br>Elasticsearch：https://www.elastic.co/docs/solutions/search/full-text/search-with-synonyms<br>PubMed annotation、query 轉換、帶入下層：https://pubmed.ncbi.nlm.nih.gov/help/ 。2024 年的自動 annotation 工具 MTIX：https://www.nlm.nih.gov/pubs/techbull/ma24/ma24_mtix.html<br>MeSH 換版：https://www.nlm.nih.gov/pubs/techbull/nd22/nd22_medline_pubmed_yep.html 。「新增的主題詞通常不回頭」只在搜尋摘要看到，沒有開原頁。<br>OMOP：https://ohdsi.github.io/CommonDataModel/cdm54.html 。只核對了 CONDITION_OCCURRENCE 與 CONCEPT_ANCESTOR。<br>「不改原文」是報告的方向 3。「query 時展開」是方向 5。「只做 string matching」是方向 6。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>query 時帶 concept，平台回傳實際展開成什麼</h2>
+<section data-sec="9">
+  <h2>提案：query 帶 concept 時，平台在回應裡列出實際展開成什麼</h2>
   <div class="ba">
     <div><p class="lbl">取用方的 query</p>
-<pre class="code">查：缺陷
-concept：<b>缺陷</b>（c:defect）
-展開：下位（預設）</pre>
+<pre class="code">查：設備維護
+concept：<b>設備維護</b>（c:maintenance）
+展開：narrower（預設）</pre>
       <div class="cards" style="margin-top:.5em">
         <div class="card"><b>keyword search</b>平台把展開後的 alias 加進 query 文字。</div>
-        <div class="card"><b>過濾</b>平台只留有 annotation 到這些 concept 的資料。</div>
+        <div class="card"><b>過濾</b>平台只留有 annotation 對到這些 concept 的資料。</div>
       </div>
     </div>
     <div class="arr">→</div>
     <div><p class="lbl after">平台的回應多一欄</p>
-<pre class="code">用的字典：共用字典 2026-12-21.1 版
-要求的 concept：缺陷
-展開成：缺陷、<em>微粒</em>、<em>殘留</em>、<em>刮傷</em>
-加進 query 的 alias：Particle、Scratch、微粒、…</pre>
-      <p class="note" style="margin-top:.4em">取用方看得到：用了哪版字典、展開成哪些 concept、加了哪些 alias。</p>
+<pre class="code">用的 dictionary：dictionary-demo/dictionary
+　　　　　　　　 2026-12-23.1 版
+要求的 concept：設備維護
+展開成：設備維護、<em>預防保養</em>、另 2 個
+加進 query 的 alias：PM、保養、…</pre>
+      <p class="note" style="margin-top:.4em">取用方看得到：用了哪版 dictionary、展開成哪些 concept、加了哪些 alias。</p>
     </div>
   </div>
   <div class="cols">
     <div class="card"><b>哪些 query 可以帶 concept</b>四種 part 的 query 都可以。讀單一檔案、沿著 graph 走時不帶。</div>
-    <div class="card"><b>規則</b>vector search 不加 alias，只做過濾。展開只走上下位，不走組成與相關。</div>
+    <div class="card"><b>規則</b>vector search 不加 alias，只做過濾。展開只走 broader，不走 part_of 與 related。</div>
   </div>
-  <div class="card hi"><b>第一步不用改平台</b>Agent 先用現有的 query 讀字典，自己把 alias 加進 keyword search。用 concept 過濾要等決定做 annotation 之後。</div>
-  <aside class="notes">這一張用「缺陷」當例子，因為它有下位 concept，可以示範上下位展開。<br>取用方的 Agent 透過 MCP 查。MCP 是 Agent 連接平台的標準介面。實際的回應欄位：concepts.dictionary、requested、expanded、aliases_added（報告 E.2）。<br>建議 search、select、list、match 加 concepts 與 expand 兩個參數。read 可加 annotations: true。retrieval part 的過濾：先查 annotation 表得到 rid 清單，再用 Milvus 的 id in 過濾。清單上限建議 1 萬（報告 E.2、E.3）。<br>展開由取用層用 MCP 的 traverse 沿 broader 往下走，最多走 5 層。traverse 每次最多回傳 200 項。只走 broader，不走 part_of 與 related（報告 E.4）。PubMed 也顯示轉換後的 query。<br>「第一步不用改平台」是研究報告之後的再次檢討（修改 1）。</aside>
+  <div class="card ok"><b>已實作的部分</b>Agent 用 expand 自己展開，再用每個 alias 各查一次（第 11 張）。用 concept 過濾要等 ontology 管理做好。</div>
+  <aside class="notes">這一張是 MCP 擴增的提案（第 15 張）。用「設備維護」當例子，因為它有 narrower concept。示範的 dictionary 裡，設備維護展開成自己與 3 個 narrower concept（docs/interfaces/ontology-dictionary.md 第 7.1 節）。回應的格式還沒設計。<br>取用方的 Agent 透過 MCP 查。MCP 是 Agent 連接平台的標準介面。實際的回應欄位：concepts.dictionary、requested、expanded、aliases_added（報告 E.2）。<br>建議 search、select、list、match 加 concepts 與 expand 兩個參數。read 可加 annotations: true。retrieval part 的過濾：先查 annotation 表得到 rid 清單，再用 Milvus 的 id in 過濾。清單上限建議 1 萬（報告 E.2、E.3）。<br>展開用 MCP 的 traverse 沿 broader 往下走，最多走 5 層。traverse 每次最多回傳 200 項。只走 broader，不走 part_of 與 related（報告 E.4）。PubMed 也顯示轉換後的 query。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>字典與知識格式無關，所以平台在四種 part 這一層做 annotation</h2>
+<section data-sec="9">
+  <h2>dictionary 與知識格式無關，所以平台在四種 part 這一層做 annotation</h2>
   <p class="cap">平台的每份 artifact 由 part 組成。每個 part 只能是四種形狀之一。annotation 的規則只看形狀，不看格式。所以不同格式的 artifact 都用同一套規則。</p>
   <table class="d" style="font-size:.64em">
     <tr><th>part</th><th>標哪些文字</th><th>不標</th><th>原型的 annotation 數</th></tr>
@@ -1245,47 +1564,10 @@ concept：<b>缺陷</b>（c:defect）
     <div class="card"><b>retrieval</b>可以搜尋的 chunk。<b>rdb</b>列與欄。<b>files</b>一個個檔。<b>graph</b>點與線。</div>
     <div class="card wb"><b>代價</b>rdb 的數字欄不標，所以用數字寫的機台編號標不到。graph 的識別屬性也會被標。</div>
   </div>
-  <aside class="notes">四種 meta type 的中文：retrieval 是檢索 index，rdb 是表格，graph 是關係圖，files 是檔案目錄。每筆用「part、rid、欄位」識別，位置是欄位文字內的字元區間。用 rid 不用 key，因為 key 可以重複。<br>retrieval part 要標全文。Milvus 的 text 欄只存前 60,000 bytes，publish 時平台手上有全文。<br>graph 的識別屬性：AAS 的 props.idShort 標了 25 列，props.id 標了 3 列。annotation 數是四份示範 artifact 的合計（報告 A.2、B.5）。<br>字典 artifact 的固定形狀：part concepts 是 graph，點的 kind 是 concept。邊只有 broader、part_of、related 三種。part aliases 是 rdb，欄是 concept、text、lang、kind、primary。平台用形狀檢查辨認字典（報告 C.4）。</aside>
+  <aside class="notes">四種 meta type 的中文：retrieval 是檢索 index，rdb 是表格，graph 是關係圖，files 是檔案目錄。每筆用「part、rid、欄位」識別，位置是欄位文字內的字元區間。用 rid 不用 key，因為 key 可以重複。<br>retrieval part 要標全文。Milvus 的 text 欄只存前 60,000 bytes，publish 時平台手上有全文。<br>graph 的識別屬性：AAS 的 props.idShort 標了 25 列，props.id 標了 3 列。annotation 數是四份示範 artifact 的合計（報告 A.2、B.5）。<br>dictionary artifact 的固定形狀：part concepts 是 graph，點的 kind 是 concept。邊只有 broader、part_of、related 三種。part aliases 是 rdb，欄是 concept、text、lang、kind、primary。形狀檢查辨認 dictionary（報告 C.4）。已實作的形狀檢查在 SDK，平台核心不認得 dictionary。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>平台在 publish 完成後做 annotation，annotation 失敗不影響已 publish 的內容</h2>
-  <svg class="fig" viewBox="0 0 1200 330" role="img" aria-label="publish 完成與字典換版兩個事件，觸發同一個 annotation 動作">
-    <rect class="box" x="0" y="20" width="300" height="110" rx="10"/>
-    <text class="t" x="20" y="58">事件一：publish 完成</text>
-    <text x="20" y="92">內容與 embedding 已經寫入</text>
-    <text class="s" x="20" y="118">提供者不用改</text>
-    <rect class="box" x="0" y="170" width="300" height="110" rx="10"/>
-    <text class="t" x="20" y="208">事件二：字典換版</text>
-    <text x="20" y="242">共用字典 publish 新版</text>
-    <text class="s" x="20" y="268">每份 artifact 各觸發一次</text>
-    <path class="la" d="M302,75 C350,75 350,140 396,140"/>
-    <path class="la" d="M302,225 C350,225 350,170 396,170"/>
-    <rect class="hi" x="400" y="70" width="340" height="170" rx="12"/>
-    <text class="a" x="420" y="108">同一個動作：annotation</text>
-    <text x="420" y="146">一個 artifact 版本</text>
-    <text x="420" y="178">＋ 一個字典版本</text>
-    <text class="s" x="420" y="214">可以重做，不改內容</text>
-    <path class="la" d="M742,120 C800,120 800,75 856,75"/>
-    <rect class="hi" x="860" y="20" width="340" height="110" rx="10"/>
-    <text class="t" x="880" y="58">annotation</text>
-    <text x="880" y="92">附加在 artifact 旁邊</text>
-    <text class="s" x="880" y="118">query 時才用到</text>
-    <rect class="box" x="860" y="170" width="340" height="110" rx="10"/>
-    <text class="t" x="880" y="208">已 publish 的內容</text>
-    <text x="880" y="242">不動，照常可以查</text>
-    <text class="s" x="880" y="268">annotation 失敗也一樣</text>
-    <text class="w" x="400" y="318">annotation 失敗或還沒做完：query 回報「這個版本還沒有 annotation」</text>
-  </svg>
-  <div class="cols c3">
-    <div class="card hi"><b>為什麼在 publish 之外</b>annotation 是附加層，不應該擋住內容。字典出錯時，不會擋住任何 project 的 publish。</div>
-    <div class="card"><b>不在 Compose 做</b>Compose 是把知識組成 artifact 的一步。每個 Compose 都要各做一次。</div>
-    <div class="card wb"><b>代價</b>publish 後有一小段時間還沒有 annotation。字典換版時本來就有這段時間。</div>
-  </div>
-  <aside class="notes">這是研究報告之後的再次檢討（修改 2），與報告不同。報告 B.1 建議在 publish_parts 裡、formats.write 之後做 annotation，失敗時整個位置刪掉。代價是字典出錯會擋住所有 project 的 publish。<br>新案：平台只有一個動作「對某個 artifact 版本、用某個字典版本做 annotation」。publish 完成後觸發一次，字典換版時再觸發一次。報告 B.3 的 annotation_sets 記每個 part 版本目前用哪一版字典，也可以記「還沒有 annotation」。<br>project 參考哪份字典：建議在 control 新增 dictionary_refs 表（報告 C.1）。</aside>
-</section>
-
-<section data-sec="7">
+<section data-sec="9">
   <h2>一筆 annotation 記下哪一段字對到哪個 concept，原文不動</h2>
   <div class="cols n">
     <div>
@@ -1297,57 +1579,57 @@ concept：<b>缺陷</b>（c:defect）
       <p class="lbl after">這段文字的四筆 annotation</p>
       <table class="d">
         <tr><th>位置</th><th>原文的字</th><th>concept</th><th>候選數</th><th>預設算命中</th></tr>
-        <tr><td>第 4–5 個字</td><td>PM</td><td>預防保養</td><td>2</td><td>是（主要的意思）</td></tr>
+        <tr><td>第 4–5 個字</td><td>PM</td><td>預防保養</td><td>2</td><td>是（primary sense）</td></tr>
         <tr class="bad"><td>第 4–5 個字</td><td>PM</td><td>專案經理</td><td>2</td><td>否</td></tr>
         <tr><td>第 8–16 個字</td><td>更換 O-ring</td><td>密封件更換</td><td>1</td><td>是</td></tr>
         <tr class="hl"><td>第 11–16 個字</td><td>O-ring</td><td>O 形環</td><td>1</td><td>是（內層）</td></tr>
       </table>
-      <p class="note" style="margin-top:.4em">每筆另記：哪個 part、哪一筆資料、哪個欄位、哪一版字典。</p>
+      <p class="note" style="margin-top:.4em">每筆另記：哪個 part、哪一筆資料、哪個欄位、哪一版 dictionary。</p>
     </div>
   </div>
   <div class="cols c3">
-    <div class="card"><b>候選數</b>大於 1 表示多義。字典標明主要的意思，見第 27 張。</div>
-    <div class="card"><b>存在 part 旁邊</b>刪掉 artifact 版本時，annotation 一起刪。</div>
+    <div class="card"><b>候選數</b>大於 1 表示多義。dictionary 標明 primary sense，見第 29 張。</div>
+    <div class="card prop"><b>存在 part 旁邊（提案）</b>刪掉 artifact 版本時，annotation 一起刪。</div>
     <div class="card"><b>撤回一筆資料時</b>它的 annotation 一起刪。</div>
   </div>
-  <aside class="notes">位置以字元計，不以 bytes 計。程式裡存成從 0 起算、含頭不含尾的區間：PM 是 [3, 5)，更換 O-ring 是 [7, 16)，O-ring 是 [10, 16)。這個例子用原型的比對程式實際跑過（matcher_inner.py）。<br>「預設算命中」與內層的 O 形環是研究報告之後的再次檢討（修改 3、4），報告的表沒有這兩項。<br>建議的表：每個 part 位置一張 annotations 表，放在該位置的 PostgreSQL schema。欄：rid、field、start、end、surface、concept、n_candidates、dictionary。files 要比照 D194 另建附屬 schema。用外鍵連到 items 或 lineage，erase 時跟著刪（報告 B.2）。annotation 存原文的字，所以不能放在跨 project 的共用表（D73）。</aside>
+  <aside class="notes">位置以字元計，不以 bytes 計。程式裡存成從 0 起算、含頭不含尾的區間：PM 是 [3, 5)，更換 O-ring 是 [7, 16)，O-ring 是 [10, 16)。這個例子用原型的比對程式實際跑過（matcher_inner.py）。<br>「預設算命中」與內層的 O 形環是研究報告之後的再次檢討（修改 3、4），報告的表沒有這兩項。<br>這一張全部是提案，還沒實作。<br>建議的表：每個 part 位置一張 annotations 表，放在該位置的 PostgreSQL schema。欄：rid、field、start、end、surface、concept、n_candidates、dictionary。files 要比照 D194 另建附屬 schema。用外鍵連到 items 或 lineage，erase 時跟著刪（報告 B.2）。annotation 存原文的字，所以不能放在跨 project 的共用表（D73）。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>字典換版時，平台對每份 artifact 再做一次 annotation，內容與 embedding 不動</h2>
-  <div class="card hi"><b>與 publish 後 annotation 是同一個動作</b>只是觸發的事件不同。publish 完成觸發一次，字典換版再觸發一次。</div>
+<section data-sec="9">
+  <h2>dictionary 換版時，平台分四步重做 annotation，內容與 embedding 不動</h2>
+  <div class="card prop"><b>與第 14 張是同一個動作</b><span class="st prop">提案</span><br>只是觸發的事件不同。流程走到 ontology 管理時做一次，dictionary 換版再做一次。</div>
   <ol class="steps">
-    <li><b>讀回資料</b><span>平台讀回 artifact 各 part 的資料。</span></li>
-    <li><b>用新字典比對</b><span>平台寫入新版的 annotation。舊版的 annotation 先保留。</span></li>
-    <li><b>一次切換</b><span>平台在一個 transaction 內把「目前用的字典版本」改成新版。</span></li>
-    <li><b>刪掉舊 annotation</b><span>平台刪掉舊版字典的 annotation。query 只讀目前的版本。</span></li>
+    <li class="prop"><b>讀回資料</b><span>平台讀回 artifact 各 part 的資料。</span></li>
+    <li class="prop"><b>用新 dictionary 比對</b><span>平台寫入新版的 annotation。舊版的 annotation 先保留。</span></li>
+    <li class="prop"><b>一次切換</b><span>平台在一個 transaction 內把「目前用的 dictionary 版本」改成新版。</span></li>
+    <li class="prop"><b>刪掉舊 annotation</b><span>平台刪掉舊版 dictionary 的 annotation。query 只讀目前的版本。</span></li>
   </ol>
   <div class="cols">
-    <div class="card hi"><b>原型的成本（實測）</b>讀回 4 份示範 artifact 的 2,186 個 chunk，用 0.2 秒。用字典比對，用 383 毫秒。不重新 publish，不重算 embedding。</div>
+    <div class="card ok"><b>原型的成本（實測）</b>讀回 4 份示範 artifact 的 2,186 個 chunk，用 0.2 秒。用 dictionary 比對，用 383 毫秒。不重新 publish，不重算 embedding。</div>
     <div class="card"><b>只重算每份 artifact 目前的版本</b>舊版本保留舊 annotation。前提：concept ID 永不改、不重用。示範資料有 143 個 part 版本。</div>
   </div>
-  <aside class="notes">「同一個動作」是研究報告之後的再次檢討（修改 2）。報告把 publish 時 annotation 與換版重算分成兩件事。<br>這一步對應 PubMed 的年末處理：詞表換版後，批次更新舊文獻。<br>control 新增 annotation_sets(name, version, part, dictionary, status, rows, at)，記每個 part 版本目前用哪一版字典（報告 B.3）。<br>只重算 current 的理由：D109 規定 lineage 取 publish 當下的狀態。383 毫秒是只取最長時量的。每個起點各取最長時沒有分 artifact 量。</aside>
+  <aside class="notes">「同一個動作」是研究報告之後的再次檢討（修改 2）。報告把 publish 時 annotation 與換版重算分成兩件事。<br>這一步對應 PubMed 的年末處理：詞表換版後，批次更新舊文獻。<br>control 新增 annotation_sets(name, version, part, dictionary, status, rows, at)，記每個 part 版本目前用哪一版 dictionary（報告 B.3）。<br>只重算 current 的理由：D109 規定 lineage 取 publish 當下的狀態。383 毫秒是只取最長時量的。每個起點各取最長時沒有分 artifact 量。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>比對規則：看邊界、每個起點各取最長、多義時用主要的意思</h2>
+<section data-sec="9">
+  <h2>比對規則：看邊界、每個起點各取最長、多義時用 primary sense</h2>
   <div class="cols c3">
-    <div class="card hi"><b>看邊界</b>英數字的 alias，前後不能接英數字。
+    <div class="card prop"><b>看邊界</b>英數字的 alias，前後不能接英數字。
       <small>PM 不比對 PMOS、3PM。<br>中文沒有邊界限制。「PM後更換」比對到 PM。</small></div>
-    <div class="card hi"><b>每個起點各取最長</b>同一個起點取最長的 alias。不同起點的比對可以重疊，所以內層的 concept 也標到。
+    <div class="card prop"><b>每個起點各取最長</b>同一個起點取最長的 alias。不同起點的比對可以重疊，所以內層的 concept 也標到。
       <small>「更換 O-ring」標成密封件更換，裡面的 O-ring 另標 O 形環。<br>原型：O 形環的 annotation 從 572 筆變成 685 筆。全部 annotation 從 5,915 筆變成 6,121 筆。</small></div>
-    <div class="card hi"><b>多義時用主要的意思</b>字典為每個多義的 alias 標明主要的意思。主要的意思預設算命中。其他候選照樣記錄，預設不算。
-      <small>原型把 PM 的主要意思設成預防保養。<br>算命中的 annotation：預防保養 200 筆全部算。專案經理從 189 筆變成 0 筆。</small></div>
+    <div class="card prop"><b>多義時用 primary sense</b>dictionary 為每個多義的 alias 標明 primary sense。primary sense 預設算命中。其他候選照樣記錄，預設不算。
+      <small>原型把 PM 的 primary sense 設成預防保養。<br>算命中的 annotation：預防保養 200 筆全部算。專案經理從 189 筆變成 0 筆。</small></div>
   </div>
   <div class="cards">
-    <div class="card wb"><b>代價</b>字典維護者要為每個多義的 alias 決定主要的意思。內層的新 annotation 有一部分重複：新增的 206 筆中，78 筆與外層是同一個 concept。</div>
-    <div class="card"><b>領域字典</b>領域字典可能消掉大部分多義。例如蝕刻領域的字典裡，PM 就是預防保養。</div>
+    <div class="card wb"><b>代價</b>dictionary 維護者要為每個多義的 alias 決定 primary sense。內層的新 annotation 有一部分重複：新增的 206 筆中，78 筆與外層是同一個 concept。</div>
+    <div class="card"><b>領域 dictionary</b>領域 dictionary 可能消掉大部分多義。例如蝕刻領域的 dictionary 裡，PM 就是預防保養。</div>
     <div class="card"><b>大小寫與寫法</b>縮寫分大小寫，其他 alias 不分。全形「ＰＭ」也比對到。O-ring、O_ring、O ring、oring 算同一個寫法。</div>
   </div>
-  <aside class="notes">「每個起點各取最長」與「主要的意思」是研究報告之後的再次檢討（修改 3、4）。報告建議只取最長、多義時全部候選都算命中。<br>原型數字出自 measure_v2_result.json：同一批 2,186 個 chunk、同一份合成字典。專案經理的 189 筆全部來自 PM。示範資料沒有單獨寫「專案經理」的地方，所以算命中的是 0 筆。預防保養 200 筆裡，189 筆來自 PM。<br>內層新增 206 筆：O 形環 113、腔體壓力 56、扣留 19、製程管制 15、漏率 3。<br>normalization：逐字 NFKC，每個字記住原文位置，不去空白（報告 D.1）。推測：逐字與整串 NFKC 在少數組合字元上可能不同。</aside>
+  <aside class="notes">這一張全部是提案（第 20 張第 4、5 項）。研究建議把「每個起點各取最長」改成全部記下（選項 A），見 docs/experiments/ontology-research.md 第 1.2 節。<br>「每個起點各取最長」與「primary sense」是研究報告之後的再次檢討（修改 3、4）。報告建議只取最長、多義時全部候選都算命中。<br>原型數字出自 measure_v2_result.json：同一批 2,186 個 chunk、同一份合成 dictionary。專案經理的 189 筆全部來自 PM。示範資料沒有單獨寫「專案經理」的地方，所以算命中的是 0 筆。預防保養 200 筆裡，189 筆來自 PM。<br>內層新增 206 筆：O 形環 113、腔體壓力 56、扣留 19、製程管制 15、漏率 3。<br>normalization：逐字 NFKC，每個字記住原文位置，不去空白（報告 D.1）。推測：逐字與整串 NFKC 在少數組合字元上可能不同。</aside>
 </section>
 
-<section data-sec="7">
+<section data-sec="9">
   <h2>原型量到的數字（一）：annotation 很快，比對程式要用對做法</h2>
   <div class="big">
     <div><div class="num">2,186<small>個 chunk</small></div><div class="what">4 份示範 artifact 裡可以 annotation 的文字</div></div>
@@ -1367,7 +1649,7 @@ concept：<b>缺陷</b>（c:defect）
       <p class="note" style="margin-top:.3em">trie：alias 依共同的開頭排成的樹。比一長串快約 80 倍。兩個 trie的時間各量一次，量的時間不同。</p>
     </div>
     <div class="cards">
-      <div class="card"><b>合成字典</b>45 個 concept、135 個 alias、38 條關係。</div>
+      <div class="card"><b>合成 dictionary</b>45 個 concept、135 個 alias、38 條關係。</div>
       <div class="card"><b>用 concept 過濾 retrieval part</b>468 個 chunk 的 artifact 上搜尋一次。不過濾 2.9 毫秒。過濾清單有 1 萬個 ID 時 19.9 毫秒。</div>
       <div class="card"><b>環境</b>筆電，單一 process，只用 Python standard library。不加新的 package。</div>
     </div>
@@ -1376,7 +1658,7 @@ concept：<b>缺陷</b>（c:defect）
   <aside class="notes">四份 artifact：graphrag-demo/rag-graphrag、graphrag-demo/rag-aas、pipeline-demo/rag-knowledge、pipeline-demo/okf-knowledge。只取最長時，比對時間分別是 48.9、102.1、84.1、147.7 毫秒（報告 B.5）。<br>速度：只取最長是 bench_TrieMatcher_35000.json（報告 D.4），每個 chunk 最大 29.5 毫秒。每個起點各取最長是這一輪量的 bench_InnerTrieMatcher_35000.json，同一批資料、同一個種子，每個 chunk 最大 29.9 毫秒。兩者各量一次，差距可能含量測誤差。6,121 筆出自 measure_v2_result.json。<br>推測：時間大致與總字數成正比。真實詞彙的開頭重疊比亂數字串多，速度可能不同。<br>過濾時間是 Milvus 的 BM25 搜尋，平均 5 次（報告 E.3）。大的 collection 還沒量。</aside>
 </section>
 
-<section data-sec="7">
+<section data-sec="9">
   <h2>原型量到的數字（二）：query 時加 alias，原本查不到的資料查得到了</h2>
   <table class="d">
     <tr><th>query</th><th>artifact</th><th>有 annotation 的 chunk</th><th>原句</th><th>原句 ＋ alias</th><th>原句 ＋ alias ＋ concept 過濾</th></tr>
@@ -1392,72 +1674,72 @@ concept：<b>缺陷</b>（c:defect）
     <tr><td>製造執行系統</td><td>示範 C</td><td>7/468</td><td>5（0）</td><td>10（3）</td><td>7（7）</td></tr>
     <tr class="bad"><td>專案經理</td><td>示範 C</td><td>25/468</td><td>0（0）</td><td>10（10）</td><td>10（10）</td></tr>
   </table>
-  <p class="cap">數字是 keyword search 前 10 筆的回傳筆數。括號內是其中有 annotation 到該 concept（含下位）的筆數。加 alias 這一步不需要 annotation。</p>
+  <p class="cap">數字是 keyword search 前 10 筆的回傳筆數。括號內是其中有 annotation 到該 concept（含 narrower concept）的筆數。加 alias 這一步不需要 annotation。</p>
   <div class="cols">
     <div class="card wb"><b>判準是 annotation 本身</b>括號內的數字不是人工判斷，所以會高估。concept 過濾一欄的改善也是這樣量的，不能當證據。</div>
-    <div class="card wb"><b>基準只有 keyword search，沒有開 vector search</b>vector search 可能已經補上一部分同義詞。這一點沒有量。</div>
+    <div class="card wb"><b>基準只有 keyword search，沒有開 vector search</b>vector search 可能已經補上一部分 alias。這一點沒有量。</div>
   </div>
-  <aside class="notes">只用 keyword search（BM25）。vector search 沒有做，因為環境沒有設定 embedding service。<br>artifact：示範 A 是 graphrag-demo/rag-graphrag，示範 B 是 graphrag-demo/rag-aas，示範 C 是 pipeline-demo/rag-knowledge（報告 E.5）。<br>橘色一列：專案經理的 10 筆全部是預防保養的 chunk。這一列在「主要的意思」這項修改之前量。<br>這兩個限制是研究報告之後再次檢討的理由（修改 1）。所以我們先做 query 時展開，再用有人工答案、含 vector search 基準的 query 集量效果。<br>示範 B 沒有「統計製程管制」「製造執行系統」，所以不列。</aside>
+  <aside class="notes">只用 keyword search（BM25）。vector search 沒有做，因為環境沒有設定 embedding service。<br>artifact：示範 A 是 graphrag-demo/rag-graphrag，示範 B 是 graphrag-demo/rag-aas，示範 C 是 pipeline-demo/rag-knowledge（報告 E.5）。<br>橘色一列：專案經理的 10 筆全部是預防保養的 chunk。這一列在 primary sense 這項修改之前量。<br>這兩個限制是研究報告之後再次檢討的理由（修改 1）。D215 之後，量效果不再決定做不做 annotation。第 3 期仍要用有人工答案、含 vector search 基準的 query 集量。<br>示範 B 沒有「統計製程管制」「製造執行系統」，所以不列。</aside>
 </section>
 
-<section data-sec="7">
+<section data-sec="9">
   <h2>原型看到的三個問題，各有處理方式</h2>
   <div class="cols c3">
     <div class="cards">
       <div class="card wb"><b>多義</b>示範資料的 PM 全部是預防保養。保留全部候選時，查「專案經理」得到 10 筆預防保養的 chunk。</div>
-      <div class="card hi"><b>處理：主要的意思</b>字典把 PM 的主要意思設成預防保養。原型：專案經理預設算命中的 annotation 從 189 筆變成 0 筆。</div>
+      <div class="card prop"><b>處理：primary sense</b>dictionary 把 PM 的 primary sense 設成預防保養。原型：專案經理預設算命中的 annotation 從 189 筆變成 0 筆。</div>
     </div>
     <div class="cards">
-      <div class="card wb"><b>內層漏標</b>「更換 O-ring」113 處只標成密封件更換，沒有標 O 形環。用 concept 查 O 形環會漏掉這些 chunk。上下位展開補不到。</div>
-      <div class="card hi"><b>處理：每個起點各取最長</b>原型：O 形環的 annotation 從 572 筆變成 685 筆。</div>
+      <div class="card wb"><b>內層漏標</b>「更換 O-ring」113 處只標成密封件更換，沒有標 O 形環。用 concept 查 O 形環會漏掉這些 chunk。沿 broader 展開也補不到。</div>
+      <div class="card prop"><b>處理：每個起點各取最長</b>原型：O 形環的 annotation 從 572 筆變成 685 筆。</div>
     </div>
     <div class="cards">
-      <div class="card wb"><b>alias 的品質</b>誤比對：YE 是良率的縮寫，但原文 33 處多半指部門。漏比對：原文寫「O-ring 更換」115 處，字序不同。字典沒有 wafer，114 處標不到。</div>
-      <div class="card hi"><b>處理：字典維護者</b>維護者修正太廣或錯的 alias，補上常見的寫法。平台不猜意思。</div>
+      <div class="card wb"><b>alias 的品質</b>誤比對：YE 是良率的縮寫，但原文 33 處多半指部門。漏比對：原文寫「O-ring 更換」115 處，字序不同。dictionary 沒有 wafer，114 處標不到。</div>
+      <div class="card prop"><b>處理：dictionary 維護者</b>維護者修正太廣或錯的 alias，補上常見的寫法。平台不猜意思。</div>
     </div>
   </div>
-  <div class="rule"><b>結論</b>：平台只做 string matching，不用 LLM（大型語言模型）判斷意思。所以結果可以重現。字典的品質決定 annotation 的品質。</div>
-  <aside class="notes">前兩項的處理是研究報告之後的再次檢討（修改 3、4），數字出自 measure_v2_result.json。<br>原型的字典是依合成樣本寫的。YE 與 leak 的誤比對，一部分來自原型自己寫的 alias。leak 對到「漏率」，但原文「chamber leak」講的是洩漏這件事。<br>其他漏比對：「更換 lid O-ring」15 處，中間多一個字。字典沒有的詞：ER 52 處、EPD 35 處、TMP 24 處（報告 B.5）。<br>示範資料沒有小寫縮寫與複數（例如 pm、defects），這兩種規則還沒被考驗。</aside>
+  <div class="rule"><b>結論</b>：平台只做 string matching（照字面比對），不用 LLM（大型語言模型）判斷意思。所以結果可以重現。dictionary 的品質決定 annotation 的品質。</div>
+  <aside class="notes">前兩項的處理是研究報告之後的再次檢討（修改 3、4），數字出自 measure_v2_result.json。<br>原型的 dictionary 是依合成樣本寫的。YE 與 leak 的誤比對，一部分來自原型自己寫的 alias。leak 對到「漏率」，但原文「chamber leak」講的是洩漏這件事。<br>其他漏比對：「更換 lid O-ring」15 處，中間多一個字。dictionary 沒有的詞：ER 52 處、EPD 35 處、TMP 24 處（報告 B.5）。<br>示範資料沒有小寫縮寫與複數（例如 pm、defects），這兩種規則還沒被考驗。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>權限：不建跨 artifact 的 concept index，用 concept 查要有字典的權限</h2>
+<section data-sec="9">
+  <h2>權限：不建跨 artifact 的 concept index，用 concept 查要有 dictionary 的權限</h2>
   <div class="cols">
     <div class="card wb"><b>風險</b>如果平台建一張表「哪些 artifact 提到 concept X」，查這張表就會知道沒有權限的 artifact 存在。平台的規定是：沒有權限的 artifact，看起來要與不存在一樣。</div>
     <div class="cards">
-      <div class="card hi"><b>annotation 只放在各 part 旁邊</b>平台不建跨 artifact 的 concept index。</div>
-      <div class="card hi"><b>只查有權限的 artifact</b>平台只在呼叫者指定或有權限的 artifact 上查。這與現在的文字 query 相同。</div>
-      <div class="card hi"><b>用 concept 查要有字典的權限</b>展開的結果是字典的內容。沒有權限時，平台回「沒有權限」。</div>
+      <div class="card prop"><b>annotation 只放在各 part 旁邊</b>平台不建跨 artifact 的 concept index。</div>
+      <div class="card prop"><b>只查有權限的 artifact</b>平台只在呼叫者指定或有權限的 artifact 上查。這與現在的文字 query 相同。</div>
+      <div class="card prop"><b>用 concept 查要有 dictionary 的權限</b>展開的結果是 dictionary 的內容。沒有權限時，平台回「沒有權限」。</div>
     </div>
   </div>
   <div class="cards">
-    <div class="card"><b>第一期</b>只支援開放給所有取用 project 的共用字典。專案 ID 這類受限的詞彙，之後再做。</div>
+    <div class="card prop"><b>先做的範圍</b>只支援開放給所有取用 project 的共用 dictionary。專案 ID 這類受限的詞彙，之後再做。</div>
   </div>
-  <aside class="notes">「沒有權限的 artifact 看起來與不存在一樣」是 D104。fan-out 的做法同 access.query。沒有字典 grant 時回 no_grant（報告 E.7）。<br>annotation 回傳的 concept ID 也是字典的內容。第 2.7 節提到受限的詞彙 project，它的 ID 不應回給沒有字典 grant 的人。<br>撤回過濾還沒接上。接上時，annotation 表也要套用同一個條件。否則 concept query 會透露被撤回的資料。</aside>
+  <aside class="notes">「沒有權限的 artifact 看起來與不存在一樣」是 D104。fan-out 的做法同 access.query。沒有 dictionary 的 grant 時回 no_grant（報告 E.7）。<br>這一張全部是提案（第 16 張、第 20 張第 7 項）。<br>annotation 回傳的 concept ID 也是 dictionary 的內容。design-notes 第 2.7 節提到受限的詞彙 project，它的 concept ID 不應回給沒有 dictionary grant 的人。<br>撤回過濾還沒接上。接上時，annotation 表也要套用同一個條件。否則 concept query 會透露被撤回的資料。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>風險與還不知道的事</h2>
+<section data-sec="9">
+  <h2>風險：dictionary 的品質與 concept ID 的穩定，決定 annotation 對不對</h2>
   <div class="cols">
     <div class="cards">
       <p class="lbl after">風險</p>
-      <div class="card wb"><b>concept ID 被改</b>舊版本保留舊 annotation。字典刪除或合併 ID 時，舊 annotation 指到不存在的 concept。需要規則：ID 永不改、不重用。</div>
-      <div class="card wb"><b>字典品質</b>泛稱、錯的 alias、主要的意思選錯，使 annotation 與 query 出錯。這是字典維護者的責任。</div>
+      <div class="card wb"><b>concept ID 被改</b>舊版本保留舊 annotation。dictionary 刪除或合併 concept ID 時，舊 annotation 指到不存在的 concept。需要規則：concept ID 永不改、不重用。</div>
+      <div class="card wb"><b>dictionary 品質</b>泛稱、錯的 alias、primary sense 選錯，使 annotation 與 query 出錯。這是 dictionary 維護者的責任。</div>
       <div class="card wb"><b>常見的 concept 超過過濾清單的上限</b>清單上限建議 1 萬筆。大 artifact 裡常見的 concept 可能超過。過濾的實際上限沒有查證。</div>
       <div class="card wb"><b>撤回過濾還沒接上</b>接上前，concept query 可能回傳被撤回的資料。</div>
     </div>
     <div class="cards">
       <p class="lbl">還不知道的事</p>
-      <div class="card todo"><b>字典的規模</b>實際有多少 concept、多少 alias，上下位有幾層。</div>
-      <div class="card todo"><b>縮寫的習慣</b>實際文件的大小寫。示範資料沒有小寫縮寫與複數。</div>
-      <div class="card todo"><b>vector search 補上多少</b>vector search 可能已經補上一部分同義詞。第 3 期量。</div>
-      <div class="card todo"><b>誰負責字典</b>共用詞彙的中央團隊會不會負責這份字典。</div>
+      <div class="card"><b>dictionary 的規模</b>實際有多少 concept、多少 alias，broader 有幾層。</div>
+      <div class="card"><b>縮寫的習慣</b>實際文件的大小寫。示範資料沒有小寫縮寫與複數。</div>
+      <div class="card"><b>vector search 補上多少</b>vector search 可能已經補上一部分 alias。第 3 期量。</div>
+      <div class="card"><b>誰負責 dictionary</b>共用詞彙的中央團隊會不會負責這份 dictionary。</div>
     </div>
   </div>
-  <aside class="notes">報告 H.2 列了 7 項風險，這裡挑 3 項，另加「常見的 concept 超過上限」。這一項是研究報告之後的再次檢討。報告 E.3 建議上限 1 萬個 rid，超過時回 bad_request。Milvus 過濾式的長度上限沒有查證。<br>「主要的意思選錯」是修改 3 帶來的新風險。<br>報告 H.3 另一項還不知道的事：取用方的 Agent 會不會用 concept 條件，還是只用文字查。</aside>
+  <aside class="notes">報告 H.2 列了 7 項風險，這裡挑 3 項，另加「常見的 concept 超過上限」。這一項是研究報告之後的再次檢討。報告 E.3 建議上限 1 萬個 rid，超過時回 bad_request。Milvus 過濾式的長度上限沒有查證。<br>「primary sense 選錯」是修改 4 帶來的新風險。<br>新流程帶來的風險：dictionary 出錯可能擋住 release（第 14 張）。<br>報告 H.3 另一項還不知道的事：取用方的 Agent 會不會用 concept 條件，還是只用文字查。</aside>
 </section>
 
-<section data-sec="7">
+<section data-sec="9">
   <h2>已實作：每個 part schema 都有 items 表，記出處與狀態</h2>
   <table class="d">
     <tr><th>欄位</th><th>型別</th><th>說明</th><th>範例（t_aliases 的 c:pm 與 PM 那一列）</th></tr>
@@ -1473,13 +1755,13 @@ concept：<b>缺陷</b>（c:defect）
     <tr><td class="m">lineage_ids</td><td class="m">text[] not null</td><td>lineage 裡全部的 ID，刪除與撤回時用</td><td>5 個 ID</td></tr>
     <tr><td class="m">retained</td><td class="m">jsonb</td><td>上游有保留標記時才有值</td><td class="m">null</td></tr>
   </table>
-  <p class="cap">items 不是字典專用。每個 rdb 與 graph part 的 schema 都有這張表。retrieval part 也在同名的 schema 存一張 <code>lineage</code> 表。</p>
+  <p class="cap">items 不是 dictionary 專用。每個 rdb 與 graph part 的 schema 都有這張表。retrieval part 也在同名的 schema 存一張 <code>lineage</code> 表。</p>
   <aside class="notes">出處：formats.py 的 _write_items（第 254–262 行）、artifact.py 的 item（各欄的值）。retrieval part 的 lineage 表：formats.py 的 _write_retrieval，D194。<br>範例取自 dictionary-demo 的實際資料，2026-12-23 用唯讀的 psql 查出。locators 的 source 是原始檔的 ID，這裡省略。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>已實作 DDL（一）：字典的每個 part 版本是一個 schema</h2>
-  <p class="cap"><b>DDL</b> 是建立 table 的 SQL 語句。下面的語句照平台程式寫出，只改了排版。</p>
+<section data-sec="9">
+  <h2>已實作 DDL（一）：dictionary 的每個 part 版本是一個 schema</h2>
+  <p class="cap">下面的語句照平台程式寫出，只改了排版。</p>
   <div class="cols">
     <div>
       <p class="lbl">兩個 part 都有<span>　schema 與 items</span></p>
@@ -1530,12 +1812,12 @@ concept：<b>缺陷</b>（c:defect）
 );</pre>
     </div>
   </div>
-  <p class="src">程式沒有建立上面註解寫「沒有」的限制。Compose 的檢查負責：concept 代號不重複，關係的兩端與 alias 的 concept 都存在。<code>&lt;key&gt;</code> 是 project 名稱的 SHA-1 前 12 碼。<code>&lt;hash&gt;</code> 是「artifact 名稱@版本/part 名稱」的 SHA-1 前 10 碼。</p>
-  <aside class="notes">出處：formats.py 的 write（第 193–194 行，create schema 與 comment）、_write_items（第 255–257 行）、_write_graph（第 292–295 行）、_write_rows（第 274–275 行）。schema 名稱：artifact.py 的 publish_parts（第 131–132 行）、control.py 的 create_data_project（第 48 行）。<br>t_aliases 的語句由程式依資料組出。欄位型別由 _JSON_TYPE 決定：字串是 text，布林是 boolean。欄位順序依 Compose 紀錄 payload 的鍵順序。payload 存在 jsonb，jsonb 把鍵依長度再依字母排序，所以順序是 kind、lang、text、concept、primary。這與第 8 張備忘的實測順序相同。<br>字典的 rdb 列沒有顯示名稱，所以 t_aliases 沒有欄的 comment。<br>Compose 的檢查：plugins/compose_dictionary/__init__.py 的 check（第 40–69 行）。同一個（concept，text）只產生一列，見 drafts（第 83–89 行）。</aside>
+  <p class="src">程式沒有建立上面註解寫「沒有」的限制。Compose 的檢查負責：concept ID 不重複，關係的兩端與 alias 的 concept 都存在。<code>&lt;key&gt;</code> 是 project 名稱的 SHA-1 前 12 碼。<code>&lt;hash&gt;</code> 是「artifact 名稱@版本/part 名稱」的 SHA-1 前 10 碼。</p>
+  <aside class="notes">出處：formats.py 的 write（第 193–194 行，create schema 與 comment）、_write_items（第 255–257 行）、_write_graph（第 292–295 行）、_write_rows（第 274–275 行）。schema 名稱：artifact.py 的 publish_parts（第 131–132 行）、control.py 的 create_data_project（第 48 行）。<br>t_aliases 的語句由程式依資料組出。欄位型別由 _JSON_TYPE 決定：字串是 text，布林是 boolean。欄位順序依 Compose 紀錄 payload 的鍵順序。payload 存在 jsonb，jsonb 把鍵依長度再依字母排序，所以順序是 kind、lang、text、concept、primary。這與第 9 張備忘的實測順序相同。<br>dictionary 的 rdb 列沒有顯示名稱，所以 t_aliases 沒有欄的 comment。<br>Compose 的檢查：plugins/compose_dictionary/__init__.py 的 check（第 40–69 行）。同一個（concept，text）只產生一列，見 drafts（第 83–89 行）。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>已實作 DDL（二）：control 的三張 table</h2>
+<section data-sec="9">
+  <h2>已實作 DDL（二）：control 的三張 table 之間沒有 foreign key</h2>
   <div class="cols">
     <div>
 <pre class="code"><b>create schema if not exists</b> control;
@@ -1584,24 +1866,24 @@ concept：<b>缺陷</b>（c:defect）
   <aside class="notes">出處：control.py 的 DDL 字串，第 10 行（create schema）、第 22–29 行（三張 table 與三個 alter table）。<br>排版上的轉換：把 alter table 的結果合併進 create table，並用註解標出。原本的 alter table 是第 25、26、29 行。<br>現有的資料表是合併後的結構。embed_model 是表的最後一欄。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>規劃中（一）：annotation 附表，欄位只設計了一部分</h2>
+<section data-sec="9">
+  <h2>規劃中（一）：annotation side table，欄位只設計了一部分</h2>
   <div class="cols w">
     <div>
-      <p class="lbl">annotation 附表　<span>每個 part 的 schema 旁邊一張</span></p>
+      <p class="lbl">annotation side table　<span>每個 part 的 schema 旁邊一張</span></p>
       <table class="d">
         <tr><th>欄位</th><th>說明</th><th>範例</th><th>出處</th></tr>
-        <tr><td class="m">rid</td><td>哪一筆資料</td><td>保養紀錄第 1 筆的 rid</td><td>第 25 張備忘</td></tr>
-        <tr><td class="m">field</td><td>哪個欄位</td><td class="m">text</td><td>第 25 張備忘</td></tr>
-        <tr><td class="m">start</td><td>起點，含起點。單位是原文的 Unicode code point</td><td class="m">3</td><td>第 25 張備忘、研究事項 5</td></tr>
+        <tr><td class="m">rid</td><td>哪一筆資料</td><td>保養紀錄第 1 筆的 rid</td><td>第 27 張備忘</td></tr>
+        <tr><td class="m">field</td><td>哪個欄位</td><td class="m">text</td><td>第 27 張備忘</td></tr>
+        <tr><td class="m">start</td><td>起點，含起點。單位是原文的 Unicode code point</td><td class="m">3</td><td>第 27 張備忘、研究事項 5</td></tr>
         <tr><td class="m">end</td><td>終點，不含終點。單位同上</td><td class="m">5</td><td>同上</td></tr>
-        <tr><td class="m">surface</td><td>原文的字</td><td class="m">PM</td><td>第 25 張備忘</td></tr>
-        <tr><td class="m">concept</td><td>concept 代號</td><td class="m">c:pm</td><td>第 25 張備忘</td></tr>
-        <tr><td class="m">n_candidates</td><td>候選數</td><td class="m">2</td><td>第 25 張備忘</td></tr>
-        <tr><td class="m">dictionary</td><td>字典的版本</td><td class="m">dictionary-demo/dictionary@2026-12-23.1</td><td>第 25 張備忘</td></tr>
+        <tr><td class="m">surface</td><td>原文的字</td><td class="m">PM</td><td>第 27 張備忘</td></tr>
+        <tr><td class="m">concept</td><td>concept ID</td><td class="m">c:pm</td><td>第 27 張備忘</td></tr>
+        <tr><td class="m">n_candidates</td><td>候選數</td><td class="m">2</td><td>第 27 張備忘</td></tr>
+        <tr><td class="m">dictionary</td><td>dictionary 的版本</td><td class="m">dictionary-demo/dictionary@2026-12-23.1</td><td>第 27 張備忘</td></tr>
         <tr class="bad"><td colspan="2">出處：annotation 程式的名稱與版本、執行代號、建立時間、方法、信心分數</td><td>欄位尚未設計</td><td>研究事項 5</td></tr>
         <tr class="bad"><td colspan="2">是否被另一筆完全包住（選項 A，還沒決定）</td><td>欄位尚未設計</td><td>研究第 1.2 節</td></tr>
-        <tr class="bad"><td colspan="2">預設算不算命中（第 25 張的表有這一項）</td><td>欄位尚未設計</td><td>第 25 張</td></tr>
+        <tr class="bad"><td colspan="2">預設算不算命中（第 27 張的表有這一項）</td><td>欄位尚未設計</td><td>第 27 張</td></tr>
       </table>
     </div>
     <div>
@@ -1617,45 +1899,45 @@ concept：<b>缺陷</b>（c:defect）
         <tr><td class="m">at</td><td>值尚未設計</td></tr>
         <tr class="bad"><td>annotation 程式的版本</td><td>欄位尚未設計</td></tr>
       </table>
-      <p class="note" style="margin-top:.3em">出處：第 26 張備忘。它記每個 part 版本目前用哪一版字典。</p>
+      <p class="note" style="margin-top:.3em">出處：第 28 張備忘。它記每個 part 版本目前用哪一版 dictionary。</p>
       <div class="cards" style="margin-top:.5em">
-        <div class="card todo"><b>key</b>part 版本、字典版本、annotation 程式的版本（研究事項 2）。</div>
-        <div class="card todo"><b>寫法</b>寫到新的附表版本，寫完再切換。失敗時不切換。</div>
+        <div class="card todo"><b>key</b>part 版本、dictionary 版本、annotation 程式的版本（研究事項 2）。</div>
+        <div class="card todo"><b>寫法</b>寫到新的 side table 版本，寫完再切換。失敗時不切換。</div>
       </div>
     </div>
   </div>
   <p class="src">全部是規劃，型別都尚未設計。這些 table 還沒有 DDL。範例是示意：假設欄位的文字是合成保養紀錄的「週五 PM 後更換 O-ring，漏率回到規格內」。「研究」指 docs/experiments/ontology-research.md。</p>
-  <aside class="notes">第 25 張備忘的欄位與 annotation_sets 出自研究報告 B.2、B.3。這份報告不在 repo。<br>docs/experiments/ontology-research.md 事項 5 建議加出處欄位，事項 2 建議 key 加 annotation 程式的版本。這兩項還沒有欄位名稱，需求方也還沒逐項決定（docs/artifact/platform-flow.md 第 3.3 節）。<br>研究事項 6 另有一個推論：去重複的鍵用（段落，起點，終點，concept 代號）。<br>附表放在 part 旁邊，刪除 artifact 版本時一起刪。files part 要比照 D194 另建 schema（第 25 張備忘）。</aside>
+  <aside class="notes">第 27 張備忘的欄位與 annotation_sets 出自研究報告 B.2、B.3。這份報告不在 repo。<br>docs/experiments/ontology-research.md 事項 5 建議加出處欄位，事項 2 建議 key 加 annotation 程式的版本。這兩項還沒有欄位名稱，需求方也還沒逐項決定（docs/artifact/platform-flow.md 第 3.3 節）。<br>研究事項 6 另有一個推論：去重複的鍵用（段落，起點，終點，concept ID）。<br>side table 放在 part 旁邊，刪除 artifact 版本時一起刪。files part 要比照 D194 另建 schema（第 27 張備忘）。</aside>
 </section>
 
-<section data-sec="7">
-  <h2>規劃中（二）：ancestor 預算表、設定表、Milvus 的 concept 篩選</h2>
+<section data-sec="9">
+  <h2>規劃中（二）：ancestor table、config table、Milvus 的 concept 篩選</h2>
   <div class="cols">
     <div class="cards">
-      <div class="card todo"><b>ancestor 預算表</b>每對（上位，下位）一列。字典 publish 時重算。研究事項 8。
-        <small>文件寫到的內容：祖先、後代、最少層數、最多層數。欄位名稱、型別、表名、放在哪個 schema 尚未設計。<br>範例：c:maintenance、c:pm、1、1。字典小時，也可以用遞迴 SQL 代替這張表。</small></div>
-      <div class="card todo"><b>設定表</b>每個 project 用哪份字典。研究事項 3。
-        <small>文件寫到的內容：哪個 project、用哪份字典、釘住的版本。釘住的版本是固定版本號或「跟最新版」。欄位名稱與型別尚未設計。第 24 張備忘提到 control.dictionary_refs 這個表名。<br>範例：dictionary-notes-demo、dictionary-demo/dictionary、跟最新版。</small></div>
-      <div class="card todo"><b>取代表</b>concept 的停用標記與取代關係。研究事項 4。
+      <div class="card todo"><b>ancestor table</b>每對（broader concept，narrower concept）一列。dictionary publish 時重算。研究事項 8。
+        <small>文件寫到的內容：ancestor、descendant、最少層數、最多層數。欄位名稱、型別、表名、放在哪個 schema 尚未設計。<br>範例：c:maintenance、c:pm、1、1。dictionary 小時，也可以用遞迴 SQL 代替這張表。</small></div>
+      <div class="card todo"><b>config table</b>每個 project 用哪份 dictionary。研究事項 3。
+        <small>文件寫到的內容：哪個 project、用哪份 dictionary、釘住的版本。釘住的版本是固定版本號或「跟最新版」。欄位名稱與型別尚未設計。第 16 張備忘提到 control.dictionary_refs 這個表名。<br>範例：dictionary-notes-demo、dictionary-demo/dictionary、跟最新版。</small></div>
+      <div class="card todo"><b>replacement table</b>concept 的停用標記與取代關係。研究事項 4。
         <small>取代關係至少分同義合併、取代、拆分三種。欄位尚未設計。</small></div>
     </div>
     <div class="cards">
       <p class="lbl">Milvus 的 concept 篩選：兩個候選，還沒決定</p>
-      <div class="card todo"><b>候選 A：附表加 ID 清單</b>平台先查 annotation 附表，得到 rid 清單。再用 Milvus 的 <code>id in</code> 篩選。collection 不改。
-        <small>清單上限建議 1 萬筆（第 22 張備忘）。研究建議用過濾範本傳值。超過上限時，回應寫明結果被截斷。</small></div>
-      <div class="card todo"><b>候選 B：ARRAY 欄位</b>retrieval part 的 collection 加一個 ARRAY 欄位，放 concept 代號。用 <code>ARRAY_CONTAINS_ANY</code> 篩選，建 INVERTED index。研究第 1.1 節。
+      <div class="card todo"><b>候選 A：side table 加 ID 清單</b>平台先查 annotation side table，得到 rid 清單。再用 Milvus 的 <code>id in</code> 篩選。collection 不改。
+        <small>清單上限建議 1 萬筆（第 25 張備忘）。研究建議用過濾範本傳值。超過上限時，回應寫明結果被截斷。</small></div>
+      <div class="card todo"><b>候選 B：ARRAY 欄位</b>retrieval part 的 collection 加一個 ARRAY 欄位，放 concept ID。用 <code>ARRAY_CONTAINS_ANY</code> 篩選，建 INVERTED index。研究第 1.1 節。
         <small>每段最多 4096 個 concept。annotation 改變時要更新這個欄位。欄位名稱尚未設計。<br>範例（示意）：["c:pm", "c:seal-replace", "c:o-ring", "c:leak-rate"]。</small></div>
       <div class="card"><b>現有的類似做法</b>collection 已有 ARRAY 欄位 <code>lineage_ids</code>。平台刪除資料時，用 <code>ARRAY_CONTAINS_ANY</code> 找它。</div>
     </div>
   </div>
   <p class="src">這些 table 還沒有 DDL。「研究」指 docs/experiments/ontology-research.md。concept 篩選的參數名稱與哪些 MCP 操作加這個選項，也還沒設計（docs/artifact/platform-flow.md 第 3.4 節）。</p>
-  <aside class="notes">ancestor：祖先，也就是上位 concept。合成字典的上下位都只有一層，所以範例的最少與最多層數都是 1。<br>候選 B 的範例是保養紀錄第 1 筆會對到的 concept。PM 的另一個意思 c:pm-person 要不要放進陣列，文件沒有寫。<br>lineage_ids 的出處：formats.py 的 _write_retrieval（第 208 行）與刪除（第 385 行）。<br>control.dictionary_refs 出自研究報告 C.1，這份報告不在 repo。</aside>
+  <aside class="notes">ancestor：各層的 broader concept。descendant：各層的 narrower concept。合成 dictionary 的 broader 都只有一層，所以範例的最少與最多層數都是 1。<br>候選 B 的範例是保養紀錄第 1 筆會對到的 concept。PM 的另一個意思 c:pm-person 要不要放進陣列，文件沒有寫。<br>lineage_ids 的出處：formats.py 的 _write_retrieval（第 208 行）與刪除（第 385 行）。<br>control.dictionary_refs 出自研究報告 C.1，這份報告不在 repo。</aside>
 </section>
 
 <div class="hint">← → 換頁 · N 講者備忘</div>
 <script>
   // 頁碼與段落導覽
-  const SECS = ['提案', '問題', '平台', '接點', '總表', '分期', '請決定', '附錄'];
+  const SECS = ['提案', '問題', '流程', 'dictionary', '展開', 'ontology 管理', 'MCP', '已定與待確認', '下一步', '附錄'];
   const slides = [...document.querySelectorAll('section')];
   // 每個段落的第一張，導覽列連到這裡
   const first = SECS.map((_, k) => slides.findIndex(s => s.dataset.sec == k) + 1);

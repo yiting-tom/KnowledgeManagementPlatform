@@ -7,7 +7,7 @@
 | 程式 | `plugins/compose_dictionary/`（`core.compose.dictionary`）、`packages/kmp-sdk/src/kmp/dictionary.py`（形狀檢查與展開） |
 | 測試 | `tests/test_dictionary.py`（不需儲存服務） |
 | 示範 | `samples/dictionary/demo.py`，合成資料在 `samples/dictionary/terms.py` |
-| 決策 | `design-notes.html` D212–D214、D215。設計提案：`slides-ontology.html`（寫於 2026-12-23 的方向更新之前）。變更：`openspec/changes/ontology-dictionary/` |
+| 決策 | `design-notes.html` D212–D214、D215。設計提案：`slides-ontology.html`（2026-12-23 依 D215 更新）。變更：`openspec/changes/ontology-dictionary/` |
 | 之後的方向 | 平台在 publish 之後做 ontology 管理（annotation）。這部分還沒實作，見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
 
 ## 0. 名詞
@@ -252,7 +252,7 @@ e = await expand(call, dictionary, text, narrower=True)
 3. `select` 取這些 concept 的 alias，只取 `primary` 為 true 的列。
 4. 回傳 concept 與 alias。
 
-`select` 一次取 100 列，`expand` 依 `next_offset` 取完全部的頁。`narrower` 只沿 `broader` 走，不走 `part_of` 與 `related`。預設展開下位，照設計提案第 22 張的建議。
+`select` 一次取 100 列，`expand` 依 `next_offset` 取完全部的頁。`narrower` 只沿 `broader` 走，不走 `part_of` 與 `related`。預設展開下位，照設計提案第 25 張的建議。
 
 ### 6.3 用 alias 去 query
 

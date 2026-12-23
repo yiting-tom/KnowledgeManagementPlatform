@@ -51,7 +51,7 @@
 | `slides-artifact.html` | 主管 | 成品管理系統：部件與型別、GraphRAG 例子、請主管決定的事 |
 | `slides-developer.html` | 平台開發者 | pipeline 怎麼開發、資料實際怎麼存。第 37–46 張是統一 OKF Compose |
 | `slides-okf-conversion.html` | 主管、組長、同事 | 任何成品怎麼轉成統一的 OKF：四條規則、四個保證、結果與限制 |
-| `slides-ontology.html` | 主管、組長 | ontology 字典的設計提案：字典接在現有平台的哪裡、哪些沿用、哪些要改或新增、分期與請決定的事項，附錄有原型的數字。這份簡報寫於 2026-12-23 的方向更新之前，其中「annotation 有條件才做」已被新方向取代（D215，見 [artifact/platform-flow.md](artifact/platform-flow.md)） |
+| `slides-ontology.html` | 主管、組長 | ontology 功能的設計提案：新流程裡 ontology 管理的位置、五個部分各自的狀態（已實作、已定未實作、待確認、提案）、dictionary 的形狀與儲存、已定與待確認的事項，附錄有原型的數字與 DDL。2026-12-23 依 D215 更新（見 [artifact/platform-flow.md](artifact/platform-flow.md)） |
 | `archive/slides-2026-12-06-overview.html` | — | 歷史紀錄：2026-12-06 的全平台規劃簡報（原 `slides.html`） |
 
 根目錄另有說明頁 `generic-okf.html`：通用 OKF 轉換的捲動式長版說明，給組長。

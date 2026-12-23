@@ -5,7 +5,7 @@
 | 日期 | 研究 2026-12-22。整理成本頁 2026-12-23 |
 | 性質 | 文獻與官方文件的研究，不是平台上的量測。另有兩項本機小測試（第 2 節） |
 | 狀態 | **這些是研究建議。需求方還沒有逐項決定。** 已定的事只看 `design-notes.html` |
-| 對照的提案 | `slides-ontology.html`（寫於 2026-12-23 的方向更新之前）、[`../interfaces/ontology-dictionary.md`](../interfaces/ontology-dictionary.md)、[`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
+| 對照的提案 | `slides-ontology.html`（2026-12-23 依 D215 更新）、[`../interfaces/ontology-dictionary.md`](../interfaces/ontology-dictionary.md)、[`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
 
 ## 0. 名詞與標記
 
