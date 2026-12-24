@@ -351,7 +351,7 @@ python -m kmp_service ./teamdemo_extract_ocr_alt --port 8080
 | `core/` type 的 payload 符合 schema | 提交前 | 該筆記 error、不存 | 否 |
 | `origin` 為 `ocr`、`model` 時 `models` 不為空；`native` 必須指向來源文件 | 提交前 | 記 `origin_mismatch` | 否 |
 
-Warning 會讓該筆資料的審核狀態成為 `flagged`，送人工審核。`classification`、id、出處由平台計算，服務無法改寫。
+依設計，warning 會讓該筆資料的審核狀態成為 `flagged`，送人工審核。審核還沒實作。現行程式發佈時一律寫 `auto-passed`（`kmp_platform/artifact.py`）。人工驗證的範圍待確認（D217）。`classification`、id、出處由平台計算，服務無法改寫。
 
 平台**不**檢查：內容是否正確（由 project 的審核把關）、`models` 是否屬實、服務內部把內容送去哪裡。
 

@@ -21,15 +21,15 @@ sample-02.pptx ┘          （都不呼叫 model）                            
 
 ```text
 docker compose -f deploy/compose.yaml up -d        # PostgreSQL、MinIO、Milvus（已在跑就略過）
-uv run python samples/graphrag/e2e.py               # 建三份成品，再以 MCP 客戶端各查一輪
-uv run python samples/graphrag/e2e.py clean         # 刪掉 data project graphrag-demo 與三份成品
+uv run python samples/graphrag/e2e.py               # 建七份成品（含 OKF、AAS），再以 MCP 客戶端查 GraphRAG、OKF、AAS 各一輪
+uv run python samples/graphrag/e2e.py clean         # 刪掉 data project graphrag-demo 與全部成品
 ```
 
 提供者的服務加 Dagster：
 
 ```text
 uv run python samples/graphrag/e2e_service.py        # 啟動三個服務、註冊、Dagster materialize、發佈、MCP 查詢
-uv run python samples/graphrag/e2e_service.py clean  # 刪掉 data project graphrag-svc-demo、三份成品、服務註冊
+uv run python samples/graphrag/e2e_service.py clean  # 刪掉 data project graphrag-svc-demo、五份成品、服務註冊
 ```
 
 服務的目錄是 `samples/graphrag/service_okf/` 與 `samples/graphrag/service_aas/`。兩個目錄各有自己的 `manifest.yaml`（名稱 `graphrag.compose.okf`、`graphrag.compose.aas`）。`__init__.py` 與 `defaults.yaml` 是指到 `plugins/compose_okf`、`plugins/compose_aas` 的連結，所以內建與服務跑的是同一份程式。實際的一次執行：

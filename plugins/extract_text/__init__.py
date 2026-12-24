@@ -6,7 +6,7 @@
   圖片與連結都不連線、不讀檔。data: URI 的 PNG、JPEG、WebP 在 10 MB 以內時輸出成 picture。
 - 頁的大小以估計 token 計算（中日韓字數加上其他字元數除以 2）。md 只在層級小於等於 split_level 的標題切頁，
   同一個父標題下相鄰的小段合併到 page_target，超過 page_max 的段平均切開。txt 只在 \\f 強制切頁。頁不重疊。
-- 頁的 page 是頁首在原檔的行號，locator 的 kind 是 document，anchor 是「line:起-迄 §標題路徑」。
+- 頁的 page 是頁首在正規化後文字中的字元位移，locator 的 kind 是 document，anchor 是「line:起-迄 §標題路徑」。
   改 page_target 時，起點不變的頁保留同一個 page。
 """
 import base64

@@ -1031,9 +1031,9 @@ const DP={AR:'docs/architecture/README.md',RS:'docs/architecture/responsibilitie
  A1:'spec/A1-contract-and-interfaces.md',IX:'docs/README.md'};
 const DNAME={AR:'架構說明',RS:'責任分界',TM:'威脅模型',AM:'成品管理系統設計說明',QA:'成品管理系統主管問答（歷史紀錄）',CA:'成品改為部件組合的影響盤點（歷史紀錄）',DM:'資料模型',IA:'與 Agent 團隊的介面',PO:'自架加工服務接入指南',CG:'Compose 教學（GraphRAG 例子）',RB:'OCR 服務營運手冊',QS:'pipeline 提供者快速上手',GE:'GraphRAG 端到端示範',OA:'OKF 與 AAS 成品',EX:'Extract 的 plugin',TS:'測試策略',A1:'共用契約與介面規範（A1）',IX:'文件索引'};
 const DN={}; for(const a in DP)DN[DP[a]]=DNAME[a];
-/* docs/README.md 的六個分類，加上 docs 之外的共用契約與索引本身 */
-const CATS=[['architecture','架構','架構圖、威脅模型、責任分界'],['data-model','資料模型','資料模型與 ER 圖'],['artifact','成品','成品的交付、存放、取用'],['interfaces','給其他團隊的介面','依讀者選一份'],
- ['operations','營運','營運手冊'],['testing','測試','測試策略'],['spec','共用契約（spec/）','docs 之外；本目錄文件的依據'],['index','索引','文件總索引']];
+/* docs/README.md 的九個分類，加上 docs 之外的共用契約與索引本身 */
+const CATS=[['architecture','架構','架構圖、威脅模型、責任分界'],['data-model','資料模型','資料模型與 ER 圖'],['artifact','成品','成品的交付、存放、取用，publish 之後到 release 的平台流程'],['interfaces','給其他團隊的介面','依讀者選一份'],['pipeline','Pipeline','Pipeline 各階段的說明'],
+ ['operations','營運','營運手冊'],['testing','測試','測試策略'],['experiments','實驗紀錄','量測數據與研究紀錄'],['archive','歷史紀錄','不再更新'],['spec','共用契約（spec/）','docs 之外；本目錄文件的依據'],['index','索引','文件總索引']];
 const DRAWIOS=['docs/architecture/architecture.drawio','docs/architecture/behavior.drawio','docs/architecture/artifact-system.drawio','docs/data-model/er-diagram.drawio','docs/data-model/er-by-component.drawio'];
 const DWNAME={'docs/architecture/architecture.drawio':'C4 與資料流圖','docs/architecture/behavior.drawio':'泳道、序列、狀態圖','docs/architecture/artifact-system.drawio':'成品管理系統圖','docs/data-model/er-diagram.drawio':'ER 圖（總覽四頁）','docs/data-model/er-by-component.drawio':'ER 圖（依元件十五頁）'};
 /* 每一塊談到它的文件章節：[文件代號, 章節 id]；章節 id 為空表示只連到文件。逐一讀文件後建立 */

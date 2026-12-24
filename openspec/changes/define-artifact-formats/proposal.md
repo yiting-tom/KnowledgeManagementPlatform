@@ -1,5 +1,8 @@
 ## Why
 
+> 2026-12-24 加註：本提案的任務清單沒有隨實作更新。平台核心路徑已有部件組合的最小版本。實作現況以 `docs/artifact/artifact-management.md` 第 6 節為準。
+
+
 需求方於 2026-12-09 定了 Compose 之後 artifact 的格式與落點：「compose後的artifact會有哪幾種格式？我想像的是三種：RDB, file system, graph」，經討論加上檢索索引（向量加關鍵字）；「我們會做到MinIO, Postgres, Milvus這三個服務上 所以要定義這四種資料的資料管理系統」（D162）。四種格式的由來是 agent 取用資料的方式：「是的 我是從agent調用資料的方式定義出這4種資料格式的」——相似度與關鍵字檢索、下條件查詢、逐層瀏覽閱讀、沿關係遍歷，與第 5 節「格式 = access pattern」一致。
 
 同日的另外兩個決定：消費端「一律經過存取層」（D163）；內容由 data owner 自己的 Compose 決定，平台準備好讓它能存：「data owner會定義自己的pipeline 裡面的compose會轉成graph 所以我們要準備好讓他們可以存」，並確認四種格式都是如此（D164）。

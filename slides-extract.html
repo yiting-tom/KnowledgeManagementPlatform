@@ -92,7 +92,7 @@
 
 <section data-n="3">
   <span class="eyebrow">全貌</span>
-  <h2>十個部件接力，各自獨立、可以單獨開關</h2>
+  <h2>簡報由十個 plugin（獨立的處理程式）接力讀出，每個都可以單獨開關</h2>
   <div class="dia col" style="gap:.7em">
     <div class="lane"><div class="lab">原生內容</div>
       <div class="row"><div class="node hi"><b>render</b><small>每頁轉成影像</small></div><i>·</i><div class="node hi"><b>pptx</b><small>文字、表格、圖表、圖片、備忘稿</small></div><i>→</i><div class="node hi"><b>blocks</b><small>版面關係</small></div></div></div>
@@ -171,18 +171,19 @@
 
 <section data-n="8">
   <span class="eyebrow">通用性</span>
-  <h2>新格式只需要寫解析的部件，後面全部沿用</h2>
+  <h2>新格式只需要寫解析的 plugin，後面全部沿用</h2>
   <div class="dia row" style="align-items:center">
     <div class="col" style="flex:1">
       <div class="node hi"><b>pptx</b><small>已完成</small></div>
-      <div class="node o"><b>PDF</b><small>提案中，用 docling</small></div>
+      <div class="node hi"><b>PDF</b><small>已完成，用 docling</small></div>
+      <div class="node hi"><b>文字檔、影像、試算表</b><small>已完成，還沒用真的 model 跑過</small></div>
       <div class="node o no"><b>Word、其他</b><small>之後</small></div>
     </div><i>→</i>
     <div class="frame col" style="flex:1.6"><span class="tag">共用輸出層</span>
       <div><span class="chip">文字</span><span class="chip">表格</span><span class="chip">圖表</span><span class="chip">圖片</span><span class="chip">頁面影像</span><span class="chip">OCR</span><span class="chip">圖片類型</span><span class="chip">圖片描述</span><span class="chip">結構關係</span></div>
     </div><i>→</i>
     <div class="col" style="flex:1.2">
-      <div class="node"><b>Extract 其餘部件</b><small>OCR、分類、描述、標示</small></div>
+      <div class="node"><b>Extract 其餘 plugin</b><small>OCR、分類、描述、標示</small></div>
       <div class="node"><b>後面五個階段</b></div>
     </div>
   </div>
@@ -190,7 +191,7 @@
 
 <section data-n="9">
   <span class="eyebrow">驗證</span>
-  <h2>每個部件單獨檢驗，不靠最後的問答分數</h2>
+  <h2>每個 plugin 單獨檢驗，不靠最後的問答分數</h2>
   <div class="flow dia">
     <div class="hi"><b>產生器</b><br><small>程式畫出合成簡報</small></div><i>→</i>
     <div><b>樣本 ＋ 已知答案</b></div><i>→</i>
@@ -198,7 +199,7 @@
     <div class="hi"><b>逐筆比對</b><br><small>正確數、漏掉、多出</small></div>
   </div>
   <div class="grid g2">
-    <div class="card"><span class="k">為什麼</span><p>問答分數混進檢索與回答的影響，看不出是哪一個部件出錯。</p></div>
+    <div class="card"><span class="k">為什麼</span><p>問答分數混進檢索與回答的影響，看不出是哪一個 plugin 出錯。</p></div>
     <div class="card"><span class="k">資料</span><p>全部是合成樣本，內容由產生器決定，所以答案是確定的。</p></div>
   </div>
 </section>

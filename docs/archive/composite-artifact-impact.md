@@ -370,7 +370,7 @@ D83 的 `artifact version = (snapshot, composer@version, cfg)` 改為 `(snapshot
 | 10.3 每種格式的差異 | 標題與用詞 | 改為「每種型別」 | 建議改 | 小 |
 | 附錄 對照表 | 依據列 | 加 D178 與本文 | 建議改 | 小 |
 
-`docs/artifact/artifact-management-qa.md`：第 2 題（「四種格式是怎麼來的？會不會之後又要加第五種？」）、第 8 題（現況）、第 9 題（「四種格式都做要多久？」）——建議改，小。
+`docs/archive/artifact-management-qa.md`：第 2 題（「四種格式是怎麼來的？會不會之後又要加第五種？」）、第 8 題（現況）、第 9 題（「四種格式都做要多久？」）——建議改，小。
 
 ### 3.4 資料模型與 ER 產圖腳本
 

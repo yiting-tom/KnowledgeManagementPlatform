@@ -48,8 +48,29 @@
 | `test_page_on_demand.py` | 整頁解讀何時該呼叫 model（D152） | — |
 | `test_table_region.py` | OCR 服務 `/table` 的範圍裁切，只測 `deploy/ocr/server.py` 的 `trim`（D149） | — |
 | `test_template_content.py` | 範本內容只記一次、範本圖片不塗各頁的遮蓋（D154） | — |
+| `test_formats.py` | 四種部件型別在一個位置上的寫入、固定查法、刪除 | 儲存 |
+| `test_rag.py` | MCP `search` 的三種 mode（`keyword`、`vector`、`hybrid`），用假向量 | 儲存 |
+| `test_graphrag.py` | `core.compose.graphrag`，以及樣本經 pipeline 發佈 GraphRAG、OKF、AAS 三份成品後經 MCP 查 | 後半需要儲存 |
+| `test_okf_aas.py` | `core.compose.okf` 與 `core.compose.aas` | — |
+| `test_okf_any.py`、`test_okf_any_gen.py` | 通用 OKF Compose 與 `kmp.okf`。`_gen` 隨機產生合法的成品，檢查四個保證（D187） | — |
+| `test_rag_any.py`、`test_rag_any_gen.py` | 統一 Hybrid Search RAG Compose 與 `kmp.chunking`。`_gen` 檢查四個保證（D209） | — |
+| `test_rag_any_search.py` | 段落寫進檢索索引後，已知答案在三種 mode 的名次（D209） | 儲存 |
+| `test_services.py` | 服務範本、註冊與呼叫，以及服務加 Dagster、三個儲存、MCP 的端到端 | 部分需要儲存 |
+| `test_knowledge.py` | 預設 pipeline 的後半段：Cluster、Synthesize、知識 Compose、通用 OKF Compose（D197–D204），用假的 model | — |
+| `test_dictionary.py` | ontology 字典：`core.compose.dictionary` 的檢查與輸出、`kmp.dictionary` 的展開 | — |
+| `test_extract_text.py` | `core.extract.text`：txt 與 md 的切頁、locator、表格與圖片（D221、D222） | 部分需要儲存 |
+| `test_extract_image.py` | `core.extract.image`：影像與 SVG（D226、D229） | 部分需要 `resvg_py` 或 LibreOffice |
+| `test_extract_sheet.py` | `core.extract.sheet` 與清單或報表的判斷 `kmp.sheets.judge`（D224、D225、D230） | 部分需要 LibreOffice |
+| `test_compose_sheets.py` | `core.compose.sheets`：資料清單的列寫進 rdb 部件，每張清單一張表卡（D224） | 後半需要儲存 |
+| `test_office.py` | `kmp.office`：加固設定下呼叫 LibreOffice（D230） | 部分需要 LibreOffice |
+| `test_safety.py` | `kmp.safety`：開檔前檢查不可信的輸入（D223） | — |
+| `test_encoding.py` | `kmp.safety.decode_text` 的編碼偵測 | — |
+| `test_numcheck.py` | 數字核對 `kmp.reading.unsupported`（D227） | — |
+| `test_numfmt.py` | Excel 的顯示寫法 `kmp.tables.show` 與 rdb 欄型別的正規化 | — |
+| `test_run_pipeline.py` | `samples/pipeline/run.py` 的 build：擋下不支援的副檔名與重複的檔、處理報告（D220、D231） | 部分需要儲存 |
+| `test_gen_formats.py` | `samples/gen_formats.py` 重跑得到相同的檔，已知答案經 plugin 核對 | — |
 
-2026-12-09 的本機執行沒有任何略過（本機有儲存與 LibreOffice）。
+2026-12-09 的本機執行沒有任何略過（本機有儲存與 LibreOffice）。表中 `test_formats.py` 以下各列是之後加的，「需要」一欄依各檔的略過條件與開頭說明。
 
 ### 2.2 契約符合性與逐部件評分（`tests/conformance/`）
 
@@ -123,6 +144,7 @@ uv run python -m tests.acceptance.repeat 0 before                               
 | `sample-03.pptx` | 12 頁的 pptx 陷阱樣本（31 個陷阱）：畫布外、隱藏、裁切、旋轉、遮蓋、母片、背景、圖片填滿、EMF、備忘稿、合併儲存格、散佈圖、SmartArt；疊上去的標記與方格勾選；嵌入的活頁簿、表格截圖、套用樣式的表格、大表格；標示與圖例 | `sample-03.expected.json`（陷阱、標記、表格、標示）、`sample-03.extract.json`；題目 `tests/acceptance/data/questions-sample-03.json`（14 題，只記錄） | `gen_sample03.py` |
 | `sample-04.pptx` | 6 頁，母片與版面配置上每頁重複的內容：標誌、機密標示、文件編號、背景圖、裝飾色帶與圖片、頁尾／日期／頁碼版位、投影片自己的背景、白色矩形蓋住母片標誌、隱藏背景圖形（D154） | `sample-04.expected.json`（12 筆範本內容） | `gen_sample04.py` |
 | `sample-pdf-01.pdf`、`sample-pdf-01-scan.pdf` | 5 頁 PDF：標題與內文、白色字與被圖片蓋住的字、兩層清單、註腳、雙欄、圖片與圖說、合併儲存格的表格、跨頁且無框線的表格、頁首頁尾、中英混排；掃描版沒有文字層（D153） | `sample-pdf-01.expected.json` | `gen_pdf01.py`（需要 LibreOffice） |
+| `formats/g1-*` 到 `formats/g8-*` | general pipeline 的八組合成資料：number format、chart、跨四種格式的主題、conflict、版本、失敗的輸入、數字核對。第 7 組（800 個主題）與第 3 組的大表只在 `--large` 時產生，不放進 repo | 各組的 `expected.json` | `gen_formats.py` |
 | `table-shots/*.png` | 13 張表格截圖，表格周圍有導覽列、工具列、篩選列、標題、註腳、側欄、第二張表、深色主題、KPI 卡片、兩層表頭（D149） | 同名 `.json`（範圍與逐格內容） | `gen_table_shots.py` |
 
 答案檔的寫法（D148）：原生內容由 python-pptx 讀出初稿後對照產生腳本逐項校對，`tests/test_extract_score.py` 核對答案檔仍與 pptx、產生腳本相符；model 產生的內容（圖片描述、整頁關係）不寫全文答案，只核對必須出現的數字與代號、必須存在的關係。
@@ -132,7 +154,7 @@ uv run python -m tests.acceptance.repeat 0 before                               
 只列從 repo 看得出來的：
 
 - 真實影像：SEM、TEM、空拍影像是程式合成的，測不到 VLM 對真實影像的理解（`samples/README.md`）。
-- 格式：沒有獨立的 docx 或 xlsx 樣本；xlsx 只以嵌入 `sample-03` 的活頁簿出現。design-notes 1.1 列出的知識載體包含 docx 與 xlsx。
+- 格式：沒有 docx 樣本。docx 不在預設 pipeline 收的 16 種格式內（D220），`formats/g6-failures/` 只用它測拒收。design-notes 1.1 列出的知識載體包含 docx。xlsx、csv、txt、md 與影像的樣本在 `samples/formats/`。
 - 改版：`sample-02-v2` 的頁首仍是 `W45`，「每頁都有一點小變動」的改版沒有涵蓋（`samples/README.md`）。
 - PowerPoint 的轉圖：只以 LibreOffice 轉圖驗證；`sample-03` 沒有以 PowerPoint 開啟確認；標記位置依字寬算出，換字型或以 PowerPoint 開啟可能偏移（`samples/README.md`）。
 - SmartArt 只有外殼沒有內容；EMF 是手寫的最小檔案；另外畫的方格只有「方格在左、選項在右」一種排法（`samples/README.md`）。
@@ -145,7 +167,7 @@ uv run python -m tests.acceptance.repeat 0 before                               
 
 | 基準檔 | 記了什麼 | 產生方式 |
 |---|---|---|
-| `out/extract-score-baseline.json` | `label`、每份樣本的 project 名稱、耗時、失敗的 plugin、error、檢查結果的計數，以及各類別的 `correct`、`expected`、`extra`（`extra` 為 `null` 表示答案不完整、不計多出）、逐筆的 `misses` 與 `extras`；最後是三份樣本的 `totals` | `uv run python -m tests.conformance.extract_score baseline`（`openspec/changes/extract-answer-set/tasks.md` 3.1） |
+| `out/extract-score-baseline.json` | `label`、每份樣本的 project 名稱、耗時、失敗的 plugin、error、檢查結果的計數，以及各類別的 `correct`、`expected`、`extra`（`extra` 為 `null` 表示答案不完整、不計多出）、逐筆的 `misses` 與 `extras`；最後是三份樣本的 `totals` | `uv run python -m tests.conformance.extract_score baseline`（`openspec/changes/archive/2026-12-10-extract-answer-set/tasks.md` 3.1） |
 | `out/extract-records-baseline.json` | 同一次執行的 Extract 原始輸出（每份樣本的 records、checks） | 同上，供 `--rescore` 不重跑而重新比對 |
 | `out/test1-before-<n>.json` | 測試 1 在改動前的逐題結果（densify-atomic-facts 的基準） | `python -m tests.acceptance.repeat 3 before` |
 | `out/*-before.json`、`*-old.json` | 各項改動前的量測：`figure-numbers-before`、`page-on-demand-before`、`table-images-old` | 各腳本以改動前的 plugin 或模式執行 |
@@ -206,7 +228,7 @@ D148 記載標記的誤判（標題下的橫線、圖解裡的圖形）是量到
 
 以 `aird-35b-200k` 實測的數字（2026-12-10 從根目錄 `README.md`「執行平台」逐字搬來）：
 
-- 以 `aird-35b-200k` 實測（Extract 拆成七個部件、檢索為 BM25 加向量）：測試 1 的命中率兩次都是 17/20（門檻 0.8），圖片承載的 10 題都是 10/10。只用 BM25 時三次為 14、16、15／20，未穩定通過。10 頁、19 張圖片的樣本約需 4 分鐘：視覺 model 59 次、OCR 29 次。分析見 `openspec/changes/extract-components/design.md` 的「實測結果」。
+- 以 `aird-35b-200k` 實測（Extract 拆成七個部件、檢索為 BM25 加向量）：測試 1 的命中率兩次都是 17/20（門檻 0.8），圖片承載的 10 題都是 10/10。只用 BM25 時三次為 14、16、15／20，未穩定通過。10 頁、19 張圖片的樣本約需 4 分鐘：視覺 model 59 次、OCR 29 次。分析見 `openspec/changes/archive/2026-12-06-extract-components/design.md` 的「實測結果」。
 
 ## 6. 新增或修改一個 plugin 時要加的檢查
 

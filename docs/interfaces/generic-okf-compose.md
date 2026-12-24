@@ -10,6 +10,7 @@
 | 測試 | `tests/test_okf_any.py`（手寫的合成紀錄）、`tests/test_okf_any_gen.py`（產生器測試，四個保證）、`tests/test_graphrag.py` 的 `test_samples_to_mcp`（端到端）與 `test_okf_any_paths_stable_on_demo`（第一階段的路徑不變） |
 | 示範 | `samples/graphrag/okf_any.py`（對已建好的 `graphrag-demo`）、`samples/graphrag/e2e.py build`（從頭建） |
 | 決策 | `design-notes.html` D181–D194。平台的效能修正是 D195、D196。實驗紀錄：[`../experiments/okf-conversion.md`](../experiments/okf-conversion.md)。給組長的說明頁：根目錄的 `generic-okf.html` |
+| 之後的方向 | 2026-12-23 需求方定了新流程（D215）。平台在 publish 之後把每份 artifact 都轉成 unified OKF artifact。轉換不再由 pipeline 提供者決定。這部分還沒實作。本頁寫的是現行的 Compose plugin。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
 
 提供者的 Compose 先產生紀錄。每筆紀錄屬於四種部件型別之一：graph、rdb、files、retrieval。通用 OKF Compose 讀這些紀錄。它只看型別，不看內容，輸出一份 OKF 成品。
 
@@ -395,7 +396,7 @@ uv run python samples/graphrag/okf_bench.py big  # 量大的合成成品的轉�
 
 ## 10. 已知限制
 
-- **只能轉同一個 project 的成品**（D181）。
+- **只能轉同一個 project 的成品**（D181）。D215 改成 publish 之後由平台轉換，實作時要處理這一點。
 - **依據數可能超過平台上限**：平台算 `lineage_ids` 時沿 `support` 追到全部上游，最多 4096 個。轉換限制了每一檔直接依據的紀錄數（第 5 節），但看不到更上游。上游很寬又不重疊時仍可能超過，發佈會失敗。`run` 依一層上游估計，超過時回報 `okf_lineage` 警告。要完全保證，平台要改（待需求方決定）。
 - **附件的內容位置會變**：頁與 `.1.csv` 的路徑不變，但同一筆紀錄落在哪個 CSV 可能隨資料量改變（D191）。
 - **相撞的鍵**：加了雜湊的鍵，在排序更前的相撞鍵出現或消失時會換路徑（D189）。

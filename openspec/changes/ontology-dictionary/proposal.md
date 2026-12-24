@@ -24,3 +24,4 @@
 - `driver.make()` 會裝上這個 plugin。沒有詞條表的 project 裡，它不輸出任何紀錄。它是選用的 plugin，project 可以關掉它。
 - `design-notes.html` 新增 D212–D214，並在第 2.7 節後面加說明。
 - 不在範圍內：annotation、MCP 的 concept 選項、設定表、grant 檢查、停用與取代關係、量效果（第 3 期）。
+- 2026-12-23 後續說明：D215 定了新的平台流程。ontology 管理要實作，不再等第 3 期量過效果才決定。這個 change 的範圍不變。後續的工作包見 `docs/artifact/platform-flow.md`。

@@ -7,6 +7,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
          → core.compose.knowledge → core.compose.okf_any → <project>/okf-knowledge
                                   → core.compose.rag_any → <project>/rag-knowledge
                                   → core.compose.chunks   → <project>/naive-rag
+         → core.compose.sheets（資料清單）→ <project>/okf-knowledge 的 sheets、sheet_cards
 ```
 
 契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。
@@ -46,7 +47,7 @@ uv run python samples/pipeline/run.py clean
   | pptx | `core.extract.render` 拒收 `converter_missing`，`core.extract.pptx` 照常讀 |
 
   在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 1.2 節。
-- `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁，加上資料清單的 rdb 部件 `sheets` 與表卡 `sheet_cards`）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
+- `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁，加上資料清單的 rdb 部件 `sheets`、表卡 `sheet_cards` 與處理報告 `report`）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
 
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 

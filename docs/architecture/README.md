@@ -17,6 +17,14 @@
 
 資料流圖的紅色與灰色已用來區分內容與控制，所以它的節點以綠色或紫色虛線框表示狀態，流則在名稱後加「（已確認、未實作）」或「（提案）」；`S` 編號的流（與 [threat-model.md](threat-model.md) 第 2 節相同）中，S5 已確認，其餘為提案。同一條箭頭兼含兩種狀態時（例如「發佈（撤回：A1，未實作）」），以已實作的部分決定線型，未實作的部分寫在標籤上。
 
+**圖與本文落後於程式的地方（2026-12-24 照程式記下，圖還沒有改）。** 下列已實作，圖上仍是虛線或沒有畫：
+
+- 服務型 plugin 的註冊、呼叫與健康檢查（`kmp_platform/services.py`，D156、D157）。服務連不上時單位記為 `unavailable`。
+- Dagster 的 assets、sensor 與註冊指令（`packages/kmp-dagster/`，D112–D115）。
+- 經 MCP 取用（`kmp_platform/mcp_server.py`，D179，沒有權限把關，見 G12）。
+- 處理報告的部件（`kmp_platform/report.py`，D231）。
+- D215 的平台流程（publish 之後轉成 unified OKF、embedding 管理、ontology 管理、release）還沒實作，圖上也沒有畫。見 [../artifact/platform-flow.md](../artifact/platform-flow.md)。
+
 **範圍與設計變更（已反映在圖上）。**
 - Agent 劃出範圍，畫成平台之外的「Agent 系統」，經 access layer 取用（[D173](../../design-notes.html#D173)）。平台不處理機密等級（[D177](../../design-notes.html#D177)）。內建 plugin 不以隔離為設計目標，由平台團隊審核（[D176](../../design-notes.html#D176)）。
 - 成品是部件的組合（[D178](../../design-notes.html#D178)）。取用方的 agent 經 MCP 取用（[D179](../../design-notes.html#D179)）。
@@ -55,7 +63,7 @@
 |---|---|---|---|
 | Control plane | Project、成員、grant、catalog；與 Keycloak、簽核、HR 的整合（整合尚未實作） | 控制資料庫；簽核與 HR 的連線 | A2 |
 | Pipeline 服務 | 上傳、執行各階段（內建 plugin 在此行程內執行）、檢查不變量、發佈、project 設定（`set_profile`）。已確認未實作：審核疊加層、撤回傳播、服務型 plugin 的呼叫與監控、發佈時把成品的每個部件依型別寫進各自的儲存、部件間引用檢查（D178）。提案：服務的註冊（`register_service`）、健康檢查與呼叫的協定 | 各資料管理 project 的 PostgreSQL schema（`records`、`runs`）與 MinIO bucket（`sources/`、`assets/`）的讀寫；Milvus 的建立與寫入（`artifact.publish`）；控制資料庫的 `profiles`、`artifacts`、`artifact_versions` 寫入，`data_projects` 讀取。提案：`control.services` 寫入 | B1、B2、B6、C1、C2；B3–B5、B7（內建 plugin） |
-| Dagster（已確認、未實作） | 排程：依平台的 `plan` 觸發執行、定期健康檢查（D114、D156）。以（plugin, 處理單位）呼叫 `run_unit`、每 60 秒呼叫 `check_service` 是提案（粒度與 sensor 為 D159，`check_service` 的協定為 D161）。不保存內容 | 無知識內容；與 Pipeline 服務同一個部署 | `run-on-dagster` |
+| Dagster（已實作，圖上仍是虛線） | 排程：依平台的 `plan` 觸發執行、定期健康檢查（D114、D156）。以（plugin, 處理單位）呼叫 `run_unit`、每 60 秒呼叫 `check_service` 是提案（粒度與 sensor 為 D159，`check_service` 的協定為 D161）。不保存內容 | 無知識內容；與 Pipeline 服務同一個部署 | `run-on-dagster` |
 | Model gateway | 內建 plugin 的 model 與 OCR 呼叫、平台自己的 embedding 呼叫（發佈時建索引、查詢時轉換問句）的唯一通道；計量；以 project 為界快取。服務型 plugin 的呼叫不經過它（D157） | Model 服務（LiteLLM）、OCR 服務、embedding 服務的連線；控制資料庫 `gateway_log` 寫入、`data_projects` 讀取；各資料管理 project 的 `call_cache` 讀寫（經 `storage.cache_get`／`cache_put`） | A3 |
 | Access layer | 唯一的 PEP；每次請求查成員與 grant；Query、Trace。已確認未實作：四種部件型別的取用方一律經它、grant 涵蓋成品的全部部件（D178）、查詢時排除已撤回的資料（D163）、每次取用直接寫入取用紀錄（D174、D175）。提案：`query` 以 `op` 區分七種操作、請求指定部件（`part`）、沿引用走（`follow`）（見下） | Milvus 唯讀；控制資料庫的 `members`、`grants`、`data_projects`、`artifacts`、`artifact_versions` 讀取與 `audit` 寫入；經 Model gateway 呼叫 embedding。已確認未實作：各 project 的撤回狀態讀取（第 5 節第 10 項）、`access_log` 的 insert | D1 |
 
@@ -89,7 +97,7 @@
 
 紅色實線是帶知識內容的流，灰色虛線是控制與授權的流，紅色虛線框是信任邊界。綠色虛線框與標「（已確認、未實作）」的流是已確認、尚未實作；紫色虛線框與標「（提案）」的流是提案；`S` 開頭的流中 S5 已確認，其餘為提案。
 
-服務型 plugin（已確認、未實作）多出兩個信任邊界：**pipeline 提供者的環境**（每個服務各一個）與**服務自選的 model 與 OCR**（位置未知）。圖上畫跨邊界的內容流 S2–S5、S8、資料流 15，以及控制流 S1（pipeline 提供者把註冊資訊交給 Pipeline 服務；由誰執行註冊指令未定）；其餘見 [threat-model.md](threat-model.md) 第 2 節：S6（服務直接呼叫平台的 OCR 服務，平台的 OCR 服務在本文件的圖上都沒有畫）、S7（Dagster 與 Pipeline 服務之間，同一個邊界內，只有 id、名稱與狀態）、S9（內建 plugin 送往 model，即資料流 4）。Dagster 不帶內容、不跨邊界，所以不畫在這張圖上。
+服務型 plugin（已實作，圖上仍是虛線）多出兩個信任邊界：**pipeline 提供者的環境**（每個服務各一個）與**服務自選的 model 與 OCR**（位置未知）。圖上畫跨邊界的內容流 S2–S5、S8、資料流 15，以及控制流 S1（pipeline 提供者把註冊資訊交給 Pipeline 服務；由誰執行註冊指令未定）；其餘見 [threat-model.md](threat-model.md) 第 2 節：S6（服務直接呼叫平台的 OCR 服務，平台的 OCR 服務在本文件的圖上都沒有畫）、S7（Dagster 與 Pipeline 服務之間，同一個邊界內，只有 id、名稱與狀態）、S9（內建 plugin 送往 model，即資料流 4）。Dagster 不帶內容、不跨邊界，所以不畫在這張圖上。
 
 | # | 內容 | 從 → 到 | 把關者與檢查 | 驗收測試 |
 |---|---|---|---|---|
@@ -152,7 +160,7 @@
 Plugin 的兩種執行方式（服務型 plugin 已確認，D156、D157；協定細節為提案 D161）：
 - **內建 plugin**：Stage runtime 呼叫 `run()`，plugin 經 `ctx` 回呼 Handle 服務取 blob、呼叫 model gateway。內建 plugin 由平台團隊撰寫與審核，在 Pipeline 服務的行程內執行，圖上畫成容器內的一個元件。舊版把它畫成獨立的「Plugin 隔離行程」（D74 的設計目標），2026-12-09 已從設計移除（理由見開頭）。
 - **服務型 plugin**：Stage runtime 把它交給服務代理，代理送 `POST /run` 給已註冊的服務。服務不回呼，所以不經 Handle 服務與 gateway；它讀得到的 blob 只有請求帶去的那些。
-- **排程與健康檢查**：Dagster（已確認、未實作，D112–D115；以下細節為提案：粒度與 sensor 為 D159，`check_service` 的協定為 D161）以 `run_unit` 觸發 Stage runtime，以 `check_service` 觸發健康檢查（`GET /manifest`，逾時 5 秒，結果為 `up`、`down`、`changed`；只有版本或建置不同時更新註冊並為 `up`）。註冊與移除由指令 `kmp_dagster register`、`remove` 呼叫平台後重新載入 Dagster 的定義；誰執行這個指令未定。
+- **排程與健康檢查**：Dagster（已實作，圖上仍是虛線，D112–D115；以下細節為提案：粒度與 sensor 為 D159，`check_service` 的協定為 D161）以 `run_unit` 觸發 Stage runtime，以 `check_service` 觸發健康檢查（`GET /manifest`，逾時 5 秒，結果為 `up`、`down`、`changed`；只有版本或建置不同時更新註冊並為 `up`）。註冊與移除由指令 `kmp_dagster register`、`remove` 呼叫平台後重新載入 Dagster 的定義；誰執行這個指令未定。
 
 ### 4.2 Agent 邊界代理
 
@@ -240,7 +248,7 @@ Plugin 的兩種執行方式（服務型 plugin 已確認，D156、D157；協定
 | G6 | 撤回、審核疊加層、grant 的申請與撤銷未實作 | 沒有 tombstone 傳播、沒有 reviewed view；grant 由 pipeline 提供者直接核准，沒有申請、到期與撤銷 | A1 1.6、第 4 節、7.3 第 4 點 |
 | G7 | 發佈不讀 reviewed view，審核固定為自動通過 | `artifact.publish` 讀 Compose 的現行輸出；envelope 的 `review` 固定為自動通過 | A1 第 4、6 節：發佈讀 reviewed view，不含 `flagged`、`tombstoned` |
 | G8 | 發佈沒有快照 | 發佈當下讀現行輸出，同時進行的執行可能混入 | D165：同一快照發佈（已確認；變更 `define-artifact-formats` 未實作） |
-| G9 | 部件發佈只有最小版本 | `artifact.publish_parts` 依部件清單寫四種型別的位置、檢查部件間引用、記 `control.artifact_part_versions`。沒有宣告表、快照、一起換版、purge、撤回過濾、部件的語意向量（2026-12-10 更新） | D162、D165、D178：成品是四種型別部件的組合、同一快照、部件間引用在發佈時檢查 |
+| G9 | 部件發佈只有最小版本 | `artifact.publish_parts` 依部件清單寫四種型別的位置、檢查部件間引用、記 `control.artifact_part_versions`。沒有宣告表、快照、一起換版、purge、撤回過濾（2026-12-10 更新）。有設定 embedding 服務時，檢索索引部件另建語意向量（2026-12-24 照程式更新） | D162、D165、D178：成品是四種型別部件的組合、同一快照、部件間引用在發佈時檢查 |
 | G12 | MCP server 沒有權限把關 | `kmp_platform.mcp_server`（stdio）不檢查 grant、不寫取用紀錄、不做撤回與審核過濾，只供本機示範 | D179：取用經 MCP；A1 7.2、7.3 的把關與取用紀錄 |
 | G10 | Access layer 讀不到撤回狀態 | 查詢不排除已撤回的來源 | D163：撤回立即及於所有版本（第 5 節第 10 項） |
 | G11 | 仍要求並計算機密等級 | `pipeline.upload` 要求 classification 必填且須在固定的等級清單內；`_execute` 取輸入最高者寫進 `acl`；`artifact.publish` 把它放進 envelope；`agent_runtime` 加註等級 | D177：平台不處理機密等級；欄位整個移除或保留為平台不解讀的標籤待確認（D177 待確認點 (a)） |

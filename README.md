@@ -30,7 +30,7 @@
 
 | 你是 | 依序讀 |
 |---|---|
-| pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 7. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md)、[`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md) 8. [`docs/interfaces/generic-okf-compose.md`](docs/interfaces/generic-okf-compose.md)（把自己的成品多轉一份 OKF） |
+| pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/default-pipeline.md`](docs/interfaces/default-pipeline.md)（可直接使用的預設 pipeline） 7. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 8. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md)、[`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md) 9. [`docs/interfaces/generic-okf-compose.md`](docs/interfaces/generic-okf-compose.md)（把自己的成品多轉一份 OKF） |
 | 取用方 | 1. 本頁「平台核心」 2. [`docs/interfaces/interface-agent-team.md`](docs/interfaces/interface-agent-team.md) 3. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)（怎麼接 MCP 客戶端） 4. [`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md)（`search` 的三種 mode） 5. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 第 10 節（每種型別能怎麼查） |
 | 平台開發者 | 1. 本頁 2. [`slides-developer.html`](slides-developer.html)（pipeline 怎麼開發、資料實際怎麼存） 3. [`design-notes.html`](design-notes.html)：先看名詞對照與決策索引 4. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 5. [`docs/architecture/README.md`](docs/architecture/README.md)，再開 [`explorer.html`](docs/architecture/explorer.html) 6. [`docs/data-model/data-model.md`](docs/data-model/data-model.md) 7. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 8. `openspec/changes/` 中進行中的變更 |
 | 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html)、[`slides-okf-conversion.html`](slides-okf-conversion.html)（任何成品怎麼轉成統一的 OKF）、[`slides-ontology.html`](slides-ontology.html)（ontology 功能：接在 publish 之後的 ontology 管理，設計提案） |
@@ -46,10 +46,10 @@ ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條
 ```
 spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
-samples/              合成的測試資料（不含任何真實資料）；samples/pipeline/ 是預設 pipeline（主題分群、綜合、依主題分頁的 OKF），samples/graphrag/ 是成品的示範
+samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料
 packages/
-  kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.compose / kmp.okf / kmp.dictionary
-  kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、services、artifact、formats、access、mcp_server、agent_runtime、driver
+  kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.types / kmp.compose / kmp.okf / kmp.dictionary / kmp.chunking / kmp.reading / kmp.tables / kmp.sheets / kmp.images / kmp.office / kmp.safety
+  kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、profile、services、artifact、formats、report、access、mcp_server、agent_runtime、driver、show
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
 plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十四個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_sheets、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
@@ -58,7 +58,7 @@ tests/
   acceptance/         九個驗收測試（F1）
   conformance/        plugin 的准入檢查與各項改進的核對腳本（B7）
 docs/                 說明文件與圖，索引見 docs/README.md
-deploy/               compose.yaml：開發機用的 PostgreSQL、MinIO、Milvus；dagster/：Dagster 設定；ocr/、embed/：OCR 與 embedding 服務
+deploy/               compose.yaml：開發機用的 PostgreSQL、MinIO、Milvus。milvus/：Milvus 的設定。dagster/：Dagster 設定。ocr/、embed/：OCR 與 embedding 服務
 ```
 
 `kmp_platform` 之下的模組與負責的工作項目：`control`（A2）、`gateway`（A3）、`storage`（A4）、`pipeline`（B1、B6）、`profile`（B1）、`review`（C1）、`artifact`（C2）、`access`（D1）、`agent_runtime`（E1–E3）。各組開工時自行建立目錄，位置以此為準。在 `plugins/`、`agents/` 下新增含 `pyproject.toml` 的目錄即自動納入 workspace。
@@ -67,7 +67,7 @@ deploy/               compose.yaml：開發機用的 PostgreSQL、MinIO、Milvus
 
 | 規則 | 檢查方式 |
 |---|---|
-| `kmp-sdk` 不得 import `kmp_platform`，除標準函式庫外沒有相依 | `tests/test_dependency_rules.py` |
+| `kmp-sdk` 不得 import `kmp_platform`，除標準函式庫外沒有相依。唯一的例外是 `kmp.images` 可 import PIL，用到它的 plugin 自己宣告 pillow | `tests/test_dependency_rules.py` |
 | `plugins/*`、`agents/*` 不得 import `kmp_platform` | 同上 |
 | `tests/acceptance` 不得 import `kmp_platform`；其中的 agent 與 plugin 只能用標準函式庫、`kmp`、`python-pptx` | 同上 |
 | `kmp_platform` 不得 import `tests` | 同上 |
@@ -106,7 +106,8 @@ docker compose -f deploy/compose.yaml down -v    # 清除，含資料
 
 - 儲存的位址可用 `KMP_PG_DSN`、`KMP_S3_ENDPOINT`、`KMP_S3_ACCESS_KEY`、`KMP_S3_SECRET_KEY`、`KMP_MILVUS_URI` 覆寫，預設值對應 `deploy/compose.yaml`。
 - `KMP_WORKERS`（預設 4，D151）：平行度。同時限制一輪內同時執行的處理單位數、`ctx.map` 同時處理的項目數、以及這個程序同時送出的 model 與 OCR 呼叫數。設成 1 就回到一次一個。
-- Model 名稱寫在各 plugin 的 `defaults.yaml`（`extract_figure_type`、`extract_figure`、`extract_page`）與 `agents/qa/manifest.yaml`（問答），目前都是 `aird-35b-200k`。頁面轉圖需要本機有 LibreOffice（`soffice`）。
+- Model 名稱寫在呼叫 model 的 plugin 的 `defaults.yaml`（例如 `extract_figure`、`densify_facts`、`cluster_topics`）與 `agents/qa/manifest.yaml`（問答），目前都是 `aird-35b-200k`。
+- 頁面轉圖、ppt 與 xls 轉檔需要本機有 LibreOffice（`soffice`，D230）。
 - 每個資料管理 project 有自己的 PostgreSQL schema（`dp_<key>`）、MinIO bucket（`dp-<key>`）；`<project>/chunks` 每個版本有自己的 Milvus collection，由部件組成的成品每個部件版本有自己的位置。測試每次建立新的 project，不會自動清除。
 - 檢視各階段的產物與執行狀況：`uv run python -m kmp_platform.show [project] [-s 階段] [-p 頁] [--plugin 名稱] [--full]`。唯讀，讀得到所有 project，屬於管理者的工具。加 `--html 檔案` 匯出成單一 HTML 檔：頁面影像疊上各元素的位置，旁邊列出各階段的產物、出處與檢查結果。
 - Pipeline 沒有「從頭跑到尾」的流程：`pipeline.pending()` 列出上游已變化的（plugin, 處理單位），`pipeline.run_unit()` 執行一個。M1 由 driver 以迴圈呼叫。Dagster 也呼叫它（D112–D115），接法見 [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md)。

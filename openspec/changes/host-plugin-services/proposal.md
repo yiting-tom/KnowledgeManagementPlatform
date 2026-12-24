@@ -1,5 +1,8 @@
 ## Why
 
+> 2026-12-24 加註：本提案的任務清單沒有隨實作更新。服務的註冊與移除已實作（`kmp_platform/services.py`，測試在 `tests/test_services.py`）。各項任務是否完成還沒有逐項核對。
+
+
 需求方於 2026-12-09 改了 plugin 的交付方式（D156）：「我希望的是每個人可以host自己的plugin service然後把他們的服務註冊在平台上 然後平台的dagster能夠控制call這些service並monitor與管理」、「每個data project owner能夠使用我們的template起一個服務 然後註冊到我們平台上讓我們的dagster 管理」。目前 plugin 只能是 `plugins/` 下的目錄，由平台載入到行程內執行（D115）。這個 change 做平台與服務之間的部分：服務範本、協定、註冊與啟用、健康檢查、版本與建置識別碼、逾時與錯誤。Dagster 那一側（每個 plugin 一個節點、註冊後重新載入定義）在 `run-on-dagster`。
 
 需求方同日決定服務內部怎麼用 model 與 OCR 平台不管（D157）：「我們就不管他怎麼使用哪些模型和方法 我們只負責call跟monitor」。所以這個 change 沒有憑證，服務的 model 與 OCR 呼叫也不經平台 gateway。

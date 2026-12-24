@@ -38,7 +38,7 @@
 8. `openspec/changes/` 中進行中的變更。
 9. [testing/testing-strategy.md](testing/testing-strategy.md)、[pipeline/extract.md](pipeline/extract.md)、[operations/runbook-ocr.md](operations/runbook-ocr.md)。
 
-**主管**：下表給主管的四份投影片。
+**主管**：讀下表「給誰」欄標有主管的五份投影片。
 
 ## 投影片
 
@@ -57,6 +57,27 @@
 根目錄另有說明頁 `generic-okf.html`：通用 OKF 轉換的捲動式長版說明，給組長。
 
 `slides-artifact.html` 的 pptx 版不放在 repo。需要時從 html 轉出。
+
+## 其他位置的文件
+
+本目錄以外的說明文件如下。
+
+| 檔案 | 給誰 | 說明 |
+|---|---|---|
+| [`README.md`](../README.md) | 所有人 | 平台核心的七點、現況、依讀者的閱讀路徑、目錄結構、依賴規則、執行方式 |
+| `design-notes.html` | 平台開發者 | 設計決策與理由（決策編號 Dn）。開頭有名詞對照與決策索引 |
+| [`spec/A1-contract-and-interfaces.md`](../spec/A1-contract-and-interfaces.md) | 平台開發者、pipeline 提供者 | 共用契約與兩個介面（pipeline plugin、access layer）的規範 |
+| `openspec/changes/` | 平台開發者 | 進行中的變更提案。每個 change 有 proposal、design、tasks 與 specs |
+| `openspec/changes/archive/` | 平台開發者 | 已完成並歸檔的變更，是歷史紀錄 |
+| `openspec/specs/` | 平台開發者 | 歸檔的變更合併後的現行規格 |
+| [`packages/kmp-service/README.md`](../packages/kmp-service/README.md) | pipeline 提供者 | 服務範本要改哪些檔、怎麼啟動與註冊 |
+| [`samples/README.md`](../samples/README.md) | 平台開發者 | 合成樣本的清單、產生腳本、各測試用哪個檔 |
+| [`samples/pipeline/README.md`](../samples/pipeline/README.md) | pipeline 提供者 | 預設 pipeline 的範例怎麼執行 |
+| [`samples/graphrag/README.md`](../samples/graphrag/README.md) | pipeline 提供者 | 成品示範（GraphRAG、OKF、AAS、RAG）的腳本怎麼執行 |
+| [`experiments/general-pipeline-lab/README.md`](experiments/general-pipeline-lab/README.md) | 平台開發者 | [experiments/general-pipeline-research.md](experiments/general-pipeline-research.md) 用到的實驗腳本 |
+| `generic-okf.html` | 組長 | 通用 OKF 轉換的捲動式長版說明 |
+
+`samples/formats/` 下的 `.md` 檔是測試資料，不是說明文件。`packages/kmp-platform/src/kmp_platform/show.html` 是檢視指令 `--html` 用的版面，也不是說明文件。
 
 ## 名詞
 

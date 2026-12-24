@@ -489,7 +489,7 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 | 部分 | 狀態 | 說明 |
 |---|---|---|
 | 檢索索引的發佈（Milvus，每版本一個 collection，關鍵字加選填的語意向量，出處隨版本保存） | **已實作** | `artifact.publish`，只接受 `<project>/chunks` |
-| 由部件組成的成品的發佈 | **已實作（最小版本）** | `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（不過時整次拒絕、不建任何位置）、每個部件一個位置、例外時刪掉已建的位置、記 `control.artifact_part_versions`。已實跑三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose 轉出的兩份 OKF 成品（2026-12-17）。只建 BM25，沒有語意向量 |
+| 由部件組成的成品的發佈 | **已實作（最小版本）** | `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（不過時整次拒絕、不建任何位置）、每個部件一個位置、例外時刪掉已建的位置、記 `control.artifact_part_versions`。已實跑三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG、通用 OKF Compose 轉出的兩份 OKF 成品（2026-12-17），以及統一 Hybrid Search RAG Compose 轉出的兩份檢索成品（2026-12-18）。有設定 embedding 服務時，檢索索引部件另建語意向量，model 記在部件版本上（D127）。部件的 composer 是 `core.platform.report` 時，平台在發佈時寫入處理報告（D231） |
 | 四種型別的寫入與查法 | **已實作（型別層）** | `formats.py`：寫入、檢索、`select`、`list`、`read`、`match`、`traverse`、`describe`、撤回的 `hidden` 過濾、`erase` |
 | 取用經 MCP（D179） | **已實作，沒有把關** | `kmp_platform.mcp_server`（stdio，本機示範）：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。不檢查 grant、不寫取用紀錄、不做撤回與審核過濾 |
 | `current` 指標、跟隨與鎖定 | **已實作** | `artifact.resolve` |
@@ -497,6 +497,7 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 | `trace` | **已實作（只限檢索索引）** | 只在檢索索引中找：lineage 存在與 collection 同名的 PostgreSQL schema（D194），D194 之前的 collection 讀 Milvus 的 `meta`；不排除已撤回的資料 |
 | 每次取用寫紀錄、寫不進去即失敗 | **已實作（舊位置、舊欄位）** | 寫 `control.audit`，沒有請求內容、版本、筆數、耗時 |
 | 成品是部件的組合：同型別可多個部件、grant 只到成品、部件間引用且發佈時檢查、不做樣板 | 已確認；部件與引用檢查有最小版本 | D178（2026-12-10）。grant 只到成品：MCP 沒有接上 grant |
+| publish 之後到 release 的平台流程：人工驗證、轉成 unified OKF、embedding 管理、ontology 管理、release | 已確認，未實作 | D215（2026-12-23）。目前 publish 一完成，MCP 就讀得到新版本。四個預設待確認（D216–D219）。見 [platform-flow.md](platform-flow.md) |
 | 一份成品的全部部件同一快照、一起換版；版本記快照 | 已確認，未實作 | D165、D178 |
 | 同一 project 的多份成品同一快照、一起發佈 | **待確認** | 原 D165；D178 之後是否保留（Q5） |
 | 部件宣告與部件版本的兩張新表、逐部件的位置與命名、版本逐部件記 Compose 與設定 | 提案，待需求方確認；部件版本表與位置命名有最小版本 | D178 草案（Q13、Q15、Q17）；宣告表 `artifact_parts` 未實作；`<project>/chunks` 的過渡（Q18） |

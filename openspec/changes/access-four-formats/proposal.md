@@ -1,5 +1,8 @@
 ## Why
 
+> 2026-12-24 加註：本提案的任務清單沒有隨實作更新。平台核心路徑已有部件組合的最小版本。實作現況以 `docs/artifact/artifact-management.md` 第 6 節為準。
+
+
 `define-artifact-formats` 定了四種 artifact 格式的容器與必備欄位，但 agent 還取用不到其中三種：access layer 只有檢索一種查詢（`{text, top_k}`），Discover 只有簽名，第 7 節 Phase 1 的 MCP tool 定義還沒寫（該 change 的 design 1 與 Open Questions）。
 
 > 2026-12-09 範圍變更（D173）：需求方決定 agent 部分由另一個團隊開發（原話：「還有Agent部分有另一個團隊開發了 所以我們不用管那部分」）。本 change 中以「agent 邊界代理、agent template 是本平台元件」為前提的內容（工具定義的交付、`ctx.knowledge`、已讀集合）改為待需求方確認，見下方標註與 `design-notes.html` 第 12 節。下文的「agent」指任何經 access layer 取用的消費端。另依 D174，取用的紀錄改記在取用紀錄容器（`record-access-usage`），access layer 不再另寫 audit。

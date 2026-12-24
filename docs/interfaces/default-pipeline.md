@@ -19,6 +19,7 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 
 - Cluster 與 Synthesize 的輸出疊在單元之上。下游同時讀得到關係、知識與單元（D198）。
 - 三個 plugin 都是選用的（`optional: true`），處理單位都是 `project`。關掉任何一個，pipeline 照常走完。
+- 發佈時，平台為 `<project>/okf-knowledge` 附上處理報告（files 部件 `report`，composer `core.platform.report`）。報告列出每個來源的狀態、頁數、事實數與 check。沒有 plugin 認領的來源記 warning `source_unclaimed`（D220、D231）。
 - 通用 OKF Compose 的轉換規則沒有改。主題頁是它對 graph 部件的一般處理：一個點一頁，指到這個點的段落併進這一頁（D182、D192）。
 
 ### 1.1 資料清單（csv）

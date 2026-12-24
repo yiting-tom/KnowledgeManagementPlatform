@@ -1,5 +1,8 @@
 ## Why
 
+> 2026-12-24 加註：本提案的任務清單沒有隨實作更新。Dagster 的 assets 與 sensor 已實作（`packages/kmp-dagster`、`pipeline.pending_runs`）。各項任務是否完成還沒有逐項核對。
+
+
 Pipeline 目前由 `driver.run_pipeline` 的迴圈驅動：一次呼叫跑完一個 project 的所有階段，沒有畫面可以看「哪份文件在哪個 plugin、哪裡失敗」，也不能只重跑其中一格。D112–D115 已決定以 Dagster 排程，但還沒有實作。需求方於 2026-12-09 改了方向（D156）：各 data project 負責人自己 host plugin 服務並註冊到平台，「平台的dagster能夠控制call這些service並monitor與管理」。所以 Dagster 上的節點改為每個 plugin 一個（D159，取代 D155），已註冊的服務與行程內的內建 plugin 都是節點，註冊之後重新載入定義。這個 change 在單一機器上以 Dagster 驅動平台，並能在 Dagster 的網頁介面看到每個 plugin 的狀態與服務是否在線。服務本身（範本、協定、註冊）在 `host-plugin-services`。
 
 ## What Changes

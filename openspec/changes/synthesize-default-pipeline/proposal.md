@@ -27,7 +27,7 @@
 ## Impact
 
 - 新增 `plugins/synthesize_topics/`、`plugins/compose_knowledge/`、`samples/pipeline/`。
-- `packages/kmp-sdk/types.py`、`packages/kmp-platform/pipeline.py`（`_inputs`）、`packages/kmp-dagster`（`_upstream` 畫圖）、`plugins/compose_chunks/manifest.yaml`。
+- `packages/kmp-sdk/src/kmp/types.py`、`packages/kmp-platform/src/kmp_platform/pipeline.py`（`_inputs`）、`packages/kmp-dagster`（`_upstream` 畫圖）、`plugins/compose_chunks/manifest.yaml`。
 - `spec/A1-contract-and-interfaces.md` 第 2、5 節。`design-notes.html` D197–D204。
 - 每個 project 多出綜合的 model 呼叫：每群至少一次，大的群每批一次加一次 summary。
 - 不在範圍內：embedding 分群、處理單位 `group`、審核流程、`same` / `supersede`、主題的合併與拆分、次要主題、實體頁、趨勢。

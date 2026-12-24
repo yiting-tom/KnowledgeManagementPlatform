@@ -18,6 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-24 | 0.14-draft | 文件整理（版本不變）：1.3 的 locator 加選填的 `label`，`lineage.locators` 合併到容器時保留 `kind` 與 `label`。5.2 的 handle 表加 `ctx.embed` | D221、D231 |
 | 2026-12-18 | 0.14-draft | 第 2 節：`core/relation@1` 與 `core/knowledge.insight@0` 的 payload，schema 在 `kmp.types`、框架驗證。5.1：Cluster、Synthesize 的輸出疊在單元之上的實作現況。5.4 第 1 點：`project` 單位也可用於 Synthesize。5.5：Synthesize 的補充 | D197–D204 |
 | 2026-12-10 | 0.13-draft | 文件整理（條文不變）：第 7 節開頭改記 D179（取用經 MCP）；第 6 節與 7.3 的實作現況改寫成部件發佈的最小版本與 MCP 示範；8.1–8.3 縮成一句，8.4 的義務表移到 `docs/interfaces/interface-agent-team.md` 第 6 節；10.2–10.10 移到 `docs/archive/A1-review-history.md`；名詞改為 pipeline 提供者、取用方 | D179；需求方同意的文件整理計畫 |
 | 2026-12-10 | 0.13-draft | Artifact 改為若干**成品部件**（`part`）的組合，四種（檢索索引、表格、檔案目錄、關係圖）是部件的型別。被取代的條文標「已由 D178 取代」並寫現行規則，條號不變：第 2 節「提案中」註記（容器 type 改為部件型別；保留鍵 `part`、`refs`，`core/chunk@0`、`core/row@0` 的選填 `key`）；第 6 節的範例（版本含 `parts`，逐部件記型別、位置、composer、`cfg`）、第 3 點、「提案中」與「實作現況」註記，新增第 5 點（部件間引用在發佈時檢查）；7.1 envelope 的 `artifact` 加 `part`、`content` 依部件型別；7.3 第 2、5、6 點與「提案中」「實作現況」註記（請求指定部件、`follow`、取用紀錄記部件名與型別）；第 9 節加一句（`artifact.part` 屬 additive）。狀態分三種：方向與 D178 第 (1)–(4) 點為已確認、未實作；依 Q5–Q19 寫出的細節為提案，待需求方確認；其餘條文的既有狀態不變。實作現況：程式仍是一個 artifact 一個檢索索引 | D178（已確認：方向與第 (1)–(4) 點）；`docs/archive/composite-artifact-impact.md` 第 2 節（草案）與第 5 節 Q5–Q19（待確認）；`openspec/changes/define-artifact-formats`、`access-four-formats`、`record-access-usage`（提案） |
@@ -332,6 +333,7 @@ Plugin 必須是**無副作用的函式**。所有對外動作只能經 `ctx` �
 | `ctx.blob.put(bytes, media_type)` | 存放衍生的 asset（例如頁面影像），回傳可放進 payload 的參照 | 歸屬 project、隨 record 一起撤回 |
 | `ctx.source.fetch(item)` | 僅 Acquire：經已註冊的來源連線取得項目 | 來源憑證不交給 plugin。Skeleton 為手動上傳，不提供此 handle |
 | `ctx.map(fn, items)` | 同時處理多個項目（圖片、頁），結果依 `items` 的順序回傳 | 平行度與對外呼叫數由框架限制（`KMP_WORKERS`）；`producer.model` 依項目順序記錄，不受完成先後影響。`fn` 只回傳值、不得改動共用狀態；plugin 不得自行開執行緒 [D151] |
+| `ctx.embed(texts)` | 把每段文字轉成向量，用平台的 embedding model。沒有設定 embedding 服務時為 `None`，plugin 這時也要能完成 [D231] | 和發佈時共用 gateway 的快取，並記下用到的 model。輸入指紋不含 embedding model，換 model 時已執行的單位不會自動重跑 |
 | `ctx.log` / `ctx.metric` | 記錄與指標 | — |
 
 > **實作現況**（handle 表）：

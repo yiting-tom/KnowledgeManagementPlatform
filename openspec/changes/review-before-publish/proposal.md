@@ -1,5 +1,8 @@
 ## Why
 
+> 2026-12-24 加註：D215 把人工驗證放進新的平台流程。D217 的預設是只做最簡單的核准動作與紀錄，不照本提案做。D217 還待確認。流程見 `docs/artifact/platform-flow.md`。
+
+
 > **2026-12-09 加註：本提案（D146，仍是提案）與之後已確認的決定衝突，尚未整合，實作前須先由需求方決定**（`design-notes.html` 第 12 節「審核者與發佈流程」）：
 > 1. 本提案要 access layer「每次讀取與提交都寫 audit」；D174 已確認 access layer 不再寫 `control.audit`，取用只記在取用紀錄 `access_log`（`record-access-usage`）。
 > 2. 本提案讓審核者經 access layer 讀寫；D109（已確認）的理由寫明「審核者查看 record 屬於資料管理端的操作，不經 access layer」，`docs/architecture/` 的容器表也把審核疊加層放在 Pipeline 服務、access layer 對 serving store 唯讀。`review.submit` 是寫入，會讓 access layer 第一次有寫入資料管理端儲存的權限。

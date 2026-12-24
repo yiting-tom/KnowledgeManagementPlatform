@@ -1,5 +1,8 @@
 ## Why
 
+> 2026-12-24 加註：取用紀錄還沒實作。MCP server 不留紀錄。實作現況以 `docs/artifact/artifact-management.md` 第 6 節為準。
+
+
 需求方於 2026-12-09 要求新增一個容器，原話：「要增加一個container 類似access layer位置 但專門記錄access狀況 以供access用量與未來分析」（D174）。後續三個問題的回覆：與現有 audit 的分工，原話：「那不用了 只要記錄就好可能未來可以在這裡做一個cache」；是否記錄查詢內容，原話：「要」；存在哪裡，原話：「RDB」。
 
 現況：access layer 每次 `query`、`trace` 同步寫一筆 `control.audit`（principal、access_project、on_behalf_of、操作、status、回傳的 item_id）。`control.audit` 目前只有 access layer 寫；control plane 的管理操作（grant、成員異動）程式中沒有寫 audit。沒有回傳筆數、大小、耗時，也沒有查詢內容。

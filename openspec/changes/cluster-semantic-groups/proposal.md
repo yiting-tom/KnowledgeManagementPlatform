@@ -23,7 +23,7 @@ Pipeline 的 Cluster 與 Synthesize 兩個階段目前沒有任何 plugin，單�
 ## Impact
 
 - 新增 `plugins/cluster_topics/`。
-- `packages/kmp-platform/pipeline.py`（Cluster 的輸出與單元並存）、`packages/kmp-sdk/types.py`（`core/relation@1` 的 schema）。
+- `packages/kmp-platform/src/kmp_platform/pipeline.py`（Cluster 的輸出與單元並存）、`packages/kmp-sdk/src/kmp/types.py`（`core/relation@1` 的 schema）。
 - `plugins/compose_chunks`（chunk 的 `topic`）、`show` 檢視頁。
 - `spec/A1-contract-and-interfaces.md` 第 2 節；`design-notes.html` 記 D144。
 - 每個 project 多出分群的 model 呼叫：第一次約為「單元總字數 ÷ 每批字數」的兩倍，之後只處理新增的單元。

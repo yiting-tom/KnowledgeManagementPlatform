@@ -23,19 +23,19 @@
 
 原本的設計就是這樣，需求方 2026-12-10 改成「一份成品是多個部件的組合」。拆成多份的問題：取用方要自己知道哪幾份是一組；目錄與許可以碎片為單位，同一份成品要申請、簽核好幾次，也可能只拿到其中一部分；圖的點指到表格的列、段落指到點這類引用跨成品，平台無從檢查，也無法保證取用方兩邊都有許可。組合起來之後，一份成品一個名稱、一個版本、一個許可，部件一定是同一時點的內容，引用在發佈時就檢查。代價：許可不能只給其中一個部件，要給不同對象不同範圍就拆成不同成品；宣告、儲存位置、取用請求都多一層「部件」，兩份提案、契約與圖都要改寫。
 
-依據：`design-notes.html` D178（兩個選項的優缺點）；`docs/artifact/composite-artifact-impact.md` 第 1 節。
+依據：`design-notes.html` D178（兩個選項的優缺點）；`docs/archive/composite-artifact-impact.md` 第 1 節。
 
 **2b. GraphRAG 在這裡長什麼樣？**
 
 以虛構的成品 `demo-fab/graphrag` 為例，四個部件：`entities`（關係圖：機台、零件與它們的關係）、`attributes`（表格：機台的屬性表）、`passages`（檢索索引：原文段落，由平台內建的切塊產生）、`communities`（檢索索引：每群實體的摘要）。資料負責人宣告這份清單，他的加工程式交出節點、列與摘要；平台把它們分到各部件、存到對應的服務（關係圖與表格在 PostgreSQL，兩個檢索索引在 Milvus）。取用方有許可時四個部件都讀得到，一個典型的查法是：先檢索摘要 → 沿引用走到節點 → 從節點沿關係走 → 查表格取屬性，每一步都檢查許可、留紀錄。平台不認識「GraphRAG」這個名字，也不提供樣板（已確認）。
 
-依據：`docs/artifact/artifact-management.md` 1.1、3.6、5.1；`docs/artifact/composite-artifact-impact.md` 1.1。
+依據：`docs/artifact/artifact-management.md` 1.1、3.6、5.1；`docs/archive/composite-artifact-impact.md` 1.1。
 
 **2c. 部件之間怎麼連？連錯了會怎樣？**
 
 一筆資料可以帶「引用」，指向同一份成品中另一個部件的某個鍵，例如摘要指向節點 `tool:T-01`、節點指向表格中鍵為 `T-01` 的列。鍵由資料負責人給（節點本來就有 key，表格列與段落可加 key，檔案以路徑為鍵）。發佈時平台檢查每個被指的鍵都存在，有一個不存在，整次不上架（已確認）。取用方可以用一個新的查法沿引用走過去（提案）。被指的資料之後被撤回，引用會在回傳時拿掉，不會透露被撤回的內容（提案）。不能指到別的成品（提案）。
 
-依據：`design-notes.html` D178 第 (3) 點；`docs/artifact/artifact-management.md` 3.3、3.5、10.4；`docs/artifact/composite-artifact-impact.md` 2.4、Q8–Q11。
+依據：`design-notes.html` D178 第 (3) 點；`docs/artifact/artifact-management.md` 3.3、3.5、10.4；`docs/archive/composite-artifact-impact.md` 2.4、Q8–Q11。
 
 **3. 為什麼不用專門的圖資料庫？**
 
@@ -77,7 +77,7 @@
 
 目前沒有答案，需要團隊估工。可以提供的是工作量的形狀：原兩份設計合計 46 項任務，其中約 21 項專屬於表格、檔案目錄、關係圖；改成部件的組合後還要加部件宣告、部件版本、引用檢查與沿引用查，任務清單尚未重寫。這三種型別目前沒有任何資料負責人產出內容，只能用測試用的小程式驗收。我們建議本期先做共通部分加檢索索引；若需求方指定 GraphRAG 為第一份要上線的成品，就把關係圖、表格、檢索索引三種一起做（提案）。
 
-依據：`openspec/changes/define-artifact-formats/tasks.md`、`openspec/changes/access-four-formats/tasks.md`；`docs/artifact/artifact-management.md` 7.5；`docs/artifact/composite-artifact-impact.md` Q14。
+依據：`openspec/changes/define-artifact-formats/tasks.md`、`openspec/changes/access-four-formats/tasks.md`；`docs/artifact/artifact-management.md` 7.5；`docs/archive/composite-artifact-impact.md` Q14。
 
 **10. 取用方為什麼不能自己寫 SQL？這樣不是很不方便？**
 

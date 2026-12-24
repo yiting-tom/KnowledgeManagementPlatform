@@ -212,6 +212,8 @@ Gateway 對資料管理 project 的呼叫以 `sha256(model 或引擎名稱 ‖ �
 
 Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一筆 error（代碼為例外的類別名稱），上次的輸出維持現行（`pipeline._execute`）。
 
+服務型 plugin 或 OCR 服務連不上時，框架收到 `ServiceUnavailable`。該單位的 `status` 記為 `unavailable`，不提交，同樣的輸入仍待處理。同一個輸入指紋連不上滿 3 次（`services.MAX_UNAVAILABLE`）才記為 `failed`（host-plugin-services design 6、D231）。第 11 節的 ER 圖仍把 `unavailable` 寫成提案，圖由 `gen_er_diagram.py` 產生，這次沒有改。
+
 ## 7. 檢查結果的代碼
 
 檢查結果存在 `runs.checks`，每筆 `{level, code, target, detail?}`，不附在 record 上。級別的意義見 A1 3.5：error 該筆不提交或單位失敗；warning 保留 record；info 只記錄，不改變審核狀態與執行狀態（D137）。M1 沒有審核，envelope 的 `review` 一律為 `auto-passed`（`artifact.publish`），所以 warning 目前不影響發佈。
@@ -254,6 +256,12 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `no_fact` | error | `densify_facts` | 一頁有內容但沒有任何事實通過核對 |
 | `fact_reply_invalid` | error | `densify_facts` | 分成兩半重問後，model 的回覆仍不是合格的 JSON。detail 寫回覆的字數，不寫回覆內容。可能是超過 `max_tokens` |
 
+上表沒有列出下列代碼：
+
+- `extract_text`、`extract_image`、`extract_sheet` 與拒收的代碼。它們見 `openspec/changes/general-pipeline-formats/design.md` 第 4 節。
+- 處理報告的代碼。`report.py` 發出 warning `source_unclaimed` 與 info `near_duplicate_of`（D220、D231）。這兩個代碼寫在處理報告裡，不寫在 `runs.checks`。
+- Cluster、Synthesize 與 Compose plugin 的代碼。它們在各 plugin 的 `__init__.py`。
+
 ## 8. 機密等級（實作現況；設計已由 D177 改變）
 
 **設計**：D177（2026-12-09：平台不再處理機密等級，存取只靠 grant）。`classification` 暫定保留為 pipeline 提供者自填的標籤，平台不解讀（D177 解讀，待確認；另一選項是整個移除）；取最高、傳遞、依等級限制都已取消。**實作現況**：程式仍計算，待後續移除或改為純標籤。以下照實描述程式現在的行為，不是現行設計。
@@ -281,7 +289,7 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `profiles` | `project`、`version`、`overrides`、`base`、`changed`、`by`、`at`；主鍵 `(project, version)` | 資料管理 project 的設定，每次修改一個新版本（D122–D124）。`overrides` 只記改過的項目；`base` 記每個被覆蓋項目當時預設值的雜湊，用來找出「平台之後改了預設」的項目；`changed` 是這次改了哪些路徑 |
 | `artifacts` | `name`、`project`、`current` | Artifact 與它目前的版本。`<資料管理 project>/chunks` 與由部件組成的成品（`<project>/<名稱>`）都在這裡 |
 | `artifact_versions` | `name`、`version`、`collection`、`at`、`embed_model` | 每次發佈一筆。`version` 為 `<發佈日期>.<該 artifact 的第幾個版本>`；`embed_model` 為建向量索引所用的 model，沒有時只用 BM25。由部件組成的成品 `collection` 為空，位置記在 `artifact_part_versions` |
-| `artifact_part_versions` | `name`、`version`、`part`、`type`、`location`、`composer`、`label`；主鍵 `(name, version, part)` | 每個版本的每個部件一筆：型別、位置、產生它的 Compose plugin 名稱、標籤（`artifact.publish_parts`）。不記 composer 的版本與設定。宣告表 `artifact_parts` 沒有實作（第 12 節） |
+| `artifact_part_versions` | `name`、`version`、`part`、`type`、`location`、`composer`、`label`、`embed_model`；主鍵 `(name, version, part)` | 每個版本的每個部件一筆：型別、位置、產生它的 Compose plugin 名稱、標籤（`artifact.publish_parts`）。`embed_model` 只用在檢索索引部件，是建語意向量所用的 model，沒有向量時為 null。不記 composer 的版本與設定。宣告表 `artifact_parts` 沒有實作（第 12 節） |
 | `services` | `name`（主鍵）、`url`、`project`、`timeout`、`manifest`、`defaults`、`build`、`status`、`up_since`、`by`、`at` | 服務型 plugin 的註冊表（`services.register_service`；`host-plugin-services` design 8） |
 
 ## 10. 發佈後的資料
@@ -702,11 +710,13 @@ python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mer
   - **提案**（D178 草案，待需求方確認 Q5–Q19）：`control.artifact_parts(artifact, part, type, composer, label)`，主鍵 `(artifact, part)`，現行的宣告；`control.artifact_part_versions(name, version, part, type, location, composer, cfg, embed_model)`，主鍵 `(name, version, part)`，每個版本實際有哪些部件；`artifact_versions` 只留 `name`、`version`、`snapshot`、`at`、`purged_at`（`collection`、`embed_model` 搬到部件版本表）；每個部件版本一個位置，`<h>` 改為 `sha1(<artifact 名稱>@<version>/<部件名>)` 前 10 碼；`items` 加 `refs`（`jsonb`）與 `key`（`text`，表格列的鍵），`index.json` 每項加選填的 `refs`，Milvus entity 加 `key` 與 `meta.refs`；紀錄以平台保留鍵 `part` 對到部件（Q6）。既有的 `<project>/chunks` 視為只有一個部件 `chunks` 的 artifact（Q18）。已畫進第 11 節的圖。
 - **`openspec/changes/host-plugin-services`**（D156–D161）。
   - **已確認；已實作**（D156、D157；`services.py`、第 9 節的 `control.services`）：服務註冊到平台、由平台呼叫與監控，所以有服務註冊表 `control.services`（`name` 全平台唯一、`url`、`project` 註冊它的資料管理 project、`manifest`、`defaults`、`status`、`up_since`、`by`、`at`）；服務內用什麼 model 平台不管。
-  - **提案**（D158、D161）：`max_classification`（D158 的等級上限；已由 D177 取消，圖上不再畫）、`build` 與 `<version>+<build>`、`timeout`；其他 project 的啟用寫在該 project 的設定 `profiles.overrides` 的 `{<name>: {enabled: true}}`（D158）；`runs.status` 加 `unavailable`，並累計以同一指紋連不上的次數（提案沒有寫欄位名）（D161）。服務型 plugin 的 `producer.plugin_version` 記為 `<version>+<build>`，不是新欄位（`design.md` 第 3、8、9 節）。
+  - **提案**（D158、D161）：`max_classification`（D158 的等級上限；已由 D177 取消，圖上不再畫）、`build` 與 `<version>+<build>`、`timeout`；其他 project 的啟用寫在該 project 的設定 `profiles.overrides` 的 `{<name>: {enabled: true}}`（D158）；`runs.status` 加 `unavailable`，並累計以同一指紋連不上的次數（提案沒有寫欄位名）（D161）。這一項已實作：`unavailable` 與次數記在 `runs`，次數寫在 `checks` 的 `count`（見 6.4）。服務型 plugin 的 `producer.plugin_version` 記為 `<version>+<build>`，不是新欄位（`design.md` 第 3、8、9 節）。
 - **`openspec/changes/record-access-usage`**（D174、D175）——**已確認、未實作**（D175 (1)–(5)）：新增 PostgreSQL schema `access_log`、一張只追加的表 `access_log.records`：`seq`（主鍵）、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`artifacts`、`resolved`（`{name, version, format}`；D178 之後提案改為陣列 `[{name, version, part, type}…]`，每個實際查到的部件一項；不只一項時 `items` 記成 `[{artifact, part, item_id}…]`）、`request`（原樣，含查詢文字與條件值）、`status`、`items`（回傳的 item_id）、`item_count`、`bytes`、`duration_ms`。原有的 `classifications`（等級分布）已由 D177 取消，圖上不再畫。不記回傳的內容、錯誤文字、憑證。Access layer 每次呼叫直接同步寫入一筆（不是獨立行程），寫不進去時該次取用失敗；之後不再寫 `control.audit`（該表保留，留給 control plane 自己的管理操作）。這一版與其他 schema 同一個資料庫帳號（該變更的 `design.md` 第 3 節）。**提案／待決**（D175 (6)）：誰能讀、保留多久。畫在 `er-by-component.drawio` 第 5 頁，未畫進 `er-diagram.drawio`。
 - **`openspec/changes/access-four-formats`**（D168–D172）——**提案**：access layer 對四種型別的操作（`query` 以 `request.op` 區分、`discover`、`describe`、合成項目的 `based_on`、分頁的 cursor）；D178 草案再加 `request.part`、固定查法 `follow`，`discover` 回部件清單。只有回應的形狀，沒有新的儲存；它讀的是 `define-artifact-formats` 的容器、部件版本表與 `access_log`。未畫進圖（第 4 頁的 Access layer 頁畫了它讀的表）。
 - **`openspec/changes/review-before-publish`**（D146）——**提案**：新增審核紀錄表、`control.members.role`、`control.grants.purpose` 與 artifact version 的狀態（該變更的 `design.md`）。A1 第 4 節的審核紀錄與 reviewed view 目前也還沒有實作。這個提案與已確認的 D174、D109 衝突（見該變更 proposal 開頭的註記與 `design-notes.html` 第 12 節），未畫進圖。
 - **`openspec/changes/cluster-semantic-groups`**、**`synthesize-default-pipeline`**——**已確認；已實作**（D197–D203）：Cluster 產出 `core/relation@1`（`kind: related`，帶 `members`、`label`、`note`、`origin`），Synthesize 產出 `core/knowledge.insight@0`。chunk 不加 `topic`（D202）。是 payload 的類型，不是新的儲存，未畫進圖。
+
+- **D215 的平台流程**（2026-12-23）——**已確認、未實作**：publish 之後轉成 unified OKF、embedding 管理、ontology 管理、release。版本的狀態、核准紀錄、embedding 與 annotation 的執行紀錄可能改變 control plane 的表。欄位還沒設計。見 [`platform-flow.md`](../artifact/platform-flow.md) 第 3、5 節。
 
 `openspec/changes/run-on-dagster` 在平台這一側只加兩個讀取用的入口（`control.data_projects()`、`pipeline.pending_runs()`），沒有新的儲存；Dagster 自己的資料庫不在本文範圍（以 Dagster 排程已確認，D112–D115；每個 plugin 一個 asset 為提案，D159）。
 
