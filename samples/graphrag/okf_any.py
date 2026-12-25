@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
-from samples.graphrag.e2e import CONVERSIONS, PLUGINS, PROJECT, okf_any, tour_okf_any  # noqa: E402
+from samples.graphrag.e2e import CONVERSIONS, PLUGINS, PROJECT, okf_any, put, tour_okf_any  # noqa: E402
 
 START = {"graphrag": "entities/lot/lot_LT-24107.md", "aas": "structure/shell/aas_EX-06.md"}  # 印出與 MCP 讀的概念頁
 
@@ -39,10 +39,10 @@ def main() -> None:
     records = storage.records(control.data_project(PROJECT)["key"], "compose")
     _, plugin = pipeline.load_package(REPO / "plugins" / "compose_okf_any")
     for (name, parts), conv in zip(okf_any(PROJECT).items(), CONVERSIONS):
-        version = registry.publish_parts(PROJECT, name, parts)
+        version = put(PROJECT, name, parts)  # 下面經 MCP 讀
         files = {r["payload"]["path"]: r["payload"].get("text") for r in registry._select(records, parts[0])}
         heads = {p: okf.parse(okf.split(t)[0] or "") for p, t in files.items() if p.endswith(".md") and not p.endswith("index.md")}
-        print(f"\n==== 已發佈 {name}@{version}（來源：{'、'.join(s['name'] for s in conv['sources'])}）")
+        print(f"\n==== 已發佈並 release {name}@{version}（來源：{'、'.join(s['name'] for s in conv['sources'])}）")
         print(f"概念頁 {len(heads)} 頁，附件 {sum(not p.endswith('.md') for p in files)} 個，index.md {sum(p.endswith('index.md') for p in files)} 個，"
               f"併入的葉子 {sum(len(h.get('x-kmp-merged') or []) for h in heads.values())} 個")
         for p in parts:

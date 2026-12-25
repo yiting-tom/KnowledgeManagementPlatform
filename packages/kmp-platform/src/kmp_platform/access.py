@@ -1,4 +1,4 @@
-"""Access layer（D1 的最小版本）：對已發佈內容的唯一讀取路徑，也是唯一的 PEP。
+"""Access layer（D1 的最小版本）：對已 release 內容的唯一讀取路徑，也是唯一的 PEP。
 
 每次請求即時查成員資格與 grant，只讀 serving store（Milvus），每次呼叫都寫 audit（A1 7.2、7.3）。
 """
@@ -40,7 +40,7 @@ def query(principal: str, access_project: str, artifacts: list[str], request: di
 
 
 def trace(principal: str, access_project: str, item_id: str) -> dict:
-    """只讀隨 artifact version 發佈的 lineage，且只在呼叫者有 grant 的範圍內找 [D109]。"""
+    """只讀隨 artifact version 發佈的 lineage，只看 release 過的版本，且只在呼叫者有 grant 的範圍內找 [D109]。"""
     lineage = None
     if control.is_member(access_project, principal):
         for name in control.grants(access_project):

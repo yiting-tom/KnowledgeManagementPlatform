@@ -67,6 +67,39 @@ def test_okf_knowledge_has_the_report_part():
     assert not [p for name, ps in parts.items() if name != "p/okf-knowledge" for p in ps if p["composer"] == "core.platform.report"]
 
 
+def test_build_does_not_release(stores, monkeypatch, capsys):
+    """build 發佈並做加工版本，但不 release，印出 release 的命令。還沒有 release 時 query 印出命令、回傳 1。release 不給版本時用最新發佈的。"""
+    from kmp_platform import artifact
+    report = [{"name": "report", "type": "files", "composer": "core.platform.report"}]  # 由平台產生的部件，不用文件
+    monkeypatch.setattr(runner, "PLUGINS", ["extract_pptx"])
+    monkeypatch.setattr(runner, "missing_services", lambda paths: [])
+    monkeypatch.setattr(runner, "artifacts", lambda project: {f"{project}/{n}": report for n in ("okf-knowledge", "rag-knowledge")})
+    project = uniq("run")
+    okf, rag = f"{project}/okf-knowledge", f"{project}/rag-knowledge"
+    try:
+        assert runner.cli_build([], project=project, profile={}) == 0
+        first = artifact.parts(okf, published=True)["version"]
+        assert f"run.py release {okf} {first}" in capsys.readouterr().out and artifact.parts(okf) is None
+        assert runner.release(okf) == first
+        assert runner.cli_query(project) == 1
+        out = capsys.readouterr().out
+        assert f"run.py release {rag}" in out and okf not in out  # 只列還沒有 release 的
+        with monkeypatch.context() as m:  # 做加工版本時失敗：內容版本已發佈，rebuild 只重做這一步
+            m.setattr(artifact.formats, "write", lambda *a, **k: 1 / 0)
+            m.setattr(artifact, "BUILD_CODE", "test")
+            assert runner.cli_build([], project=project, profile={}) == runner.cli_rebuild(project) == 1
+        assert "run.py rebuild" in capsys.readouterr().out and artifact.parts(okf)["version"] == first
+        assert runner.cli_rebuild(project) == 0
+        second = artifact.parts(okf, published=True)["version"]
+        assert second.split("-b")[0] != first.split("-b")[0] and f"run.py release {okf} {second}" in capsys.readouterr().out
+        assert (runner.release(okf), runner.release(okf, first)) == (second, first) and artifact.parts(okf)["version"] == first  # 退回舊版
+        for bad in ((f"{project}/missing",), (okf, "2000-01-01.1")):
+            with pytest.raises(ValueError, match="沒有"):
+                runner.release(*bad)
+    finally:
+        runner.clean(project)
+
+
 def test_build_takes_markdown_into_the_knowledge_artifact(stores, tmp_path, monkeypatch):
     """run.py 裝了 core.extract.text：上傳合成的 md，<project>/okf-knowledge 的主題頁有它的內容（model 是假的）。"""
     import json
@@ -99,6 +132,7 @@ def test_build_takes_markdown_into_the_knowledge_artifact(stores, tmp_path, monk
     try:
         res = runner.build([md], project=project)
         assert not res["failed"] and [r["status"] for r in res["report"]] == ["complete"]
+        runner.release(f"{project}/okf-knowledge")
         (item,) = mcp_server.read(f"{project}/okf-knowledge", "topics/topic/冷卻水保養.md", part="bundle")["items"]
         page = item["content"]["text"]
         assert "濾網每 3 個月更換一次。" in page and "第 1 行起" in page
@@ -245,6 +279,7 @@ def test_default_pipeline_turns_images_into_knowledge(stores, tmp_path, monkeypa
                           "deck.pptx": "complete", "doc.pdf": "complete"}, status
         assert [p for seen, p in calls if seen == "logo"] and all('{"type": "類型名稱"}' in p for seen, p in calls if seen == "logo")  # 只分類
         assert "tiny" not in ocr_sent and not [1 for seen, _ in calls if seen == "tiny"]  # 極小的圖不送出
+        runner.release(f"{project}/okf-knowledge")
         (item,) = mcp_server.read(f"{project}/okf-knowledge", "topics/topic/良率監控.md", part="bundle")["items"]
         text = item["content"]["text"]
         assert "良率 92.5%" in text and "1月 45" in text and "影像" in text

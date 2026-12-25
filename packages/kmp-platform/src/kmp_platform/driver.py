@@ -19,7 +19,6 @@ class Platform:
     create_user = staticmethod(control.create_user)
     grant = staticmethod(control.grant)
     upload = staticmethod(pipeline.upload)
-    publish = staticmethod(artifact.publish)
     query = staticmethod(access.query)
     trace = staticmethod(access.trace)
     deploy_agent = staticmethod(agent_runtime.deploy)
@@ -30,6 +29,10 @@ class Platform:
     def create_data_project(self, name, *, catalog_listed):
         storage.create_project(control.create_data_project(name, catalog_listed=catalog_listed))
         return name
+
+    def publish(self, data_project, name):
+        """驗收測試的 publish 是「發佈並讓取用方讀得到」：發佈後接著 release。"""
+        return artifact.release(name, artifact.publish(data_project, name), by=data_project)
 
     def run_pipeline(self, data_project):
         """M1 以迴圈代替排程：每輪只跑最上游階段中可以執行的，因為它們的輸出會改變其餘的待處理清單。

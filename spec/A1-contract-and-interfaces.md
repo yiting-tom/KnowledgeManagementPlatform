@@ -18,6 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-25 | 0.14-draft | 第 6 節與 7.3：版本分兩層，內容版本與加工版本。版本字串改為 `<內容版本>-b<N>`，embedding 不在發佈時做，`released` 指向完成的加工版本 | D235、D236 |
 | 2026-12-24 | 0.14-draft | 文件整理（版本不變）：1.3 的 locator 加選填的 `label`，`lineage.locators` 合併到容器時保留 `kind` 與 `label`。5.2 的 handle 表加 `ctx.embed` | D221、D231 |
 | 2026-12-18 | 0.14-draft | 第 2 節：`core/relation@1` 與 `core/knowledge.insight@0` 的 payload，schema 在 `kmp.types`、框架驗證。5.1：Cluster、Synthesize 的輸出疊在單元之上的實作現況。5.4 第 1 點：`project` 單位也可用於 Synthesize。5.5：Synthesize 的補充 | D197–D204 |
 | 2026-12-10 | 0.13-draft | 文件整理（條文不變）：第 7 節開頭改記 D179（取用經 MCP）；第 6 節與 7.3 的實作現況改寫成部件發佈的最小版本與 MCP 示範；8.1–8.3 縮成一句，8.4 的義務表移到 `docs/interfaces/interface-agent-team.md` 第 6 節；10.2–10.10 移到 `docs/archive/A1-review-history.md`；名詞改為 pipeline 提供者、取用方 | D179；需求方同意的文件整理計畫 |
@@ -416,7 +417,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 
 **已由 D178 取代（2026-12-10）**：原範例一個版本只有一個 `composer` 與 `cfg`（一個 artifact 一種格式，D83 的 `artifact version = (snapshot, composer@version, cfg)`）。現行規則（已確認、未實作）：一個 artifact 由若干成品部件組成；一個版本包含全部部件，全部取同一個快照、一起換版。以下為**提案，待需求方確認**：每個部件記型別、位置、composer 與 `cfg`，版本身分改為 `(snapshot, {部件: (composer@version, cfg)})`（Q15：部件可來自不同 composer）；每個版本記自己的部件清單，宣告的變更自下次發佈生效（Q13）；每個部件一個位置，`<h>` 為 `sha1(<artifact 名稱>@<版本>/<部件名>)` 前 10 碼（Q17）。
 
-1. 發佈是資料管理 project 的明確動作，產生一個不可變的 artifact version，並移動 `current` 指標 [D78, D83]。
+1. 發佈是資料管理 project 的明確動作，產生一個不可變的 artifact version（內容版本），並移動 `current` 指標（最新發佈的內容版本）[D78, D83]。平台從內容版本做出加工版本，包含各部件的位置與向量，寫法是 `<內容版本>-b<N>`，完成後不再修改 [D235]。取用方還讀不到。資料提供者 release 一個完成的加工版本，平台移動 `released` 指標並記錄，取用方才讀得到。退回舊版就是 release 舊的版本 [D236]。
 2. 審核政策為 `all` 的階段，snapshot 只含 `human-reviewed` 的 record [D44]。
 3. Chunk set 的 artifact 名稱固定為 `<資料管理 project>/chunks` [D111]。（提案中，D178 的待確認點 Q18：視為已宣告、只含一個檢索索引部件 `chunks`（composer 為 `core.compose.chunks`）的 artifact，既有版本不重寫。）
 4. Artifact version 連同快照當下的 lineage 一起發佈：每個輸出項目的上游 record（`id`、`type`、`rev`）與來源位置。上游 record 的 `payload` 不隨之發佈 [D109]。
@@ -426,7 +427,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 >
 > **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，pipeline 提供者直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
 >
-> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`，**沒有** `snapshot`、`composer`、`cfg`。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。版本號是「該 artifact 已有的版本數加 1」，兩次發佈同時進行會算出同一個版本號，後提交的一方在寫 `control.artifact_versions` 時因主鍵衝突失敗。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕、不建任何位置）、每個部件一個位置、寫入中途失敗時刪掉已建的位置，並在 `control.artifact_part_versions` 記「成品 → 部件 → 位置」。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、快照與一起換版、purge、撤回過濾、部件的語意向量（只建 BM25）；composer 只記名稱，不記版本與 `cfg`。
+> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 存 `name`、`version`、`collection`、`at`、`embed_model`、`snapshot`，**沒有** `composer`、`cfg`。這裡的 `snapshot` 是內容快照的物件名稱（D235），不是上面範例的一致切面 id。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。Release 同樣沒有檢查呼叫者（`artifact.release`）。版本號取自 `control.artifacts.last_version` 計數器，不重複使用，兩次發佈同時進行不會得到同一個號碼。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕）、檢查型別、存一份內容快照。`artifact.build` 再從內容快照寫出每個部件的位置，並在 `control.artifact_build_parts` 記「加工版本 → 部件 → 位置」（D235）。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、同一快照的比對與一起換版、purge、撤回過濾；composer 只記名稱，不記版本與 `cfg`。
 
 ---
 
@@ -495,7 +496,7 @@ request_grant(artifact: str, purpose: str) -> RequestId
 report(item_id: str, kind: str, note: str) -> ReportId
 ```
 
-1. `ArtifactRef` 為 `name`（跟隨 `current`）或 `name@version`（鎖定）[D83]。
+1. `ArtifactRef` 為 `name`（跟隨 `released`）或 `name@version`（鎖定，只接受 release 過的版本）[D83, D236]。`version` 是 `<內容版本>-b<N>` 時鎖定那個加工版本，只有內容版本時取它最近一次 release 的加工版本。回應的版本一律是完整的寫法 [D235]。還沒有 release 的 artifact 或版本，回應與「不存在」相同。
 2. ~~`request` 的內容依 artifact 格式而定。~~ **已由 D178 取代（2026-12-10）**：`request` 的內容依所指定成品部件的型別而定（一個 artifact 不再只有一種格式；已確認、未實作）。Chunk set 為 `{"text": <查詢文字>, "top_k": <筆數>}` [D111]。（提案中：`request.part` 指定部件；`search` 可省略，省略時查全部檢索索引部件，只在恰好指定一個 artifact 時可帶；其他操作在該 artifact 只有一個該型別的部件時可省略，否則必填（`describe` 一律可省略，`follow` 只在 artifact 只有一個部件時可省略）；`op` 與部件型別不符回 `bad_request`。）
 3. **不洩漏存在性** [D14, D104]：artifact 未上 catalog 時，對沒有 grant 的呼叫者，回應必須與「不存在」無法區分。已上 catalog 的 artifact 則明確回覆「沒有 grant」，使呼叫者知道可以申請。
 4. **收緊立即生效**：tombstone、<s>classification 上調、</s>grant 撤銷，對所有 artifact version 立即生效，含被鎖定的舊版 [D79]。（「classification 上調」已由 D177 取代：不再是一種收緊。）
@@ -510,7 +511,7 @@ report(item_id: str, kind: str, note: str) -> ReportId
 >
 > **D178 之後（2026-12-10，提案，待需求方確認）**：`op` 依成品部件的型別而定，請求以 `request.part` 指定部件（規則見第 2 點）；把關第 3 步改為「`op` 須屬指定部件的型別」；`describe` 沒有 `part` 時回部件清單與各部件的形狀，有 `part` 時只回該部件；`discover` 每筆回 `{artifact, parts: [{name, type}], source_project, granted}`（Q12）；新增固定查法 `follow`，沿 `refs` 或以 `{part, key}` 取同一個 artifact 中目標部件的項目，走完整的把關（Q11）；引用的目標看不到時從回傳的 `refs` 中拿掉（Q9）。Grant 只到 artifact（已確認）：有 grant 即可讀全部部件。
 >
-> **實作現況**：`query` 的簽名多了 `principal`、`access_project`、`on_behalf_of` 三個參數（7.2 的欄位），沒有 `review` 參數，回傳 `{"status": "ok" | "no_grant" | "not_found", "items": [envelope…]}` 而不是 envelope 的清單。`artifacts` 為空時查詢該調取 project 有 grant 的全部 artifact（本文未定義，暫定，見 `design-notes.html` 第 12 節）；呼叫者不是成員且 `artifacts` 為空時，回傳 `ok` 與空結果，而不是拒絕，audit 也記為 `ok`。`discover`、`request_grant`、`report` 沒有實作（與本節「其餘三個只定義簽名」相同）。第 3 點：已實作，依 `control.data_projects.catalog_listed` 回 `no_grant` 或 `not_found`。第 4 點：grant 每次即時查，但程式沒有撤銷 grant、tombstone 的操作（driver 的 `revoke` 標為 M2、`withdraw` 標為 M3）；上調 classification 的操作也沒有，D177 之後不再需要。第 5 點：已實作，在呼叫者有 grant 的 artifact 的所有版本中找該 item_id。D178 之後（2026-12-10 更新）：`access.query` 仍只查 chunk set，不帶 `part`。由部件組成的成品只能經 MCP server 查（見第 7 節開頭的實作現況），它以「成品名＋部件名」指定部件，查法有 `discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。
+> **實作現況**：`query` 的簽名多了 `principal`、`access_project`、`on_behalf_of` 三個參數（7.2 的欄位），沒有 `review` 參數，回傳 `{"status": "ok" | "no_grant" | "not_found", "items": [envelope…]}` 而不是 envelope 的清單。`artifacts` 為空時查詢該調取 project 有 grant 的全部 artifact（本文未定義，暫定，見 `design-notes.html` 第 12 節）；呼叫者不是成員且 `artifacts` 為空時，回傳 `ok` 與空結果，而不是拒絕，audit 也記為 `ok`。`discover`、`request_grant`、`report` 沒有實作（與本節「其餘三個只定義簽名」相同）。第 3 點：已實作，依 `control.data_projects.catalog_listed` 回 `no_grant` 或 `not_found`。第 4 點：grant 每次即時查，但程式沒有撤銷 grant、tombstone 的操作（driver 的 `revoke` 標為 M2、`withdraw` 標為 M3）；上調 classification 的操作也沒有，D177 之後不再需要。第 5 點：已實作，在呼叫者有 grant 的 artifact 的所有 release 過的版本中找該 item_id。D178 之後（2026-12-10 更新）：`access.query` 仍只查 chunk set，不帶 `part`。由部件組成的成品只能經 MCP server 查（見第 7 節開頭的實作現況），它以「成品名＋部件名」指定部件，查法有 `discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。
 
 ---
 

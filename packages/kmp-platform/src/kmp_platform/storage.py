@@ -53,6 +53,10 @@ def get_blob(key: str, name: str) -> bytes:
         resp.release_conn()
 
 
+def drop_blob(key: str, name: str) -> None:
+    s3().remove_object(f"dp-{key}", name)
+
+
 def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], input_fp: str, status: str, checks: list[dict],
            input_set: tuple[str, list[str]] | None = None) -> None:
     """一個 plugin 在一個處理單位的原子提交（A1 5.4 第 3 點）：輸出與檢查結果一起生效。

@@ -5,7 +5,7 @@
 | 狀態 | **草稿**（2026-12-09，2026-12-10 更新取用形式與部件），尚未經雙方確認，不可作為實作依據 |
 | 雙方 | 知識管理平台團隊（以下稱「平台」）；Agent 系統開發團隊（以下稱「貴團隊」） |
 | 確認方式 | 第 7 節的未決事項逐項有結論、第 6 節的義務逐項有歸屬後，由雙方簽認本文的定稿版 |
-| 之後的方向 | 2026-12-23 需求方定了新的平台流程（D215）：人工驗證 → publish → 轉成 unified OKF artifact → embedding 管理 → ontology 管理 → release。這部分還沒實作。現行程式中 publish 一完成，MCP 就讀得到新版本。「MCP 只讓 Agent 讀到已 release 的版本」是待確認的預設（D219）。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
+| 之後的方向 | 2026-12-23 需求方定了新的平台流程（D215）：人工驗證 → publish → 轉成 unified OKF artifact → embedding 管理 → ontology 管理 → release。publish 與 release 已經分開：取用方只讀得到 release 過的版本（D236）。版本分成內容版本與加工版本兩層（D235）。這兩項已實作。其餘步驟還沒實作。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
 | 標記 | 【已實作】現行程式的行為。【已確認】設計已定案、尚未實作。【提案，待確認】平台內部的提案，需求方尚未確認，內容可能改變。【未定】沒有任何決定 |
 
 ---
@@ -31,7 +31,7 @@
 |---|---|
 | 資料管理 project（data project） | 一組來源文件與其加工結果的擁有單位。它的 pipeline 提供者決定誰可以取用 |
 | 調取 project（access project） | 取用方的單位。人或 agent 是某個調取 project 的**成員**；權限授予給調取 project，不直接授予個人 |
-| 成品（artifact） | 資料管理 project 發佈的成果，由若干部件組成，有名稱（例如 `dp_demo/chunks`）與不可變的版本（例如 `2026-12-06.1`）。`current` 指向最新發佈的版本 |
+| 成品（artifact） | 資料管理 project 發佈的成果，由若干部件組成，有名稱（例如 `dp_demo/chunks`）與不可變的版本（例如 `2026-12-06.1-b1`：內容版本 `2026-12-06.1` 的加工版本 1）。`released` 指向資料提供者 release 的版本，取用方讀這個版本。還沒有 release 的版本讀不到 |
 | Grant | 「某個調取 project 可以取用某個成品」的授權。以成品名稱為對象，涵蓋它的所有版本 |
 | 部件、型別 | 部件是成品的組成部分，有名稱。型別是部件的四種基本型別：檢索索引（`retrieval`）、表格（`rdb`）、檔案目錄（`files`）、關係圖（`graph`）（D178） |
 | Catalog | 全公司可見的成品目錄。資料管理 project 可以選擇是否把自己的成品列上 catalog；列上 catalog 只代表別人知道它存在，不代表看得到內容 |
@@ -120,10 +120,10 @@
 | | 內容 |
 |---|---|
 | 參數 | `principal`、`access_project`、`on_behalf_of`（選填）；`artifacts`：成品參照的清單；`request`：`{"text": "<查詢文字>", "top_k": <筆數>}` |
-| 成品參照 | `"dp_demo/chunks"` 跟隨 `current`；`"dp_demo/chunks@2026-12-06.1"` 鎖定該版本 |
+| 成品參照 | `"dp_demo/chunks"` 跟隨 `released`；`"dp_demo/chunks@2026-12-06.1-b1"` 鎖定該加工版本。`"dp_demo/chunks@2026-12-06.1"` 讀這個內容版本最近一次 release 的加工版本。兩種都只接受 release 過的版本。沒有 release 過的版本與不存在相同 |
 | `artifacts` 為空 | 查詢這個調取 project 有 grant 的全部成品（暫定行為） |
 | 回應 | `{"status": "ok" \| "no_grant" \| "not_found", "items": [envelope…]}`，依相關度排序 |
-| 檢索方式 | 全文檢索（BM25）；該版本發佈時有建向量索引時，再加上語意檢索並合併排序。用語意檢索時，查詢文字會送到平台內部的 embedding 服務轉成向量 |
+| 檢索方式 | 全文檢索（BM25）；該版本有建向量索引時，再加上語意檢索並合併排序。用語意檢索時，查詢文字會送到平台內部的 embedding 服務轉成向量 |
 
 現行行為的細節（定稿前可能調整）：
 
@@ -140,7 +140,7 @@
 |---|---|
 | 參數 | `principal`、`access_project`、`item_id`（不接受 `on_behalf_of`） |
 | 回應 | `{"records": [{"id", "type", "rev"}…], "sources": [{"source": "<來源版本 id>", "locator": {…}}…]}`：產生這個項目的上游加工紀錄（不含其內容），以及原文中的位置 |
-| 範圍 | 只在呼叫者有 grant 的成品中尋找，只讀發佈時一起保存的出處資訊，不會讀到未發佈的內容 |
+| 範圍 | 只在呼叫者有 grant 的成品中尋找，只讀發佈時一起保存的出處資訊，只看 release 過的版本 |
 | 找不到或沒有權限 | 回 `{"records": [], "sources": []}`，**沒有 `status` 欄位**，呼叫者無法分辨找不到與沒有權限（這也符合不洩漏存在性） |
 
 #### 只有簽名、沒有實作
@@ -238,7 +238,7 @@ RDB 的運算子限於 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`contains`�
 
 ### 5.3 版本
 
-- 參照不帶版本時跟隨 `current`，帶 `@version` 時鎖定該版。每筆 envelope 的 `artifact.version` 告訴您實際取自哪一版【已實作】。
+- 參照不帶版本時跟隨 `released`，帶 `@version` 時鎖定該版。只能鎖定 release 過的版本。每筆 envelope 的 `artifact.version` 是完整的 `<內容版本>-b<N>`，告訴您實際取自哪一個加工版本【已實作】。引用時帶上它，之後讀到的內容與索引都相同。
 - 鎖定的舊版仍受第 5.1 節的收緊影響；鎖定版本時 `state` 是否保持不變（來源有新版後會由 `active` 變為 `stale`）【未定】。
 
 ### 5.4 每次取用都會被記錄

@@ -11,7 +11,9 @@
 sample-01.pptx ┐  extract_pptx → extract_blocks → densify_basic（頁單元，帶結構化表格）─┬─ core.compose.chunks  → passages（retrieval）
 sample-02.pptx ┘          （都不呼叫 model）                                          └─ core.compose.graphrag → entities（graph）、attributes（rdb）、
                                                                                                                 communities（retrieval）、sources（files）
-artifact.publish_parts：引用檢查 → 每個部件寫進自己的位置 → control.artifact_part_versions 記「成品 → 部件 → 位置」
+artifact.publish_parts：引用與型別檢查 → 存內容快照（內容版本）
+artifact.build：讀內容快照 → 每個部件寫進自己的位置 → control.artifact_build_parts 記「加工版本 → 部件 → 位置」
+artifact.release：把 released 指標移到這個加工版本，取用方才讀得到
 kmp_platform.mcp_server（stdio）：依登記解析「成品＋部件」→ formats 的固定查法
 ```
 
@@ -24,13 +26,13 @@ uv run python samples/graphrag/e2e.py               # 還沒建就先建（約 1
 uv run python samples/graphrag/e2e.py clean         # 刪掉示範建的全部資料
 ```
 
-也可以分開跑 `build`、`query`。`build` 建 data project `graphrag-demo`、上傳兩份樣本、跑完 pipeline、發佈 `graphrag-demo/graphrag`；重跑 `build` 時若已發佈就略過，要重建先 `clean`。同一支腳本也發佈 OKF 與 AAS 兩份成品（`graphrag-demo/okf`、`graphrag-demo/aas`）並各查一輪，見 [`okf-and-aas-artifacts.md`](okf-and-aas-artifacts.md)。它也發佈 Naive RAG 與 Hybrid Search RAG 兩份成品（`graphrag-demo/naive-rag`、`graphrag-demo/hybrid-rag`）。三種查法的比較由 `samples/graphrag/rag.py` 執行，見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。它也跑通用 OKF Compose，發佈 `graphrag-demo/okf-graphrag`、`graphrag-demo/okf-aas`，見 [`generic-okf-compose.md`](generic-okf-compose.md)。連線設定照 `config.py` 的環境變數（`KMP_PG_DSN`、`KMP_S3_*`、`KMP_MILVUS_URI`）與預設值。
+也可以分開跑 `build`、`query`。`build` 建 data project `graphrag-demo`、上傳兩份樣本、跑完 pipeline、發佈並 release `graphrag-demo/graphrag`；重跑 `build` 時若已發佈就略過，要重建先 `clean`。同一支腳本也發佈 OKF 與 AAS 兩份成品（`graphrag-demo/okf`、`graphrag-demo/aas`）並各查一輪，見 [`okf-and-aas-artifacts.md`](okf-and-aas-artifacts.md)。它也發佈 Naive RAG 與 Hybrid Search RAG 兩份成品（`graphrag-demo/naive-rag`、`graphrag-demo/hybrid-rag`）。三種查法的比較由 `samples/graphrag/rag.py` 執行，見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。它也跑通用 OKF Compose，發佈 `graphrag-demo/okf-graphrag`、`graphrag-demo/okf-aas`，見 [`generic-okf-compose.md`](generic-okf-compose.md)。連線設定照 `config.py` 的環境變數（`KMP_PG_DSN`、`KMP_S3_*`、`KMP_MILVUS_URI`）與預設值。
 
 只用 `sample-01`、`sample-02`：`sample-03`、`sample-04` 是陷阱樣本，裡面的 `STYLE-46`、`MERGED-29` 等是測試標記，會被當成實體。
 
 ## 2. 用 MCP 客戶端連
 
-Server 只走 stdio，由客戶端以子行程啟動，不開網路埠。**它沒有權限把關**（grant、取用紀錄、review 與撤回過濾都沒接上），能啟動它的人讀得到這台機器上所有已發佈的部件成品；只供本機示範。
+Server 只走 stdio，由客戶端以子行程啟動，不開網路埠。**它沒有權限把關**（grant、取用紀錄、review 與撤回過濾都沒接上），能啟動它的人讀得到這台機器上所有已 release 的部件成品；只供本機示範。它只讀 release 過的版本。成品不存在與還沒有 release 時，回傳的訊息相同（D236）。
 
 Claude Code：
 
@@ -53,7 +55,7 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 |---|---|---|
 | `discover` | — | `text`、`type`（選填） |
 | `describe` | 全部 | `part`（選填，不給時列出全部部件的形狀） |
-| `search` | retrieval | `text`、`top_k`（1–50）、`mode`（`keyword` 預設、`vector`、`hybrid`）；不給 `part` 時查全部檢索索引部件。`vector`、`hybrid` 只用於發佈時有建向量的部件 |
+| `search` | retrieval | `text`、`top_k`（1–50）、`mode`（`keyword` 預設、`vector`、`hybrid`）；不給 `part` 時查全部檢索索引部件。`vector`、`hybrid` 只用於有建向量的部件 |
 | `select` | rdb | `table`、`columns`、`where`、`group_by`、`aggregate`、`order_by`、`limit`、`offset` |
 | `list`、`read` | files | `prefix`、`limit`、`offset`；`path`、`offset` |
 | `match`、`traverse` | graph | `kind`、`props`；`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`（1–5） |
@@ -103,8 +105,10 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 
 `uv run python samples/graphrag/e2e.py` 的輸出，每個工具一筆；長的內容以「…」截斷。來源版本 id 每次上傳都不同：多數節錄中 `v_19e3…` 是 `sample-01`、`v_7ade…` 是 `sample-02`；`describe`、表格的 `follow` 與 `select` 是表格改為真的欄之後重跑的，其中 `v_a9a3…` 是 `sample-01`、`v_9b1e…` 是 `sample-02`。
 
+這次輸出早於 D235。現在的版本字串帶加工版本，例如 `2026-12-25.1-b1`。
+
 ```text
-已發佈 graphrag-demo/graphrag@2026-12-10.1
+已發佈並 release graphrag-demo/graphrag@2026-12-10.1
   attributes（rdb）：dp_3591cf44de95_35be22b487
   communities（retrieval）：dp_3591cf44de95_294544c106
   entities（graph）：dp_3591cf44de95_f385d95fff
@@ -172,7 +176,7 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 
 ## 5. 目前的限制
 
-- **平台端的限制**：MCP server 直接讀登記與儲存，不經 `access.query`，沒有權限把關（`hidden` 固定為空）。發佈是最小版本（`artifact.publish_parts`）：部件清單在呼叫時傳入，`artifact.drop` 是整個刪掉（給示範與測試清除用），只建 BM25 索引，不建向量索引，composer 只記名稱。還缺的宣告表、快照、待處理單位檢查、一起換版、purge、grant、取用紀錄、撤回過濾，見 [`artifact-management.md`](../artifact/artifact-management.md) 第 6 節。
+- **平台端的限制**：MCP server 直接讀登記與儲存，不經 `access.query`，沒有權限把關（`hidden` 固定為空）。發佈是最小版本（`artifact.publish_parts`）：部件清單在呼叫時傳入，`artifact.drop` 是整個刪掉（給示範與測試清除用），composer 只記名稱。還缺的宣告表、同一快照的比對、待處理單位檢查、一起換版、purge、grant、取用紀錄、撤回過濾，見 [`artifact-management.md`](../artifact/artifact-management.md) 第 6 節。
 - **實體是規則抽的**：只認代號形狀的字串與設定裡的詞，抽不到「腔體上蓋」這類一般名詞，也分不出 `EX-07` 與 `EX-07 / B`。關係只有「同一行出現」與「出現在哪份文件」，沒有方向與語意（例如「LT-24107 在 EX-07 上跑」）。
 - **群組是每頁一群**：以「同一行出現」連起來的圖，在這兩份樣本上是一個大群加幾個孤點（批號各在表格的不同列），連通塊當群組沒有意義，所以改為每頁一群；摘要是拼接原文，不是 model 寫的。真正的 GraphRAG 要社群偵測（如 Leiden）加 model 摘要。
 - **檔名用來源版本 id**：Compose 只讀得到頁單元，看不到來源檔名，所以 `sources` 的路徑與文件點都以 `v_…` 命名，標題取第一頁第一行。

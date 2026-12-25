@@ -86,13 +86,13 @@ def compare(steps, show=print) -> None:
 
 def publish_builtin(project: str = e2e.PROJECT, show=print) -> None:
     from kmp_platform import artifact as registry, formats
-    if not registry.parts(e2e.ARTIFACT):
+    if not registry.parts(e2e.ARTIFACT, published=True):
         sys.exit("graphrag-demo 還沒建：先跑 uv run python samples/graphrag/e2e.py build")
     for name, parts in rag_artifacts(project).items():
         if found := registry.parts(name):
-            show(f"{name}@{found['version']} 已發佈，不重建")
+            show(f"{name}@{found['version']} 已 release，不重建")
         else:
-            show(f"已發佈 {name}@{registry.publish_parts(project, name, parts)}")
+            show(f"已發佈並 release {name}@{e2e.put(project, name, parts)}")
         for part, p in registry.parts(name)["parts"].items():
             show(f"  {part}（{p['type']}）：{p['location']}  embed_model={p['embed_model']}  {formats.describe(p['type'], p['location'], ())}")
 

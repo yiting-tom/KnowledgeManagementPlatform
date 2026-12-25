@@ -11,7 +11,7 @@
 提供者的服務（kmp_service 範本）        平台
   GET  /manifest  ◀──── 註冊（python -m kmp_dagster register）、每 60 秒的健康檢查（sensor kmp_health）
   POST /run       ◀──── Dagster 的 asset（一個 plugin × 一個處理單位）→ pipeline.run_unit → 驗證回應 → 提交紀錄
-                         Compose 完成 → artifact.publish_parts → 四種型別的部件 → kmp_platform.mcp_server
+                         Compose 完成 → artifact.publish_parts → artifact.build → 四種型別的部件 → artifact.release → kmp_platform.mcp_server
 ```
 
 ## 1. 一個指令看完整條路
@@ -29,7 +29,7 @@ uv run python samples/graphrag/e2e_service.py clean  # 刪掉示範的資料
 2. 建 data project `graphrag-svc-demo`，把三個服務註冊給它。
 3. 上傳 `sample-01.pptx`、`sample-02.pptx`。
 4. 評估 Dagster 的觸發用 sensor，執行它請求的 asset，直到沒有請求。
-5. 發佈五份成品：`graphrag-svc-demo/graphrag`（5 個部件）、`okf`（4 個）、`aas`（4 個）、`naive-rag`（1 個）、`hybrid-rag`（2 個）。
+5. 發佈並 release 五份成品：`graphrag-svc-demo/graphrag`（5 個部件）、`okf`（4 個）、`aas`（4 個）、`naive-rag`（1 個）、`hybrid-rag`（2 個）。
 6. 以 MCP 客戶端啟動 `kmp_platform.mcp_server`，GraphRAG、OKF、AAS 三份成品各查一輪。
 
 Naive RAG 與 Hybrid Search RAG 的三種查法（`keyword`、`vector`、`hybrid`）要另外執行 `uv run python samples/graphrag/rag.py service --fake`。說明見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md)。
@@ -66,17 +66,17 @@ Naive RAG 與 Hybrid Search RAG 的三種查法（`keyword`、`vector`、`hybrid
   compose/graphrag_compose_graphrag  graphrag-svc-demo/p_cd6b2b572ce7         ok     outputs=103
   compose/graphrag_compose_okf       graphrag-svc-demo/p_cd6b2b572ce7         ok     outputs=169
     共 10 次執行，2.7 秒
-[5] 已發佈 graphrag-svc-demo/okf@2026-12-10.1：
+[5] 已發佈並 release graphrag-svc-demo/okf@2026-12-10.1：
     bundle       files       29 筆  composer graphrag.compose.okf
     links        graph      104 筆  composer graphrag.compose.okf
     search       retrieval   18 筆  composer graphrag.compose.okf
     catalog      rdb         18 筆  composer graphrag.compose.okf
-[5] 已發佈 graphrag-svc-demo/aas@2026-12-10.1：
+[5] 已發佈並 release graphrag-svc-demo/aas@2026-12-10.1：
     structure    graph      159 筆  composer graphrag.compose.aas
     properties   rdb         30 筆  composer graphrag.compose.aas
     documents    files        6 筆  composer graphrag.compose.aas
     descriptions retrieval   19 筆  composer graphrag.compose.aas
-[5] 已發佈 graphrag-svc-demo/graphrag@2026-12-10.1：
+[5] 已發佈並 release graphrag-svc-demo/graphrag@2026-12-10.1：
     entities     graph       61 筆  composer graphrag.compose.graphrag
     attributes   rdb         28 筆  composer graphrag.compose.graphrag
     passages     retrieval   19 筆  composer core.compose.chunks
@@ -181,18 +181,23 @@ SKIPPED 不在線或需重新註冊：graphrag.compose.graphrag: down
 
 服務不在線時 `kmp_trigger` 不送它的執行。服務回來、健康檢查看到 `up` 之後，沒提交的單位自動再送一次。
 
-### 2.5 發佈、用 MCP 查
+### 2.5 發佈、做加工版本、release、用 MCP 查
 
-發佈目前沒有指令，由 Python 呼叫（部件清單沿用示範的 `PARTS`）：
+這三步目前沒有指令，由 Python 呼叫（部件清單沿用示範的 `PARTS`）：
 
 ```text
 uv run python -c "
 from kmp_platform import artifact, control
 from samples.graphrag.e2e_service import PARTS
-control.init(); print(artifact.publish_parts('my-project', 'my-project/graphrag', PARTS))"
+control.init()
+artifact.publish_parts('my-project', 'my-project/graphrag', PARTS)
+version = artifact.build('my-project/graphrag')
+artifact.release('my-project/graphrag', version, by='my-project'); print(version)"
 ```
 
-有設定 `KMP_EMBED_URL` 時，`publish_parts` 為每個 retrieval 部件建 dense 向量，並記下 model。這些部件可以用 MCP `search` 的 `mode=vector` 或 `mode=hybrid` 查。沒有設定時只能用預設的 `mode=keyword`。
+`publish_parts` 只存內容版本。`build` 從它做出加工版本，回傳 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`（D235）。取用方還讀不到。`release` 選擇取用方讀哪個加工版本。release 之前要檢查內容時，用 `artifact.parts('my-project/graphrag', published=True)` 取得最新完成的加工版本與部件位置。要退回舊版時，以舊的版本再呼叫一次 `release`（D236）。
+
+有設定 `KMP_EMBED_URL` 時，`build` 為每個 retrieval 部件建 dense 向量，並記下 model。`build` 失敗時再執行一次就好，不用重新發佈，寫完的部件會沿用。這些部件可以用 MCP `search` 的 `mode=vector` 或 `mode=hybrid` 查。沒有設定時只能用預設的 `mode=keyword`。
 
 MCP 客戶端的設定與工具見 [`graphrag-end-to-end.md`](graphrag-end-to-end.md) 第 2 節。
 
@@ -221,7 +226,7 @@ MCP 客戶端的設定與工具見 [`graphrag-end-to-end.md`](graphrag-end-to-en
 
 - **沒有權限把關**：MCP server 直接讀登記與儲存。grant、取用紀錄、review 過濾、撤回都還沒有。
 - **服務沒有身分驗證，也沒有加密**。平台無法確認回應真的來自註冊的服務。
-- **發佈不在 Dagster 裡**：照 `run-on-dagster` 的設計，發佈維持人工觸發。沒有指令，要用 Python 呼叫 `artifact.publish_parts`。
+- **發佈不在 Dagster 裡**：照 `run-on-dagster` 的設計，發佈維持人工觸發。沒有指令，要用 Python 呼叫 `artifact.publish_parts`、`artifact.build` 與 `artifact.release`。
 - **只有 `document` 與 `project` 兩種處理單位**。
 - **別的 project 要用你的服務**：預設不送。對方以 `set_profile(<project>, {<服務名稱>: {enabled: true}})` 啟用。啟用後要關掉時，要從設定中刪掉這一項，不能寫 `enabled: false`（非選用的 plugin 不能關閉）。
 - **註冊沒有權限檢查**：control plane 沒有「負責人」，任何能執行指令的人都能註冊。

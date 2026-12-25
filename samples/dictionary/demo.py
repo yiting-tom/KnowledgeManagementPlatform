@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from kmp.dictionary import expand, is_dictionary  # noqa: E402
 from samples.dictionary import terms  # noqa: E402
-from samples.graphrag.e2e import _column, _mcp  # noqa: E402
+from samples.graphrag.e2e import _column, _mcp, put  # noqa: E402
 
 DICT_PROJECT, NOTES_PROJECT = "dictionary-demo", "dictionary-notes-demo"
 DICT, NOTES, NOTES_SEARCH = f"{DICT_PROJECT}/dictionary", f"{NOTES_PROJECT}/notes", f"{NOTES_PROJECT}/notes-search"
@@ -45,7 +45,7 @@ def clean() -> None:
 
 
 def build(retrieval: bool) -> None:
-    from kmp_platform import artifact as registry, control, pipeline, storage
+    from kmp_platform import control, pipeline, storage
     clean()
     for name in PLUGINS:
         pipeline.install_plugin(REPO / "plugins" / name)
@@ -58,7 +58,7 @@ def build(retrieval: bool) -> None:
                 if (r := pipeline.run_unit(project, *todo[0]))["status"] != "ok":
                     raise RuntimeError(r)
     for name, parts in ((DICT, DICT_PARTS), (NOTES, NOTES_PARTS), *([(NOTES_SEARCH, SEARCH_PARTS)] if retrieval else [])):
-        print(f"已發佈 {name}@{registry.publish_parts(name.split('/')[0], name, parts)}")
+        print(f"已發佈並 release {name}@{put(name.split('/')[0], name, parts)}")
 
 
 async def query(retrieval: bool) -> None:

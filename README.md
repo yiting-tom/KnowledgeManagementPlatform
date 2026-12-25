@@ -39,7 +39,7 @@
 
 ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條表做成字典 artifact，Agent 讀字典把 alias 加進 query。示範的 rdb 路徑與 retrieval 路徑都實跑過（2026-12-23）。retrieval 路徑用了字典後回傳整份資料，原因未查。用法與限制見 [`docs/interfaces/ontology-dictionary.md`](docs/interfaces/ontology-dictionary.md)。成熟做法的研究見 [`docs/experiments/ontology-research.md`](docs/experiments/ontology-research.md)，這些是建議，還沒有逐項決定。
 
-新的平台流程（2026-12-23 定的方向，**還沒實作**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/artifact/platform-flow.md`](docs/artifact/platform-flow.md) 與 `design-notes.html` D215–D219。
+新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/artifact/platform-flow.md`](docs/artifact/platform-flow.md) 與 `design-notes.html` D215–D219。
 
 ## 目錄結構
 

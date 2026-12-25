@@ -392,7 +392,7 @@ uv run python samples/graphrag/okf_any.py        # 對已建好的 graphrag-demo
 uv run python samples/graphrag/okf_bench.py big  # 量大的合成成品的轉換與發佈（small、big、large），結束時刪掉測試 project
 ```
 
-`okf_any.py` 保留 project 原有的設定，只加上 `core.compose.okf_any` 的 `conversions`。它不刪除、不覆蓋既有的成品。每次執行會發佈新的版本。
+`okf_any.py` 保留 project 原有的設定，只加上 `core.compose.okf_any` 的 `conversions`。它不刪除、不覆蓋既有的成品。每次執行會發佈新的內容版本，做出加工版本，並 release 它。
 
 ## 10. 已知限制
 

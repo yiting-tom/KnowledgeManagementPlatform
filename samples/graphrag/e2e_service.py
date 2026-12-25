@@ -21,7 +21,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from samples.graphrag import e2e  # noqa: E402
-from samples.graphrag.e2e import SAMPLES, tour, tour_aas, tour_okf  # noqa: E402
+from samples.graphrag.e2e import SAMPLES, put, tour, tour_aas, tour_okf  # noqa: E402
 
 PROJECT, ARTIFACT, SERVICE = "graphrag-svc-demo", "graphrag-svc-demo/graphrag", "graphrag.compose.graphrag"
 BUILTIN = ["extract_pptx", "extract_blocks", "densify_basic", "compose_chunks"]  # 都不呼叫 model
@@ -104,8 +104,8 @@ def run(project: str = PROJECT, artifact: str = ARTIFACT, show=print, instance=N
         show(f"    共 {len(done)} 次執行，{time.time() - t:.1f} 秒")
         records = storage.records(control.data_project(project)["key"], "compose")
         for name, parts in [*others(project).items(), (artifact, PARTS)]:
-            version = registry.publish_parts(project, name, parts)
-            show(f"[5] 已發佈 {name}@{version}：")
+            version = put(project, name, parts)
+            show(f"[5] 已發佈並 release {name}@{version}：")
             for p in parts:
                 show(f"    {p['name']:12} {p['type']:10} {len(registry._select(records, p)):3} 筆  composer {p['composer']}")
         return version

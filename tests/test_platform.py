@@ -51,6 +51,11 @@ def _project():
     return name
 
 
+def _publish(project, name):
+    """發佈並 release：取用方讀得到。"""
+    return artifact.release(name, artifact.publish(project, name), by=project)
+
+
 def _run_all(project):
     while todo := pipeline.pending(project):
         assert pipeline.run_unit(project, *todo[0])["status"] == "ok"
@@ -90,7 +95,7 @@ def test_access_requires_grant_and_agent_boundaries(stores, tmp_path):
     pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner=user)
     _run_all(dp)
     art = f"{dp}/chunks"
-    version = artifact.publish(dp, art)
+    version = _publish(dp, art)
     ap = control.create_access_project(uniq("ap"), [user])
     request = {"text": "良率", "top_k": 3}
     assert access.query(user, ap, [art], request) == {"status": "no_grant", "items": []}
@@ -511,12 +516,12 @@ def test_hybrid_retrieval_uses_the_model_recorded_at_publish(stores, monkeypatch
     art, ap = f"{dp}/chunks", control.create_access_project(uniq("ap"), [user])
     control.grant(ap, art)
 
-    plain = artifact.publish(dp, art)  # 沒有設定 KMP_EMBED_URL
+    plain = _publish(dp, art)  # 沒有設定 KMP_EMBED_URL
     assert artifact.resolve(art)["embed_model"] is None and not sent
     assert access.query(user, ap, [art], {"text": "良率", "top_k": 3})["items"] and not sent  # 只用 BM25，不呼叫 embedding
 
     monkeypatch.setenv("KMP_EMBED_URL", "http://embed.invalid")
-    hybrid = artifact.publish(dp, art)
+    hybrid = _publish(dp, art)
     chunks = len(storage.records(control.data_project(dp)["key"], "compose"))
     assert artifact.resolve(art)["embed_model"] == "bge-m3" and len(sent) == chunks
     got = access.query(user, ap, [art], {"text": "yield 是多少", "top_k": 3})
@@ -619,7 +624,7 @@ return StageResult(outputs=[
     pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner=user)
     _run_all(dp)
     art, ap = f"{dp}/chunks", control.create_access_project(uniq("ap"), [user])
-    artifact.publish(dp, art)
+    _publish(dp, art)
     control.grant(ap, art)
     items = {i["locators"][0]["page"]: i for text in ("講者提醒腔體剛保養", "蝕刻速率正常")
              for i in access.query(user, ap, [art], {"text": text, "top_k": 5})["items"]}
@@ -779,7 +784,8 @@ def test_report_part_is_published_and_read_through_mcp(txt_chain):
     _drain(dp)
     name = f"{dp}/report"
     try:
-        version = artifact.publish_parts(dp, name, [{"name": "report", "type": "files", "composer": "core.platform.report"}])
+        artifact.publish_parts(dp, name, [{"name": "report", "type": "files", "composer": "core.platform.report"}])
+        version = artifact.release(name, artifact.build(name), by=dp)
         assert mcp_server.discover(text=name)["entries"] == [
             {"artifact": name, "version": version, "source_project": dp, "parts": [{"name": "report", "type": "files"}]}]
         assert mcp_server.describe(name)["items"][0]["content"]["parts"] == [{"name": "report", "type": "files", "files": 2}]

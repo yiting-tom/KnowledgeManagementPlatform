@@ -48,7 +48,7 @@ def test_three_modes(art):
 
 def test_vector_modes_need_vectors(art):
     for mode in ("vector", "hybrid"):
-        with pytest.raises(ToolError, match="plain 發佈時沒有建向量"):
+        with pytest.raises(ToolError, match="plain 沒有建向量"):
             mcp_server.search("t/rag", "壓力", part="plain", mode=mode)
         with pytest.raises(ToolError, match="plain"):
             mcp_server.search("t/rag", "壓力", mode=mode)  # 不給 part：全部檢索部件裡有一個沒有向量

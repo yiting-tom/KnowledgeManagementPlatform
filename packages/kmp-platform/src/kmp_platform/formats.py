@@ -74,6 +74,18 @@ def _check(kind: str, items: list[dict]) -> None:
         raise ValueError("\n".join(errors))
 
 
+def check(kind: str, items: list[dict], bucket: str) -> None:
+    """write 會做的內容檢查，不寫入。發佈時用：不合格就在發佈時失敗，不等到加工 [D235]。bucket：files 的 asset 所在的 bucket。"""
+    _check(kind, items)
+    if kind == "files":
+        _check_assets(bucket, items)
+
+
+def _check_assets(bucket, items):
+    if missing := [it["payload"]["asset"] for it in items if "asset" in it["payload"] and not _stat(bucket, it["payload"]["asset"])]:
+        raise ValueError(f"asset 不存在：{missing}")
+
+
 def _meta(it: dict) -> dict:
     return {"envelope": _envelope(it, it["payload"])}
 
@@ -306,9 +318,7 @@ def _write_files(location, items):
     bucket, _, prefix = location.partition("/")
     if not s3().bucket_exists(bucket):
         raise ValueError(f"沒有這個 bucket：{bucket}")
-    missing = [it["payload"]["asset"] for it in items if "asset" in it["payload"] and not _stat(bucket, it["payload"]["asset"])]
-    if missing:
-        raise ValueError(f"asset 不存在：{missing}")
+    _check_assets(bucket, items)
     if next(iter(s3().list_objects(bucket, f"{prefix}/")), None) is not None:
         raise ValueError(f"位置已存在：{location}")
     index = []
@@ -371,6 +381,19 @@ def drop(kind: str, location: str) -> None:
         _remove(*location.split("/", 1))
     else:
         pg().execute(f'drop schema "{location}" cascade')
+
+
+def discard(kind: str, location: str) -> None:
+    """清掉一個位置留下的任何東西，包括沒有寫完的（drop 只認寫完的位置）。沒有東西時不做事。只用於平台自己算出或登記的位置。"""
+    _location(kind, location)
+    if kind == "files":
+        bucket, _, prefix = location.partition("/")
+        if s3().bucket_exists(bucket):
+            _remove(bucket, prefix)
+        return
+    if kind == "retrieval" and milvus().has_collection(location):
+        milvus().drop_collection(location)
+    pg().execute(f'drop schema if exists "{location}" cascade')
 
 
 def erase(kind: str, location: str, lineage_ids) -> int:

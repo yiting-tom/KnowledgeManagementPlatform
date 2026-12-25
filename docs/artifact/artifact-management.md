@@ -98,7 +98,7 @@ flowchart LR
 - 定義四種型別的容器、每筆資料的必備欄位、命名與隔離規則。
 - 接收 Compose 交來的資料，依成品的部件宣告分到各部件，驗證後寫進三個儲存；pipeline 提供者不碰儲存。
 - 部件間引用的檢查：發佈時被引用的鍵必須存在，否則整次不上架。
-- 管理版本：每次發佈一個不可變的版本（包含全部部件）、`current` 指標、舊版保留與清除、全部部件同一快照。
+- 管理版本：每次發佈一個不可變的內容版本（包含全部部件）、從它做出的加工版本（D235）、`current` 與 `released` 兩個指標、舊版保留與清除、全部部件同一快照。
 - 撤回：查詢時依出處排除；安全性撤回時實際刪除。
 - 對取用方提供固定的取用操作，每次檢查 grant、每次記取用紀錄。
 
@@ -122,7 +122,7 @@ flowchart LR
   subgraph AMS[Artifact 資料管理系統]
     direction TB
     IN[交付介面<br>部件宣告、驗證、<br>補必備欄位、引用檢查、<br>同一快照發佈]
-    CORE[版本與撤回管理<br>current 指標、快照、<br>部件版本、出處、清除]
+    CORE[版本與撤回管理<br>current 與 released 指標、快照、<br>部件版本、出處、清除]
     OUT[取用介面<br>依部件的固定操作、<br>grant 檢查、撤回過濾]
     LOG[(取用紀錄<br>PostgreSQL access_log)]
     IN --> CORE --> OUT
@@ -173,7 +173,7 @@ flowchart LR
 
 | 本文的部分 | 現有架構中的位置 | 現況 |
 |---|---|---|
-| 交付介面與版本管理 | 「發佈」：`artifact.py`，在架構圖中畫在 Pipeline 服務內（`artifact.publish`） | `<project>/chunks` 走 `artifact.publish`。由部件組成的成品走最小版本 `artifact.publish_parts` |
+| 交付介面與版本管理 | 「發佈」：`artifact.py`，在架構圖中畫在 Pipeline 服務內（`artifact.publish`） | `<project>/chunks` 走 `artifact.publish`。由部件組成的成品走最小版本 `artifact.publish_parts`，再由 `artifact.build` 做加工版本 |
 | 取用介面 | Access layer（`access.py`），架構圖中的獨立容器，「唯一的 PEP、取用方的唯一入口」 | `access.query` 只有檢索與追溯。由部件組成的成品經 MCP server 查，沒有權限把關（D179） |
 | 取用紀錄 | 與 access layer 並列的容器（暫名「Access 紀錄」），PostgreSQL 的 `access_log` schema | 已確認、未實作（D174、D175 (1)–(5)），現在寫 `control.audit`；誰能讀、保留多久（D175 (6)）待確認 |
 | 三個儲存中已發佈的部分 | 架構圖的「Serving store」 | 三個儲存都有內容（三份實跑的成品） |
@@ -342,11 +342,13 @@ artifact.publish_parts("graphrag-demo", "graphrag-demo/graphrag", parts=[
 
 ## 4. 系統內部的資料管理
 
-### 4.1 版本與 `current`
+### 4.1 版本、`current` 與 `released`
 
-- 每次發佈產生成品的一個新**版本**，**包含全部部件**，內容不可變（唯一例外是安全性撤回，見 4.5）。
-- 每份成品有一個 `current` 指標指向最新的版本。取用方預設「跟隨」`current`；需要可重現時用 `名稱@版本` 鎖定某一版。部件不各自有版本，也不能只鎖其中一個部件。
-- 版本記下：取材的快照、這個版本有哪些部件，以及每個部件的型別、存放位置、產生它的 Compose plugin 與版本、當時的設定。「每個部件一組 Compose 與設定」是提案（Q15，修正 D83 的版本身分）；`<project>/chunks` 只記一個位置與 embedding model。`publish_parts` 逐部件記型別、位置、composer 名稱與標籤，不記 composer 的版本與設定。
+- 每次發佈產生成品的一個新**內容版本**，**包含全部部件**，內容不可變（唯一例外是安全性撤回，見 4.5）。
+- 每份成品有兩個指標。`current` 指向最新發佈的內容版本，發佈時移動。`released` 指向取用方讀的加工版本，只有 `artifact.release` 移動它，每次移動都記一筆（D236）。
+- `artifact.build` 從一個內容版本做出**加工版本**，寫法是 `<內容版本>-b<N>`（D235）。加工版本有各部件的存放位置與語意向量，完成後不再修改。換 embedding model 時做新的加工版本，不用重新發佈。
+- 取用方預設「跟隨」`released`。需要可重現時用 `名稱@<內容版本>-b<N>` 鎖定某一個加工版本，只能鎖定 release 過的版本。回應裡的版本就是這個完整的寫法。退回舊版就是 release 舊的版本。部件不各自有版本，也不能只鎖其中一個部件。
+- 版本記下：取材的快照、這個版本有哪些部件，以及每個部件的型別、存放位置、產生它的 Compose plugin 與版本、當時的設定。「每個部件一組 Compose 與設定」是提案（Q15，修正 D83 的版本身分）；`<project>/chunks` 只記一個位置與 embedding model。`publish_parts` 逐部件記型別、composer 名稱與標籤，不記 composer 的版本與設定。`build` 逐部件記位置與 embedding model。
 
 ### 4.2 同一份快照
 
@@ -365,11 +367,11 @@ artifact.publish_parts("graphrag-demo", "graphrag-demo/graphrag", parts=[
 | 一個 project | collection 名稱前綴 `dp_<key>_` | 工作區 schema `dp_<key>`（既有） | bucket `dp-<key>`（既有） |
 | 一個部件版本 | 檢索索引部件：collection `dp_<key>_<h>`：文字、關鍵字索引、選填的語意向量、必備欄位、`key`、`refs` | 表格部件：schema `dp_<key>_<h>`，資料表 `t_<表名>` 加 `items`；關係圖部件：schema `dp_<key>_<h>`，`nodes`、`edges` 加 `items`。`items` 放必備欄位、`key`、`refs` | 檔案目錄部件：前綴 `artifacts/<h>/`：各檔案與一份 `index.json`（列出每個檔案與它的必備欄位、`refs`） |
 
-每個資料管理 project 有一個 key（名稱的雜湊前 12 碼），所有位置都以它開頭，不同 project 的資料不共用位置。`<h>` 是「成品名稱@版本/部件名」的雜湊前 10 碼（提案；`publish_parts` 已照這個命名，`<project>/chunks` 仍是「成品名稱@版本」）。GraphRAG 的一個版本因此有五個位置：`entities` 與 `attributes` 各一個 PostgreSQL schema，`passages` 與 `communities` 各一個 Milvus collection，`sources` 一個 MinIO 前綴。兩個檢索索引可以用不同的 embedding model（提案；最小版本只建 BM25）。
+每個資料管理 project 有一個 key（名稱的雜湊前 12 碼），所有位置都以它開頭，不同 project 的資料不共用位置。`<h>` 在提案中是「成品名稱@版本/部件名」的雜湊前 10 碼，`<project>/chunks` 是「成品名稱@版本」。`artifact.build` 改用步驟的鍵（成品名稱、部件、內容、程式版本、embedding model 的雜湊）的前 10 碼，所以內容沒變的部件跨版本共用同一個位置（D235）。GraphRAG 的一個版本因此有五個位置：`entities` 與 `attributes` 各一個 PostgreSQL schema，`passages` 與 `communities` 各一個 Milvus collection，`sources` 一個 MinIO 前綴。兩個檢索索引可以用不同的 embedding model（提案；最小版本全部用同一個 model）。
 
 為什麼不讓一個版本共用一個 schema、表名加部件前綴：PostgreSQL 的名稱上限 63 bytes，部件名加表名會超過；`items` 也要多一個部件欄，撤回過濾與 `describe` 都要多帶條件。
 
-Control plane 記下每個部件版本的完整位置（`artifact_part_versions` 記每個版本實際有哪些部件與位置，最小版本已實作。`artifact_parts` 記現行的部件宣告，是提案；表的欄位見 [`../data-model/data-model.md`](../data-model/data-model.md) 第 12 節）；取用介面只經這個紀錄找資料，不自己拼名稱。
+Control plane 記下每個部件版本的完整位置（`artifact_part_versions` 記每個內容版本有哪些部件，`artifact_build_parts` 記每個加工版本的部件位置，最小版本已實作。`artifact_parts` 記現行的部件宣告，是提案；表的欄位見 [`../data-model/data-model.md`](../data-model/data-model.md) 第 12 節）；取用介面只經這個紀錄找資料，不自己拼名稱。
 
 ### 4.4 舊版保留與清除
 
@@ -398,8 +400,8 @@ Control plane 記下每個部件版本的完整位置（`artifact_part_versions`
 
 - 跨三個儲存的寫入**不是原子操作**。只有最後一步（記版本、移動 `current`）在一個交易內。一份成品的部件越多，一次要建的位置越多。
 - 如果在寫入途中行程當掉（不是「快照變了」這種程式能處理的情況），已經建好的 collection、schema、MinIO 物件會留下來，而且**沒有任何紀錄指向它們**，之後也不會被清掉。設計沒有「寫入中」的登記與事後清理。
-- 現行程式也有同樣的問題：`artifact.publish` 先建 Milvus collection、再寫 PostgreSQL；後者失敗時 collection 留下。`publish_parts` 在例外時刪掉已建的位置，但行程當掉時仍會留下。另外版本號以「現有版本數 + 1」產生，兩次發佈同時進行會撞號。
-- 不會造成的後果：取用方不會讀到寫一半的版本，因為 `current` 還沒移動、版本紀錄還沒寫。
+- 現行程式也有同樣的問題：`artifact.publish` 先建 Milvus collection、再寫 PostgreSQL；後者失敗時 collection 留下。由部件組成的成品沒有這個問題：`artifact.build` 先登記位置再寫，寫完才記完成。行程當掉時，下一次 `build` 清掉沒有寫完的位置再重寫，`artifact.drop` 也會清掉它。版本號取自計數器，不重複使用，兩次發佈同時進行不會撞號。
+- 不會造成的後果：取用方不會讀到寫一半的版本，因為沒有完成的加工版本讀不到，也不能 release。
 
 建議的最小補法（待討論）：寫入前先在 control plane 登記「寫入中」的位置，失敗或作廢時依登記清除，另有一個定期清理孤兒位置的工作。
 
@@ -448,7 +450,7 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 每個操作都走同一條路、順序固定、都在取用介面的同一個函式內執行。原設計有十步，拿掉機密等級的兩步（等級取高、依等級的規則檢查點）後剩八步：
 
 1. **身分與 grant**：呼叫者（及被代表的人）是調取 project 的成員，且該 project 對這份成品有 grant。Grant 涵蓋全部部件，沒有「只給其中一個部件」（已確認）。否則依成品是否列在目錄上回「沒有 grant」或「不存在」（不洩漏未上目錄的成品是否存在）。每次即時查，撤銷 grant 立即生效。
-2. **解析版本**：跟隨 `current`、鎖定的版本、或翻頁時記下的版本；已清除回「已清除」。
+2. **解析版本**：跟隨 `released`、鎖定的版本、或翻頁時記下的版本；已清除回「已清除」。
 3. **驗證請求**：部件是否存在於這個版本、操作是否屬於該部件的型別、名稱與參數是否合規。放在第 1 步之後，錯誤訊息（例如「沒有這個欄」「沒有這個部件」）才不會讓沒有 grant 的人探出內容。
 4. **可見集合**：在儲存的查詢裡排除已撤回、被審核標為有問題的資料；呼叫者要求只看人工審核過的時再篩。
 5. **呼叫者的條件**：篩選條件、目錄、節點種類、查詢文字、要找的鍵。
@@ -463,7 +465,7 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 | 項目 | 上限 |
 |---|---|
 | 每頁筆數 | `select`、`list`、`match` 預設 20、上限 100；`search` 上限 50、不分頁 |
-| 翻頁 | 不透明的 cursor，記下第一頁解析到的版本；跟隨 `current` 的翻頁不會中途換版本。每頁都重走全部把關 |
+| 翻頁 | 不透明的 cursor，記下第一頁解析到的版本；跟隨 `released` 的翻頁不會中途換版本。每頁都重走全部把關 |
 | `traverse` | 深度 1–5，走到的節點加邊最多 200 個，超過回「已截斷」 |
 | `read` | 一次最多 10 萬字元；二進位檔只回中繼資料 |
 | 單一回應 | 1 MB，超過回「太大」 |
@@ -489,15 +491,15 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 | 部分 | 狀態 | 說明 |
 |---|---|---|
 | 檢索索引的發佈（Milvus，每版本一個 collection，關鍵字加選填的語意向量，出處隨版本保存） | **已實作** | `artifact.publish`，只接受 `<project>/chunks` |
-| 由部件組成的成品的發佈 | **已實作（最小版本）** | `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（不過時整次拒絕、不建任何位置）、每個部件一個位置、例外時刪掉已建的位置、記 `control.artifact_part_versions`。已實跑三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG、通用 OKF Compose 轉出的兩份 OKF 成品（2026-12-17），以及統一 Hybrid Search RAG Compose 轉出的兩份檢索成品（2026-12-18）。有設定 embedding 服務時，檢索索引部件另建語意向量，model 記在部件版本上（D127）。部件的 composer 是 `core.platform.report` 時，平台在發佈時寫入處理報告（D231） |
+| 由部件組成的成品的發佈 | **已實作（最小版本）** | `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（不過時整次拒絕）、檢查型別、存內容快照。`artifact.build`：每個部件一個位置、沿用沒有改變的部件、記 `control.artifact_build_parts`（D235）。已實跑三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG、通用 OKF Compose 轉出的兩份 OKF 成品（2026-12-17），以及統一 Hybrid Search RAG Compose 轉出的兩份檢索成品（2026-12-18）。有設定 embedding 服務時，`build` 為檢索索引部件另建語意向量，model 記在加工版本的部件上（D127、D235）。部件的 composer 是 `core.platform.report` 時，平台在發佈時寫入處理報告（D231） |
 | 四種型別的寫入與查法 | **已實作（型別層）** | `formats.py`：寫入、檢索、`select`、`list`、`read`、`match`、`traverse`、`describe`、撤回的 `hidden` 過濾、`erase` |
 | 取用經 MCP（D179） | **已實作，沒有把關** | `kmp_platform.mcp_server`（stdio，本機示範）：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。不檢查 grant、不寫取用紀錄、不做撤回與審核過濾 |
-| `current` 指標、跟隨與鎖定 | **已實作** | `artifact.resolve` |
+| `current` 與 `released` 指標、跟隨與鎖定、release 的紀錄 | **已實作** | `artifact.release`、`artifact.resolve`（D236）。`released` 指向完成的加工版本。取用方只讀得到 release 過的版本。撤回 release 沒有實作 |
 | `search`：成員與 grant 每次即時查、不洩漏未上目錄的成品 | **已實作** | `access.query` |
 | `trace` | **已實作（只限檢索索引）** | 只在檢索索引中找：lineage 存在與 collection 同名的 PostgreSQL schema（D194），D194 之前的 collection 讀 Milvus 的 `meta`；不排除已撤回的資料 |
 | 每次取用寫紀錄、寫不進去即失敗 | **已實作（舊位置、舊欄位）** | 寫 `control.audit`，沒有請求內容、版本、筆數、耗時 |
 | 成品是部件的組合：同型別可多個部件、grant 只到成品、部件間引用且發佈時檢查、不做樣板 | 已確認；部件與引用檢查有最小版本 | D178（2026-12-10）。grant 只到成品：MCP 沒有接上 grant |
-| publish 之後到 release 的平台流程：人工驗證、轉成 unified OKF、embedding 管理、ontology 管理、release | 已確認，未實作 | D215（2026-12-23）。目前 publish 一完成，MCP 就讀得到新版本。四個預設待確認（D216–D219）。見 [platform-flow.md](platform-flow.md) |
+| publish 之後到 release 的平台流程：人工驗證、轉成 unified OKF、embedding 管理、ontology 管理、release | 已確認。publish 與 release 分開、內容版本與加工版本兩層已實作，其餘未實作 | D215（2026-12-23）。2026-12-25 確認了校驗沿用、交接、兩層版本與 release 指標（D233–D236）。見 [platform-flow.md](platform-flow.md) |
 | 一份成品的全部部件同一快照、一起換版；版本記快照 | 已確認，未實作 | D165、D178 |
 | 同一 project 的多份成品同一快照、一起發佈 | **待確認** | 原 D165；D178 之後是否保留（Q5） |
 | 部件宣告與部件版本的兩張新表、逐部件的位置與命名、版本逐部件記 Compose 與設定 | 提案，待需求方確認；部件版本表與位置命名有最小版本 | D178 草案（Q13、Q15、Q17）；宣告表 `artifact_parts` 未實作；`<project>/chunks` 的過渡（Q18） |
@@ -560,10 +562,10 @@ CRUD 的單位是**整份成品**，不是單一部件：
 
 | | 新增 C | 讀取 R | 更新 U | 刪除 D |
 |---|---|---|---|---|
-| **檢索索引部件**（Milvus） | pipeline 提供者的加工流程經交付介面｜發佈整份成品（`artifact.publish`；Compose 回傳 `core/chunk@0`，同一個 Compose 餵兩個檢索索引部件時以 `part` 分開〔提案〕）｜為這個部件新建一個集合 `dp_<key>_<h>`，每段一筆：文字、關鍵字索引、選填的語意向量、必備欄位、`key`、`refs`〔提案〕。必備欄位的 `lineage` 存在同名的 PostgreSQL schema（D194）｜**已實作**：`<project>/chunks`（`artifact.publish`，有語意向量）；多部件成品：最小版本（`publish_parts`，只建 BM25）；全部部件同一快照一起換版：*已確認、未實作*；`<h>` 依部件算〔提案〕，最小版本已照做 | 取用方經取用介面｜檢索 `search`（可不指定部件，查全部檢索索引部件〔提案〕）、追溯 `trace`；看概要 `describe`、沿引用 `follow`〔提案〕｜只讀：在該部件版本的集合做關鍵字檢索，有語意向量時再合併向量檢索｜**已實作**：`<project>/chunks` 經 `access.query`（有 grant 檢查）；多部件成品：最小版本（MCP 的 `search`、`describe`、`follow`，沒有權限把關）；排除已撤回：型別層已實作（`formats.search` 收 `hidden`），MCP 沒有接上；上限 50、`part`、`follow` 的形狀〔提案〕 | pipeline 提供者經交付介面｜重新發佈整份成品｜為新版本的這個部件建一個新集合、移動目前版；舊集合不動｜**已實作**（每次發佈建新集合）；多部件成品逐部件重建：最小版本；與其他部件同一快照一起換版：*已確認、未實作* | 撤回：平台在查詢時用 Milvus 的過濾條件排除，不改集合｜清除舊版：連同其他部件刪掉該版本的集合〔提案〕｜抹除：依條件刪掉受影響的資料｜撤回、抹除：型別層已實作（`formats.search` 的 `hidden`、`erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
-| **表格部件**（PostgreSQL） | 同上｜發佈（Compose 回傳 `core/row@0`：表名、一列的欄與值、選填的 `key`〔提案〕）｜建這個部件的版本 schema `dp_<key>_<h>`：每張表 `t_<表名>`，欄型別由值推得；必備欄位、`key`、`refs` 放 `items` 表｜最小版本（`publish_parts` 經 `formats.write`）；名稱規則與跨筆檢查〔提案〕 | 取用方經取用介面｜篩選統計 `select`、看概要 `describe`、依鍵查 `follow`〔提案〕｜只讀：在部件版本 schema 的子查詢裡先排除已撤回，再套條件、分組、聚合｜最小版本（MCP 經 `formats.select`、`describe`，沒有權限把關）；經 `access.query` 的路徑未實作；查法細節〔提案〕（只開固定查法的原則已確認） | 同上｜重新發佈整份成品｜建新 schema、移動目前版；舊 schema 不動｜寫到新位置：最小版本（`publish_parts`）；同一快照一起換版未實作 | 撤回：查詢時以 `items` 的 `lineage_ids` 排除｜清除舊版：刪掉整個部件版本 schema〔提案〕｜抹除：刪 `items` 與資料表中受影響的列｜撤回、抹除：型別層已實作（讀取的 `hidden` 過濾、`formats.erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
-| **檔案目錄部件**（MinIO） | 同上｜發佈（Compose 回傳 `core/file@0`：路徑、媒體類型、文字或既有檔案）｜在 bucket `dp-<key>` 的部件版本前綴 `artifacts/<h>/` 寫各檔與一份 `index.json`（每項可帶 `refs`〔提案〕）｜最小版本（`publish_parts` 經 `formats.write`）；路徑規則與不重複檢查〔提案〕 | 取用方經取用介面｜列目錄 `list`、讀檔 `read`、看概要 `describe`、依路徑查 `follow`〔提案〕｜只讀：讀 `index.json`，在程式中排除已撤回，再列出一層或讀出一個檔｜最小版本（MCP 經 `formats.list_files`、`read_file`、`describe`，沒有權限把關）；經 `access.query` 的路徑未實作；查法細節〔提案〕（原則已確認） | 同上｜重新發佈整份成品｜寫到新前綴、移動目前版；舊前綴不動｜寫到新位置：最小版本（`publish_parts`）；同一快照一起換版未實作 | 撤回：讀 `index.json` 後在程式中排除｜清除舊版：刪掉前綴下全部物件〔提案〕｜抹除：刪物件並改寫 `index.json`｜撤回、抹除：型別層已實作（讀取的 `hidden` 過濾、`formats.erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
-| **關係圖部件**（PostgreSQL） | 同上｜發佈（Compose 回傳 `core/graph.node@0`、`core/graph.edge@0`）｜在部件版本 schema 寫點表 `nodes`、邊表 `edges` 與 `items`；邊用 pipeline 提供者自訂的 `key` 連到點｜最小版本（`publish_parts` 經 `formats.write`）；邊兩端的檢查〔提案〕 | 取用方經取用介面｜找點 `match`、沿關係走 `traverse`、看概要 `describe`、依節點 key 查 `follow`〔提案〕｜只讀：用遞迴查詢在點表、邊表上走，每一步只經過看得到的點與邊｜最小版本（MCP 經 `formats.match`、`traverse`、`describe`，沒有權限把關）；經 `access.query` 的路徑未實作；查法細節〔提案〕（原則已確認） | 同上｜重新發佈整份成品｜建新 schema、移動目前版；舊 schema 不動｜寫到新位置：最小版本（`publish_parts`）；同一快照一起換版未實作 | 撤回：遞迴的每一步排除｜清除舊版：刪掉整個部件版本 schema〔提案〕｜抹除：刪受影響的點與邊｜撤回、抹除：型別層已實作（讀取的 `hidden` 過濾、`formats.erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
+| **檢索索引部件**（Milvus） | pipeline 提供者的加工流程經交付介面｜發佈整份成品（`artifact.publish`；Compose 回傳 `core/chunk@0`，同一個 Compose 餵兩個檢索索引部件時以 `part` 分開〔提案〕）｜為這個部件新建一個集合 `dp_<key>_<h>`，每段一筆：文字、關鍵字索引、選填的語意向量、必備欄位、`key`、`refs`〔提案〕。必備欄位的 `lineage` 存在同名的 PostgreSQL schema（D194）｜**已實作**：`<project>/chunks`（`artifact.publish`，有語意向量）；多部件成品：最小版本（`publish_parts` 與 `build`，有語意向量）；全部部件同一快照一起換版：*已確認、未實作*；`<h>` 依部件算〔提案〕，最小版本已照做 | 取用方經取用介面｜檢索 `search`（可不指定部件，查全部檢索索引部件〔提案〕）、追溯 `trace`；看概要 `describe`、沿引用 `follow`〔提案〕｜只讀：在該部件版本的集合做關鍵字檢索，有語意向量時再合併向量檢索｜**已實作**：`<project>/chunks` 經 `access.query`（有 grant 檢查）；多部件成品：最小版本（MCP 的 `search`、`describe`、`follow`，沒有權限把關）；排除已撤回：型別層已實作（`formats.search` 收 `hidden`），MCP 沒有接上；上限 50、`part`、`follow` 的形狀〔提案〕 | pipeline 提供者經交付介面｜重新發佈整份成品｜為新版本的這個部件建一個新集合、移動目前版；舊集合不動｜**已實作**（每次發佈建新集合）；多部件成品逐部件重建：最小版本；與其他部件同一快照一起換版：*已確認、未實作* | 撤回：平台在查詢時用 Milvus 的過濾條件排除，不改集合｜清除舊版：連同其他部件刪掉該版本的集合〔提案〕｜抹除：依條件刪掉受影響的資料｜撤回、抹除：型別層已實作（`formats.search` 的 `hidden`、`erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
+| **表格部件**（PostgreSQL） | 同上｜發佈（Compose 回傳 `core/row@0`：表名、一列的欄與值、選填的 `key`〔提案〕）｜建這個部件的版本 schema `dp_<key>_<h>`：每張表 `t_<表名>`，欄型別由值推得；必備欄位、`key`、`refs` 放 `items` 表｜最小版本（`publish_parts`、`build` 經 `formats.write`）；名稱規則與跨筆檢查〔提案〕 | 取用方經取用介面｜篩選統計 `select`、看概要 `describe`、依鍵查 `follow`〔提案〕｜只讀：在部件版本 schema 的子查詢裡先排除已撤回，再套條件、分組、聚合｜最小版本（MCP 經 `formats.select`、`describe`，沒有權限把關）；經 `access.query` 的路徑未實作；查法細節〔提案〕（只開固定查法的原則已確認） | 同上｜重新發佈整份成品｜建新 schema、移動目前版；舊 schema 不動｜寫到新位置：最小版本（`build`）；同一快照一起換版未實作 | 撤回：查詢時以 `items` 的 `lineage_ids` 排除｜清除舊版：刪掉整個部件版本 schema〔提案〕｜抹除：刪 `items` 與資料表中受影響的列｜撤回、抹除：型別層已實作（讀取的 `hidden` 過濾、`formats.erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
+| **檔案目錄部件**（MinIO） | 同上｜發佈（Compose 回傳 `core/file@0`：路徑、媒體類型、文字或既有檔案）｜在 bucket `dp-<key>` 的部件版本前綴 `artifacts/<h>/` 寫各檔與一份 `index.json`（每項可帶 `refs`〔提案〕）｜最小版本（`publish_parts`、`build` 經 `formats.write`）；路徑規則與不重複檢查〔提案〕 | 取用方經取用介面｜列目錄 `list`、讀檔 `read`、看概要 `describe`、依路徑查 `follow`〔提案〕｜只讀：讀 `index.json`，在程式中排除已撤回，再列出一層或讀出一個檔｜最小版本（MCP 經 `formats.list_files`、`read_file`、`describe`，沒有權限把關）；經 `access.query` 的路徑未實作；查法細節〔提案〕（原則已確認） | 同上｜重新發佈整份成品｜寫到新前綴、移動目前版；舊前綴不動｜寫到新位置：最小版本（`build`）；同一快照一起換版未實作 | 撤回：讀 `index.json` 後在程式中排除｜清除舊版：刪掉前綴下全部物件〔提案〕｜抹除：刪物件並改寫 `index.json`｜撤回、抹除：型別層已實作（讀取的 `hidden` 過濾、`formats.erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
+| **關係圖部件**（PostgreSQL） | 同上｜發佈（Compose 回傳 `core/graph.node@0`、`core/graph.edge@0`）｜在部件版本 schema 寫點表 `nodes`、邊表 `edges` 與 `items`；邊用 pipeline 提供者自訂的 `key` 連到點｜最小版本（`publish_parts`、`build` 經 `formats.write`）；邊兩端的檢查〔提案〕 | 取用方經取用介面｜找點 `match`、沿關係走 `traverse`、看概要 `describe`、依節點 key 查 `follow`〔提案〕｜只讀：用遞迴查詢在點表、邊表上走，每一步只經過看得到的點與邊｜最小版本（MCP 經 `formats.match`、`traverse`、`describe`，沒有權限把關）；經 `access.query` 的路徑未實作；查法細節〔提案〕（原則已確認） | 同上｜重新發佈整份成品｜建新 schema、移動目前版；舊 schema 不動｜寫到新位置：最小版本（`build`）；同一快照一起換版未實作 | 撤回：遞迴的每一步排除｜清除舊版：刪掉整個部件版本 schema〔提案〕｜抹除：刪受影響的點與邊｜撤回、抹除：型別層已實作（讀取的 `hidden` 過濾、`formats.erase`）；發佈與取用的路徑沒有接上（MCP 不過濾）；清除舊版：〔提案〕 |
 
 每一格都成立、但尚未設計或未定的部分：
 

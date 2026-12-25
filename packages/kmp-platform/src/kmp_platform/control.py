@@ -7,6 +7,7 @@ from . import storage
 from .config import pg
 
 DDL = """
+select pg_advisory_xact_lock(hashtextextended('control.init', 0));  -- 整段是同一個交易：同時執行 init 的行程排隊，表與回填只做一次
 create schema if not exists control;
 create table if not exists control.users (name text primary key);
 create table if not exists control.data_projects (name text primary key, key text unique not null, catalog_listed boolean not null);
@@ -27,6 +28,38 @@ alter table control.artifact_versions alter column collection drop not null;  --
 create table if not exists control.artifact_part_versions (name text not null, version text not null, part text not null, type text not null,
   location text not null, composer text not null, label text, primary key (name, version, part));
 alter table control.artifact_part_versions add column if not exists embed_model text;  -- 只有 retrieval；發佈時沒有向量為 null
+create table if not exists control.artifact_releases (seq bigserial primary key, name text not null, version text not null, by text not null,
+  at timestamptz not null default now());  -- release 的紀錄，只新增 [D236]
+-- artifacts.current 是最新發佈的版本，released 是取用方讀的版本（null：還沒有 release），last_version 是版本號的計數器。
+-- 回填只在加欄位的那一次執行：之前發佈的版本都讀得到，所以都記成 release 過
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'control' and table_name = 'artifacts' and column_name = 'released') then
+    alter table control.artifacts add column released text, add column last_version int not null default 0;
+    insert into control.artifact_releases (name, version, by, at) select name, version, 'migration', at from control.artifact_versions order by at;
+    update control.artifacts a set released = current, last_version = (
+      select greatest(count(*), max(substring(v.version from '[.]([0-9]+)$')::int)) from control.artifact_versions v where v.name = a.name);
+  end if;
+end $$;
+-- 加工版本 [D235]：一個內容版本之下有編號 1、2… 的加工版本，completed_at 為 null 表示沒有完成。build_parts 是每一步的紀錄，
+-- step_key 相同且寫完的位置跨加工版本沿用。內容版本（artifact_versions）的 snapshot 是內容快照的物件名稱，artifact_part_versions 是它的部件宣告
+alter table control.artifact_versions add column if not exists snapshot text;
+alter table control.artifact_part_versions alter column location drop not null;  -- 位置改記在加工版本上，這一欄只有舊版本有值
+-- 回填只在建表的那一次執行：既有的版本都記成完成的第 1 個加工版本。同時執行 init 的行程由開頭的鎖排隊
+do $$ begin
+  if to_regclass('control.artifact_builds') is null then
+    create table control.artifact_builds (name text not null, version text not null, build int not null,
+      at timestamptz not null default now(), completed_at timestamptz, primary key (name, version, build));
+    create table control.artifact_build_parts (name text not null, version text not null, build int not null, part text not null, type text not null,
+      location text not null, embed_model text, step_key text, completed_at timestamptz, primary key (name, version, build, part));
+    alter table control.artifacts add column released_build int;
+    alter table control.artifact_releases add column build int;
+    insert into control.artifact_builds select name, version, 1, at, at from control.artifact_versions;
+    insert into control.artifact_build_parts select p.name, p.version, 1, p.part, p.type, p.location, p.embed_model, null, v.at
+      from control.artifact_part_versions p join control.artifact_versions v using (name, version);
+    update control.artifacts set released_build = 1 where released is not null;
+    update control.artifact_releases set build = 1;
+  end if;
+end $$;
 create table if not exists control.services (name text primary key, url text not null, project text not null, timeout int not null,
   manifest jsonb not null, defaults jsonb not null, build text not null, status text not null, up_since timestamptz,
   by text not null, at timestamptz not null default now());  -- 服務型 plugin 的註冊表（host-plugin-services design 8）

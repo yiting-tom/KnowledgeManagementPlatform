@@ -14,7 +14,8 @@
 | PostgreSQL schema | `dp_<key>` | 該 project 的 record、執行紀錄、gateway 的呼叫快取 | 每個資料管理 project 一個 | `storage.create_project` |
 | MinIO bucket | `dp-<key>` | 來源副本與 asset 的位元組 | 每個資料管理 project 一個 | `storage.create_project` |
 | Milvus collection | `dp_<key>_<雜湊前 10 碼>` | 一個 artifact version 的 chunk、索引、envelope。lineage 存在同名的 PostgreSQL schema（D194） | `<project>/chunks` 每個版本一個 | `artifact.publish` |
-| 四種型別的部件位置 | 檢索索引：Milvus collection `dp_<key>_<h>`，lineage 在同名的 PostgreSQL schema（D194）；表格、關係圖：PostgreSQL schema `dp_<key>_<h>`；檔案目錄：MinIO 前綴 `dp-<key>/artifacts/<h>/` | 一個部件版本的資料與必備欄位（第 10 節） | 每個部件版本一個；`<h>` 為 `sha1(<成品名>@<版本>/<部件名>)` 前 10 碼 | `artifact.publish_parts`、`formats.write` |
+| 四種型別的部件位置 | 檢索索引：Milvus collection `dp_<key>_<h>`，lineage 在同名的 PostgreSQL schema（D194）；表格、關係圖：PostgreSQL schema `dp_<key>_<h>`；檔案目錄：MinIO 前綴 `dp-<key>/artifacts/<h>/` | 一個部件的資料與必備欄位（第 10 節） | 每個不同的步驟一個；`<h>` 為步驟的鍵 `step_key` 的前 10 碼。內容與 model 沒變的部件，跨加工版本共用同一個位置（D235）。2026-12-25 之前的位置用 `sha1(<成品名>@<版本>/<部件名>)` | `artifact.build`、`formats.write` |
+| 內容快照 | MinIO 物件 `dp-<key>/snapshots/<sha1(<成品名>@<內容版本>)>.jsonl` | 一個內容版本的全部項目，一行一筆，另加部件名 `part`（D235） | 由部件組成的成品，每個內容版本一份 | `artifact.publish_parts` |
 
 `<key>` 是資料管理 project 名稱的 `sha1` 前 12 碼，只含十六進位字元，所以可以直接組進 schema、bucket、collection 的名稱（`control.create_data_project`）。這對應 A1 1.4 第 1 點「不同 project 的 record 不得共存於同一個儲存位置」與 D73、D106。
 
@@ -287,9 +288,12 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `audit` | `seq`、`at`、`principal`、`access_project`、`on_behalf_of`、`operation`（`query`、`trace`）、`status`、`items`（item id 陣列） | Access layer 每次呼叫一筆（`control.audit` 函式定義在 `control.py`，呼叫者只有 `access.query`、`access.trace`）。D174 已確認 access layer 改寫取用紀錄 `access_log.records`、不再寫這裡（未實作，見第 12 節） |
 | `gateway_log` | `seq`、`at`、`project`、`model`、`cached` | 每次 gateway 呼叫一筆（含命中快取的）。`project` 可以是資料管理 project 或調取 project。不記送出的內容 |
 | `profiles` | `project`、`version`、`overrides`、`base`、`changed`、`by`、`at`；主鍵 `(project, version)` | 資料管理 project 的設定，每次修改一個新版本（D122–D124）。`overrides` 只記改過的項目；`base` 記每個被覆蓋項目當時預設值的雜湊，用來找出「平台之後改了預設」的項目；`changed` 是這次改了哪些路徑 |
-| `artifacts` | `name`、`project`、`current` | Artifact 與它目前的版本。`<資料管理 project>/chunks` 與由部件組成的成品（`<project>/<名稱>`）都在這裡 |
-| `artifact_versions` | `name`、`version`、`collection`、`at`、`embed_model` | 每次發佈一筆。`version` 為 `<發佈日期>.<該 artifact 的第幾個版本>`；`embed_model` 為建向量索引所用的 model，沒有時只用 BM25。由部件組成的成品 `collection` 為空，位置記在 `artifact_part_versions` |
-| `artifact_part_versions` | `name`、`version`、`part`、`type`、`location`、`composer`、`label`、`embed_model`；主鍵 `(name, version, part)` | 每個版本的每個部件一筆：型別、位置、產生它的 Compose plugin 名稱、標籤（`artifact.publish_parts`）。`embed_model` 只用在檢索索引部件，是建語意向量所用的 model，沒有向量時為 null。不記 composer 的版本與設定。宣告表 `artifact_parts` 沒有實作（第 12 節） |
+| `artifacts` | `name`、`project`、`current`、`released`、`last_version`、`released_build` | Artifact 與它的指標。`current` 是最新發佈的內容版本，第一次發佈成功前為 null。`released` 與 `released_build` 是取用方讀的加工版本，還沒有 release 時為 null（D236）。`last_version` 是版本號的計數器。`<資料管理 project>/chunks` 與由部件組成的成品（`<project>/<名稱>`）都在這裡 |
+| `artifact_versions` | `name`、`version`、`collection`、`at`、`embed_model`、`snapshot` | 內容版本，每次發佈一筆。`version` 為 `<發佈日期>.<last_version>`，號碼不重複使用，發佈失敗時跳過；`embed_model` 為建向量索引所用的 model，沒有時只用 BM25。`collection` 與 `embed_model` 只用在 `<project>/chunks`。`snapshot` 是內容快照的物件名稱，`<project>/chunks` 與 2026-12-25 之前的版本為 null，不能再加工 |
+| `artifact_part_versions` | `name`、`version`、`part`、`type`、`location`、`composer`、`label`、`embed_model`；主鍵 `(name, version, part)` | 每個內容版本的每個部件一筆宣告：型別、產生它的 Compose plugin 名稱、標籤（`artifact.publish_parts`）。`location` 與 `embed_model` 只有 2026-12-25 之前的版本有值，現在記在 `artifact_build_parts`。不記 composer 的版本與設定。宣告表 `artifact_parts` 沒有實作（第 12 節） |
+| `artifact_builds` | `name`、`version`、`build`、`at`、`completed_at`；主鍵 `(name, version, build)` | 加工版本，每次 `artifact.build` 做出新的一筆（D235）。`build` 在每個內容版本內從 1 起算，不重複使用。`completed_at` 為 null 表示沒有完成，讀不到也不能 release。2026-12-25 之前的版本在加上這張表時回填成完成的 1 |
+| `artifact_build_parts` | `name`、`version`、`build`、`part`、`type`、`location`、`embed_model`、`step_key`、`completed_at`；主鍵 `(name, version, build, part)` | 加工版本的每個部件一筆（`artifact.build`）。`step_key` 是成品名稱、部件、型別、內容、程式版本與 embedding model 的雜湊，回填的列為 null。`completed_at` 在寫完位置之後才記，之後鍵相同的步驟沿用這個位置。`embed_model` 只用在檢索索引部件，沒有向量時為 null |
+| `artifact_releases` | `seq`（主鍵）、`name`、`version`、`by`、`at`、`build` | 每次 release 一筆，記內容版本與加工版本的編號，只新增（`artifact.release`，D236）。取用方只讀得到這張表裡有的加工版本。之前已發佈的版本在加上這張表時回填，`by` 是 `migration` |
 | `services` | `name`（主鍵）、`url`、`project`、`timeout`、`manifest`、`defaults`、`build`、`status`、`up_since`、`by`、`at` | 服務型 plugin 的註冊表（`services.register_service`；`host-plugin-services` design 8） |
 
 ## 10. 發佈後的資料
@@ -315,9 +319,9 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 
 旁表與 Milvus 的寫入在同一個交易內。任一邊失敗時，兩邊都不留下。
 
-Collection 建好後，在同一個交易內寫入 `artifact_versions` 並移動 `artifacts.current`。查詢以 `name` 跟隨 `current`，或以 `name@version` 鎖定（`artifact.resolve`）。
+Collection 建好後，在同一個交易內寫入 `artifact_versions`、`artifact_builds`（完成的加工版本 1）並移動 `artifacts.current`。發佈不移動 `released`。`artifact.release` 移動 `released`，並在 `artifact_releases` 記一筆。查詢以 `name` 跟隨 `released`，或以 `name@<內容版本>-b<N>` 鎖定一個 release 過的加工版本（`artifact.resolve`）。只給內容版本時，讀到它最近一次 release 的加工版本。
 
-由部件組成的成品走 `artifact.publish_parts`（最小版本）：依部件清單選紀錄、檢查部件間引用、每個部件一個位置，由 `formats.write` 依型別寫入（Milvus 只建 BM25，沒有 `dense`）。全部位置寫完後，在同一個交易內寫 `artifact_versions`、`artifact_part_versions` 並移動 `current`。寫入中途出錯時刪掉已建的位置。每筆的必備欄位（`rid`、`review`、`state`、`locators`、`lineage`、`lineage_ids`、`retained`）由 `artifact.item` 填，`key` 與 `refs` 照 Compose 給的值保存。部件與位置以 `artifact.parts` 解析，MCP server 經它查詢。
+由部件組成的成品走 `artifact.publish_parts`（最小版本）：依部件清單選紀錄、檢查部件間引用與型別、把全部項目寫成一份內容快照，再於同一個交易內寫 `artifact_versions`、`artifact_part_versions` 並移動 `current`。`artifact.build` 讀內容快照，每個部件一個位置，由 `formats.write` 依型別寫入。有設定 embedding 服務時，檢索索引部件加上 `dense`。全部部件寫完後才記 `artifact_builds.completed_at`。每筆的必備欄位（`rid`、`review`、`state`、`locators`、`lineage`、`lineage_ids`、`retained`）由 `artifact.item` 填，`key` 與 `refs` 照 Compose 給的值保存。部件與位置以 `artifact.parts` 解析，MCP server 經它查詢。
 
 ## 11. 關係圖
 
@@ -716,7 +720,7 @@ python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mer
 - **`openspec/changes/review-before-publish`**（D146）——**提案**：新增審核紀錄表、`control.members.role`、`control.grants.purpose` 與 artifact version 的狀態（該變更的 `design.md`）。A1 第 4 節的審核紀錄與 reviewed view 目前也還沒有實作。這個提案與已確認的 D174、D109 衝突（見該變更 proposal 開頭的註記與 `design-notes.html` 第 12 節），未畫進圖。
 - **`openspec/changes/cluster-semantic-groups`**、**`synthesize-default-pipeline`**——**已確認；已實作**（D197–D203）：Cluster 產出 `core/relation@1`（`kind: related`，帶 `members`、`label`、`note`、`origin`），Synthesize 產出 `core/knowledge.insight@0`。chunk 不加 `topic`（D202）。是 payload 的類型，不是新的儲存，未畫進圖。
 
-- **D215 的平台流程**（2026-12-23）——**已確認、未實作**：publish 之後轉成 unified OKF、embedding 管理、ontology 管理、release。版本的狀態、核准紀錄、embedding 與 annotation 的執行紀錄可能改變 control plane 的表。欄位還沒設計。見 [`platform-flow.md`](../artifact/platform-flow.md) 第 3、5 節。
+- **D215 的平台流程**（2026-12-23）——**已確認**。publish 與 release 分開**已實作**（`artifacts.released`、`artifact_releases`）。內容版本與加工版本兩層**已實作**（`artifact_builds`、`artifact_build_parts`，D235）。**未實作**：publish 之後轉成 unified OKF、ontology 管理。版本的狀態、核准紀錄與 annotation 的執行紀錄可能改變 control plane 的表。欄位還沒設計。見 [`platform-flow.md`](../artifact/platform-flow.md) 第 3、5 節。
 
 `openspec/changes/run-on-dagster` 在平台這一側只加兩個讀取用的入口（`control.data_projects()`、`pipeline.pending_runs()`），沒有新的儲存；Dagster 自己的資料庫不在本文範圍（以 Dagster 排程已確認，D112–D115；每個 plugin 一個 asset 為提案，D159）。
 
@@ -733,7 +737,7 @@ python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mer
 7. **`ctx.blob.read` 的參數。** A1 5.2 寫 `ctx.blob.read(record_id)` 讀「來源副本或 asset」；程式中 asset 以 payload 裡的 asset 名稱（`assets/<sha256>`）讀取，不是 record id，而且任何 asset 都可讀，不限本次輸入。
 8. **`ctx.log`、`ctx.metric`。** A1 5.2 列為「記錄與指標」；程式中是不做任何事的函式。
 9. **Gateway 的內容紀錄。** A1 5.2 寫 gateway 記錄送出的內容並依呼叫方的 project 分開存放（D69、D107）；`control.gateway_log` 只有 `project`、`model`、`cached`。`gateway.py` 開頭註明這屬於 M2。
-10. **Artifact version 的欄位。** A1 第 6 節的 artifact version 有 `snapshot`、`composer`、`cfg`；`control.artifact_versions` 只存 `name`、`version`、`collection`、`at`、`embed_model`。D178 之後 `composer`、`cfg` 改為逐部件記在部件版本表（草案），`artifact_versions` 只缺 `snapshot`。
+10. **Artifact version 的欄位。** A1 第 6 節的 artifact version 有 `snapshot`、`composer`、`cfg`；`control.artifact_versions` 存 `name`、`version`、`collection`、`at`、`embed_model`、`snapshot`。這裡的 `snapshot` 是內容快照的物件名稱（D235），不是 A1 說的「reviewed view 的一致切面 id」。D178 之後 `composer`、`cfg` 改為逐部件記在部件版本表（草案）。
 11. **`README.md` 的 warning 清單**（「跨格式共用的輸出」一節）沒有列出 `extract_pptx` 也會發出的 `unsupported_graphic` 與 `group_rotated`。（2026-12-09 已照程式修正）
 12. **Extract 的 plugin 數。** `README.md` 的目錄結構寫 `extract_*（九個）`，`docs/architecture/README.md` 4.3 寫「十個 plugin」；`plugins/` 下實際有 11 個 `extract_*`，`README.md`「Extract 的部件」也寫十一個。（2026-12-09 已照程式修正）
 13. **`gateway.py` 的重試註解。** 第 35 行寫「各再試一次」；`RETRY_WAITS` 有兩個值，暫時性失敗最多重試兩次（共三次嘗試），與 `README.md` 的「重試兩次」一致。（2026-12-09 已照程式修正）

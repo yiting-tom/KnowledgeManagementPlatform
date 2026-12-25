@@ -18,7 +18,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from samples.graphrag import rag  # noqa: E402
-from samples.graphrag.e2e import PLUGINS, PROJECT, RAG_CONVERSIONS, _mcp, rag_any  # noqa: E402
+from samples.graphrag.e2e import PLUGINS, PROJECT, RAG_CONVERSIONS, _mcp, put, rag_any  # noqa: E402
 
 # 每份成品查兩句：（查詢, 目標段落鍵）。目標是 None 時只看命中，不算名次
 PROBES = {"graphrag": [("LT-24107", "entities/lot:LT-24107"), (rag.QUESTION, None)],
@@ -94,12 +94,12 @@ def main() -> None:
     records = storage.records(control.data_project(PROJECT)["key"], "compose")
     _, plugin = pipeline.load_package(REPO / "plugins" / "compose_rag_any")
     for (name, parts), conv in zip(rag_any(PROJECT).items(), RAG_CONVERSIONS):
-        version = registry.publish_parts(PROJECT, name, parts)
+        version = put(PROJECT, name, parts)  # 下面經 MCP 讀
         res = plugin.convert(records, conv)
         by = {}
         for c in res["chunks"]:
             by[f"{c['src']['part']}（{c['src']['type']}）"] = by.get(f"{c['src']['part']}（{c['src']['type']}）", 0) + 1
-        print(f"\n==== 已發佈 {name}@{version}：{len(res['chunks'])} 段 {by}，略過 {len(res['skipped'])} 筆"
+        print(f"\n==== 已發佈並 release {name}@{version}：{len(res['chunks'])} 段 {by}，略過 {len(res['skipped'])} 筆"
               + (f"（{sorted(set(res['skipped'].values()))}）" if res["skipped"] else ""))
         print(f"  部件：{'、'.join(p['name'] for p in parts)}，embed_model={registry.parts(name)['parts']['chunks']['embed_model']}")
         for t in ("graph", "rdb"):

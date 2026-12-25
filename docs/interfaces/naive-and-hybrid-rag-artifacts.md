@@ -4,7 +4,7 @@
 |---|---|
 | 狀態 | 可執行的示範（2026-12-11）。內建 plugin 的路徑與服務加 Dagster 的路徑都用 bge-m3 向量跑過（見第 6 節） |
 | 讀者 | 想看兩種 RAG 成品長什麼樣、怎麼查的人 |
-| 程式 | [`samples/graphrag/e2e.py`](../../samples/graphrag/e2e.py)（部件清單 `NAIVE_PARTS`、`HYBRID_PARTS`）、[`samples/graphrag/rag.py`](../../samples/graphrag/rag.py)（三種查法的比較）、`packages/kmp-platform/src/kmp_platform/artifact.py`（發佈時建向量）、`mcp_server.py`（`search` 的 `mode`） |
+| 程式 | [`samples/graphrag/e2e.py`](../../samples/graphrag/e2e.py)（部件清單 `NAIVE_PARTS`、`HYBRID_PARTS`）、[`samples/graphrag/rag.py`](../../samples/graphrag/rag.py)（三種查法的比較）、`packages/kmp-platform/src/kmp_platform/artifact.py`（做加工版本時建向量）、`mcp_server.py`（`search` 的 `mode`） |
 | 測試 | `tests/test_rag.py`（三種 mode 與錯誤訊息，假向量）、`tests/test_graphrag.py` 的 `test_samples_to_mcp`（兩份成品的端到端，假向量） |
 | 決策 | 設計紀錄 D180 |
 
@@ -12,7 +12,7 @@
 sample-01.pptx ┐  extract_pptx → extract_blocks → densify_basic（頁單元）─┬─ core.compose.chunks   → 每頁一段 ─┬─ naive-rag：chunks
 sample-02.pptx ┘          （都不呼叫 model）                             │                                     └─ hybrid-rag：chunks
                                                                         └─ core.compose.graphrag → 每份文件一個檔 ── hybrid-rag：sources
-發佈時：平台呼叫 Embedding 服務，為每段建 dense 向量，存進同一個 Milvus collection
+做加工版本時：平台呼叫 Embedding 服務，為每段建 dense 向量，存進同一個 Milvus collection
 ```
 
 兩份成品不需要新的 Compose。它們只是新的部件清單，取既有 Compose 的輸出。
@@ -35,7 +35,7 @@ sample-02.pptx ┘          （都不呼叫 model）                            
 ```text
 uv run python samples/graphrag/e2e.py build         # 建 graphrag-demo 與全部成品（已建就略過）
 KMP_EMBED_URL=http://<OCR_HOST>:8766 \
-uv run python samples/graphrag/rag.py                # 補發佈 naive-rag、hybrid-rag（已發佈就不動），再比較三種查法
+uv run python samples/graphrag/rag.py                # 補發佈並 release naive-rag、hybrid-rag（已 release 就不動），再比較三種查法
 ```
 
 提供者的服務加 Dagster：
@@ -46,7 +46,7 @@ uv run python samples/graphrag/rag.py service --fake # 跑 e2e_service（清掉�
 
 `rag.py` 不加 `--fake` 時，平台呼叫 `KMP_EMBED_URL` 的 Embedding 服務建向量。`--fake` 改用假向量 `fake-bigram-64`，不連 Embedding 服務。測試也用假向量。`<OCR_HOST>` 的說明見 [`runbook-ocr.md`](../operations/runbook-ocr.md) 的「佔位符」一節。
 
-`e2e.py build` 與 `e2e_service.py` 也會發佈這兩份成品。沒有設定 `KMP_EMBED_URL` 時，它們沒有向量，只能用關鍵字查。
+`e2e.py build` 與 `e2e_service.py` 也會發佈並 release 這兩份成品。沒有設定 `KMP_EMBED_URL` 時，它們沒有向量，只能用關鍵字查。
 
 ## 2. 部件
 
@@ -62,7 +62,7 @@ uv run python samples/graphrag/rag.py service --fake # 跑 e2e_service（清掉�
 - Hybrid Search RAG 加上關鍵字與向量的合併排名。合併在查詢時做，所以 `chunks` 仍是一個部件。
 - `sources` 讓代理讀命中段落所在的整份文件。代理從段落的 `locators` 取來源 id，再讀 `<來源 id>.md`。
 
-兩份成品的 `chunks` 是同一批紀錄。發佈時各寫一個 collection。第二次的向量來自 project 的快取，不再呼叫 Embedding 服務。
+兩份成品的 `chunks` 是同一批紀錄。做加工版本時各寫一個 collection。第二次的向量來自 project 的快取，不再呼叫 Embedding 服務。
 
 ## 3. Compose 寫法
 
@@ -77,18 +77,18 @@ HYBRID_PARTS = NAIVE_PARTS + [{"name": "sources", "type": "files", "composer": "
 
 服務加 Dagster 的路徑用同一份清單。`e2e_service.py` 把 `core.compose.graphrag` 換成服務 `graphrag.compose.graphrag`。`core.compose.chunks` 仍是內建 plugin。
 
-向量不是 Compose 產生的。發佈時平台做這幾步（`artifact.publish_parts`）：
+向量不是 Compose 產生的。平台做加工版本時做這幾步（`artifact.build`，D235）：
 
-1. 取該部件的紀錄，變成 item。
+1. 從發佈時存的內容快照讀該部件的 item。
 2. 部件是 retrieval、且有設定 `KMP_EMBED_URL` 時，呼叫 Embedding 服務，每段得到一個向量。
 3. `formats.write` 建 collection：BM25 的稀疏向量加上 dense 向量。
-4. 把 model 名稱記在 `control.artifact_part_versions.embed_model`。查詢時用同一個 model 轉換問句。
+4. 把 model 名稱記在 `control.artifact_build_parts.embed_model`。查詢時用同一個 model 轉換問句。
 
 GraphRAG、OKF、AAS 的 retrieval 部件也照這個規則。有設定 `KMP_EMBED_URL` 時，它們也會有向量。
 
 ## 4. 資料庫裡實際的樣子
 
-以下取自 `graphrag-demo` 的實際發佈（版本 `2026-12-11.1`，bge-m3 向量）。
+以下取自 `graphrag-demo` 的實際發佈（版本 `2026-12-11.1`，bge-m3 向量）。D235 之後，`location` 與 `embed_model` 記在 `control.artifact_build_parts`，這個版本是 `2026-12-11.1-b1`。
 
 **PostgreSQL `control.artifact_part_versions`**：
 
@@ -136,12 +136,12 @@ v_2a21a8d9ff4a.md     10173 bytes   sample-02（EX-07 CH-B Pressure OOC — RCA 
 | mode | 做什麼 | 用在 |
 |---|---|---|
 | `keyword`（預設） | BM25 關鍵字 | 全部 retrieval 部件。不給 `mode` 時照舊 |
-| `vector` | 只用 dense 向量，分數是內積（cosine） | 發佈時有建向量的部件 |
-| `hybrid` | BM25 與向量各取 `top_k × 4` 筆，以 RRF 合併 | 發佈時有建向量的部件 |
+| `vector` | 只用 dense 向量，分數是內積（cosine） | 有建向量的部件 |
+| `hybrid` | BM25 與向量各取 `top_k × 4` 筆，以 RRF 合併 | 有建向量的部件 |
 
 - 問句的向量由 MCP server 呼叫 Embedding 服務取得。它用部件上記的 `embed_model`。服務回報的 model 不同時，回傳錯誤。
 - RRF（Reciprocal Rank Fusion）只看兩邊的名次，不看分數。合併用 Milvus 的 `RRFRanker`，與 `access.query` 的混合檢索相同（D127）。
-- 部件沒有向量時，`vector` 與 `hybrid` 回傳 `bad_request: 部件 passages 發佈時沒有建向量，只能用 mode=keyword`。
+- 部件沒有向量時，`vector` 與 `hybrid` 回傳 `bad_request: 部件 passages 沒有建向量，只能用 mode=keyword`。
 - Embedding 服務連不上時，回傳 `unavailable: 無法把問句轉成向量…`。
 - `describe` 對有向量的部件多回傳 `embed_model`。代理可以先看它，再決定 `mode`。
 - 三種 mode 的分數尺度不同，不能互相比較。

@@ -16,7 +16,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 
 | 檔案 | 內容 |
 |---|---|
-| `run.py` | `build`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
+| `run.py` | `build`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
 
@@ -28,6 +28,8 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 docker compose -f deploy/compose.yaml up -d
 set -a; . ~/.config/kmp/gateway.env; set +a        # KMP_GATEWAY_URL、KMP_GATEWAY_KEY
 uv run python samples/pipeline/run.py build samples/sample-01.pptx samples/sample-02.pptx
+uv run python samples/pipeline/run.py release pipeline-demo/okf-knowledge   # 選擇取用方讀的版本，預設是最新發佈的
+uv run python samples/pipeline/run.py release pipeline-demo/rag-knowledge
 uv run python samples/pipeline/run.py query
 uv run python samples/pipeline/run.py build samples/sample-03.pptx   # 加一份文件：舊的群沿用，只問新的單元
 uv run python samples/pipeline/run.py clean
@@ -47,6 +49,8 @@ uv run python samples/pipeline/run.py clean
   | pptx | `core.extract.render` 拒收 `converter_missing`，`core.extract.pptx` 照常讀 |
 
   在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 1.2 節。
+- `build` 發佈每份成品（內容版本），再從它做出加工版本。向量在加工時算。加工失敗時，例如 embedding 服務不在線，內容版本還在。排除原因後執行 `run.py rebuild`，它只重做加工，不重新發佈。換 embedding model 後也執行它（D235）。
+- `build` 不做 release。`build` 結束時印出每份成品的 release 命令，版本是 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到那個版本。再跑一次 `build` 時，取用方仍讀已 release 的版本。要退回舊版時，release 舊的版本（D236）。
 - `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁，加上資料清單的 rdb 部件 `sheets`、表卡 `sheet_cards` 與處理報告 `report`）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
 
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
@@ -170,7 +174,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 
 ### (c) 只取用成品
 
-成品發佈後，取用方經 MCP 讀，不必碰 pipeline。`run.py query` 示範一輪：
+成品 release 後，取用方經 MCP 讀，不必碰 pipeline。`run.py query` 示範一輪：
 
 | 工具 | 用途 |
 |---|---|

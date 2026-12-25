@@ -72,7 +72,7 @@ PARTS = [
 ]
 ```
 
-平台目前沒有宣告表。部件清單在發佈時直接傳給 `artifact.publish_parts(project, 成品名, PARTS)`。架成服務時，`composer` 是服務的名稱（例如 `graphrag.compose.graphrag`）。
+平台目前沒有宣告表。部件清單在發佈時直接傳給 `artifact.publish_parts(project, 成品名, PARTS)`。發佈存內容版本，`artifact.build(成品名)` 再從它寫出各部件的位置（D235）。架成服務時，`composer` 是服務的名稱（例如 `graphrag.compose.graphrag`）。
 
 設計時要決定的事：
 
@@ -273,18 +273,20 @@ passages（retrieval）：dp_3591cf44de95_855c6f36fd
 sources（files）：dp-3591cf44de95/artifacts/aa823b415e
 ```
 
-名稱是 `dp_<project key>_<sha1("成品名@版本/部件名") 前 10 碼>`。檔案目錄是 `dp-<project key>/artifacts/<同樣的雜湊>`。`control.artifact_part_versions` 記「成品 → 版本 → 部件 → 位置」。
+名稱是 `dp_<project key>_<步驟的鍵前 10 碼>`。步驟的鍵是成品名、部件、內容、程式版本與 embedding model 的雜湊。檔案目錄是 `dp-<project key>/artifacts/<同樣的雜湊>`。`control.artifact_build_parts` 記「成品 → 加工版本 → 部件 → 位置」。
 
 | 型別 | 儲存 | 位置裡有什麼 |
 |---|---|---|
 | 關係圖 | PostgreSQL schema | `items`（每筆的必備欄位、`key`、`refs`）、`nodes`、`edges` |
 | 表格 | PostgreSQL schema | `items`、每張表一個 `t_<表名>`（原表頭存成欄的註解） |
-| 檢索索引 | Milvus collection | 每段的文字、關鍵字索引、必備欄位。最小版本只建 BM25，不建向量索引 |
+| 檢索索引 | Milvus collection | 每段的文字、關鍵字索引、必備欄位。有設定 embedding 服務時加上向量索引 |
 | 檔案目錄 | MinIO 的前綴 | 每個檔一個物件，加 `index.json`（每檔的必備欄位、`key`＝`path`、`refs`） |
 
 `lineage_ids` 含該筆的 `rid`、沿 `support` 走到的上游紀錄與來源文件版本。撤回任一份來源時，凡 `lineage_ids` 含它的資料在查詢時都要被濾掉。查詢端已能接受已撤回的 id，但撤回過濾還沒有接上。資料關係見 [`data-model.md`](../data-model/data-model.md) 與 ER 圖 [`er-4-artifact-formats.png`](../data-model/er/er-4-artifact-formats.png)。
 
 ## 8. 取用方怎麼用
+
+發佈並做出加工版本之後，取用方還讀不到。資料提供者呼叫 `artifact.release(成品名, 版本, by=...)` 選擇一個加工版本，取用方才讀得到（D236）。
 
 取用方的 agent 用 MCP 查：先 `discover` 列出成品與部件，`describe` 看形狀，再用該型別的查法，`follow` 沿 `refs` 走到另一個部件。一次典型的 GraphRAG 查詢是 `search`（找摘要）→ `follow`（到點）→ `traverse`（沿邊往外）→ `follow` 或 `select`（到表格列）。每步是一次獨立的請求。依設計，每步各走完整的關卡（身分、grant、版本、撤回過濾），各留一筆取用紀錄。現在的 MCP server 沒有這些關卡。工具清單與實際的請求、回傳見 [`graphrag-end-to-end.md`](graphrag-end-to-end.md) 第 2、4 節。
 

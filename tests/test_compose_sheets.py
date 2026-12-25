@@ -213,7 +213,7 @@ def test_build_publishes_sheets_and_select_finds_the_rows(stores, tmp_path, monk
         from kmp_platform import control, storage
         facts = [r for r in storage.records(control.data_project(project)["key"], "densify") if r["type"] == "core/unit.fact@0"]
         assert len(facts) == 2 and all(f["payload"]["text"].startswith("資料清單：") for f in facts)  # 每張清單一筆表說明，沒有逐列的事實
-        art = f"{project}/okf-knowledge"
+        runner.release(art := f"{project}/okf-knowledge")
         (shape,) = mcp_server.describe(art, part="sheets")["items"][0]["content"]["parts"]
         lot = next(t for t in shape["tables"] if t["rows"] == 3000)
         bad = next(t for t in shape["tables"] if t is not lot)
@@ -281,7 +281,7 @@ def test_build_takes_xlsx_and_xlsm_and_select_points_back_to_the_cells(stores, t
     try:
         res = runner.build([tmp_path / "量測.xlsx", tmp_path / "巨集.xlsm"], project=project)
         assert not res["failed"] and [r["status"] for r in res["report"]] == ["complete", "complete"]
-        art = f"{project}/okf-knowledge"
+        runner.release(art := f"{project}/okf-knowledge")
         (shape,) = mcp_server.describe(art, part="sheets")["items"][0]["content"]["parts"]
         assert len(shape["tables"]) == 8 and len({t["table"] for t in shape["tables"]}) == 8  # 2 份 × 4 張清單
         sources = {r["payload"]["filename"]: r["id"] for r in storage.records(control.data_project(project)["key"], "acquire")}

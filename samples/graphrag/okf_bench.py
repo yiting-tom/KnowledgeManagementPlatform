@@ -161,8 +161,9 @@ def main() -> None:
                 T[f"發佈：formats.write {kind}"] += time.perf_counter() - s
         formats.write = write
         s = time.perf_counter()
-        version = registry.publish_parts(project, name, okf_any_parts("gen"))
+        version = registry.build(name, registry.publish_parts(project, name, okf_any_parts("gen")))  # 發佈的時間含做加工版本
         t_pub = time.perf_counter() - s
+        registry.release(name, version, by=project)  # 下面經 MCP 讀
         formats.write = orig_write
         rss_pub = maxrss_mb()
         published = schema_size(f"dp_{key}")
@@ -201,7 +202,7 @@ def main() -> None:
             print(f"MCP {tool}：{len(ts)} 次，中位數 {statistics.median(ts) * 1e3:.0f} ms，最短 {min(ts) * 1e3:.0f} ms，最長 {max(ts) * 1e3:.0f} ms")
     finally:
         cleanup(project, name)
-        print(f"清除：{control.data_project(project) is None and registry.parts(name) is None}，"
+        print(f"清除：{control.data_project(project) is None and registry.parts(name, published=True) is None}，"
               f"資料庫比開始時多 {(db_size() - db0) / 1e6:.1f} MB")
 
 

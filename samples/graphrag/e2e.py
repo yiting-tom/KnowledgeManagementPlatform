@@ -83,9 +83,15 @@ def okf_any(project: str) -> dict[str, list[dict]]:
     return {f"{project}/okf-{c['label']}": okf_any_parts(c["label"]) for c in CONVERSIONS}
 
 
+def put(project: str, name: str, parts: list[dict]) -> str:
+    """示範一次做完：發佈內容版本 → 做加工版本 → release。回傳完整的版本。"""
+    from kmp_platform import artifact as registry
+    return registry.release(name, registry.build(name, registry.publish_parts(project, name, parts)), by=project)
+
+
 def build(project: str = PROJECT, artifact: str = ARTIFACT, samples=SAMPLES) -> str:
-    """建 project、上傳、跑完 pipeline、發佈全部成品；回傳 GraphRAG 成品的版本。"""
-    from kmp_platform import artifact as registry, control, pipeline, storage
+    """建 project、上傳、跑完 pipeline、發佈並 release 全部成品；回傳 GraphRAG 成品的版本。"""
+    from kmp_platform import control, pipeline, storage
     control.init()
     for name in PLUGINS:
         pipeline.install_plugin(REPO / "plugins" / name)
@@ -96,9 +102,9 @@ def build(project: str = PROJECT, artifact: str = ARTIFACT, samples=SAMPLES) -> 
     while todo := pipeline.pending(project):
         if (r := pipeline.run_unit(project, *todo[0]))["status"] != "ok":
             raise RuntimeError(r)
-    for name, parts in (others(project) | okf_any(project)).items():
-        registry.publish_parts(project, name, parts)
-    return registry.publish_parts(project, artifact, PARTS)
+    for name, parts in (others(project) | okf_any(project) | {artifact: PARTS}).items():
+        version = put(project, name, parts)
+    return version
 
 
 def clean(project: str = PROJECT, artifact: str = ARTIFACT) -> None:
@@ -238,13 +244,13 @@ if __name__ == "__main__":
     if cmd in ("build", "all"):
         from kmp_platform import artifact as registry, control
         control.init()
-        if registry.parts(ARTIFACT):
-            print(f"{ARTIFACT} 已發佈（{registry.parts(ARTIFACT)['version']}）；要重建先跑 clean")
+        if found := registry.parts(ARTIFACT, published=True):
+            print(f"{ARTIFACT} 已發佈（{found['version']}）；要重建先跑 clean")
         else:
             build()
             for art in [ARTIFACT, *others(PROJECT), *okf_any(PROJECT)]:
                 found = registry.parts(art)
-                print(f"已發佈 {art}@{found['version']}")
+                print(f"已發佈並 release {art}@{found['version']}")
                 for name, p in found["parts"].items():
                     print(f"  {name}（{p['type']}）：{p['location']}")
     if cmd in ("query", "all"):

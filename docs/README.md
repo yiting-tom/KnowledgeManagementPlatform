@@ -145,7 +145,7 @@
 | 檔案 | 說明 |
 |---|---|
 | [artifact-management.md](artifact/artifact-management.md) | 成品管理系統：為什麼、全貌、規則摘要、現況（唯一的現況表）、四種型別的 CRUD |
-| [platform-flow.md](artifact/platform-flow.md) | 2026-12-23 定的平台流程：人工驗證 → publish → 轉成 unified OKF → embedding 管理 → ontology 管理 → release。已定的方向、待確認的預設、四個工作包、現況對照表、可能受影響的檔案。**還沒實作** |
+| [platform-flow.md](artifact/platform-flow.md) | 2026-12-23 定的平台流程：人工驗證 → publish → 轉成 unified OKF → embedding 管理 → ontology 管理 → release。已定的方向、內容版本與加工版本、release 指標、四個工作包、現況對照表、可能受影響的檔案。**已實作 publish 與 release 分開、內容版本與加工版本兩層** |
 
 ### interfaces/
 
@@ -157,6 +157,7 @@
 | [graphrag-end-to-end.md](interfaces/graphrag-end-to-end.md) | 平台上實跑的 GraphRAG：樣本 → pipeline → 五個部件 → 經 MCP server 查詢；怎麼跑、怎麼接 MCP 客戶端、限制 |
 | [okf-and-aas-artifacts.md](interfaces/okf-and-aas-artifacts.md) | 平台上實跑的另外兩份成品：OKF 與 AAS，各 4 個部件 |
 | [default-pipeline.md](interfaces/default-pipeline.md) | 給 pipeline 提供者：預設 pipeline 的後半段（主題分群、主題綜合、知識 Compose）；三份契約、設定、上下文長度、限制。可執行的範例在 `samples/pipeline/` |
+| [validation-handoff.md](interfaces/validation-handoff.md) | 給校驗平台團隊：我們交出的套件、交回的決定、沿用規則、收件檢查。草案，**還沒實作** |
 | [generic-okf-compose.md](interfaces/generic-okf-compose.md) | 通用 OKF Compose（第一階段）：任何成品的部件只看型別轉成 OKF 成品；設定、轉換規則、葉子併入、限制 |
 | [generic-rag-compose.md](interfaces/generic-rag-compose.md) | 統一 Hybrid Search RAG Compose：任何成品的部件只看型別切成檢索段落；四條規則、段落鍵、`src` 回指、四個保證、與統一 OKF 的對照、限制 |
 | [ontology-dictionary.md](interfaces/ontology-dictionary.md) | ontology 字典的第 1、2 期（已實作）：字典解決的問題、字典 artifact 的形狀與欄位、詞條表的寫法與完整例子、檢查、多義的規則、Agent 怎麼用 `expand`、實跑的結果、已知的限制。可執行的範例在 `samples/dictionary/` |

@@ -6,9 +6,11 @@
 pdf、影像檔（含 svg）、ppt、含圖片的 pptx 與 md 另需 OCR 服務（KMP_OCR_URL）。build 開始前檢查，沒有設定時說明缺哪一個、影響哪些檔，不上傳。
 ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，svg 要 resvg_py 或 LibreOffice 轉圖。沒有時見 README 的「外部工具」。
 
-    uv run python samples/pipeline/run.py build 檔案.pptx 檔案.pdf …   # 建 project（已存在就沿用）、上傳、跑 pipeline、發佈成品
+    uv run python samples/pipeline/run.py build 檔案.pptx 檔案.pdf …   # 建 project（已存在就沿用）、上傳、跑 pipeline、發佈成品、做加工版本（還讀不到）
+    uv run python samples/pipeline/run.py rebuild                     # 只重做加工版本：上一步在算向量時失敗，或換了 embedding model。不重新發佈
+    uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
     uv run python samples/pipeline/run.py profile                     # 把 PROFILE 套到已建好的 project（改了設定之後），再跑 build 不帶檔案
-    uv run python samples/pipeline/run.py query                       # 經 MCP 讀 <project>/okf-knowledge
+    uv run python samples/pipeline/run.py query                       # 經 MCP 讀 <project>/okf-knowledge 與 rag-knowledge，要先 release
     uv run python samples/pipeline/run.py clean                       # 刪掉這個 project 與它的成品
 
 project 名稱預設 pipeline-demo，用環境變數 KMP_PROJECT 換。再跑一次 build 加入新的文件時，舊的群沿用、只問新的單元。
@@ -57,7 +59,7 @@ def artifacts(project: str) -> dict[str, list[dict]]:
 
 
 def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE) -> dict:
-    """上傳、跑完 pipeline、發佈。回傳 {stage: 秒數}、失敗的單位、成品版本與處理報告的列。"""
+    """上傳、跑完 pipeline、發佈、做加工版本。回傳 {stage: 秒數}、失敗的單位、成品的加工版本與處理報告的列。"""
     from kmp_platform import artifact as registry, control, pipeline, report, storage
     control.init()
     for name in PLUGINS:
@@ -73,9 +75,24 @@ def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE) -> 
         done = pipeline.run_units(project, batch)  # 同一個階段可以同時執行的單位一起跑
         seconds[pipeline.STAGES[first]] = seconds.get(pipeline.STAGES[first], 0) + time.time() - t
         failed += [f"{r['plugin']}:{r['unit']}" for r in done if r["status"] != "ok"]
-    versions = {name: registry.publish_parts(project, name, parts) for name, parts in artifacts(project).items()}
-    return {"seconds": {k: round(v, 1) for k, v in seconds.items()}, "failed": failed, "versions": versions,
+    for name, parts in artifacts(project).items():
+        registry.publish_parts(project, name, parts)
+    return {"seconds": {k: round(v, 1) for k, v in seconds.items()}, "failed": failed, "versions": rebuild(project),
             "report": report.build(project) + skipped}
+
+
+class ArtifactBuildError(RuntimeError):
+    """做加工版本時失敗。內容版本已發佈，可以只重做這一步。"""
+
+
+def rebuild(project: str = PROJECT) -> dict[str, str]:
+    """每份成品從最新發佈的內容版本做加工版本。回傳 {名稱: 版本}。寫完的部件沿用，沒有改變時回傳原來的版本。"""
+    from kmp_platform import artifact as registry, control
+    control.init()
+    try:
+        return {name: registry.build(name) for name in artifacts(project)}
+    except Exception as exc:
+        raise ArtifactBuildError(f"{type(exc).__name__}：{exc}") from exc
 
 
 IMAGES = {"png", "jpg", "jpeg", "webp", "tif", "tiff", "svg"}  # svg 轉出的影像也經過 OCR
@@ -120,8 +137,56 @@ def cli_build(paths: list[str], **kw) -> int:
     except services.ServiceUnavailable as exc:
         print(f"{'OCR 服務' if exc.name == 'ocr 引擎' else f'服務 {exc.name} '}不在線，稍後再執行 build")
         return 1
+    except ArtifactBuildError as exc:
+        return _build_failed(exc)
     print(report.text(result.pop("report")))
     print(result)
+    _show_release(result["versions"])
+    return 0
+
+
+def cli_rebuild(project: str = PROJECT) -> int:
+    """命令列的 rebuild。"""
+    try:
+        _show_release(rebuild(project))
+    except ArtifactBuildError as exc:
+        return _build_failed(exc)
+    return 0
+
+
+RUN = "uv run python samples/pipeline/run.py"
+RELEASE = f"{RUN} release"
+
+
+def _build_failed(exc: Exception) -> int:
+    print(f"做加工版本時失敗：{exc}\n發佈的內容版本還在。排除原因後執行：\n    {RUN} rebuild")
+    return 1
+
+
+def _show_release(versions: dict[str, str]) -> None:
+    if versions:
+        print("加工版本已完成，還沒有 release 的版本取用方讀不到。確認內容後逐份執行：")
+        print("\n".join(f"    {RELEASE} {name} {version}" for name, version in versions.items()))
+
+
+def release(name: str, version: str | None = None) -> str:
+    """release 一份成品的一個加工版本，預設是最新發佈的內容版本最新完成的那一個。回傳完整的版本。沒有時丟出 ValueError。"""
+    from kmp_platform import artifact as registry, control
+    control.init()
+    if not version and not (found := registry.resolve(name, published=True)):
+        raise ValueError(f"沒有這份成品，或最新發佈的版本沒有完成的加工版本：{name}")
+    return registry.release(name, version or found["version"], by=name.split("/")[0])
+
+
+def cli_query(project: str = PROJECT) -> int:
+    """命令列的 query：tour 讀的成品還沒有 release 時，印出要執行的命令，回傳 1。"""
+    from kmp_platform import artifact as registry, control
+    control.init()
+    if missing := [n for n in (f"{project}/okf-knowledge", f"{project}/rag-knowledge") if not registry.parts(n)]:
+        print("這些成品不存在，或還沒有 release。build 之後先執行：")
+        print("\n".join(f"    {RELEASE} {n}" for n in missing))
+        return 1
+    asyncio.run(tour(project))
     return 0
 
 
@@ -195,8 +260,15 @@ if __name__ == "__main__":
         for name in PLUGINS:
             pipeline.install_plugin(REPO / "plugins" / name)
         print(f"{PROJECT} 的設定第 {pipeline.set_profile(PROJECT, PROFILE, by=PROJECT)} 版")
+    elif cmd == "rebuild":
+        sys.exit(cli_rebuild())
     elif cmd == "query":
-        asyncio.run(tour())
+        sys.exit(cli_query())
+    elif cmd == "release" and len(sys.argv) in (3, 4):
+        try:
+            print(f"已 release {sys.argv[2]}@{release(*sys.argv[2:])}")
+        except ValueError as exc:
+            sys.exit(str(exc))
     elif cmd == "clean":
         clean()
         print(f"已刪除 {PROJECT} 與 {'、'.join(artifacts(PROJECT))}")
