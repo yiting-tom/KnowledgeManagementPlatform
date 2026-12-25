@@ -6,11 +6,11 @@
 |---|---|
 | 狀態 | 2a（完整性）已實作，並已在平台上驗證（2026-12-17，0.2.0，見第 8 節）。四種型別都轉換，含 retrieval。`title` 提示。規模量測（2b）已量到約 50,000 筆，上限還沒訂。`parts` 等提示與 `search` 部件帶入來源段落（2c 改善）、評估淘汰專用 OKF Compose（2d 收尾）還沒做 |
 | 讀者 | 想把自己的成品多提供一份 OKF 的 pipeline 提供者。想知道 OKF 成品怎麼來的取用方 |
-| 程式 | `plugins/compose_okf_any/`（`core.compose.okf_any`）、`packages/kmp-sdk/src/kmp/okf.py`（寫出 OKF 與檢查，兩個 OKF Compose 共用） |
+| 程式 | `packages/kmp-sdk/src/kmp/okf_any.py`（轉換規則，plugin 與平台共用）、`plugins/compose_okf_any/`（`core.compose.okf_any`，讀設定並呼叫規則）、`packages/kmp-sdk/src/kmp/okf.py`（寫出 OKF 與檢查，兩個 OKF Compose 共用） |
 | 測試 | `tests/test_okf_any.py`（手寫的合成紀錄）、`tests/test_okf_any_gen.py`（產生器測試，四個保證）、`tests/test_graphrag.py` 的 `test_samples_to_mcp`（端到端）與 `test_okf_any_paths_stable_on_demo`（第一階段的路徑不變） |
 | 示範 | `samples/graphrag/okf_any.py`（對已建好的 `graphrag-demo`）、`samples/graphrag/e2e.py build`（從頭建） |
 | 決策 | `design-notes.html` D181–D194。平台的效能修正是 D195、D196。實驗紀錄：[`../experiments/okf-conversion.md`](../experiments/okf-conversion.md)。給組長的說明頁：根目錄的 `generic-okf.html` |
-| 之後的方向 | 2026-12-23 需求方定了新流程（D215）。平台在 publish 之後把每份 artifact 都轉成 unified OKF artifact。轉換不再由 pipeline 提供者決定。這部分還沒實作。本頁寫的是現行的 Compose plugin。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
+| 之後的方向 | 2026-12-23 需求方定了新流程（D215）。平台在 publish 之後把每份 artifact 都轉成 unified OKF artifact。轉換不再由 pipeline 提供者決定。**已實作**（2026-12-25，D237）：`artifact.build` 用同一套規則產生 `okf_bundle`、`okf_links`、`okf_catalog`，不產生 `search`，也不用設定。預設 pipeline 不再用這個 Compose plugin。本頁第 1 節的設定只適用於 plugin，轉換的規則兩者相同。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
 
 提供者的 Compose 先產生紀錄。每筆紀錄屬於四種部件型別之一：graph、rdb、files、retrieval。通用 OKF Compose 讀這些紀錄。它只看型別，不看內容，輸出一份 OKF 成品。
 

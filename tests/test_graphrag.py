@@ -104,7 +104,7 @@ def test_samples_to_mcp(stores, monkeypatch):
     monkeypatch.setattr(gateway, "_post", lambda url, data, headers: rag.fake_post(data))
     version = build(project, art)
     found = artifact.parts(art)
-    assert found["version"] == version and {n: p["type"] for n, p in found["parts"].items()} == {p["name"]: p["type"] for p in PARTS}
+    assert found["version"] == version and {n: p["type"] for n, p in found["parts"].items()} == {p["name"]: p["type"] for p in PARTS} | artifact.DERIVED
 
     steps = asyncio.run(tour(art, show=lambda _: None))
     res = {}
@@ -148,15 +148,17 @@ def test_samples_to_mcp(stores, monkeypatch):
 def _rag(project):
     """Naive RAG 與 Hybrid Search RAG：三種 mode 經 MCP 都查得到；不給 mode 時與 keyword 相同。"""
     naive, hybrid = rag.rag_artifacts(project)
-    assert {n: (p["type"], p["embed_model"]) for n, p in artifact.parts(naive)["parts"].items()} == {"chunks": ("retrieval", rag.FAKE_MODEL)}
-    assert {n: p["type"] for n, p in artifact.parts(hybrid)["parts"].items()} == {"chunks": "retrieval", "sources": "files"}
+    assert {n: (p["type"], p["embed_model"]) for n, p in artifact.parts(naive)["parts"].items()} == {"chunks": ("retrieval", None)} | {
+        n: (t, rag.FAKE_MODEL if n == "rag_chunks" else None) for n, t in artifact.DERIVED.items()}  # 只有 rag_chunks 有向量
+    assert {n: p["type"] for n, p in artifact.parts(hybrid)["parts"].items()} == {"chunks": "retrieval", "sources": "files"} | artifact.DERIVED
     res = {}
     for tool, args, out in asyncio.run(rag.tour_rag(project, show=lambda _: None, fake=True)):
         res.setdefault((tool, args["artifact"], args.get("mode")), []).append(out)
     for mode in rag.MODES:
         assert len(res[("search", hybrid, mode)][0]["items"]) == 3, mode
-    ranked = lambda out: [(i["item_id"], i["score"]) for i in out["items"]]
-    assert ranked(res[("search", naive, None)][0]) == ranked(res[("search", hybrid, "keyword")][0])  # 兩份成品的 chunks 是同一批段落
+        assert all(i["artifact"]["part"] == "rag_chunks" for i in res[("search", hybrid, mode)][0]["items"]), mode
+    assert res[("search", naive, None)][0]["items"] and res[("search", naive, "vector")][0]["items"]
+    assert "passages 沒有建向量" in res[("search", f"{project}/graphrag", "vector")][0]["error"]
     assert res[("read", hybrid, None)][0]["items"][0]["content"]["text"].startswith("# ")  # 段落出處的來源檔
 
 
@@ -179,7 +181,7 @@ def _okf_any(project):
     records = storage.records(control.data_project(project)["key"], "compose")
     starts = {f"{project}/okf-graphrag": ("entities/lot/lot_LT-24107.md", "lot"), f"{project}/okf-aas": ("structure/shell/aas_EX-06.md", "shell")}
     for name, parts in okf_any(project).items():
-        assert {n: p["type"] for n, p in artifact.parts(name)["parts"].items()} == {p["name"]: p["type"] for p in parts}
+        assert {n: p["type"] for n, p in artifact.parts(name)["parts"].items()} == {p["name"]: p["type"] for p in parts} | artifact.DERIVED
         files = {r["payload"]["path"]: r["payload"].get("text") for r in artifact._select(records, parts[0])}
         assert okf.check(files) == [], name
         start, kind = starts[name]
@@ -197,9 +199,9 @@ def _okf_and_aas(project):
     """OKF 與 AAS 兩份成品：各型別查得到，refs 走得通。"""
     okf, aas = list(others(project))[:2]
     assert {n: p["type"] for n, p in artifact.parts(okf)["parts"].items()} == {"bundle": "files", "links": "graph", "search": "retrieval",
-                                                                               "catalog": "rdb"}
+                                                                               "catalog": "rdb"} | artifact.DERIVED
     assert {n: p["type"] for n, p in artifact.parts(aas)["parts"].items()} == {"structure": "graph", "properties": "rdb",
-                                                                               "documents": "files", "descriptions": "retrieval"}
+                                                                               "documents": "files", "descriptions": "retrieval"} | artifact.DERIVED
     res = {}
     for tool, args, out in asyncio.run(tour_okf(okf, show=lambda _: None)):
         res.setdefault((tool, args.get("part")), []).append(out)

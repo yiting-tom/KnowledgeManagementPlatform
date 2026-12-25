@@ -502,7 +502,7 @@ def test_service_dagster_publish_mcp(monkeypatch):
         assert any("graphrag_compose_graphrag" in l and " ok " in l for l in lines)
         found = artifact.parts(art)
         assert found["version"] == version and {n: p["type"] for n, p in found["parts"].items()} == {
-            "entities": "graph", "attributes": "rdb", "passages": "retrieval", "communities": "retrieval", "sources": "files"}
+            "entities": "graph", "attributes": "rdb", "passages": "retrieval", "communities": "retrieval", "sources": "files"} | artifact.DERIVED
         key = control.data_project(project)["key"]  # 示範結束時移除了註冊，輸出已不是現行輸出，所以直接查
         recs = [r["doc"] for r in pg().execute(f"select doc from dp_{key}.records where plugin = %s", (SERVICE,))]
         assert recs and all("+" in r["version"]["producer"]["plugin_version"] for r in recs)  # 版本帶建置後綴

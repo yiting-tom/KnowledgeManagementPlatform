@@ -1,8 +1,9 @@
 """samples/pipeline/run.py 的 build：上傳前擋下不支援的副檔名與內容重複的檔，結束時有處理報告（design 4.1、9.2）。
-OCR 服務不在線時停下並提醒（design 9.3）。okf-knowledge 帶處理報告的部件（design 9.4）。
+OCR 服務不在線時停下並提醒（design 9.3）。knowledge 帶處理報告的部件（design 9.4）。
 
 只裝不呼叫 model 的 plugin，不發佈成品。檔案是暫存目錄裡的副本與合成檔。測試結束時刪掉自己建的 project。
 """
+import asyncio
 import shutil
 
 import pytest
@@ -60,11 +61,27 @@ def test_build_stops_when_ocr_is_down(stores, tmp_path, monkeypatch, capsys):
         runner.clean(project)
 
 
-def test_okf_knowledge_has_the_report_part():
-    """<project>/okf-knowledge 帶處理報告的部件（design 9.4）。其他成品的部件不變。"""
-    parts = runner.artifacts("p")
-    assert parts["p/okf-knowledge"][-1] == {"name": "report", "type": "files", "composer": "core.platform.report"}
-    assert not [p for name, ps in parts.items() if name != "p/okf-knowledge" for p in ps if p["composer"] == "core.platform.report"]
+def test_one_knowledge_artifact():
+    """預設只做一份 <project>/knowledge。平台部件不列在第一階段的部件，也不用轉換的 Compose [D237]。"""
+    (name, parts), = runner.artifacts("p").items()
+    assert name == "p/knowledge"
+    assert [(p["name"], p["type"]) for p in parts] == [("topics", "graph"), ("insights", "retrieval"), ("evidence", "retrieval"), ("sheets", "rdb"),
+                                                       ("sheet_cards", "files"), ("report", "files")]
+    assert parts[-1]["composer"] == "core.platform.report" and parts[3]["composer"] == "core.compose.sheets"
+    assert not {"compose_okf_any", "compose_rag_any", "compose_chunks"} & set(runner.PLUGINS) and not runner.PROFILE
+    assert {"extract_sheet", "compose_sheets"} <= set(runner.PLUGINS)
+
+
+def test_clean_drops_the_three_old_artifacts(stores):
+    """clean 也清掉 2026-12-25 之前發佈的三份成品。"""
+    from kmp_platform import artifact
+    project = uniq("run")
+    storage.create_project(control.create_data_project(project, catalog_listed=False))
+    names = [f"{project}/{n}" for n in ("okf-knowledge", "rag-knowledge", "naive-rag", "knowledge")]
+    for n in names:
+        artifact.publish_parts(project, n, [runner.REPORT])
+    runner.clean(project)
+    assert not control.data_project(project) and not [n for n in names if artifact.resolve(n, published=True)]
 
 
 def test_build_does_not_release(stores, monkeypatch, capsys):
@@ -73,35 +90,37 @@ def test_build_does_not_release(stores, monkeypatch, capsys):
     report = [{"name": "report", "type": "files", "composer": "core.platform.report"}]  # 由平台產生的部件，不用文件
     monkeypatch.setattr(runner, "PLUGINS", ["extract_pptx"])
     monkeypatch.setattr(runner, "missing_services", lambda paths: [])
-    monkeypatch.setattr(runner, "artifacts", lambda project: {f"{project}/{n}": report for n in ("okf-knowledge", "rag-knowledge")})
+    monkeypatch.setattr(runner, "artifacts", lambda project: {f"{project}/{n}": report for n in ("first", "second")})
     project = uniq("run")
-    okf, rag = f"{project}/okf-knowledge", f"{project}/rag-knowledge"
+    one, two = f"{project}/first", f"{project}/second"
     try:
         assert runner.cli_build([], project=project, profile={}) == 0
-        first = artifact.parts(okf, published=True)["version"]
-        assert f"run.py release {okf} {first}" in capsys.readouterr().out and artifact.parts(okf) is None
-        assert runner.release(okf) == first
+        first = artifact.parts(one, published=True)["version"]
+        assert f"run.py release {one} {first}" in capsys.readouterr().out and artifact.parts(one) is None
+        assert runner.release(one) == first
         assert runner.cli_query(project) == 1
         out = capsys.readouterr().out
-        assert f"run.py release {rag}" in out and okf not in out  # 只列還沒有 release 的
+        assert f"run.py release {two}" in out and one not in out  # 只列還沒有 release 的
         with monkeypatch.context() as m:  # 做加工版本時失敗：內容版本已發佈，rebuild 只重做這一步
             m.setattr(artifact.formats, "write", lambda *a, **k: 1 / 0)
             m.setattr(artifact, "BUILD_CODE", "test")
             assert runner.cli_build([], project=project, profile={}) == runner.cli_rebuild(project) == 1
-        assert "run.py rebuild" in capsys.readouterr().out and artifact.parts(okf)["version"] == first
+        assert "run.py rebuild" in capsys.readouterr().out and artifact.parts(one)["version"] == first
         assert runner.cli_rebuild(project) == 0
-        second = artifact.parts(okf, published=True)["version"]
-        assert second.split("-b")[0] != first.split("-b")[0] and f"run.py release {okf} {second}" in capsys.readouterr().out
-        assert (runner.release(okf), runner.release(okf, first)) == (second, first) and artifact.parts(okf)["version"] == first  # 退回舊版
-        for bad in ((f"{project}/missing",), (okf, "2000-01-01.1")):
+        second = artifact.parts(one, published=True)["version"]
+        assert second.split("-b")[0] != first.split("-b")[0] and f"run.py release {one} {second}" in capsys.readouterr().out
+        assert (runner.release(one), runner.release(one, first)) == (second, first) and artifact.parts(one)["version"] == first  # 退回舊版
+        for bad in ((f"{project}/missing",), (one, "2000-01-01.1")):
             with pytest.raises(ValueError, match="沒有"):
                 runner.release(*bad)
     finally:
+        for name in (one, two):
+            artifact.drop(name)
         runner.clean(project)
 
 
 def test_build_takes_markdown_into_the_knowledge_artifact(stores, tmp_path, monkeypatch):
-    """run.py 裝了 core.extract.text：上傳合成的 md，<project>/okf-knowledge 的主題頁有它的內容（model 是假的）。"""
+    """run.py 裝了 core.extract.text：上傳合成的 md，<project>/knowledge 的主題頁有它的內容（model 是假的）。"""
     import json
     import re
     from kmp_platform import mcp_server
@@ -123,8 +142,6 @@ def test_build_takes_markdown_into_the_knowledge_artifact(stores, tmp_path, monk
         return json.dumps(answer, ensure_ascii=False), model
     monkeypatch.setattr(gateway, "call", fake)
     monkeypatch.setattr(pipeline, "_plugins", {})  # 不要 stores 裝的測試用 Extract
-    every = runner.artifacts
-    monkeypatch.setattr(runner, "artifacts", lambda project: {k: v for k, v in every(project).items() if k.endswith("/okf-knowledge")})
     assert "extract_text" in runner.PLUGINS
     md = tmp_path / "保養.md"
     md.write_text("# 冷卻水\n\n## 流量\n\n流量低於每分鐘 12 公升時關閉電源。\n\n## 濾網\n\n濾網每 3 個月更換一次。\n", encoding="utf-8")
@@ -132,12 +149,15 @@ def test_build_takes_markdown_into_the_knowledge_artifact(stores, tmp_path, monk
     try:
         res = runner.build([md], project=project)
         assert not res["failed"] and [r["status"] for r in res["report"]] == ["complete"]
-        runner.release(f"{project}/okf-knowledge")
-        (item,) = mcp_server.read(f"{project}/okf-knowledge", "topics/topic/冷卻水保養.md", part="bundle")["items"]
+        runner.release(f"{project}/knowledge")
+        (item,) = mcp_server.read(f"{project}/knowledge", "topics/topic/冷卻水保養.md", part="okf_bundle")["items"]
         page = item["content"]["text"]
         assert "濾網每 3 個月更換一次。" in page and "第 1 行起" in page
         print("MCP locators", item["locators"])
         assert item["locators"] and all(l.get("label", "").endswith("行起") for l in item["locators"])  # MCP 原樣帶出 label
+        steps = asyncio.run(runner.tour(project, show=lambda _: None))  # query：每一步都有結果
+        assert [t for t, _, _ in steps] == ["list", "read", "list", "read", "traverse", "search", "follow"]
+        assert all(out.get("items") for t, _, out in steps if t != "search") and all("error" not in out for *_, out in steps)
     finally:
         runner.clean(project)
 
@@ -200,7 +220,7 @@ def test_build_says_which_service_is_missing(tmp_path, monkeypatch, capsys):
 
 
 def test_default_pipeline_turns_images_into_knowledge(stores, tmp_path, monkeypatch):
-    """預設的 PLUGINS 讀影像：螢幕擷圖與圖表進入 okf-knowledge，出處的 label 是「影像」。
+    """預設的 PLUGINS 讀影像：螢幕擷圖與圖表進入 knowledge，出處的 label 是「影像」。
     裝飾圖只分類、不描述。極小的圖不送 OCR 也不送 VLM。既有的 pptx 與 pdf 樣本照樣跑完。OCR、VLM、版面解析都是替身。"""
     import base64
     import io
@@ -255,8 +275,6 @@ def test_default_pipeline_turns_images_into_knowledge(stores, tmp_path, monkeypa
     monkeypatch.setattr(gateway, "table", lambda *a, **k: [])
     monkeypatch.setattr(gateway, "document", lambda *a, **k: page)
     monkeypatch.setattr(pipeline, "_plugins", {})  # 不要 stores 裝的測試用 Extract
-    every = runner.artifacts
-    monkeypatch.setattr(runner, "artifacts", lambda project: {k: v for k, v in every(project).items() if k.endswith("/okf-knowledge")})
     for name in ("extract_ocr", "extract_figure_type", "extract_figure", "extract_table_image", "extract_image"):
         assert name in runner.PLUGINS
 
@@ -279,8 +297,8 @@ def test_default_pipeline_turns_images_into_knowledge(stores, tmp_path, monkeypa
                           "deck.pptx": "complete", "doc.pdf": "complete"}, status
         assert [p for seen, p in calls if seen == "logo"] and all('{"type": "類型名稱"}' in p for seen, p in calls if seen == "logo")  # 只分類
         assert "tiny" not in ocr_sent and not [1 for seen, _ in calls if seen == "tiny"]  # 極小的圖不送出
-        runner.release(f"{project}/okf-knowledge")
-        (item,) = mcp_server.read(f"{project}/okf-knowledge", "topics/topic/良率監控.md", part="bundle")["items"]
+        runner.release(f"{project}/knowledge")
+        (item,) = mcp_server.read(f"{project}/knowledge", "topics/topic/良率監控.md", part="okf_bundle")["items"]
         text = item["content"]["text"]
         assert "良率 92.5%" in text and "1月 45" in text and "影像" in text
         assert {l.get("label") for l in item["locators"]} >= {"影像"}
@@ -299,19 +317,6 @@ def test_image_plugins_can_be_turned_off_except_ocr():
     manifest, _, defaults = plugin("extract_ocr")
     with pytest.raises(ValueError, match="不是選用部件"):
         profile.validate(manifest, defaults, {"enabled": False})
-
-
-def test_okf_knowledge_has_the_sheet_parts():
-    """<project>/okf-knowledge 帶 sheets（rdb）與 sheet_cards（files），report 仍在最後。表卡轉成 OKF 文件，sheets 不轉（tasks 5.6）。"""
-    parts = runner.artifacts("p")
-    names = [p["name"] for p in parts["p/okf-knowledge"]]
-    assert names[-3:] == ["sheets", "sheet_cards", "report"]
-    assert {p["name"]: (p["type"], p["composer"]) for p in parts["p/okf-knowledge"]}["sheets"] == ("rdb", "core.compose.sheets")
-    sources = runner.PROFILE["core.compose.okf_any"]["conversions"][0]["sources"]
-    assert "sheet_cards" in [s["name"] for s in sources] and "sheets" not in [s["name"] for s in sources]
-    assert "sheet_cards" not in [s["name"] for s in runner.PROFILE["core.compose.rag_any"]["conversions"][0]["sources"]]
-    assert not [p for name, ps in parts.items() if name != "p/okf-knowledge" for p in ps if p["composer"] == "core.compose.sheets"]
-    assert {"extract_sheet", "compose_sheets"} <= set(runner.PLUGINS)
 
 
 def test_default_plugins_accept_the_sixteen_formats(tmp_path):

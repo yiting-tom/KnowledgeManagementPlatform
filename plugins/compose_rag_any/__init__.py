@@ -7,39 +7,10 @@
 """
 from kmp import chunking
 from kmp.contract import Record
-from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
+from kmp.plugin import Check, Dropped, StageContext, StageResult
 
+convert, drafts = chunking.convert, chunking.drafts
 NAME, VERSION = "core.compose.rag_any", "0.1.0"
-
-
-def convert(records: list[Record], conv: dict) -> dict:
-    """chunking.chunk 加上平台上限的檢查。發佈後 meta 或依據數會超過上限的段落不輸出，
-    只在那一段的紀錄列為略過並寫明原因，不讓整次發佈失敗 [D209]。回傳 chunk 的結果加 too_big: [(鍵, 說明)]。"""
-    res = chunking.chunk(records, conv)
-    keep, too_big = [], []
-    for c in res["chunks"]:
-        payload = {"text": c["text"], "key": c["key"], "part": conv["label"], "src": c["src"]}
-        if (n := chunking.meta_size(payload, c["support"])) > chunking.META_MAX:
-            too_big.append((c["key"], f"meta 約 {n} 位元組，超過上限 {chunking.META_MAX}"))
-        elif (n := chunking.lineage(c["support"])) > chunking.LINEAGE_MAX:
-            too_big.append((c["key"], f"依據約 {n} 筆，超過上限 {chunking.LINEAGE_MAX}"))
-        else:
-            keep.append(c)
-    if too_big:
-        used = {r["id"] for c in keep for r in c["support"]}
-        bad = dict(too_big)
-        for c in res["chunks"]:
-            for r in c["support"]:
-                if c["key"] in bad and r["id"] not in used:
-                    res["skipped"].setdefault(r["id"], f"段落 {c['key'][:80]} 的{bad[c['key']]}，不輸出")
-        res["used"] = used
-    return res | {"chunks": keep, "too_big": too_big}
-
-
-def drafts(res: dict, label: str) -> list[Draft]:
-    """一份轉換結果 → core/chunk@0。順序固定：依段落鍵。"""
-    return [Draft("core/chunk@0", {"text": c["text"], "key": c["key"], "part": label, "src": c["src"]},
-                  [{"id": r["id"], "rev": r["version"]["rev"]} for r in c["support"]]) for c in res["chunks"]]
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:

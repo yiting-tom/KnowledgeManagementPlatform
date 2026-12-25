@@ -54,17 +54,17 @@ def rag_artifacts(project: str) -> dict[str, list[dict]]:
 
 
 async def tour_rag(project: str = e2e.PROJECT, show=print, fake: bool = False) -> list[tuple[str, dict, dict]]:
-    """三種 mode 查 hybrid-rag 的 chunks，vector 查 naive-rag，再讀命中段落的來源檔。回傳 [(工具, 參數, 結果)]。"""
+    """三種 mode 查 hybrid-rag，vector 查 naive-rag，再讀命中段落的來源檔。不給 part：查平台產生的 rag_chunks，只有它有向量 [D237]。回傳 [(工具, 參數, 結果)]。"""
     steps, naive, hybrid = [], f"{project}/naive-rag", f"{project}/hybrid-rag"
     server = (str(Path(__file__).resolve()), "serve-fake") if fake else ("-m", "kmp_platform.mcp_server")
     async with e2e._mcp(steps, show, server) as call:
         await call("describe", artifact=hybrid)
-        hits = {mode: await call("search", artifact=hybrid, part="chunks", text=QUESTION, top_k=3, mode=mode) for mode in MODES}
+        hits = {mode: await call("search", artifact=hybrid, text=QUESTION, top_k=3, mode=mode) for mode in MODES}
         await call("search", artifact=naive, text=QUESTION, top_k=3, mode="vector")
         await call("search", artifact=naive, text=QUESTION, top_k=3)  # 不給 mode：照舊是關鍵字
         source = hits["keyword"]["items"][0]["locators"][0]["source"]
         await call("read", artifact=hybrid, part="sources", path=f"{source}.md")  # 段落出處的來源 id 就是 sources 的檔名
-        await call("search", artifact=f"{project}/graphrag", part="passages", text=QUESTION, mode="vector")  # 發佈時沒建向量時是錯誤
+        await call("search", artifact=f"{project}/graphrag", part="passages", text=QUESTION, mode="vector")  # 第一階段的部件沒有向量：錯誤
     return steps
 
 
@@ -76,7 +76,7 @@ def compare(steps, show=print) -> None:
                  f"第一行：{out['items'][0]['content']['text'].splitlines()[0]}")
         if tool != "search":
             continue
-        show(f"\n[{args['artifact']} {args.get('part', '')} mode={args.get('mode', '（預設）')}]")
+        show(f"\n[{args['artifact']} {args.get('part', 'rag_chunks')} mode={args.get('mode', '（預設）')}]")
         if "error" in out:
             show(f"  {out['error']}")
         for n, i in enumerate(out.get("items", []), 1):

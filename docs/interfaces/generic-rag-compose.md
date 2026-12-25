@@ -4,9 +4,10 @@
 |---|---|
 | 狀態 | 第一版（0.1.0）已實作。四條規則、`title` 與 `skip` 提示、四個保證的產生器測試、檢索檢查都已完成。示範已在 `graphrag-demo` 發佈（2026-12-18，先用假向量，再用真實向量 bge-m3）。真實向量只跑了 4 個查詢，大成品沒有在平台上發佈（第 10 節） |
 | 讀者 | 想把自己的成品多提供一份可以混合檢索的成品的 pipeline 提供者。想知道段落怎麼來、怎麼回到原紀錄的取用方 |
-| 程式 | `plugins/compose_rag_any/`（`core.compose.rag_any`）、`packages/kmp-sdk/src/kmp/chunking.py`（段落規則與共用的讀取邏輯） |
+| 程式 | `plugins/compose_rag_any/`（`core.compose.rag_any`，讀設定並呼叫規則）、`packages/kmp-sdk/src/kmp/chunking.py`（段落規則與共用的讀取邏輯，plugin 與平台共用） |
+| 平台的加工 | 2026-12-25 起，`artifact.build` 用同一套規則為每份成品產生 `rag_chunks`，不用設定（D237）。只有 `rag_chunks` 有向量。預設 pipeline 不再用這個 Compose plugin。差別：平台不逐列切超過 200 列的表，項目帶 `refs` 指回原項目。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) 3.2 |
 | 測試 | `tests/test_rag_any.py`（手寫的合成紀錄）、`tests/test_rag_any_gen.py`（產生器測試，四個保證）、`tests/test_rag_any_search.py`（檢索檢查，要 Milvus） |
-| 示範 | `samples/graphrag/rag_any.py`（對已建好的 `graphrag-demo`）、`samples/pipeline/run.py`（預設 pipeline 發佈 `<project>/rag-knowledge`） |
+| 示範 | `samples/graphrag/rag_any.py`（對已建好的 `graphrag-demo`） |
 | 決策 | `design-notes.html` D205–D211。實驗紀錄：[`../experiments/rag-conversion.md`](../experiments/rag-conversion.md) |
 
 ## 0. 目的

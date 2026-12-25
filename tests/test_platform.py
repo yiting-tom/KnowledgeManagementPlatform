@@ -787,8 +787,10 @@ def test_report_part_is_published_and_read_through_mcp(txt_chain):
         artifact.publish_parts(dp, name, [{"name": "report", "type": "files", "composer": "core.platform.report"}])
         version = artifact.release(name, artifact.build(name), by=dp)
         assert mcp_server.discover(text=name)["entries"] == [
-            {"artifact": name, "version": version, "source_project": dp, "parts": [{"name": "report", "type": "files"}]}]
-        assert mcp_server.describe(name)["items"][0]["content"]["parts"] == [{"name": "report", "type": "files", "files": 2}]
+            {"artifact": name, "version": version, "source_project": dp, "parts": [
+                {"name": n, "type": t} for n, t in sorted(({"report": "files"} | artifact.DERIVED).items())]}]
+        shape = {p["name"]: p for p in mcp_server.describe(name)["items"][0]["content"]["parts"]}
+        assert shape["report"] == {"name": "report", "type": "files", "files": 2} and shape["rag_chunks"]["items"] == 0  # 處理報告不轉成檢索段落
         listed = mcp_server.list_(name, part="report")["items"]
         assert [i["content"]["path"] for i in listed] == ["processing-report.json", "processing-report.md"]
         md = mcp_server.read(name, "processing-report.md", part="report")["items"][0]

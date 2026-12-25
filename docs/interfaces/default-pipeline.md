@@ -12,17 +12,19 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
                                   core.synthesize.topics → core/knowledge.insight@0 ─┤
                                                                                      ↓
                      core.compose.knowledge → topics、insights、evidence 三個部件的紀錄
-                     core.compose.okf_any（conversions 的 label: knowledge）→ <project>/okf-knowledge
-                     core.compose.rag_any（同一份 sources，label: knowledge）→ <project>/rag-knowledge
-                     core.compose.chunks（只讀單元）→ <project>/naive-rag
+                     core.compose.sheets（資料清單）→ sheets、sheet_cards 兩個部件的紀錄
+                                                                                     ↓ 發佈
+                     <project>/knowledge ─ 平台加工 → 另加 okf_bundle、okf_links、okf_catalog、rag_chunks
 ```
 
 - Cluster 與 Synthesize 的輸出疊在單元之上。下游同時讀得到關係、知識與單元（D198）。
 - 三個 plugin 都是選用的（`optional: true`），處理單位都是 `project`。關掉任何一個，pipeline 照常走完。
-- 發佈時，平台為 `<project>/okf-knowledge` 附上處理報告（files 部件 `report`，composer `core.platform.report`）。報告列出每個來源的狀態、頁數、事實數與 check。沒有 plugin 認領的來源記 warning `source_unclaimed`（D220、D231）。
-- `run.py build` 發佈成品（內容版本），再從它做出加工版本（含向量），不做 release。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到（D235、D236）。
+- 預設只發佈一份成品 `<project>/knowledge`（D237）。第一階段的部件是 `topics`、`insights`、`evidence`、`sheets`、`sheet_cards`、`report`。平台加工時從它們做出 OKF 頁與檢索段落。只有 `rag_chunks` 有向量。
+- 2026-12-25 之前的 `okf-knowledge`、`rag-knowledge`、`naive-rag` 不再更新，也不會自動刪除。`run.py clean` 會刪掉它們。
+- 發佈時，平台為 `<project>/knowledge` 附上處理報告（files 部件 `report`，composer `core.platform.report`）。報告列出每個來源的狀態、頁數、事實數與 check。沒有 plugin 認領的來源記 warning `source_unclaimed`（D220、D231）。
+- `run.py build` 發佈成品（內容版本），再從它做出加工版本（含 OKF 頁、檢索段落與向量），不做 release。加工時沒有轉換的資料與原因，在結束時印出。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到（D235、D236）。
 - 做加工版本失敗時，內容版本還在。執行 `run.py rebuild` 只重做這一步。
-- 通用 OKF Compose 的轉換規則沒有改。主題頁是它對 graph 部件的一般處理：一個點一頁，指到這個點的段落併進這一頁（D182、D192）。
+- 平台的轉換規則與通用 OKF Compose 相同。主題頁是它對 graph 部件的一般處理：一個點一頁，指到這個點的段落併進這一頁（D182、D192）。
 
 ### 1.1 資料清單（csv）
 
@@ -30,8 +32,9 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 
 - `core.densify.facts` 為每張清單產生一筆表說明（`origin: program`，不呼叫 model）。表說明有欄名、型別、計數、min 與 max、最常見的值、3 列樣本。它照一般的事實進 Cluster 與 Synthesize。
 - 平均超過 `long_text_chars`（30 字）的文字欄，與鍵欄一起逐列變成事實（術語表的說明）。
-- `core.compose.sheets` 把每一列寫進 `<project>/okf-knowledge` 的 rdb 部件 `sheets`，每張清單一張表卡寫進 files 部件 `sheet_cards`。Agent 以 MCP 的 `select` 查列。每列有固定欄 `source`、`page`、`row`（原檔的列號）。
-- 表卡轉成 OKF 文件（`sheet_cards/<表名>.md`）。`rag-knowledge` 與 `naive-rag` 不帶表卡與 `sheets`。
+- `core.compose.sheets` 把每一列寫進 `<project>/knowledge` 的 rdb 部件 `sheets`，每張清單一張表卡寫進 files 部件 `sheet_cards`。Agent 以 MCP 的 `select` 查列。每列有固定欄 `source`、`page`、`row`（原檔的列號）。
+- 表卡轉成 OKF 頁（`sheet_cards/<表名>.md`），也切成檢索段落。`sheets` 的每張表另有一頁（`sheets/<表名>.md`），完整的列在 CSV 附件。
+- 超過 200 列的表不逐列切段。`rag_chunks` 只有一段欄位說明，列要用 `select` 查。
 - 隱私：表說明與表卡帶樣本列與最常見的值。`sample_rows`、`top_values` 設成 0 時不帶。
 
 設計見 `openspec/changes/general-pipeline-formats/design.md` 4.7、5 節。
@@ -111,18 +114,9 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 
 `evidence` 讓 Synthesize 失敗或被關閉時，主題頁仍列出依據。
 
-示範設定在 `core.compose.okf_any` 加一筆 `conversions`。`core.compose.rag_any` 用同一份 `sources`（D205），轉出的檢索段落發佈成 `<project>/rag-knowledge`，說明見 [`generic-rag-compose.md`](generic-rag-compose.md)：
+平台加工時把這些部件轉成 OKF 頁與檢索段落，不用設定。規則見 [`generic-okf-compose.md`](generic-okf-compose.md) 與 [`generic-rag-compose.md`](generic-rag-compose.md)。
 
-```yaml
-conversions:
-  - label: knowledge
-    sources:
-      - {name: topics, type: graph, composer: core.compose.knowledge}
-      - {name: insights, type: retrieval, composer: core.compose.knowledge, label: insights}
-      - {name: evidence, type: retrieval, composer: core.compose.knowledge, label: evidence}
-```
-
-通用 OKF Compose 轉出的主題頁：
+`okf_bundle` 的主題頁：
 
 - 路徑是 `topics/topic/<label>.md`。
 - 開頭是點的欄位表（含 `review | none`）。
@@ -169,7 +163,7 @@ conversions:
 
 ### 3.3 知識 Compose 的部件
 
-部件名 `topics`、`insights`、`evidence`，`part` 標籤 `insights`、`evidence`，點的 `kind` 是 `topic`，OKF 轉換的 label 是 `knowledge`，成品名 `<project>/okf-knowledge`。改了任何一個，取用方的連結與查法就會變。
+部件名 `topics`、`insights`、`evidence`，`part` 標籤 `insights`、`evidence`，點的 `kind` 是 `topic`，成品名 `<project>/knowledge`。改了任何一個，取用方的連結與查法就會變。
 
 ## 4. 設定
 
@@ -245,7 +239,7 @@ conversions:
 這一版沒有審核流程（D146 是提案，未實作）。需求方同意發佈未經審核的綜合內容，但每一頁要標明（D201）。
 
 - 主題頁的欄位表有 `review | none`。
-- 每段知識的標題寫「模型綜合，未經審核」。這段文字也在 `search` 部件的段落裡。
+- 每段知識的標題寫「模型綜合，未經審核」。這段文字也在 `rag_chunks` 的段落裡。
 - 發佈時每筆 item 的 `review` 仍是平台既有的 `auto-passed`（A1 3.5 的實作現況）。
 
 ## 7. 沒有做的事

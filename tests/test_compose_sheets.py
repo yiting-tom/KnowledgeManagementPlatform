@@ -194,14 +194,12 @@ def _fake_gateway(monkeypatch):
 
 
 def test_build_publishes_sheets_and_select_finds_the_rows(stores, tmp_path, monkeypatch):
-    """run.py：上傳合成的 csv，<project>/okf-knowledge 有 sheets（rdb）與 sheet_cards（files）。MCP 的 select 找得到列，惡意表頭不會注入 SQL。"""
+    """run.py：上傳合成的 csv，<project>/knowledge 有 sheets（rdb）與 sheet_cards（files）。MCP 的 select 找得到列，惡意表頭不會注入 SQL。"""
     from kmp_platform import mcp_server, pipeline
     from samples.pipeline import run as runner
     from .acceptance.helpers import uniq
     _fake_gateway(monkeypatch)
     monkeypatch.setattr(pipeline, "_plugins", {})
-    every = runner.artifacts
-    monkeypatch.setattr(runner, "artifacts", lambda project: {k: v for k, v in every(project).items() if k.endswith("/okf-knowledge")})
     lots = tmp_path / "量測.csv"
     lots.write_text("批號,機台,厚度,良率\n" + "".join(f"L{i:04d},T{i % 3},{i if i % 2 else i + 0.5},0.9{i % 10}\n" for i in range(3000)), encoding="utf-8")
     evil = tmp_path / "evil.csv"
@@ -213,7 +211,7 @@ def test_build_publishes_sheets_and_select_finds_the_rows(stores, tmp_path, monk
         from kmp_platform import control, storage
         facts = [r for r in storage.records(control.data_project(project)["key"], "densify") if r["type"] == "core/unit.fact@0"]
         assert len(facts) == 2 and all(f["payload"]["text"].startswith("資料清單：") for f in facts)  # 每張清單一筆表說明，沒有逐列的事實
-        runner.release(art := f"{project}/okf-knowledge")
+        runner.release(art := f"{project}/knowledge")
         (shape,) = mcp_server.describe(art, part="sheets")["items"][0]["content"]["parts"]
         lot = next(t for t in shape["tables"] if t["rows"] == 3000)
         bad = next(t for t in shape["tables"] if t is not lot)
@@ -254,8 +252,6 @@ def test_build_takes_xlsx_and_xlsm_and_select_points_back_to_the_cells(stores, t
     from .acceptance.helpers import uniq
     _fake_gateway(monkeypatch)
     monkeypatch.setattr(pipeline, "_plugins", {})
-    every = runner.artifacts
-    monkeypatch.setattr(runner, "artifacts", lambda project: {k: v for k, v in every(project).items() if k.endswith("/okf-knowledge")})
     wb = Workbook()
     wb.remove(wb.active)
     for name in ("Data", "data", "量測 結果"):
@@ -281,7 +277,7 @@ def test_build_takes_xlsx_and_xlsm_and_select_points_back_to_the_cells(stores, t
     try:
         res = runner.build([tmp_path / "量測.xlsx", tmp_path / "巨集.xlsm"], project=project)
         assert not res["failed"] and [r["status"] for r in res["report"]] == ["complete", "complete"]
-        runner.release(art := f"{project}/okf-knowledge")
+        runner.release(art := f"{project}/knowledge")
         (shape,) = mcp_server.describe(art, part="sheets")["items"][0]["content"]["parts"]
         assert len(shape["tables"]) == 8 and len({t["table"] for t in shape["tables"]}) == 8  # 2 份 × 4 張清單
         sources = {r["payload"]["filename"]: r["id"] for r in storage.records(control.data_project(project)["key"], "acquire")}

@@ -1,11 +1,12 @@
-"""讀其他 Compose 的部件紀錄，切成檢索段落。只看部件型別、不看內容。只用標準函式庫。
+"""讀部件的紀錄，切成檢索段落。只看部件型別、不看內容。只用標準函式庫。
 
-統一 Hybrid Search RAG Compose（core.compose.rag_any）用它。之後 OKF 2c 的 search 部件可以改用同一套段落規則。
+統一 Hybrid Search RAG Compose（core.compose.rag_any）與平台的加工（kmp_platform.artifact.build，D237）都用它。
 說明見 docs/interfaces/generic-rag-compose.md。決策見 design-notes D205–D211。
 
 - 共用的讀取：`TYPES`（部件型別 → 紀錄型別）、`select`（與 publish_parts 相同的選法）、`TITLE` 與 `title`（標題欄位順序）。
 - 段落規則：`chunk(records, conv)`。一段是 {key, text, src, support}：text 是一行脈絡標頭加內文，
   key 是穩定的段落鍵，src 回指原紀錄，support 是來源紀錄。
+- 輸出：`convert`（段落加上平台上限的檢查）、`drafts`（`core/chunk@0` 的草稿）。
 - 工具：`key`（段落鍵）、`spans`（依預算切文字）、`sections`（Markdown 依標題切節）。
 """
 import hashlib
@@ -13,7 +14,9 @@ import json
 import re
 
 from kmp.okf import place
+from kmp.plugin import Draft
 
+VERSION = "1"  # 段落規則的版本。輸出的內容改變時加一：平台把它計入加工步驟的鍵 [D235]
 TYPES = {"retrieval": ("core/chunk@0",), "rdb": ("core/row@0",), "files": ("core/file@0",),
          "graph": ("core/graph.node@0", "core/graph.edge@0")}  # 與平台的 formats.TYPES 相同；SDK 不能 import 平台
 TITLE = ["title", "name", "code"]
@@ -121,10 +124,12 @@ def meta_size(payload: dict, support: list[dict]) -> int:
 
 
 def chunk(records: list[dict], conv: dict) -> dict:
-    """一筆 conversions → {chunks: [{key, text, src, support}], skipped: {紀錄 id: 原因}, notes: [說明], used: {紀錄 id}}。
+    """一筆 conversions → {chunks: [{key, text, src, support, copied}], skipped: {紀錄 id: 原因}, notes: [說明], used: {紀錄 id}}。
 
     純函式。輸出只由輸入紀錄的集合決定，與順序無關。chunks 依鍵排序。support 是來源紀錄（字典），依 id 排序。
-    conv：{label, title?, skip?, sources: [{name, type, composer, label?}]}。
+    copied：標頭或顯示名稱抄自這些紀錄，但它們不在 support。plugin 的輸出不用它，平台把它算進 lineage 與分級 [D237]。
+    conv：{label, title?, skip?, rows_max?, sources: [{name, type, composer, label?}]}。
+    rows_max：超過這個列數的表只切一段欄位說明，不逐列切段。沒有給時每一列都切。
     """
     parts = {p["name"]: p for p in conv["sources"]}
     order = conv.get("title") or TITLE
@@ -133,13 +138,14 @@ def chunk(records: list[dict], conv: dict) -> dict:
     notes = [f"{n}：不認得的部件型別 {p['type']}，不切段" for n, p in parts.items() if p["type"] not in TYPES]
     notes += [f"{n}：skip 列出的部件不在 sources" for n in sorted(skip - set(parts))]
 
-    def emit(segs, head, body, support, src, base=None):
+    def emit(segs, head, body, support, src, base=None, copied=()):
         """一個單位 → 一或多段。內文超過預算時切段，每段重複同一行標頭。base 是內文在原文中的起點：有它時 src 帶 span。"""
         pieces = spans(body)
         support = sorted({r["id"]: r for r in support}.values(), key=lambda r: r["id"])
         for i, (a, b) in enumerate(pieces):
             chunks.append({"key": key(*segs) + (f"#{i + 1}" if len(pieces) > 1 else ""), "text": f"{head}\n{body[a:b]}",
-                           "src": src | ({"span": [base + a, base + b]} if base is not None else {}), "support": support})
+                           "src": src | ({"span": [base + a, base + b]} if base is not None else {}), "support": support,
+                           "copied": list(copied)})
 
     for name, p in parts.items():
         rs = sorted(select(records, p), key=lambda r: r["id"])
@@ -176,21 +182,28 @@ def chunk(records: list[dict], conv: dict) -> dict:
                     grp = rest[g:g + EDGE_GROUP]
                     emit((name, k, f"e{g // EDGE_GROUP + 1}"), head[:-1] + "｜往外的邊〕",
                          "\n".join(dict.fromkeys(f"{k} {e['payload']['kind']} → {e['payload']['to']}" for e in grp)),
-                         grp, {"part": name, "type": "graph", "key": k, "ids": sorted(e["id"] for e in grp)})
+                         grp, {"part": name, "type": "graph", "key": k, "ids": sorted(e["id"] for e in grp)}, copied=recs)
         elif p["type"] == "rdb":
             tables = {}
             for r in rs:
                 tables.setdefault(r["payload"]["table"], []).append(r)
             for tb, rows in tables.items():
-                labels = {c: lb for r in rows for c, lb in r["payload"].get("labels", {}).items()}
+                named = {c: r for r in rows for c in r["payload"].get("labels", {})}  # 欄 → 帶顯示名稱的列
+                labels = {c: r["payload"]["labels"][c] for c, r in named.items()}
+                borrowed = lambda recs, cols: [named[c] for c in cols if c in named and not any(c in r["payload"].get("labels", {}) for r in recs)]
                 first = {}
                 for r in rows:
                     for c in r["payload"]["values"]:
                         first.setdefault(c, r)
                 col = lambda c: f"{labels[c]}（{c}）" if labels.get(c, c) != c else c
                 sup = list({r["id"]: r for r in [rows[0], *first.values()]}.values())
-                emit((name, tb), f"〔{clip(name)}｜表 {clip(tb)}〕", "欄：" + "、".join(col(c) for c in sorted(first)), sup,
-                     {"part": name, "type": "rdb", "table": tb, "ids": sorted(r["id"] for r in sup)})
+                big = len(rows) > conv.get("rows_max", len(rows))
+                emit((name, tb), f"〔{clip(name)}｜表 {clip(tb)}〕", "欄：" + "、".join(col(c) for c in sorted(first))
+                     + (f"\n共 {len(rows)} 列。這裡沒有列的內容，用 select 查部件 {name} 的表 {tb}" if big else ""), sup,
+                     {"part": name, "type": "rdb", "table": tb, "ids": sorted(r["id"] for r in sup)}, copied=borrowed(sup, first))
+                if big:
+                    skipped |= {r["id"]: f"{name}：表 {tb} 有 {len(rows)} 列，超過 {conv['rows_max']} 列，不逐列切段" for r in rows}
+                    continue
                 count = {}
                 for r in rows:
                     count[r["payload"].get("key")] = count.get(r["payload"].get("key"), 0) + 1
@@ -200,7 +213,8 @@ def chunk(records: list[dict], conv: dict) -> dict:
                     lines += [f"參照 {x['part']}：{x['key']}" for x in q.get("refs", [])]
                     segs = (name, tb, rk) if rk is not None and count[rk] == 1 else (name, tb, rk or "", r["id"])  # 鍵重複或沒有鍵：加上紀錄 id
                     emit(segs, f"〔{clip(name)}｜表 {clip(tb)}｜列 {clip(rk or r['id'])}〕", "\n".join(lines), [r],
-                         {"part": name, "type": "rdb", "table": tb} | ({"key": rk} if rk is not None else {}) | {"id": r["id"]})
+                         {"part": name, "type": "rdb", "table": tb} | ({"key": rk} if rk is not None else {}) | {"id": r["id"]},
+                         copied=borrowed([r], q["values"]))
         elif p["type"] == "files":
             for r in rs:
                 q = r["payload"]
@@ -232,3 +246,33 @@ def chunk(records: list[dict], conv: dict) -> dict:
             if r["id"] not in used and r["id"] not in skipped:
                 skipped[r["id"]] = f"{name}：沒有放進任何一段（規則的缺漏）"
     return {"chunks": chunks, "skipped": skipped, "notes": notes, "used": used}
+
+
+def convert(records: list[dict], conv: dict) -> dict:
+    """chunk 加上平台上限的檢查。發佈後 meta 或依據數會超過上限的段落不輸出，
+    只在那一段的紀錄列為略過並寫明原因，不讓整次發佈失敗 [D209]。回傳 chunk 的結果加 too_big: [(鍵, 說明)]。"""
+    res = chunk(records, conv)
+    keep, too_big = [], []
+    for c in res["chunks"]:
+        payload = {"text": c["text"], "key": c["key"], "part": conv["label"], "src": c["src"]}
+        if (n := meta_size(payload, c["support"])) > META_MAX:
+            too_big.append((c["key"], f"meta 約 {n} 位元組，超過上限 {META_MAX}"))
+        elif (n := lineage(c["support"])) > LINEAGE_MAX:
+            too_big.append((c["key"], f"依據約 {n} 筆，超過上限 {LINEAGE_MAX}"))
+        else:
+            keep.append(c)
+    if too_big:
+        used = {r["id"] for c in keep for r in c["support"]}
+        bad = dict(too_big)
+        for c in res["chunks"]:
+            for r in c["support"]:
+                if c["key"] in bad and r["id"] not in used:
+                    res["skipped"].setdefault(r["id"], f"段落 {c['key'][:80]} 的{bad[c['key']]}，不輸出")
+        res["used"] = used
+    return res | {"chunks": keep, "too_big": too_big}
+
+
+def drafts(res: dict, label: str) -> list[Draft]:
+    """一份轉換結果 → core/chunk@0。順序固定：依段落鍵。"""
+    return [Draft("core/chunk@0", {"text": c["text"], "key": c["key"], "part": label, "src": c["src"]},
+                  [{"id": r["id"], "rev": r["version"]["rev"]} for r in c["support"]]) for c in res["chunks"]]

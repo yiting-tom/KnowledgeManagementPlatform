@@ -297,7 +297,7 @@ AAS 照 metamodel V3 的 JSON 結構寫，沒有用官方工具驗證。不確�
 
 - **沒有權限把關**：與 GraphRAG 相同，MCP server 直接讀登記與儲存。平台端還缺什麼見 [`artifact-management.md`](../artifact/artifact-management.md) 第 6 節。
 - **概念與資產只來自代號與設定的詞**：「腔體上蓋」這類一般名詞不會成為概念或資產。
-- **OKF 不是 curated knowledge**：概念檔是原文與表格的彙整，不是寫好的知識。設計紀錄 D50 建議的 Synthesize 取材由預設 pipeline 的 `<project>/okf-knowledge` 提供（[`default-pipeline.md`](default-pipeline.md)）。
+- **OKF 不是 curated knowledge**：概念檔是原文與表格的彙整，不是寫好的知識。設計紀錄 D50 建議的 Synthesize 取材由預設 pipeline 的 `<project>/knowledge` 提供（[`default-pipeline.md`](default-pipeline.md)）。
 - **OKF 的連結是「同一行出現」**：連結沒有語意。關係種類沒有寫進 extension key。
 - **AAS 的屬性很少**：只認兩種寫法。文中的「O-ring 已使用 5.5 個月」這類敘述取不到。
 - **AAS 的表格列可能不是資產的屬性**：sample-02 第 1 頁表格的第一格是 `EX-07 / B`，所以 Recipe、Lot、Owner、8D No. 成了 EX-07 的屬性。它們其實描述那一次異常。

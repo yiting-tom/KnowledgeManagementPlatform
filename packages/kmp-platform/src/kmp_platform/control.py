@@ -17,17 +17,13 @@ create table if not exists control.grants (access_project text not null, artifac
 create table if not exists control.audit (seq bigserial primary key, at timestamptz not null default now(), principal text,
   access_project text, on_behalf_of text, operation text, status text, items jsonb);
 create table if not exists control.gateway_log (seq bigserial primary key, at timestamptz not null default now(), project text, model text);
-alter table control.gateway_log add column if not exists cached boolean not null default false;
 create table if not exists control.profiles (project text not null, version int not null, overrides jsonb not null, base jsonb not null,
   changed jsonb not null, by text not null, at timestamptz not null default now(), primary key (project, version));
 create table if not exists control.artifacts (name text primary key, project text not null, current text);
 create table if not exists control.artifact_versions (name text not null, version text not null, collection text not null,
   at timestamptz not null default now(), primary key (name, version));
-alter table control.artifact_versions add column if not exists embed_model text;
-alter table control.artifact_versions alter column collection drop not null;  -- 由部件組成的成品：位置記在下一張表
 create table if not exists control.artifact_part_versions (name text not null, version text not null, part text not null, type text not null,
   location text not null, composer text not null, label text, primary key (name, version, part));
-alter table control.artifact_part_versions add column if not exists embed_model text;  -- 只有 retrieval；發佈時沒有向量為 null
 create table if not exists control.artifact_releases (seq bigserial primary key, name text not null, version text not null, by text not null,
   at timestamptz not null default now());  -- release 的紀錄，只新增 [D236]
 -- artifacts.current 是最新發佈的版本，released 是取用方讀的版本（null：還沒有 release），last_version 是版本號的計數器。
@@ -42,8 +38,17 @@ do $$ begin
 end $$;
 -- 加工版本 [D235]：一個內容版本之下有編號 1、2… 的加工版本，completed_at 為 null 表示沒有完成。build_parts 是每一步的紀錄，
 -- step_key 相同且寫完的位置跨加工版本沿用。內容版本（artifact_versions）的 snapshot 是內容快照的物件名稱，artifact_part_versions 是它的部件宣告
-alter table control.artifact_versions add column if not exists snapshot text;
-alter table control.artifact_part_versions alter column location drop not null;  -- 位置改記在加工版本上，這一欄只有舊版本有值
+-- 補舊結構缺的欄位。alter table 即使沒有東西要改，也會拿 ACCESS EXCLUSIVE 鎖，和同時執行的讀取、drop 會死結。所以每一句 alter 都要先檢查才執行。
+-- 只檢查最晚加的 snapshot：整段 DDL 是同一個交易，有 snapshot 就表示這一塊都做過了。之後要加欄位時另寫一塊，不要加在這裡
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'control' and table_name = 'artifact_versions' and column_name = 'snapshot') then
+    alter table control.gateway_log add column if not exists cached boolean not null default false;
+    alter table control.artifact_versions add column if not exists embed_model text, add column snapshot text,
+      alter column collection drop not null;  -- 由部件組成的成品沒有 collection
+    alter table control.artifact_part_versions add column if not exists embed_model text,  -- 只有 retrieval；發佈時沒有向量為 null
+      alter column location drop not null;  -- 位置改記在加工版本上，這一欄只有舊版本有值
+  end if;
+end $$;
 -- 回填只在建表的那一次執行：既有的版本都記成完成的第 1 個加工版本。同時執行 init 的行程由開頭的鎖排隊
 do $$ begin
   if to_regclass('control.artifact_builds') is null then
@@ -58,6 +63,12 @@ do $$ begin
       from control.artifact_part_versions p join control.artifact_versions v using (name, version);
     update control.artifacts set released_build = 1 where released is not null;
     update control.artifact_releases set build = 1;
+  end if;
+end $$;
+-- notes：加工時沒有轉換的資料與原因 [D237]，之前的加工版本為 null
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'control' and table_name = 'artifact_builds' and column_name = 'notes') then
+    alter table control.artifact_builds add column notes jsonb;
   end if;
 end $$;
 create table if not exists control.services (name text primary key, url text not null, project text not null, timeout int not null,

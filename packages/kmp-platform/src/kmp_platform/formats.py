@@ -63,7 +63,7 @@ def _check(kind: str, items: list[dict]) -> None:
         if not (isinstance(it["rid"], str) and it["rid"] and isinstance(ids, list) and all(isinstance(i, str) for i in ids)
                 and it["rid"] in ids):
             errors.append(f"{who}的 lineage_ids 須為字串陣列、含 rid")
-        elif len(ids) > LINEAGE_MAX:
+        elif kind == "retrieval" and len(ids) > LINEAGE_MAX:  # 只有 Milvus 有這個上限。OKF 的目錄頁可能涵蓋上萬筆上游 [D237]
             errors.append(f"{who}的 lineage_ids 有 {len(ids)} 個，超過上限 {LINEAGE_MAX}")
         elif kind == "retrieval" and not error:
             errors += _check_entity(who, it)
@@ -103,6 +103,12 @@ def _check_entity(who, it):
     if (n := _size(_meta(it))) > META_MAX:
         errors.append(f"{who}的 meta（整個 payload 與 locators）是 {n} 位元組，超過 Milvus JSON 欄位上限 {META_MAX}")
     return errors
+
+
+def too_big(it: dict) -> list[str]:
+    """一筆 retrieval item 超過的 Milvus 上限。空清單表示寫得進去。"""
+    n = len(it["lineage_ids"])
+    return _check_entity("它", it) + ([f"lineage_ids 有 {n} 個，超過上限 {LINEAGE_MAX}"] if n > LINEAGE_MAX else [])
 
 
 def _check_rows(items):

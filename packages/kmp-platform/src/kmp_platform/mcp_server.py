@@ -23,16 +23,19 @@ HIDDEN = ()  # ponytail: 撤回過濾沒有接上（define-artifact-formats 2.3�
 server = MCPServer("kmp-knowledge", instructions=(
     "知識管理平台已 release 的成品（artifact）。一份成品由若干部件組成，每個部件是四種型別之一：檢索索引 retrieval、表格 rdb、"
     "檔案目錄 files、關係圖 graph。先用 discover 列出成品與部件，describe 看形狀，再用該型別的查法；"
-    "follow 沿某筆的 refs 走到另一個部件。本機示範用，沒有權限把關。"))
+    "follow 沿某筆的 refs 走到另一個部件。平台為每份成品另外產生四個部件：okf_bundle（知識頁，從 index.md 讀起）、okf_links（頁之間的連結）、"
+    "okf_catalog（頁的目錄）、rag_chunks（檢索段落，全文檢索用它；列數很多的表只有欄位說明，列用 select 查）。其他部件是提供者的原始內容。本機示範用，沒有權限把關。"))
 
 
 def _open(ref: str, part: str | None, kind: str | None = None) -> tuple[dict, str, dict]:
-    """（成品, 部件名, {type, location}）。只有一個該型別的部件時可省略 part（access-four-formats design 1）。"""
+    """（成品, 部件名, {type, location}）。只有一個該型別的部件時可省略 part（access-four-formats design 1）。
+    有第一階段的部件時不算平台部件：平台部件每份成品都有，算進去就不能省略了 [D237]。"""
     found = registry.parts(ref)
     if not found:
         raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{ref}")
     if part is None:
         names = [n for n, p in found["parts"].items() if kind is None or p["type"] == kind]
+        names = [n for n in names if n not in registry.DERIVED] or names
         if len(names) != 1:
             raise ToolError(f"bad_request: 要指定 part（{kind or '全部'}型別的部件：{names}）")
         part = names[0]
@@ -83,15 +86,20 @@ MODES = ("keyword", "vector", "hybrid")
 
 
 @server.tool(description="在檢索索引（retrieval）部件中以文字查。mode：keyword（BM25 關鍵字，預設）、vector（向量）、"
-                         "hybrid（關鍵字與向量以 RRF 合併）。vector、hybrid 只用於有建向量的部件（describe 會列出 embed_model）。"
-                         "不給 part 時查該成品全部檢索索引部件並依分數合併；不同 mode 的分數不能互相比較。")
+                         "hybrid（關鍵字與向量以 RRF 合併）。不給 part 時查 rag_chunks，它有其他部件的內容；列數很多的表只有欄位說明，列用 select 查。vector、hybrid 只用於有建向量的部件（describe 會列出"
+                         "embed_model），通常只有 rag_chunks。命中後用 content 的 refs 或 src 回到原項目。不同 mode 的分數不能互相比較。")
 def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mode: str = "keyword") -> dict[str, Any]:
     if mode not in MODES:
         raise ToolError(f"bad_request: mode 須為 {'、'.join(MODES)}：{mode}")
     found = registry.parts(artifact)
     if not found:
         raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{artifact}")
-    names = [_open(artifact, part, "retrieval")[1]] if part else [n for n, p in found["parts"].items() if p["type"] == "retrieval"]
+    if part:
+        names = [_open(artifact, part, "retrieval")[1]]
+    elif registry.EMBEDDED in found["parts"]:  # 內容都在這個部件裡。一起查其他部件會列出重複的內容 [D237]
+        names = [registry.EMBEDDED]
+    else:  # 階段 3b 之前的加工版本
+        names = [n for n, p in found["parts"].items() if p["type"] == "retrieval"]
     vectors = {}  # 同一個 model 的問句向量只算一次
     if mode != "keyword":
         if bad := [n for n in names if not found["parts"][n].get("embed_model")]:

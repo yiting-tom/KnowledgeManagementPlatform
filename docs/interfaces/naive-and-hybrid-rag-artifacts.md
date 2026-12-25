@@ -28,6 +28,8 @@ sample-02.pptx ┘          （都不呼叫 model）                            
 
 兩者並存。`naive-rag` 在預設 pipeline 仍會發佈。
 
+> 2026-12-25 起（D237），向量只建在平台部件 `rag_chunks`，不建在第一階段的 `chunks`。`rag.py` 查詢時不給 `part`，查的是 `rag_chunks`。以 `part: chunks` 用 `vector` 或 `hybrid` 會得到「沒有建向量」的錯誤。第 6 節的結果是之前的做法量的。
+
 ## 1. 怎麼跑
 
 內建 plugin（pipeline 以迴圈執行）。先跑過 `e2e.py build`：

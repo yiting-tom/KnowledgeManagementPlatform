@@ -1,5 +1,5 @@
-"""預設 pipeline：PPT／PPTX／PDF／XLS／XLSX／XLSM／CSV／TXT／MD／影像（PNG、JPEG、WebP、TIFF、SVG）→ Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose → 通用 OKF Compose
-與統一 Hybrid Search RAG Compose。
+"""預設 pipeline：PPT／PPTX／PDF／XLS／XLSX／XLSM／CSV／TXT／MD／影像（PNG、JPEG、WebP、TIFF、SVG）→ Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose。
+發佈成一份 <project>/knowledge。平台加工時把它轉成 OKF 頁（okf_bundle、okf_links、okf_catalog）與檢索段落（rag_chunks）[D237]。
 說明見 samples/pipeline/README.md 與 docs/interfaces/default-pipeline.md。
 
 需要平台套件、deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus）與模型閘道（KMP_GATEWAY_URL、KMP_GATEWAY_KEY）。
@@ -10,13 +10,13 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
     uv run python samples/pipeline/run.py rebuild                     # 只重做加工版本：上一步在算向量時失敗，或換了 embedding model。不重新發佈
     uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
     uv run python samples/pipeline/run.py profile                     # 把 PROFILE 套到已建好的 project（改了設定之後），再跑 build 不帶檔案
-    uv run python samples/pipeline/run.py query                       # 經 MCP 讀 <project>/okf-knowledge 與 rag-knowledge，要先 release
-    uv run python samples/pipeline/run.py clean                       # 刪掉這個 project 與它的成品
+    uv run python samples/pipeline/run.py query                       # 經 MCP 讀 <project>/knowledge，要先 release
+    uv run python samples/pipeline/run.py clean                       # 刪掉這個 project 與它的成品（含之前的 okf-knowledge、rag-knowledge、naive-rag）
 
 project 名稱預設 pipeline-demo，用環境變數 KMP_PROJECT 換。再跑一次 build 加入新的文件時，舊的群沿用、只問新的單元。
 build 上傳前擋下兩種檔：沒有 Extract plugin 宣告的副檔名（rejected_format），內容和已上傳的檔相同（skipped_duplicate）。
 結束時印出處理報告（kmp_platform.report）。OCR 服務不在線時印出提醒並以結束碼 1 結束，已完成的單位已提交，再跑 build 時接著做。
-<project>/okf-knowledge 帶處理報告的部件 report（processing-report.md 與 processing-report.json）。
+<project>/knowledge 帶處理報告的部件 report（processing-report.md 與 processing-report.json）。
 """
 import asyncio
 import hashlib
@@ -33,29 +33,25 @@ PROJECT = os.environ.get("KMP_PROJECT", "pipeline-demo")
 # 成本與怎麼關掉見 samples/pipeline/README.md 的「圖片的成本」
 PLUGINS = ["extract_pptx", "extract_pdf", "extract_text", "extract_image", "extract_sheet",
            "extract_ocr", "extract_figure_type", "extract_figure", "extract_table_image", "extract_blocks", "densify_basic", "densify_facts",
-           "cluster_topics", "synthesize_topics", "compose_chunks", "compose_knowledge", "compose_sheets", "compose_okf_any", "compose_rag_any"]
-# 知識 Compose 的三個部件 → 一份 OKF 成品。部件名與 label 是 core.compose.knowledge 的契約
+           "cluster_topics", "synthesize_topics", "compose_knowledge", "compose_sheets"]
+# 知識 Compose 的三個部件。部件名與 label 是 core.compose.knowledge 的契約
 KNOWLEDGE = [
     {"name": "topics", "type": "graph", "composer": "core.compose.knowledge"},
     {"name": "insights", "type": "retrieval", "composer": "core.compose.knowledge", "label": "insights"},
     {"name": "evidence", "type": "retrieval", "composer": "core.compose.knowledge", "label": "evidence"},
 ]
 # 資料清單（design 5.3）：sheets 是每一列（rdb，以 MCP 的 select 查），sheet_cards 是每張清單一張表卡。
-# 只進 okf-knowledge：表卡的 select 範例要有 sheets 部件才查得到。表說明已經是原子事實，經主題頁進入 rag-knowledge 與 naive-rag
+# 表卡的 select 範例要有 sheets 部件才查得到，所以放在同一份成品
 SHEETS = [{"name": "sheets", "type": "rdb", "composer": "core.compose.sheets"},
           {"name": "sheet_cards", "type": "files", "composer": "core.compose.sheets"}]
-# 同一份來源清單同時給通用 OKF Compose 與統一 Hybrid Search RAG Compose [D205]
-PROFILE = {"core.compose.okf_any": {"conversions": [{"label": "knowledge", "sources": [*KNOWLEDGE, SHEETS[1]]}]},
-           "core.compose.rag_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]}}  # 要調整的設定寫在這裡，見 README
+REPORT = {"name": "report", "type": "files", "composer": "core.platform.report"}  # 處理報告，發佈時由平台產生（design 9.4）。不轉成 OKF 與檢索段落
+PROFILE = {}  # 要調整的 plugin 設定寫在這裡，見 README
+OLD = ("okf-knowledge", "rag-knowledge", "naive-rag")  # 2026-12-25 之前發佈的三份成品，不再更新。只有 clean 用到
 
 
 def artifacts(project: str) -> dict[str, list[dict]]:
-    """發佈的成品：{名稱: 部件清單}。rag-knowledge 是段落部件 chunks 加上原樣附上的知識部件，命中後用段落的 src 回到原紀錄。"""
-    from samples.graphrag.e2e import NAIVE_PARTS, okf_any_parts
-    rag = [{"name": "chunks", "type": "retrieval", "composer": "core.compose.rag_any", "label": "knowledge"}, *KNOWLEDGE]
-    report = {"name": "report", "type": "files", "composer": "core.platform.report"}  # 處理報告，發佈時由平台產生（design 9.4）
-    return {f"{project}/okf-knowledge": [*okf_any_parts("knowledge"), *SHEETS, report], f"{project}/rag-knowledge": rag,
-            f"{project}/naive-rag": NAIVE_PARTS}
+    """發佈的成品：{名稱: 第一階段的部件清單}。OKF 頁與檢索段落由平台加工時產生，不列在這裡 [D237]。"""
+    return {f"{project}/knowledge": [*KNOWLEDGE, *SHEETS, REPORT]}
 
 
 def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE) -> dict:
@@ -164,6 +160,10 @@ def _build_failed(exc: Exception) -> int:
 
 
 def _show_release(versions: dict[str, str]) -> None:
+    from kmp_platform import artifact as registry
+    for name, version in versions.items():
+        if notes := registry.notes(f"{name}@{version}"):
+            print(f"{name}@{version} 的加工說明：\n" + "\n".join(f"    {n}" for n in notes))
     if versions:
         print("加工版本已完成，還沒有 release 的版本取用方讀不到。確認內容後逐份執行：")
         print("\n".join(f"    {RELEASE} {name} {version}" for name, version in versions.items()))
@@ -182,7 +182,7 @@ def cli_query(project: str = PROJECT) -> int:
     """命令列的 query：tour 讀的成品還沒有 release 時，印出要執行的命令，回傳 1。"""
     from kmp_platform import artifact as registry, control
     control.init()
-    if missing := [n for n in (f"{project}/okf-knowledge", f"{project}/rag-knowledge") if not registry.parts(n)]:
+    if missing := [n for n in artifacts(project) if not registry.parts(n)]:
         print("這些成品不存在，或還沒有 release。build 之後先執行：")
         print("\n".join(f"    {RELEASE} {n}" for n in missing))
         return 1
@@ -225,7 +225,7 @@ def clean(project: str = PROJECT) -> None:
     from kmp_platform import artifact as registry, control, storage
     from kmp_platform.config import pg
     control.init()
-    for name in artifacts(project):
+    for name in [*artifacts(project), *(f"{project}/{n}" for n in OLD)]:
         registry.drop(name)
     if dp := control.data_project(project):
         storage.drop_project(dp["key"])
@@ -233,20 +233,21 @@ def clean(project: str = PROJECT) -> None:
 
 
 async def tour(project: str = PROJECT, show=print) -> list[tuple[str, dict, dict]]:
-    """取用方的讀法：list／read 逐層讀 → read 一張主題頁 → search → traverse → search rag-knowledge。回傳 [(工具, 參數, 結果)]。"""
+    """取用方的讀法：list／read 逐層讀 OKF 頁 → traverse 頁之間的連結 → search 檢索段落 → follow 回到第一階段的項目。回傳 [(工具, 參數, 結果)]。"""
     from samples.graphrag.e2e import _mcp
     steps = []
     async with _mcp(steps, show) as call:
-        a = {"artifact": f"{project}/okf-knowledge"}
-        await call("list", **a, part="bundle", prefix="topics")
-        await call("read", **a, part="bundle", path="index.md")
-        pages = await call("list", **a, part="bundle", prefix="topics/topic")
+        a = {"artifact": f"{project}/knowledge"}
+        await call("list", **a, part="okf_bundle", prefix="topics")
+        await call("read", **a, part="okf_bundle", path="index.md")
+        pages = await call("list", **a, part="okf_bundle", prefix="topics/topic")
         first = next((i["content"]["path"] for i in pages.get("items", []) if not i["content"]["path"].endswith("index.md")), None)
         if first:
-            await call("read", **a, part="bundle", path=first)
-            await call("traverse", **a, part="links", start=first[:-3], direction="both")
-        await call("search", **a, part="search", text="摘要", top_k=3)
-        await call("search", artifact=f"{project}/rag-knowledge", part="chunks", text="摘要", top_k=3)  # 段落的 src 指回知識部件的紀錄
+            await call("read", **a, part="okf_bundle", path=first)
+            await call("traverse", **a, part="okf_links", start=first[:-3], direction="both")
+        hits = await call("search", **a, text=Path(first).stem if first else "摘要", top_k=3)  # 不給 part：查 rag_chunks
+        if ref := next((r for i in hits.get("items", []) for r in i["content"].get("refs", [])), None):
+            await call("follow", **a, part=ref["part"], key=ref["key"])
     return steps
 
 
@@ -271,6 +272,6 @@ if __name__ == "__main__":
             sys.exit(str(exc))
     elif cmd == "clean":
         clean()
-        print(f"已刪除 {PROJECT} 與 {'、'.join(artifacts(PROJECT))}")
+        print(f"已刪除 {PROJECT} 與它的成品")
     else:
         print(__doc__)

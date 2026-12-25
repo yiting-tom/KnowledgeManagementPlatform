@@ -4,10 +4,9 @@
 
 ```
 PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單元、原子事實）→ core.cluster.topics → core.synthesize.topics
-         → core.compose.knowledge → core.compose.okf_any → <project>/okf-knowledge
-                                  → core.compose.rag_any → <project>/rag-knowledge
-                                  → core.compose.chunks   → <project>/naive-rag
-         → core.compose.sheets（資料清單）→ <project>/okf-knowledge 的 sheets、sheet_cards
+         → core.compose.knowledge             → topics、insights、evidence ┐
+         → core.compose.sheets（資料清單）    → sheets、sheet_cards        ┴→ <project>/knowledge
+<project>/knowledge → 平台加工 → 另加 okf_bundle、okf_links、okf_catalog（OKF 頁）與 rag_chunks（檢索段落）
 ```
 
 契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。
@@ -18,6 +17,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 |---|---|
 | `run.py` | `build`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
+| `compare_search.py` | 檢索比較：OKF 的 `search`、之前的 `chunks`、平台的 `rag_chunks` 的命中名次。不呼叫 model |
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
 
 ## 跑一次
@@ -28,8 +28,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 docker compose -f deploy/compose.yaml up -d
 set -a; . ~/.config/kmp/gateway.env; set +a        # KMP_GATEWAY_URL、KMP_GATEWAY_KEY
 uv run python samples/pipeline/run.py build samples/sample-01.pptx samples/sample-02.pptx
-uv run python samples/pipeline/run.py release pipeline-demo/okf-knowledge   # 選擇取用方讀的版本，預設是最新發佈的
-uv run python samples/pipeline/run.py release pipeline-demo/rag-knowledge
+uv run python samples/pipeline/run.py release pipeline-demo/knowledge   # 選擇取用方讀的版本，預設是最新發佈的
 uv run python samples/pipeline/run.py query
 uv run python samples/pipeline/run.py build samples/sample-03.pptx   # 加一份文件：舊的群沿用，只問新的單元
 uv run python samples/pipeline/run.py clean
@@ -49,9 +48,10 @@ uv run python samples/pipeline/run.py clean
   | pptx | `core.extract.render` 拒收 `converter_missing`，`core.extract.pptx` 照常讀 |
 
   在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 1.2 節。
-- `build` 發佈每份成品（內容版本），再從它做出加工版本。向量在加工時算。加工失敗時，例如 embedding 服務不在線，內容版本還在。排除原因後執行 `run.py rebuild`，它只重做加工，不重新發佈。換 embedding model 後也執行它（D235）。
+- `build` 發佈每份成品（內容版本），再從它做出加工版本。OKF 頁、檢索段落與向量在加工時做。沒有轉換的資料與原因在結束時印出。加工失敗時，例如 embedding 服務不在線，內容版本還在。排除原因後執行 `run.py rebuild`，它只重做加工，不重新發佈。換 embedding model 後也執行它（D235）。
 - `build` 不做 release。`build` 結束時印出每份成品的 release 命令，版本是 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到那個版本。再跑一次 `build` 時，取用方仍讀已 release 的版本。要退回舊版時，release 舊的版本（D236）。
-- `build` 發佈三份成品：`<project>/okf-knowledge`（主題頁，加上資料清單的 rdb 部件 `sheets`、表卡 `sheet_cards` 與處理報告 `report`）、`<project>/rag-knowledge`（知識部件切成的檢索段落，加上原樣附上的三個知識部件）與 `<project>/naive-rag`（一個單元一段的檢索索引）。`rag-knowledge` 的說明見 [`docs/interfaces/generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md)。
+- `build` 發佈一份成品 `<project>/knowledge`。它有知識部件 `topics`、`insights`、`evidence`，資料清單的 `sheets`（rdb）與表卡 `sheet_cards`，處理報告 `report`，以及平台加工時產生的 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`（D237）。只有 `rag_chunks` 有向量。
+- 2026-12-25 之前的版本發佈三份成品：`okf-knowledge`、`rag-knowledge`、`naive-rag`。它們不再更新，也不會自動刪除。讀它們的程式要改讀 `knowledge`。`clean` 會一起刪掉它們。
 
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 
@@ -102,12 +102,10 @@ repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json
 
 ### (a) 只改設定
 
-改 `run.py` 的 `PROFILE`，再執行 `run.py profile` 與 `run.py build`（不帶檔案）。設定只寫要覆蓋的鍵。`set_profile` 每次存整份設定，所以 `core.compose.okf_any` 與 `core.compose.rag_any` 的 `conversions` 要留著。
+改 `run.py` 的 `PROFILE`，再執行 `run.py profile` 與 `run.py build`（不帶檔案）。設定只寫要覆蓋的鍵。`set_profile` 每次存整份設定。
 
 ```python
 PROFILE = {
-    "core.compose.okf_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]},
-    "core.compose.rag_any": {"conversions": [{"label": "knowledge", "sources": KNOWLEDGE}]},
     "core.cluster.topics": {
         "unit": "page",                     # 以頁分群，不用原子事實
         "assign": {"prompt": "……自己的歸類提示詞，可用 {topics}、{units}……"},
@@ -170,7 +168,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 |---|---|
 | 群組的形狀 | `core/relation@1`：`kind: related`，`members` 是兩個以上單元的 id，`label` 在 project 內唯一，`note` 一句說明，`origin` 必填。`support` 就是成員 |
 | 知識的形狀 | `core/knowledge.insight@0`：`kind` 是 `summary`、`point`、`conflict` 之一，`statement` 一句，`topic` 是群的 `label`，`note` 選填，`origin` 必填。`support` 是引用的單元 |
-| 知識 Compose 的部件 | `core.compose.knowledge` 產生三個部件：`topics`（graph，點的 `key` 是 `label`、`kind` 是 `topic`）、`insights`（retrieval，`part: insights`）、`evidence`（retrieval，`part: evidence`）。OKF 轉換的 label 是 `knowledge` |
+| 知識 Compose 的部件 | `core.compose.knowledge` 產生三個部件：`topics`（graph，點的 `key` 是 `label`、`kind` 是 `topic`）、`insights`（retrieval，`part: insights`）、`evidence`（retrieval，`part: evidence`） |
 
 ### (c) 只取用成品
 
@@ -178,10 +176,12 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 
 | 工具 | 用途 |
 |---|---|
-| `list`（`part: bundle`、`prefix: topics/topic`） | 列出全部主題頁 |
-| `read`（`part: bundle`、`path`） | 讀一張主題頁的全文 |
-| `search`（`part: search`、`text`） | 以文字找主題頁 |
-| `traverse`（`part: links`、`start`） | 從一頁沿連結走到相關的頁 |
+| `list`（`part: okf_bundle`、`prefix: topics/topic`） | 列出全部主題頁 |
+| `read`（`part: okf_bundle`、`path`） | 讀一張主題頁的全文 |
+| `search`（`text`，不給 `part`） | 以文字找檢索段落（`rag_chunks`） |
+| `traverse`（`part: okf_links`、`start`） | 從一頁沿連結走到相關的頁 |
+| `follow`（段落的 `refs`） | 從命中的段落回到第一階段的項目 |
+| `select`（`part: sheets`、`table`） | 查資料清單的列。`run.py query` 沒有示範這一步 |
 
 接 MCP 客戶端的方式見 [`docs/interfaces/graphrag-end-to-end.md`](../../docs/interfaces/graphrag-end-to-end.md)。
 

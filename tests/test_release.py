@@ -4,6 +4,7 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import psycopg
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -11,6 +12,7 @@ from kmp_platform import access, artifact, control, driver, formats, gateway, mc
 from kmp_platform.config import milvus, pg, s3
 
 from .acceptance.helpers import uniq
+from .test_okf_any_gen import Gen
 from .test_platform import stores  # noqa: F401（stores 是 fixture）
 
 REPORT = [{"name": "report", "type": "files", "composer": "core.platform.report"}]  # 由平台產生的部件，不用跑 pipeline
@@ -123,11 +125,11 @@ def test_publish_stores_only_a_snapshot_and_build_reads_only_the_snapshot(made):
     assert not sent and not collections and not schemas and len(objects) == 1 and objects[0].startswith("snapshots/")
     _records(key, "改過")  # 發佈之後 pipeline 的紀錄改變
     b = artifact.release(name, artifact.build(name), by=dp)
-    assert b == f"{v}-b1" and len(sent) == 2
+    assert b == f"{v}-b1" and len(sent) == 5 and all(t.startswith("〔") for t in sent)  # 只送 rag_chunks 的段落：表、列、兩段、檔案
     row = mcp_server.select(name, "t")["items"][0]
     assert row["content"]["values"] == {"n": 1, "a": "文字"} and row["artifact"]["version"] == b
     assert mcp_server.read(name, "a.md")["items"][0]["content"]["text"] == "# 文字\u2028第二行"
-    hit = mcp_server.search(name, "第一段", part="b_first", mode="hybrid")["items"][0]
+    hit = mcp_server.search(name, "第一段", part="b_first")["items"][0]
     assert hit["content"]["text"] == "第一段 文字" and mcp_server.follow(name, "b_first", item_id=hit["item_id"], to="a_rows")["items"]
 
 
@@ -148,10 +150,10 @@ def test_failed_build_continues_from_finished_steps(made, monkeypatch):
     dp, name, key, sent = made
     v = artifact.publish_parts(dp, name, PARTS)
     writes, write = [], formats.write
-    monkeypatch.setattr(formats, "write", lambda kind, loc, items, **k: writes.append(loc) or write(kind, loc, items, **k))
+    formats_write = lambda kind, loc, items, **k: writes.append(loc) or write(kind, loc, items, **k)
+    monkeypatch.setattr(formats, "write", formats_write)
     with monkeypatch.context() as m:
-        real = gateway.embed
-        m.setattr(gateway, "embed", lambda p, model, texts: 1 / 0 if "第二段" in texts[0] else real(p, model, texts))
+        m.setattr(formats, "write", lambda kind, loc, items, **k: 1 / 0 if len(writes) == 2 else formats_write(kind, loc, items, **k))
         with pytest.raises(ZeroDivisionError):
             artifact.build(name)
     assert len(writes) == 2 and artifact.parts(name, published=True) is None and artifact.parts(f"{name}@{v}-b1", published=True) is None
@@ -167,12 +169,18 @@ def test_failed_build_continues_from_finished_steps(made, monkeypatch):
     step = artifact._step_key(name, "d_files", "files", None, [artifact.item(dp, key, r) for r in storage.records(key, "compose") if r["type"] == "core/file@0"])
     storage.put_blob(key, f"artifacts/{step[:10]}/junk.md", b"x", "text/markdown")
 
-    b2 = artifact.build(name)
-    assert b2 == f"{v}-b2" and len(writes) == 4 and len(set(writes)) == 4  # 編號不重複使用。前兩個部件沿用，不重寫
-    artifact.release(name, b2, by=dp)
-    assert mcp_server.search(name, "第二段", part="c_second", mode="vector")["items"]
+    with monkeypatch.context() as m:  # 算向量時失敗：只有 rag_chunks 沒有寫完
+        real = gateway.embed
+        m.setattr(gateway, "embed", lambda p, model, texts: 1 / 0 if any("第二段" in t for t in texts) else real(p, model, texts))
+        with pytest.raises(ZeroDivisionError):
+            artifact.build(name)
+    assert len(writes) == 7
+    b3 = artifact.build(name)
+    assert b3 == f"{v}-b3" and len(writes) == 8 and len(set(writes)) == 8  # 編號不重複使用。寫完的部件沿用，不重寫
+    artifact.release(name, b3, by=dp)
+    assert mcp_server.search(name, "第二段", mode="vector")["items"]
     assert _loc(name)["d_files"] == f"dp-{key}/artifacts/{step[:10]}" and not [o for o in _locations(key)[2] if "junk" in o]
-    assert artifact.build(name) == b2 and artifact.build(name, v) == b2 and len(writes) == 4  # 沒有改變：同一個加工版本
+    assert artifact.build(name) == b3 and artifact.build(name, v) == b3 and len(writes) == 8  # 沒有改變：同一個加工版本
 
 
 def test_new_embedding_model_makes_a_new_build(made, monkeypatch):
@@ -183,11 +191,11 @@ def test_new_embedding_model_makes_a_new_build(made, monkeypatch):
     monkeypatch.setenv("KMP_EMBED_MODEL", "m2")
     b2 = artifact.build(name)
     new = _loc(name)
-    assert b2 == f"{v}-b2" and {n for n in old if old[n] != new[n]} == {"b_first", "c_second"}  # 其他型別的位置沿用
+    assert b2 == f"{v}-b2" and {n for n in old if old[n] != new[n]} == {"rag_chunks"}  # 其他部件的位置沿用
     assert artifact.parts(name)["version"] == artifact.parts(f"{name}@{v}")["version"] == b1 and artifact.parts(f"{name}@{b2}") is None
     assert mcp_server.search(name, "第一段")["items"]  # b1 還讀得到
     assert artifact.release(name, v, by=dp) == b2 and artifact.parts(f"{name}@{v}")["version"] == b2
-    assert artifact.parts(name)["parts"]["b_first"]["embed_model"] == "m2" and artifact.parts(name)["parts"]["a_rows"]["embed_model"] is None
+    assert {n: p["embed_model"] for n, p in artifact.parts(name)["parts"].items() if p["embed_model"]} == {"rag_chunks": "m2"}  # 只有它有向量
     artifact.release(name, b1, by=dp)  # 退回 b1。只給內容版本時是最近一次 release 的那一個
     assert artifact.parts(name)["version"] == artifact.parts(f"{name}@{v}")["version"] == b1 and artifact.parts(f"{name}@{b2}")["version"] == b2
 
@@ -212,8 +220,154 @@ def test_two_concurrent_builds(made, monkeypatch):
     monkeypatch.setattr(formats, "write", lambda kind, loc, items, **k: writes.append(loc) or time.sleep(0.1) or write(kind, loc, items, **k))
     with ThreadPoolExecutor(2) as pool:
         assert list(pool.map(artifact.build, [name, name])) == [f"{v}-b1"] * 2  # 第二個等第一個做完，發現沒有改變
-    assert len(writes) == 4
+    assert len(writes) == 8
     assert not pg().execute("select 1 from pg_locks where locktype = 'advisory' and granted and pid = pg_backend_pid()").fetchone()
+
+
+# ---- 平台部件 [D237]：加工時從快照做出 OKF 與檢索段落 ----
+
+def test_build_adds_okf_and_segments(made):
+    """經 MCP 讀 okf_bundle、走 okf_links、查 okf_catalog、搜尋 rag_chunks。refs 從平台部件走得到第一階段的部件。"""
+    dp, name, key, _ = made
+    v = artifact.publish_parts(dp, name, PARTS)
+    artifact.release(name, artifact.build(name), by=dp)
+    types = {p["name"]: p["type"] for p in mcp_server.discover(text=name)["entries"][0]["parts"]}
+    assert types == {p["name"]: p["type"] for p in PARTS} | artifact.DERIVED
+    root = mcp_server.read(name, "index.md", part="okf_bundle")["items"][0]["content"]["text"]
+    assert root.startswith("---\nokf_version:") and "(a_rows/index.md)" in root
+    node = mcp_server.match(name, part="okf_links")["items"][0]
+    page = mcp_server.follow(name, "okf_links", item_id=node["item_id"], to="okf_bundle")["items"][0]
+    assert page["artifact"]["part"] == "okf_bundle" and page["content"]["path"] == node["content"]["props"]["path"]
+    assert mcp_server.select(name, "concepts", part="okf_catalog")["items"]
+
+    for mode in ("keyword", "vector", "hybrid"):  # 不給 part：只查 rag_chunks
+        hits = mcp_server.search(name, "第一段", mode=mode)["items"]
+        assert hits and {h["artifact"]["part"] for h in hits} == {"rag_chunks"}, mode
+    hit = mcp_server.search(name, "第一段")["items"][0]
+    assert hit["content"]["src"]["part"] == "b_first" and "第一段 文字" in hit["content"]["text"]
+    (origin,) = mcp_server.follow(name, "rag_chunks", item_id=hit["item_id"], to="b_first")["items"]
+    assert origin["artifact"]["part"] == "b_first" and origin["item_id"].endswith("-c1")
+    for mode in ("vector", "hybrid"):
+        with pytest.raises(ToolError, match="b_first 沒有建向量"):
+            mcp_server.search(name, "第一段", part="b_first", mode=mode)
+    assert artifact.notes(name) == []
+
+
+def test_reserved_part_names_are_rejected(made):
+    dp, name, key, _ = made
+    for bad in ("okf_bundle", "okf_x", "rag_chunks", "rag_"):
+        with pytest.raises(ValueError, match="保留給平台.*請改名"):
+            artifact.publish_parts(dp, name, [PARTS[0] | {"name": bad}])
+    assert _locations(key) == ([], [], [])
+
+
+def test_new_conversion_rules_redo_only_their_parts(made, monkeypatch):
+    dp, name, _, sent = made
+    v = artifact.publish_parts(dp, name, PARTS)
+    artifact.build(name)
+    old, count = _loc(name), len(sent)
+    monkeypatch.setattr(artifact.okf_any, "VERSION", "test")
+    assert artifact.build(name) == f"{v}-b2"
+    new = _loc(name)
+    assert {n for n in old if old[n] != new[n]} == {"okf_bundle", "okf_links", "okf_catalog"} and len(sent) == count
+
+
+def test_builds_without_platform_parts_stay_readable(made, monkeypatch):
+    """階段 3b 之前的加工版本沒有平台部件，第一階段的 retrieval 部件有向量。取用方照舊讀得到。再 build 一次才有平台部件。"""
+    dp, name, _, _ = made
+    artifact.publish_parts(dp, name, PARTS[:3])
+    with monkeypatch.context() as m:
+        m.setattr(artifact, "DERIVED", {})
+        m.setattr(artifact, "_derive", lambda *a: ({}, []))
+        b1 = artifact.release(name, artifact.build(name), by=dp)
+    assert set(artifact.parts(name)["parts"]) == {"a_rows", "b_first", "c_second"} and artifact.notes(name) == []
+    assert {h["artifact"]["part"] for h in mcp_server.search(name, "文字")["items"]} == {"b_first", "c_second"}  # 沒有 rag_chunks：查全部檢索部件
+    assert mcp_server.select(name, "t")["items"]
+    with pytest.raises(ToolError, match="沒有部件 okf_bundle"):
+        mcp_server.read(name, "index.md", part="okf_bundle")
+    b2 = artifact.build(name)
+    assert b2 != b1 and artifact.release(name, b2, by=dp) and mcp_server.read(name, "index.md", part="okf_bundle")["items"]
+    assert set(artifact.parts(f"{name}@{b1}")["parts"]) == {"a_rows", "b_first", "c_second"}
+
+
+def _it(rid, type_, payload, classification="C", **over):
+    """一筆第一階段的 item（內容快照的形狀）。"""
+    loc = {"source": f"src-{rid}", "page": 1, "kind": "page"}
+    up = [{"id": rid, "type": type_, "rev": 1}, {"id": f"up-{rid}", "type": "core/unit.page@0", "rev": 1}]
+    return {"rid": rid, "type": type_, "payload": payload, "classification": classification, "source_project": "p", "review": "auto-passed",
+            "state": "active", "locators": [loc], "lineage": {"records": up, "sources": [{"source": loc["source"], "locator": {"page": 1, "kind": "page"}}]},
+            "lineage_ids": [rid, f"up-{rid}", loc["source"]]} | over
+
+
+def _derived(declared, items):
+    return artifact._derive("p", "k", "p/a", [{"part": n, "type": t, "label": None} for n, t in declared.items()], items)
+
+
+def test_platform_items_take_the_strictest_of_their_sources():
+    chunk = lambda n, **over: _it(f"c{n}", "core/chunk@0", {"text": f"段落 {n}", "refs": [{"part": "g", "key": "k"}]}, **over)
+    items = {"g": [_it("n1", "core/graph.node@0", {"key": "k", "kind": "tool", "props": {}}, "property")],
+             "c": [chunk(1, classification="B", review="flagged"), chunk(2, state="stale", retained=["x"], review="human-reviewed")]}
+    made, _ = _derived({"g": "graph", "c": "retrieval"}, items)
+    page = next(i for i in made["okf_bundle"] if i["payload"]["path"].startswith("g/tool/k"))  # 兩段併進目標頁：一頁來自三筆
+    assert (page["classification"], page["review"], page["state"], page["retained"]) == ("B", "flagged", "stale", ["x"])
+    assert {l["source"] for l in page["locators"]} == {"src-n1", "src-c1", "src-c2"} and set(page["lineage_ids"]) >= {page["rid"], "n1", "up-c1", "src-c2"}
+    assert {s["source"] for s in page["lineage"]["sources"]} == {"src-n1", "src-c1", "src-c2"}
+    for seg in made["rag_chunks"]:
+        src = {"n1": "property", "c1": "B", "c2": "C"}
+        assert seg["classification"] == min((src[r["id"]] for r in seg["lineage"]["records"] if r["id"] in src), key=artifact.CLASSIFICATION_ORDER.index)
+
+
+def test_platform_items_never_leak_a_stricter_source():
+    """隨機的合法成品：A 級紀錄的每個欄位值帶一個記號。記號出現在哪一個平台項目，那個項目就是 A 級，而且 lineage 有那筆紀錄。
+    同時檢查：合寫入規則、refs 成立、輸入順序不影響結果、每一筆有 lineage 與 locators。
+    ponytail: 圖的鍵與 kind 不帶記號。連結的路徑含目標頁的 kind 與鍵，連結的那一頁不因此提高分級。"""
+    types, marked = {"g": "graph", "t": "rdb", "f": "files", "p": "retrieval"}, 0
+    for seed in range(60):
+        records, conv = Gen(seed).build()
+        items, secrets = {n: [] for n in types}, {}
+        for n, r in enumerate(x for x in records if x["state"] == "active" and x["version"]["producer"]["plugin"] == "gen.compose.a"):
+            part = next((p for p, t in types.items() if r["type"] in formats.TYPES[t]), None)
+            if not part:
+                continue
+            payload = {k: v for k, v in r["payload"].items() if k not in ("part", "refs")}
+            secret = n % 7 == 3
+            if secret:
+                mark = f"zq{seed}q{n}qz"
+                secrets[mark] = r["id"]
+                if "props" in payload:
+                    payload["props"] = payload["props"] | {"title": mark, "name": mark, "idShort": mark}
+                if "values" in payload:
+                    payload |= {"values": payload["values"] | {mark: mark}, "labels": payload.get("labels", {}) | {mark: f"{mark} 名"}}
+                if "text" in payload:
+                    payload["text"] = f'---\ntype: "x"\ntitle: "{mark}"\n---\n\n# {mark}\n' if payload.get("path", "").endswith(".md") else f"{mark} {payload['text'][:500]}"
+            items[part].append(_it(r["id"], r["type"], payload, "A" if secret else "C"))
+        made, notes = _derived(types, items)
+        for part, kind in artifact.DERIVED.items():
+            formats._check(kind, made[part])
+            for it in made[part]:
+                assert it["locators"] and it["lineage"]["sources"] and len(it["lineage"]["records"]) > 1, (seed, part, it["rid"])
+                text = json.dumps(it["payload"], ensure_ascii=False)
+                for mark in (m for m in secrets if m in text):
+                    marked += 1
+                    assert it["classification"] == "A" and secrets[mark] in it["lineage_ids"], (seed, part, mark, it["payload"])
+        kinds = types | artifact.DERIVED
+        assert artifact._bad_refs(kinds, {n: [(i["rid"], i["payload"]) for i in (items | made)[n]] for n in kinds}) == [], seed
+        again, _ = _derived(types, {n: its[::-1] for n, its in items.items()})
+        assert again == made, seed
+    assert marked > 1000
+
+
+def test_what_is_not_converted_is_reported(monkeypatch):
+    """列數超過 ROWS_MAX 的表只切一段欄位說明。沒有切段的列記在說明，OKF 的表頁照樣有全部的列。"""
+    monkeypatch.setattr(artifact, "ROWS_MAX", 3)
+    rows = lambda t, n: [_it(f"{t}{i}", "core/row@0", {"table": t, "key": f"{t}/{i}", "values": {"n": i}}) for i in range(n)]
+    made, notes = _derived({"r": "rdb"}, {"r": rows("big", 4) + rows("small", 3)})
+    assert len([c for c in made["rag_chunks"] if c["payload"]["src"]["table"] == "small"]) == 4  # 欄位說明加三列
+    (only,) = [c for c in made["rag_chunks"] if c["payload"]["src"]["table"] == "big"]
+    assert "共 4 列" in only["payload"]["text"] and "select" in only["payload"]["text"]
+    assert len(notes) == 1 and "表 big 有 4 列，超過 3 列，不逐列切段" in notes[0]
+    page = next(f["payload"]["text"] for f in made["okf_bundle"] if f["payload"]["path"] == "r/big.md")
+    assert all(f"big/{i}" in page for i in range(4))
 
 
 def test_version_without_snapshot_cannot_be_built(art):
@@ -260,6 +414,33 @@ def test_version_numbers_are_not_reused(art, monkeypatch):
     assert [number(v) for v in (v2, v3, artifact.publish_parts(dp, name, REPORT))] == [2, 3, 4]
 
 
+def _shape(schema):
+    """schema 內每張表的欄位（順序、型別、可否為 null、預設值）與限制。"""
+    q = lambda sql: [str(tuple(r.values())).replace(schema, "S") for r in pg().execute(sql, (schema,))]
+    return q("""select table_name, ordinal_position, column_name, data_type, is_nullable, column_default from information_schema.columns
+                where table_schema = %s order by 1, 2"""), q("""select conrelid::regclass::text, conname, pg_get_constraintdef(oid) from pg_constraint
+                where connamespace = %s::regnamespace order by 1, 2""")
+
+
+def test_init_does_not_wait_for_readers(stores, monkeypatch):  # noqa: F811
+    """結構已是最新時，init 不拿 ACCESS EXCLUSIVE 鎖：另一個交易讀過全部的表而且還沒結束，init 照樣做得完。
+    在暫時的 schema 執行，不鎖 control。init 的排隊鎖也跟著改名，不受其他行程的 init 影響。"""
+    tmp = uniq("locks").replace("-", "_")
+    monkeypatch.setattr(control, "DDL", control.DDL.replace("control", tmp))
+    try:
+        control.init()
+        tables = [r["tablename"] for r in pg().execute("select tablename from pg_tables where schemaname = %s", (tmp,))]
+        assert {"gateway_log", "artifact_versions", "artifact_part_versions", "artifact_builds"} <= set(tables)
+        with psycopg.connect(pg().info.dsn, password=pg().info.password) as reader:  # 離開時結束交易
+            for t in tables:
+                reader.execute(f"select 1 from {tmp}.{t} limit 1")
+            pg().execute("set lock_timeout = '2s'")
+            control.init()
+    finally:
+        pg().execute("reset lock_timeout")
+        pg().execute(f"drop schema if exists {tmp} cascade")
+
+
 def test_migration_backfills_once():
     """舊形狀的表：之前發佈的版本都記成 release 過，只做一次。在暫時的 schema 內執行並還原，不碰 control。"""
     try:
@@ -298,4 +479,7 @@ def test_migration_backfills_once():
         pg().execute(f"insert into {tmp}.artifact_part_versions values ('p/a', '2026-12-04.8', 'x', 'files', 'l', 'c', null, null)")  # 舊的行程照舊寫得進去
         pg().execute(ddl)  # 之後的 init 不會再 release 任何版本，也不會再補加工版本
         assert state() == before and before[0][0]["released"] == "2026-12-02.7"
+        fresh = f"{tmp}_new"
+        pg().execute(control.DDL.replace("control", fresh))
+        assert _shape(tmp) == _shape(fresh)  # 從舊結構升級與從空的開始，最後的結構相同
     assert not pg().execute("select 1 from pg_namespace where nspname = %s", (tmp,)).fetchone()

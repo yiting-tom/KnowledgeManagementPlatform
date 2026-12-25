@@ -2,19 +2,24 @@
 
 每個 artifact version 一個 collection，連同快照當下的 lineage 一起發佈 [D109]。
 由部件組成的成品分兩層版本 [D235]：publish_parts 存內容版本（不可變的內容快照），build 從它做出加工版本（各部件的位置，含向量）。
+build 另外從快照做出 unified OKF 與檢索段落，放在 DERIVED 的四個平台部件 [D237]。
 取用方讀不到還沒有 release 的版本。資料提供者呼叫 release 選擇一個完成的加工版本，取用方才讀得到 [D236]。
 有設定 embedding 服務時，除了 BM25 的稀疏向量，另建一個稠密向量的索引供混合檢索 [D127]；用的 model 記在加工版本的部件上。
 """
 import hashlib
 import json
 import re
+from collections import Counter
 from contextlib import contextmanager
 from datetime import date
 from functools import cache
 
+from kmp import chunking, okf, okf_any
+from kmp.contract import CLASSIFICATION_ORDER
 from kmp.types import PART_NAME
+from psycopg.types.json import Jsonb
 
-from . import control, formats, gateway, report, storage
+from . import control, formats, gateway, pipeline, report, storage
 from .config import pg
 
 
@@ -150,11 +155,30 @@ def versions(name: str) -> list[dict]:
 # ---- 由部件組成的成品（D178）：最小的發佈、加工與解析 ----
 # 只做：依部件清單選紀錄、部件間引用的存在性檢查、內容快照、每部件一個位置、記下「成品 → 加工版本 → 部件 → 位置」。
 # 不做（define-artifact-formats design 7、8、11）：宣告表 artifact_parts、S1/S2 比對、跨成品一起換版、purge、撤回過濾。
-# composer 只記名稱，不記 plugin_version 與 cfg。有設定 embedding 服務時，retrieval 部件另建 dense 向量，model 記在加工版本的部件上。
+# composer 只記名稱，不記 plugin_version 與 cfg。有設定 embedding 服務時，EMBEDDED 部件另建 dense 向量，model 記在加工版本的部件上。
+
+# 平台加工時產生的部件 [D237]。每份成品都有這四個，名稱固定。不產生 OKF 的 search：全文檢索只用 rag_chunks
+DERIVED = {"okf_bundle": "files", "okf_links": "graph", "okf_catalog": "rdb", "rag_chunks": "retrieval"}
+RESERVED = ("okf_", "rag_")  # 部件名的這些開頭保留給平台
+EMBEDDED = "rag_chunks"  # 只對這個部件建向量。第一階段的 retrieval 部件只有關鍵字索引
+ROWS_MAX = 200  # 超過這個列數的表不逐列切段，只切一段欄位說明；列用 select 查。量測見 docs/experiments/rag-conversion.md R6
+
 
 def _key(kind: str, payload: dict) -> str | None:
     """部件內可被 refs 指到的鍵（design 13）：檔案是 path，其他是 payload 的 key（邊沒有鍵）。"""
     return payload["path"] if kind == "files" else payload.get("key")
+
+
+def _bad_refs(kinds: dict[str, str], rows: dict[str, list[tuple[str, dict]]]) -> list[str]:
+    """部件間指不到東西的 refs，一筆一句。kinds：{部件: 型別}。rows：{部件: [(id, payload)]}。"""
+    keys = {n: {_key(kinds[n], p) for _, p in rs} - {None} for n, rs in rows.items()}
+    return [f"{n} 的 {rid} 指到 {ref['part']} 的 {ref['key']}：{'沒有這個部件' if ref['part'] not in keys else '沒有這個鍵'}"
+            for n, rs in rows.items() for rid, p in rs for ref in p.get("refs", []) if ref["key"] not in keys.get(ref["part"], ())]
+
+
+def _reserved(names) -> None:
+    if bad := [n for n in names if n.startswith(RESERVED)]:
+        raise ValueError(f"部件名不能用 {'、'.join(RESERVED)} 開頭：{'、'.join(bad)}。這些開頭保留給平台加工時產生的部件（{'、'.join(DERIVED)}）。請改名再發佈")
 
 
 def publish_parts(project: str, name: str, parts: list[dict]) -> str:
@@ -164,14 +188,13 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     if not name.startswith(f"{project}/") or not names or len(set(names)) != len(names) \
             or not all(re.fullmatch(PART_NAME, n) and p["type"] in formats.TYPES for n, p in zip(names, parts)):
         raise ValueError("成品名須為 <project>/<名稱>；部件至少一個、名稱合規則且不重複、型別為四種之一")
+    _reserved(names)
     if len({(p["composer"], p["type"], p.get("label")) for p in parts}) != len(parts):
         raise ValueError("兩個部件的（composer、型別、label）相同，紀錄分不開")
     key = control.data_project(project)["key"]
     records = [r for c in dict.fromkeys(p["composer"] for p in parts) for r in storage.records(key, "compose", plugin=c)]  # 只讀用到的 Compose
     chosen, kind = {p["name"]: _select(records, p) for p in parts}, {p["name"]: p["type"] for p in parts}
-    keys = {n: {_key(kind[n], r["payload"]) for r in rs} - {None} for n, rs in chosen.items()}
-    bad = [f"{n} 的 {r['id']} 指到 {ref['part']} 的 {ref['key']}：{'沒有這個部件' if ref['part'] not in keys else '沒有這個鍵'}"
-           for n, rs in chosen.items() for r in rs for ref in r["payload"].get("refs", []) if ref["key"] not in keys.get(ref["part"], ())]
+    bad = _bad_refs(kind, {n: [(r["id"], r["payload"]) for r in rs] for n, rs in chosen.items()})
     if bad:
         raise ValueError("部件間引用不存在，整次不發佈：\n" + "\n".join(bad))
 
@@ -202,8 +225,59 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
 BUILD_CODE = "1"  # 加工程式的版本，計入每一步的鍵。加工步驟或 formats.write 寫出的內容改變時加一，之前的步驟就不沿用
 
 
-def _step_key(name: str, part: str, kind: str, model: str | None, items: list[dict]) -> str:
-    return hashlib.sha256(json.dumps([name, part, kind, BUILD_CODE, model, items]).encode()).hexdigest()
+def _step_key(name: str, part: str, kind: str, model: str | None, items: list[dict], code: str = "") -> str:
+    """code：平台部件另加轉換規則的版本。"""
+    return hashlib.sha256(json.dumps([name, part, kind, BUILD_CODE + code, model, items]).encode()).hexdigest()
+
+
+# 一個平台項目來自多筆時，各欄取排在最前的值：最嚴格的分級、最不可信的審核狀態
+_STRICTEST = {"classification": CLASSIFICATION_ORDER, "review": ("flagged", "auto-passed", "human-reviewed"), "state": ("tombstoned", "stale", "active")}
+
+
+def _derive(project: str, key: str, name: str, declared: list[dict], items: dict[str, list[dict]]) -> tuple[dict[str, list[dict]], list[str]]:
+    """第一階段的部件 → 四個平台部件的 item，加上說明（沒有轉換的資料與原因、OKF 檢查的違規）。只讀 items，不讀儲存。
+
+    declared：[{part, type, label}]，不含處理報告。同樣的輸入得到同樣的 item 與 rid。
+    每個 item 的 lineage、locators、分級取自它的 support 與 copied（見 kmp.okf_any.convert）。"""
+    source = {i["rid"]: i for p in declared for i in items.get(p["part"], [])}
+    records = {i["rid"]: {"id": i["rid"], "type": i["type"], "payload": i["payload"],
+                          # 轉換規則只選 active、producer 符合的紀錄。快照的內容全部要轉，所以這裡固定填 active 與部件名。item 自己的 state 在下面帶到結果
+                          "state": "active", "version": {"rev": 1, "producer": {"plugin": p["part"]}},
+                          "lineage": {"locators": i["locators"], "support": [{"id": r["id"]} for r in i["lineage"]["records"]]}}
+               for p in declared for i in items.get(p["part"], [])}
+    conv = {"label": name, "rows_max": ROWS_MAX,
+            "sources": [{"name": p["part"], "type": p["type"], "composer": p["part"], "label": p["label"]} for p in declared]}
+    pages = okf_any.convert(list(records.values()), conv, okf.actor("kmp.okf_any", okf_any.VERSION))
+    segments = chunking.convert(list(records.values()), conv)
+    copied = {("okf_bundle", f["path"]): f.get("copied", ()) for f in pages["files"]} | {("rag_chunks", c["key"]): c["copied"] for c in segments["chunks"]}
+    part_of = {t: n for n, kind in DERIVED.items() if n != "rag_chunks" for t in formats.TYPES[kind]}
+    drafts = [(part_of[d.type], d) for d in okf_any.drafts(pages, name) if d.type in part_of] + [("rag_chunks", d) for d in chunking.drafts(segments, name)]
+
+    out, notes = {n: [] for n in DERIVED}, []
+    for part, d in drafts:
+        payload = {k: v for k, v in d.payload.items() if k != "part"}
+        if "refs" in payload:  # 轉換規則的部件名是 bundle，這裡是 okf_bundle
+            payload["refs"] = [r | {"part": f"okf_{r['part']}"} for r in payload["refs"]]
+        elif (src := payload.get("src")) and (at := src.get("key") or src.get("path")):
+            payload["refs"] = [{"part": src["part"], "key": at}]  # 命中的段落 → 第一階段的原項目，用 follow 走
+        ids = sorted({s["id"] for s in d.support} | {r["id"] for r in copied.get((part, _key(DERIVED[part], payload)), ())})
+        its = [source[i] for i in ids]
+        rid = f"p_{key}/{part}-{pipeline.record_hash(d.type, payload, ids)[:16]}"
+        upstream = {r["id"]: r for i in its for r in i["lineage"]["records"]}
+        locators = pipeline._locators([{"id": i} for i in ids], records)
+        retained = sorted({x for i in its for x in i.get("retained", [])})
+        it = {"rid": rid, "type": d.type, "payload": payload, "source_project": project, "locators": locators,
+              "lineage": _lineage({"lineage": {"locators": locators}}, [{"id": rid, "type": d.type, "rev": 1}, *(upstream[i] for i in sorted(upstream))]),
+              "lineage_ids": [rid, *sorted({x for i in its for x in i["lineage_ids"]})]} \
+            | {f: min((i[f] for i in its), key=order.index) for f, order in _STRICTEST.items()} | ({"retained": retained} if retained else {})
+        if part == "rag_chunks" and (why := formats.too_big(it)):  # 轉換規則只估計大小。一段太大時只少那一段，不讓整次加工失敗 [D209]
+            notes += [f"{part}：段落 {payload['key'][:80]} 不輸出，{w}" for w in why]
+            continue
+        out[part].append(it)
+    for part, res in (("okf_bundle", pages), ("rag_chunks", segments)):
+        notes += [f"{part}：{n}" for n in res["notes"]]
+        notes += [f"{part}：{n} 筆沒有轉換：{why}" for why, n in sorted(Counter(w for i, w in res["skipped"].items() if i not in res["used"]).items())]
+    return out, notes + [f"okf_bundle：{v}" for v in okf.check(okf_any.bundle(pages))]
 
 
 @contextmanager
@@ -220,6 +294,7 @@ def _locked(name: str):
 def build(name: str, version: str | None = None) -> str:
     """從一個內容版本（預設 current）做出加工版本，回傳 `<內容版本>-b<N>` [D235]。輸入只有發佈時存的內容快照，不讀 pipeline 的紀錄。
 
+    第一階段的部件照原樣寫入。DERIVED 的四個部件由 _derive 從同一份快照轉換，沒有轉換的資料記在加工版本的 notes（見 notes）。
     每個部件一步。步驟的鍵由輸入、程式版本與 model 算出，位置名稱由鍵算出。鍵相同而且寫完的步驟，跨加工版本與內容版本沿用。
     中途失敗時這個加工版本沒有完成，讀不到也不能 release。再執行一次會用新的編號，接著沒有寫完的步驟做。
     和這個內容版本最新完成的加工版本比，每一步的鍵都沒變時，回傳那個加工版本。"""
@@ -236,11 +311,19 @@ def build(name: str, version: str | None = None) -> str:
         for line in storage.get_blob(key, row["snapshot"]).splitlines():
             it = json.loads(line)
             items.setdefault(it.pop("part"), []).append(it)
+        declared = pg().execute("select part, type, composer, label from control.artifact_part_versions where name = %s and version = %s order by part",
+                                (name, version)).fetchall()
+        _reserved(p["part"] for p in declared)
+        made, notes = _derive(project, key, name, [p for p in declared if p["composer"] != report.COMPOSER], items)  # 處理報告由平台產生，不轉換
+        if bad := _bad_refs(kinds := {p["part"]: p["type"] for p in declared} | DERIVED,
+                            {n: [(i["rid"], i["payload"]) for i in (items | made).get(n, [])] for n in kinds}):
+            raise ValueError("平台部件的引用不存在，不加工：\n" + "\n".join(bad))
         steps = []
-        for p in pg().execute("select part, type from control.artifact_part_versions where name = %s and version = %s order by part", (name, version)):
-            rows = items.get(p["part"], [])
-            model = gateway.embed_model() if p["type"] == "retrieval" and rows else None
-            steps.append((p["part"], p["type"], rows, model, _step_key(name, p["part"], p["type"], model, rows)))
+        for part, kind in kinds.items():
+            rows = (items | made).get(part, [])
+            model = gateway.embed_model() if part == EMBEDDED and rows else None
+            code = "" if part not in DERIVED else f"/{(chunking if part == 'rag_chunks' else okf_any).VERSION}"
+            steps.append((part, kind, rows, model, _step_key(name, part, kind, model, rows, code)))
 
         builds = pg().execute("select build, completed_at from control.artifact_builds where name = %s and version = %s order by build desc",
                               (name, version)).fetchall()
@@ -250,7 +333,7 @@ def build(name: str, version: str | None = None) -> str:
             if {r["part"]: r["step_key"] for r in have} == {part: step for part, *_, step in steps}:
                 return f"{version}-b{newest}"
         n = builds[0]["build"] + 1 if builds else 1  # 失敗的編號留著，不重複使用
-        pg().execute("insert into control.artifact_builds (name, version, build) values (%s, %s, %s)", (name, version, n))
+        pg().execute("insert into control.artifact_builds (name, version, build, notes) values (%s, %s, %s, %s)", (name, version, n, Jsonb(notes)))
         for part, kind, rows, model, step in steps:
             loc = f"dp-{key}/artifacts/{step[:10]}" if kind == "files" else f"dp_{key}_{step[:10]}"
             used = pg().execute("select step_key, completed_at from control.artifact_build_parts where location = %s", (loc,)).fetchall()
@@ -278,6 +361,14 @@ def parts(ref: str, *, published: bool = False) -> dict | None:
                                        "where name = %s and version = %s and build = %s order by part", (found["name"], *_split(found["version"]))))
     return {"name": found["name"], "version": found["version"], "project": found["project"],
             "parts": {r["part"]: {"type": r["type"], "location": r["location"], "embed_model": r["embed_model"]} for r in rows}} if rows else None
+
+
+def notes(ref: str) -> list[str]:
+    """一個加工版本的說明（見 _derive）：沒有轉換的資料與原因。ref 見 resolve，給資料提供者看，不論有沒有 release 過。之前的加工版本沒有記，為空。"""
+    found = resolve(ref, published=True)
+    row = found and pg().execute("select notes from control.artifact_builds where name = %s and version = %s and build = %s",
+                                 (found["name"], *_split(found["version"]))).fetchone()
+    return (row and row["notes"]) or []
 
 
 def catalog() -> list[dict]:

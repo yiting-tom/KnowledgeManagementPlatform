@@ -12,7 +12,7 @@
 6. 取用方的 agent 用 MCP 取用成品（D179）。
 7. Grant、發佈把關、取用紀錄之後再做。
 
-現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。2026-12-18 起，統一 Hybrid Search RAG Compose 另把兩者各轉成一份檢索成品（`rag-graphrag`、`rag-aas`，由 `samples/graphrag/rag_any.py` 發佈），共九份。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
+現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。2026-12-18 起，統一 Hybrid Search RAG Compose 另把兩者各轉成一份檢索成品（`rag-graphrag`、`rag-aas`，由 `samples/graphrag/rag_any.py` 發佈），共九份。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。2026-12-25 起，平台加工時為每份成品另外產生 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks` 四個部件，向量只建在 `rag_chunks`（D237）。上面的部件數不含這四個。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
 
 - grant 的簽核與撤銷、發佈把關與審核、取用紀錄、撤回過濾。
 - 快照與同一 project 的成品一起換版、部件的宣告表。
@@ -39,7 +39,7 @@
 
 ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條表做成字典 artifact，Agent 讀字典把 alias 加進 query。示範的 rdb 路徑與 retrieval 路徑都實跑過（2026-12-23）。retrieval 路徑用了字典後回傳整份資料，原因未查。用法與限制見 [`docs/interfaces/ontology-dictionary.md`](docs/interfaces/ontology-dictionary.md)。成熟做法的研究見 [`docs/experiments/ontology-research.md`](docs/experiments/ontology-research.md)，這些是建議，還沒有逐項決定。
 
-新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/artifact/platform-flow.md`](docs/artifact/platform-flow.md) 與 `design-notes.html` D215–D219。
+新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層、加工時轉成 OKF 頁與檢索段落**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/artifact/platform-flow.md`](docs/artifact/platform-flow.md) 與 `design-notes.html` D215–D219。
 
 ## 目錄結構
 

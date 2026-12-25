@@ -5,7 +5,7 @@
 | 狀態 | **草稿**（2026-12-09，2026-12-10 更新取用形式與部件），尚未經雙方確認，不可作為實作依據 |
 | 雙方 | 知識管理平台團隊（以下稱「平台」）；Agent 系統開發團隊（以下稱「貴團隊」） |
 | 確認方式 | 第 7 節的未決事項逐項有結論、第 6 節的義務逐項有歸屬後，由雙方簽認本文的定稿版 |
-| 之後的方向 | 2026-12-23 需求方定了新的平台流程（D215）：人工驗證 → publish → 轉成 unified OKF artifact → embedding 管理 → ontology 管理 → release。publish 與 release 已經分開：取用方只讀得到 release 過的版本（D236）。版本分成內容版本與加工版本兩層（D235）。這兩項已實作。其餘步驟還沒實作。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
+| 之後的方向 | 2026-12-23 需求方定了新的平台流程（D215）：人工驗證 → publish → 轉成 unified OKF artifact → embedding 管理 → ontology 管理 → release。publish 與 release 已經分開：取用方只讀得到 release 過的版本（D236）。版本分成內容版本與加工版本兩層（D235）。平台加工時把每份成品轉成 OKF 頁與檢索段落（D237）。這三項已實作。其餘步驟還沒實作。見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
 | 標記 | 【已實作】現行程式的行為。【已確認】設計已定案、尚未實作。【提案，待確認】平台內部的提案，需求方尚未確認，內容可能改變。【未定】沒有任何決定 |
 
 ---
@@ -154,6 +154,8 @@
 - 一份成品由若干部件組成。每個部件屬於四種型別之一：檢索索引、表格（RDB）、檔案目錄、關係圖。
 - 四種型別分別對應「相似度與關鍵字檢索」「下條件查詢」「逐層瀏覽閱讀」「沿關係遍歷」四種取用方式。
 - 同型別可以有多個部件，各有名稱。例如 GraphRAG 成品有 `entities`（關係圖）、`attributes`（表格）、`passages` 與 `communities`（兩個檢索索引）、`sources`（檔案目錄）。
+- 平台另外為每份成品產生四個部件，名稱固定（D237）：`okf_bundle`（檔案目錄，從 `index.md` 讀起的知識頁）、`okf_links`（關係圖，頁之間的連結）、`okf_catalog`（表格，頁的目錄）、`rag_chunks`（檢索索引，涵蓋成品的內容，不含處理報告）。語意檢索只用於 `rag_chunks`。2026-12-25 之前的版本沒有這四個部件。
+- 本機示範的 `search` 不給 `part` 時查 `rag_chunks`。命中的 `src` 與 `refs` 指回原項目。超過 200 列的表不逐列放進 `rag_chunks`，列要用 `select` 查。
 - Grant 只到整份成品，不到部件。
 - 一律經 access layer、只開放固定的操作，不接受任意 SQL 或圖查詢語言。
 - 部件之間可以互相引用（`refs`），發佈時平台檢查引用存在。取用時沿引用走的 `follow` 是【提案，待確認】。

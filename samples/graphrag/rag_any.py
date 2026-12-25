@@ -5,7 +5,8 @@
     uv run python samples/graphrag/rag_any.py          # 要設定 KMP_EMBED_URL：發佈時建真實向量
 
 做的事：設定 core.compose.rag_any 的 conversions（保留 project 其他設定）→ 跑完 pending 的處理單位 → 發佈
-graphrag-demo/rag-graphrag、graphrag-demo/rag-aas（每次執行發佈一個新版本；部件 chunks 加上原樣附上的來源部件）→
+graphrag-demo/rag-graphrag、graphrag-demo/rag-aas（每次執行發佈一個新版本；部件 chunks 加上原樣附上的來源部件。
+平台另外產生 rag_chunks [D237]，內容涵蓋 chunks 與來源部件，只有它有向量，所以查詢都用它）→
 印出段落數、略過的紀錄、一段圖的段落與一段表的列段落的全文 → 經 MCP 以 keyword、vector、hybrid 查，印出目標段落的名次 →
 對每種來源型別的第一個命中，用段落的 src 經 follow／traverse／select／read 回到原紀錄。
 不刪除、不覆蓋 graphrag-demo 既有的成品。
@@ -47,15 +48,15 @@ async def back(call, artifact: str, src: dict) -> None:
 
 
 async def tour(artifact: str, probes, fake: bool, show=print) -> tuple[list, dict]:
-    """三種 mode 查 chunks，再對每種來源型別的第一個命中回到原紀錄。回傳 [(工具, 參數, 結果)]、{(查詢, mode): (目標的名次, 前 3 個鍵)}。"""
+    """三種 mode 查 rag_chunks，再對每種來源型別的第一個命中回到原紀錄。回傳 [(工具, 參數, 結果)]、{(查詢, mode): (目標的名次, 前 3 個鍵)}。"""
     steps, ranks = [], {}
     server = (str(REPO / "samples" / "graphrag" / "rag.py"), "serve-fake") if fake else ("-m", "kmp_platform.mcp_server")
     async with _mcp(steps, show, server) as call:
-        await call("describe", artifact=artifact, part="chunks")
+        await call("describe", artifact=artifact, part="rag_chunks")
         hits = []
         for text, target in probes:
             for mode in rag.MODES:
-                out = await call("search", artifact=artifact, part="chunks", text=text, top_k=10, mode=mode)
+                out = await call("search", artifact=artifact, part="rag_chunks", text=text, top_k=10, mode=mode)
                 keys = [i["content"]["key"] for i in out.get("items", [])]
                 ranks[text, mode] = (keys.index(target) + 1 if target in keys else None, keys[:3])
                 hits += out.get("items", [])
@@ -101,7 +102,7 @@ def main() -> None:
             by[f"{c['src']['part']}（{c['src']['type']}）"] = by.get(f"{c['src']['part']}（{c['src']['type']}）", 0) + 1
         print(f"\n==== 已發佈並 release {name}@{version}：{len(res['chunks'])} 段 {by}，略過 {len(res['skipped'])} 筆"
               + (f"（{sorted(set(res['skipped'].values()))}）" if res["skipped"] else ""))
-        print(f"  部件：{'、'.join(p['name'] for p in parts)}，embed_model={registry.parts(name)['parts']['chunks']['embed_model']}")
+        print(f"  部件：{'、'.join(p['name'] for p in parts)}，embed_model={registry.parts(name)['parts']['rag_chunks']['embed_model']}")
         for t in ("graph", "rdb"):
             c = next(c for c in res["chunks"] if c["src"]["type"] == t and ("id" in c["src"] or t == "graph"))
             print(f"---- {c['key']} ----\n{c['text']}\nsrc = {c['src']}")
