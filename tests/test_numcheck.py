@@ -112,6 +112,9 @@ ESTIMATE = "| 月份 | 良率 |\n| 1月 | ≈45% |\n| 2月 | 47% |"
     ("1月良率為45%", False),        # 估計值寫成確定的值
     ("1月良率約45%", True),
     ("1月良率 ≈ 45%", True),
+    ("1月良率約為 45%", True),       # stage 9 實測：model 寫「約為」，整批估讀值的事實都被丟掉
+    ("1月良率約是45%", True),
+    ("合約為 45%", False),          # 「合約」的約不是估讀
     ("1月良率為46%", False),        # 數值本身不同
     ("2月良率為47%", True),         # 確定的值不受影響
 ])
@@ -129,3 +132,10 @@ def test_unverified_figure_values_are_not_support():
     """〔未核對〕的數值（design 7.4 第 2 點）不能當成依據。"""
     assert unsupported("壓力 93 mTorr", "圖中壓力〔未核對〕93 mTorr") == ["93"]
     assert unsupported("壓力 92 mTorr", "圖中壓力 92 mTorr，〔未核對〕93") == []
+
+
+def test_code_family_is_supported_by_its_members():
+    """stage 9 實測：摘要寫「ET 機台」，事實寫 ET-97，摘要因此整句被丟掉。只放寬不含數字、而且是代號開頭整段的字。"""
+    assert unsupported("本主題記錄 ET 機台的巡檢", "ET-97 的讀值為 5") == []
+    assert unsupported("ETX 機台", "ET-97") == ["ETX"]
+    assert unsupported("ET-9 機台", "ET-97") == ["ET-9"]

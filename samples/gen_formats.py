@@ -3,6 +3,7 @@
 用法：
     uv run python samples/gen_formats.py            # 第 1 到 6 組與第 8 組 → samples/formats/（放進 repo）
     uv run python samples/gen_formats.py --large    # 另產生第 3 組的大表與第 7 組 → samples/formats/large/（不放進 repo）
+    uv run python samples/gen_formats.py --validation  # 獨立驗證用的四組 → samples/formats/large/validation/（不放進 repo）
     uv run python samples/gen_formats.py --out 目錄  # 寫到別的目錄
 
 每組一個目錄，目錄內的 expected.json 是已知答案。固定亂數種子（SEED），重跑得到逐位元組相同的檔：
@@ -18,6 +19,7 @@
 5. g5-versions：舊版與新版只差一個數字（md 與 xlsx 各一組）。
 6. g6-failures：損壞、加密、不支援的副檔名、零位元組、超過上限、內容與副檔名不符。答案是處理報告的狀態與代碼。
 7. large/g7-scale（--large）：800 個主題、每個主題 5 筆事實，分在 80 份 md。
+   validation（--validation）：領域（餐飲門市與倉儲）、種子、句型都和第 1 到 8 組不同。調整 Prompt 與參數時不看它，只在定案後跑（stage 9）。
 8. g8-numcheck：數字核對的對抗組，來自 tests/test_numcheck.py 的案例（含已知的限制）。
 """
 import argparse
@@ -250,7 +252,7 @@ def group3(root: Path, rng: random.Random, large: Path | None) -> None:
     write(root, {"topics.md": md, "topics.txt": txt, "topics.pptx": deck, "topics.xlsx": save_xlsx(wb)},
           {"group": 3, "topics": topics, "note": "每個主題 4 筆事實，分在 md、txt、pptx、xlsx。--large 另產生 3,000 列的清單與報表（large/g3-big-tables）"})
     if large:
-        big_tables(large / "g3-big-tables", rng)
+        big_tables(large / "g3-big-tables", random.Random(SEED + 3))  # 自己的亂數：--large 不改變第 4 組
 
 
 def big_tables(root: Path, rng: random.Random) -> None:
@@ -415,6 +417,59 @@ def group8(root: Path) -> None:
                                          "給 tasks 9.8 量測第二層核對", "cases": cases})
 
 
+# ---- 獨立驗證：不同領域、不同種子 ----
+
+SHOPS = [("板橋門市", "日來客數", "人", 180, 900), ("中壢門市", "食材報廢率", "%", 1, 9), ("新竹門市", "平均出餐時間", "分鐘", 3, 18), ("鹿港門市", "外送占比", "%", 10, 70),
+         ("冷凍庫 RF-21", "庫內溫度", "°C", 2, 9), ("冷凍庫 RF-37", "耗電量", "kWh", 40, 300), ("貨車 TK-508", "每趟里程", "公里", 20, 180),
+         ("貨車 TK-613", "油耗", "公升", 5, 40), ("咖啡機 CF-2", "單日杯數", "杯", 60, 400), ("洗碗機 DW-9", "用水量", "公升", 80, 500)]
+
+
+def validation(root: Path, rng: random.Random) -> None:
+    # 主題：10 個對象（4 個沒有代號），每個 5 筆，分在 md、txt、pptx、xlsx、pdf 以外的四種格式。句型和第 3 組不同
+    topics = []
+    for name, quantity, unit, lo, hi in SHOPS:
+        v = [round(rng.uniform(lo, hi), 1) for _ in range(5)]
+        texts = [f"{name}三月的{quantity}是 {v[0]:g} {unit}", f"根據四月盤點，{name}的{quantity}達到 {v[1]:g} {unit}", f"總部要求{name}把{quantity}控制在 {v[2]:g} {unit} 以內",
+                 f"{name}：{quantity}五月預估 {v[3]:g} {unit}", f"{name}去年同期的{quantity}為 {v[4]:g} {unit}"]
+        files = ["store-review.md", "field-notes.txt", "ops-meeting.pptx", "forecast.xlsx", "store-review.md"]
+        topics.append({"topic": f"{name}的{quantity}", "tool": name, "quantity": quantity, "unit": unit,
+                       "facts": [{"text": t, "value": x, "unit": unit, "file": f} for t, x, f in zip(texts, v, files)]})
+    order = topics[:]
+    rng.shuffle(order)
+    md = "# 門市與倉儲檢討（虛構）\n\n## 三月\n\n" + "\n\n".join(t["facts"][0]["text"] + "。" for t in topics) + "\n\n## 去年同期\n\n" + "\n\n".join(
+        t["facts"][4]["text"] + "。" for t in order) + "\n"
+    txt = "現場紀錄（虛構）\n\n" + "\n".join(t["facts"][1]["text"] + "。" for t in order) + "\n"
+    deck = save_pptx([(f"營運要求（{i // 4 + 1}）", [t["facts"][2]["text"] for t in topics[i:i + 4]]) for i in range(0, len(topics), 4)])
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "五月預估"
+    ws.append(["對象", "指標", "預估值", "單位"])
+    for t in order:
+        ws.append([t["tool"], t["quantity"], t["facts"][3]["value"], t["unit"]])
+    write(root / "v3-topics", {"store-review.md": md, "field-notes.txt": txt, "ops-meeting.pptx": deck, "forecast.xlsx": save_xlsx(wb)}, {"group": 3, "topics": topics})
+
+    # conflict：同一件事兩份文件寫不同的值。long.md 讓貨車的主題分成多批。decoys：同一個對象、不同月份的值，不是 conflict
+    same = [("門市 A-7", "週營業額", "萬元", 31.5, 38.2), ("門市 A-9", "座位數", "席", 48, 64), ("烤箱 OV-3", "預熱時間", "分鐘", 12, 21)]
+    cross = [("貨車 TK-901", "載重上限", "公斤", 1500, 1750), ("貨車 TK-902", "載重上限", "公斤", 1620, 1260), ("貨車 TK-903", "載重上限", "公斤", 1480, 1840)]
+    deck = save_pptx([(f"{n}現況", [f"{n}的{q}是 {a:g} {u}"]) for n, q, u, a, _ in same + cross] + [("門市 A-11 月報", ["門市 A-11 一月的客訴數是 14 件"])])
+    memo = "# 盤點備忘（虛構）\n\n" + "\n\n".join(f"{n}的{q}是 {b:g} {u}。" for n, q, u, _, b in same + cross) + "\n\n門市 A-11 二月的客訴數是 23 件。\n"
+    lines = ["# 貨車載重與出車紀錄（虛構）", ""] + [f"- {rng.randint(1, 12)} 月 {rng.randint(1, 28)} 日，貨車 TK-9{rng.randint(4, 30):02d} 出車，載重 {rng.randint(300, 1400)} 公斤，"
+                                                f"里程 {rng.randint(20, 300)} 公里，油耗 {rng.randint(5, 60)} 公升。" for _ in range(260)]
+    write(root / "v4-conflicts", {"status.pptx": deck, "memo.md": memo, "truck-log.md": "\n".join(lines) + "\n"},
+          {"group": 4, "conflicts": [{"tool": n, "quantity": q, "unit": u, "batch": b, "values": [{"file": "status.pptx", "value": x}, {"file": "memo.md", "value": y}]}
+                                     for b, rows in (("same", same), ("cross", cross)) for n, q, u, x, y in rows],
+           "not_conflicts": [], "decoys": [{"tool": "門市 A-11", "values": [14, 23], "why": "月份不同"}]})
+
+    values = {f"KS-{i:02d}": round(rng.uniform(15, 97), 1) for i in range(1, 8)}
+    write(root / "v2-charts", {"bars.png": bar_png(values, True), "bars-nolabels.png": bar_png(values, False), "bars.webp": bar_png(values, True, "WEBP")},
+          {"group": 2, "values": values, "unit": "%", "files": {"bars.png": {"labels": True}, "bars-nolabels.png": {"labels": False}, "bars.webp": {"labels": True}}})
+
+    body = lambda v: f"門市作業規範（虛構）\n\n炸油每 {v} 小時更換一次。\n\n冷藏櫃 RC-4 的溫度每天記錄 3 次。\n"
+    price = lambda v: f"# 進貨單價（虛構）\n\n| 品項 | 單價（元） |\n|---|---|\n| 牛奶 MK-1 | {v} |\n| 麵粉 FL-2 | 35 |\n"
+    write(root / "v5-versions", {"rules-old.txt": body(36), "rules-new.txt": body(48), "price-old.md": price(72), "price-new.md": price(81)},
+          {"group": 5, "changed": [{"old": "rules-old.txt", "new": "rules-new.txt", "from": 36, "to": 48}, {"old": "price-old.md", "new": "price-new.md", "from": 72, "to": 81}]})
+
+
 def main(out: Path = OUT, large: bool = False) -> None:
     rng = random.Random(SEED)
     group1(out / "g1-number-formats")
@@ -432,6 +487,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--large", action="store_true")
+    parser.add_argument("--validation", action="store_true")
     args = parser.parse_args()
-    main(args.out, args.large)
+    if args.validation:
+        validation(args.out / "large" / "validation", random.Random(SEED + 1009))
+    else:
+        main(args.out, args.large)
     print(f"寫到 {args.out}")

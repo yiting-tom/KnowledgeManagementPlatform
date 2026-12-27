@@ -17,7 +17,7 @@ from .test_plugins import run_plugin
 
 ROOT = Path(gen.__file__).parent / "formats"
 expected = lambda group: json.loads((ROOT / group / "expected.json").read_text(encoding="utf-8"))
-files = lambda root: sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+files = lambda root: sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and not p.name.startswith("."))  # 略過 .DS_Store
 
 
 def test_reruns_are_byte_identical_and_match_the_repo(tmp_path):
@@ -38,6 +38,9 @@ def test_large_groups_are_generated_outside_the_repo(tmp_path):
     assert len(list((tmp_path / "large" / "g7-scale").glob("*.md"))) == 80
     lines = (tmp_path / "large" / "g3-big-tables" / "big-list.csv").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 3001
+    for name in files(ROOT):  # --large 不改變其他組：大表用自己的亂數（stage 9：大表用掉共用的亂數，第 4 組的檔被改寫）
+        if not name.startswith("large/"):
+            assert (tmp_path / name).read_bytes() == (ROOT / name).read_bytes(), name
 
 
 def test_number_formats_show_as_written_in_expected():
@@ -123,3 +126,29 @@ def test_content_is_fictional_and_has_no_local_paths():
         data = (ROOT / name).read_bytes()
         assert b"/Users/" not in data and b"/home/" not in data, name
     assert "虛構" in (ROOT / "g3-topics" / "topics.md").read_text(encoding="utf-8")
+
+
+def test_grade_reads_a_value_written_in_wan():
+    """評分：答案是 38.2，事實寫「38.2 萬元」時算有這個數。沒有寫「萬」的數不可放大。"""
+    from samples.pipeline.grade import has
+    assert has("門市 A-7 的週營業額是 38.2 萬元。", 38.2)
+    assert has("壓力是 38.2 mTorr", 38.2)
+    assert not has("門市 A-7 的週營業額是 31.5 萬元。", 38.2)
+    assert not has("費用是 382000 元", 38.2)
+    assert not has("費用是 138.2 萬元", 38.2)
+
+
+def test_no_publish_still_cleans_published_artifacts(tmp_path, monkeypatch):
+    """bench runs --no-publish：清除時仍要拿到成品的名稱，否則先前發佈的成品會留在平台上。只有 build 不發佈。"""
+    from samples.pipeline import bench, run
+    seen = {}
+
+    def stop(*a, **k):
+        seen["build"] = dict(run.artifacts("formats-x"))
+        raise KeyboardInterrupt
+    monkeypatch.setattr(run, "clean", lambda project: seen.update(clean=dict(run.artifacts(project))))
+    monkeypatch.setattr(run, "build", stop)
+    with pytest.raises(KeyboardInterrupt):
+        bench.runs(tmp_path, "x", 1, "formats-x", [], publish=False)
+    assert "formats-x/knowledge" in seen["clean"] and seen["build"] == {}
+    assert "formats-x/knowledge" in run.artifacts("formats-x")

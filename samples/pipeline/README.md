@@ -19,6 +19,9 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
 | `compare_search.py` | 檢索比較：OKF 的 `search`、之前的 `chunks`、平台的 `rag_chunks` 的命中名次。不呼叫 model |
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
+| `grade.py` | 對照 `samples/formats/` 每一組的 `expected.json` 評分。只讀資料，不呼叫 model |
+| `bench.py` | 同一組重複執行 N 次（`runs`），或只重跑 Cluster、Synthesize 量參數（`sweep`）。避開快取。結果寫到 `out/bench/`。它會刪掉整個 project，所以 `KMP_PROJECT` 要以 `formats-` 開頭 |
+| `stage9.py` | 單項量測：文字頁大小、第二層核對、同義的主題名稱、跨批的 conflict、長擷圖切片、數字核對放過的錯誤。結果見 [`docs/experiments/general-pipeline-stage9.md`](../../docs/experiments/general-pipeline-stage9.md) |
 
 ## 跑一次
 

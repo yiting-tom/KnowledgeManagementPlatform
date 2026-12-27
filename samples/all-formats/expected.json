@@ -1,0 +1,550 @@
+{
+ "group": "all-formats",
+ "topics": [
+  {
+   "topic": "曝光機教育訓練",
+   "tool": "曝光機 LX-22",
+   "facts": [
+    {
+     "text": "曝光機 LX-22 的對準誤差上限為 4.5 nm",
+     "value": 4.5,
+     "unit": "nm",
+     "file": "ppt-stepper-training.ppt",
+     "where": "第 2 張投影片的表格"
+    },
+    {
+     "text": "曝光機 LX-22 的燈源壽命為 1800 小時",
+     "value": 1800,
+     "unit": "小時",
+     "file": "ppt-stepper-training.ppt",
+     "where": "第 2 張投影片的表格"
+    },
+    {
+     "text": "曝光機 LX-22 的曝光能量為 32.5 mJ",
+     "value": 32.5,
+     "unit": "mJ",
+     "file": "ppt-stepper-training.ppt",
+     "where": "第 2 張投影片的表格"
+    },
+    {
+     "text": "曝光機 LX-22 的訓練時數為 16 小時",
+     "value": 16,
+     "unit": "小時",
+     "file": "ppt-stepper-training.ppt",
+     "where": "第 2 張投影片的表格"
+    }
+   ]
+  },
+  {
+   "topic": "蝕刻機週會簡報",
+   "tool": "蝕刻機 ET-21",
+   "facts": [
+    {
+     "text": "蝕刻機 ET-21 的腔體壓力為 38.5 mTorr",
+     "value": 38.5,
+     "unit": "mTorr",
+     "file": "pptx-etcher-weekly.pptx",
+     "where": "第 2 張投影片的表格"
+    },
+    {
+     "text": "蝕刻機 ET-21 的蝕刻速率為 415 nm/min",
+     "value": 415,
+     "unit": "nm/min",
+     "file": "pptx-etcher-weekly.pptx",
+     "where": "第 2 張投影片的表格"
+    },
+    {
+     "text": "蝕刻機 ET-21 的稼動率為 91.2 %",
+     "value": 91.2,
+     "unit": "%",
+     "file": "pptx-etcher-weekly.pptx",
+     "where": "第 2 張投影片的表格"
+    },
+    {
+     "text": "蝕刻機 ET-21 的停機次數為 3 次",
+     "value": 3,
+     "unit": "次",
+     "file": "pptx-etcher-weekly.pptx",
+     "where": "第 2 張投影片的表格"
+    }
+   ]
+  },
+  {
+   "topic": "鍍膜機保養報告",
+   "tool": "鍍膜機 PV-23",
+   "facts": [
+    {
+     "text": "鍍膜機 PV-23 的靶材剩餘厚度為 6.4 mm",
+     "value": 6.4,
+     "unit": "mm",
+     "file": "pdf-coater-maintenance.pdf",
+     "where": "第 1 頁的表格"
+    },
+    {
+     "text": "鍍膜機 PV-23 的膜厚均勻度為 1.8 %",
+     "value": 1.8,
+     "unit": "%",
+     "file": "pdf-coater-maintenance.pdf",
+     "where": "第 1 頁的表格"
+    },
+    {
+     "text": "鍍膜機 PV-23 的真空漏率為 7.2 mTorr/min",
+     "value": 7.2,
+     "unit": "mTorr/min",
+     "file": "pdf-coater-maintenance.pdf",
+     "where": "第 1 頁的表格"
+    },
+    {
+     "text": "鍍膜機 PV-23 的保養工時為 5.5 小時",
+     "value": 5.5,
+     "unit": "小時",
+     "file": "pdf-coater-maintenance.pdf",
+     "where": "第 1 頁的表格"
+    }
+   ]
+  },
+  {
+   "topic": "擴散爐溫度紀錄",
+   "tool": "擴散爐 DF-25",
+   "facts": [
+    {
+     "text": "擴散爐 DF-25 的上段溫度為 902 °C",
+     "value": 902,
+     "unit": "°C",
+     "file": "xls-furnace-temperature.xls",
+     "where": "sheet「溫度」第 2 列"
+    },
+    {
+     "text": "擴散爐 DF-25 的中段溫度為 899 °C",
+     "value": 899,
+     "unit": "°C",
+     "file": "xls-furnace-temperature.xls",
+     "where": "sheet「溫度」第 3 列"
+    },
+    {
+     "text": "擴散爐 DF-25 的下段溫度為 896 °C",
+     "value": 896,
+     "unit": "°C",
+     "file": "xls-furnace-temperature.xls",
+     "where": "sheet「溫度」第 4 列"
+    },
+    {
+     "text": "擴散爐 DF-25 的升溫時間為 47 分鐘",
+     "value": 47,
+     "unit": "分鐘",
+     "file": "xls-furnace-temperature.xls",
+     "where": "sheet「溫度」第 5 列"
+    }
+   ]
+  },
+  {
+   "topic": "研磨機耗材壽命",
+   "tool": "研磨機 CM-24",
+   "facts": [
+    {
+     "text": "研磨機 CM-24 的研磨墊已用時數為 412 小時",
+     "value": 412,
+     "unit": "小時",
+     "file": "xlsx-polisher-pad-life.xlsx",
+     "where": "sheet「耗材」第 2 列"
+    },
+    {
+     "text": "研磨機 CM-24 的修整盤已用時數為 155 小時",
+     "value": 155,
+     "unit": "小時",
+     "file": "xlsx-polisher-pad-life.xlsx",
+     "where": "sheet「耗材」第 3 列"
+    },
+    {
+     "text": "研磨機 CM-24 的研磨液流量為 210 ml/min",
+     "value": 210,
+     "unit": "ml/min",
+     "file": "xlsx-polisher-pad-life.xlsx",
+     "where": "sheet「耗材」第 4 列"
+    },
+    {
+     "text": "研磨機 CM-24 的移除率為 268 nm/min",
+     "value": 268,
+     "unit": "nm/min",
+     "file": "xlsx-polisher-pad-life.xlsx",
+     "where": "sheet「耗材」第 5 列"
+    }
+   ]
+  },
+  {
+   "topic": "清洗機用水量",
+   "tool": "清洗機 WC-26",
+   "facts": [
+    {
+     "text": "清洗機 WC-26 的純水用量為 58.6 公升/批",
+     "value": 58.6,
+     "unit": "公升/批",
+     "file": "xlsm-cleaner-water-usage.xlsm",
+     "where": "sheet「用水量」第 2 列"
+    },
+    {
+     "text": "清洗機 WC-26 的回收水比例為 72 %",
+     "value": 72,
+     "unit": "%",
+     "file": "xlsm-cleaner-water-usage.xlsm",
+     "where": "sheet「用水量」第 3 列"
+    },
+    {
+     "text": "清洗機 WC-26 的藥液溫度為 65 °C",
+     "value": 65,
+     "unit": "°C",
+     "file": "xlsm-cleaner-water-usage.xlsm",
+     "where": "sheet「用水量」第 4 列"
+    },
+    {
+     "text": "清洗機 WC-26 的每日清洗批數為 34 批",
+     "value": 34,
+     "unit": "批",
+     "file": "xlsm-cleaner-water-usage.xlsm",
+     "where": "sheet「用水量」第 5 列"
+    }
+   ]
+  },
+  {
+   "topic": "測試機結果清單",
+   "tool": "測試機 TS-27",
+   "facts": [
+    {
+     "text": "測試機 TS-27 的測試片數為 1250 片",
+     "value": 1250,
+     "unit": "片",
+     "file": "csv-tester-results.csv",
+     "where": "第 2 列"
+    },
+    {
+     "text": "測試機 TS-27 的良率為 94.7 %",
+     "value": 94.7,
+     "unit": "%",
+     "file": "csv-tester-results.csv",
+     "where": "第 3 列"
+    },
+    {
+     "text": "測試機 TS-27 的重測率為 2.3 %",
+     "value": 2.3,
+     "unit": "%",
+     "file": "csv-tester-results.csv",
+     "where": "第 4 列"
+    },
+    {
+     "text": "測試機 TS-27 的平均測試時間為 48 秒",
+     "value": 48,
+     "unit": "秒",
+     "file": "csv-tester-results.csv",
+     "where": "第 5 列"
+    }
+   ]
+  },
+  {
+   "topic": "搬運車交接紀錄",
+   "tool": "搬運車 AG-28",
+   "facts": [
+    {
+     "text": "搬運車 AG-28 的每日充電次數為 5 次",
+     "value": 5,
+     "unit": "次",
+     "file": "txt-shift-handover.txt",
+     "where": "第 3 行"
+    },
+    {
+     "text": "搬運車 AG-28 的電池健康度為 87 %",
+     "value": 87,
+     "unit": "%",
+     "file": "txt-shift-handover.txt",
+     "where": "第 4 行"
+    },
+    {
+     "text": "搬運車 AG-28 的行駛里程為 23.4 公里",
+     "value": 23.4,
+     "unit": "公里",
+     "file": "txt-shift-handover.txt",
+     "where": "第 5 行"
+    },
+    {
+     "text": "搬運車 AG-28 的誤停次數為 2 次",
+     "value": 2,
+     "unit": "次",
+     "file": "txt-shift-handover.txt",
+     "where": "第 6 行"
+    }
+   ]
+  },
+  {
+   "topic": "量測機操作規範",
+   "tool": "量測機 MT-29",
+   "facts": [
+    {
+     "text": "量測機 MT-29 的校正週期為 14 天",
+     "value": 14,
+     "unit": "天",
+     "file": "md-metrology-guide.md",
+     "where": "表格第 1 筆"
+    },
+    {
+     "text": "量測機 MT-29 的標準片厚度為 100.3 nm",
+     "value": 100.3,
+     "unit": "nm",
+     "file": "md-metrology-guide.md",
+     "where": "表格第 2 筆"
+    },
+    {
+     "text": "量測機 MT-29 的重複性為 0.12 nm",
+     "value": 0.12,
+     "unit": "nm",
+     "file": "md-metrology-guide.md",
+     "where": "表格第 3 筆"
+    },
+    {
+     "text": "量測機 MT-29 的暖機時間為 25 分鐘",
+     "value": 25,
+     "unit": "分鐘",
+     "file": "md-metrology-guide.md",
+     "where": "表格第 4 筆"
+    }
+   ]
+  },
+  {
+   "topic": "各機台良率長條圖",
+   "tool": "KT-31 至 KT-34",
+   "facts": [
+    {
+     "text": "KT-31 的良率為 92.4 %",
+     "value": 92.4,
+     "unit": "%",
+     "file": "png-yield-bar-chart.png",
+     "where": "長條上方的數字"
+    },
+    {
+     "text": "KT-32 的良率為 87.1 %",
+     "value": 87.1,
+     "unit": "%",
+     "file": "png-yield-bar-chart.png",
+     "where": "長條上方的數字"
+    },
+    {
+     "text": "KT-33 的良率為 91.5 %",
+     "value": 91.5,
+     "unit": "%",
+     "file": "png-yield-bar-chart.png",
+     "where": "長條上方的數字"
+    },
+    {
+     "text": "KT-34 的良率為 78.9 %",
+     "value": 78.9,
+     "unit": "%",
+     "file": "png-yield-bar-chart.png",
+     "where": "長條上方的數字"
+    }
+   ]
+  },
+  {
+   "topic": "真空幫浦銘牌",
+   "tool": "真空幫浦 VP-32",
+   "facts": [
+    {
+     "text": "真空幫浦 VP-32 的額定功率為 3.7 kW",
+     "value": 3.7,
+     "unit": "kW",
+     "file": "jpg-pump-nameplate.jpg",
+     "where": "銘牌第 1 項"
+    },
+    {
+     "text": "真空幫浦 VP-32 的額定電壓為 380 V",
+     "value": 380,
+     "unit": "V",
+     "file": "jpg-pump-nameplate.jpg",
+     "where": "銘牌第 2 項"
+    },
+    {
+     "text": "真空幫浦 VP-32 的抽氣速率為 640 m³/h",
+     "value": 640,
+     "unit": "m³/h",
+     "file": "jpg-pump-nameplate.jpg",
+     "where": "銘牌第 3 項"
+    },
+    {
+     "text": "真空幫浦 VP-32 的重量為 215 kg",
+     "value": 215,
+     "unit": "kg",
+     "file": "jpg-pump-nameplate.jpg",
+     "where": "銘牌第 4 項"
+    }
+   ]
+  },
+  {
+   "topic": "冰水機警報面板",
+   "tool": "冰水機 CH-33",
+   "facts": [
+    {
+     "text": "冰水機 CH-33 的出水溫度為 12.8 °C",
+     "value": 12.8,
+     "unit": "°C",
+     "file": "jpeg-chiller-alarm-panel.jpeg",
+     "where": "第 1 格"
+    },
+    {
+     "text": "冰水機 CH-33 的回水溫度為 17.5 °C",
+     "value": 17.5,
+     "unit": "°C",
+     "file": "jpeg-chiller-alarm-panel.jpeg",
+     "where": "第 2 格"
+    },
+    {
+     "text": "冰水機 CH-33 的水壓為 4.2 bar",
+     "value": 4.2,
+     "unit": "bar",
+     "file": "jpeg-chiller-alarm-panel.jpeg",
+     "where": "第 3 格"
+    },
+    {
+     "text": "冰水機 CH-33 的流量為 96 L/min",
+     "value": 96,
+     "unit": "L/min",
+     "file": "jpeg-chiller-alarm-panel.jpeg",
+     "where": "第 4 格"
+    }
+   ]
+  },
+  {
+   "topic": "機械手臂備品庫存",
+   "tool": "機械手臂 RB-34",
+   "facts": [
+    {
+     "text": "機械手臂 RB-34 的皮帶庫存為 12 條",
+     "value": 12,
+     "unit": "條",
+     "file": "webp-spare-parts-table.webp",
+     "where": "表格第 1 筆"
+    },
+    {
+     "text": "機械手臂 RB-34 的軸承庫存為 3 個",
+     "value": 3,
+     "unit": "個",
+     "file": "webp-spare-parts-table.webp",
+     "where": "表格第 2 筆"
+    },
+    {
+     "text": "機械手臂 RB-34 的真空吸盤庫存為 40 個",
+     "value": 40,
+     "unit": "個",
+     "file": "webp-spare-parts-table.webp",
+     "where": "表格第 3 筆"
+    },
+    {
+     "text": "機械手臂 RB-34 的備品交期為 21 天",
+     "value": 21,
+     "unit": "天",
+     "file": "webp-spare-parts-table.webp",
+     "where": "表格第 4 筆"
+    }
+   ]
+  },
+  {
+   "topic": "晶圓檢查單",
+   "tool": "檢查機 IS-35",
+   "facts": [
+    {
+     "text": "檢查機 IS-35 的缺陷總數為 27 個",
+     "value": 27,
+     "unit": "個",
+     "file": "tif-wafer-inspection.tif",
+     "where": "表格第 1 筆"
+    },
+    {
+     "text": "檢查機 IS-35 的刮痕數為 4 個",
+     "value": 4,
+     "unit": "個",
+     "file": "tif-wafer-inspection.tif",
+     "where": "表格第 2 筆"
+    },
+    {
+     "text": "檢查機 IS-35 的微粒數為 19 個",
+     "value": 19,
+     "unit": "個",
+     "file": "tif-wafer-inspection.tif",
+     "where": "表格第 3 筆"
+    },
+    {
+     "text": "檢查機 IS-35 的檢查時間為 6.5 分鐘",
+     "value": 6.5,
+     "unit": "分鐘",
+     "file": "tif-wafer-inspection.tif",
+     "where": "表格第 4 筆"
+    }
+   ]
+  },
+  {
+   "topic": "廠務巡檢表",
+   "tool": "空壓機 AC-36",
+   "facts": [
+    {
+     "text": "空壓機 AC-36 的出口壓力為 7.1 bar",
+     "value": 7.1,
+     "unit": "bar",
+     "file": "tiff-patrol-two-pages.tiff",
+     "where": "第 1 頁的表格"
+    },
+    {
+     "text": "空壓機 AC-36 的油溫為 82 °C",
+     "value": 82,
+     "unit": "°C",
+     "file": "tiff-patrol-two-pages.tiff",
+     "where": "第 1 頁的表格"
+    },
+    {
+     "text": "空壓機 AC-36 的運轉時數為 5230 小時",
+     "value": 5230,
+     "unit": "小時",
+     "file": "tiff-patrol-two-pages.tiff",
+     "where": "第 2 頁的表格"
+    },
+    {
+     "text": "空壓機 AC-36 的露點溫度為 -42 °C",
+     "value": -42,
+     "unit": "°C",
+     "file": "tiff-patrol-two-pages.tiff",
+     "where": "第 2 頁的表格"
+    }
+   ]
+  },
+  {
+   "topic": "廢氣處理流程圖",
+   "tool": "洗滌塔 SB-37",
+   "facts": [
+    {
+     "text": "洗滌塔 SB-37 的進氣風量為 850 CMM",
+     "value": 850,
+     "unit": "CMM",
+     "file": "svg-exhaust-flow.svg",
+     "where": "流程圖第 1 個方塊"
+    },
+    {
+     "text": "洗滌塔 SB-37 的洗滌液酸鹼值為 8.6 pH",
+     "value": 8.6,
+     "unit": "pH",
+     "file": "svg-exhaust-flow.svg",
+     "where": "流程圖第 2 個方塊"
+    },
+    {
+     "text": "洗滌塔 SB-37 的去除效率為 97.3 %",
+     "value": 97.3,
+     "unit": "%",
+     "file": "svg-exhaust-flow.svg",
+     "where": "流程圖第 3 個方塊"
+    },
+    {
+     "text": "洗滌塔 SB-37 的排氣濃度為 0.8 ppm",
+     "value": 0.8,
+     "unit": "ppm",
+     "file": "svg-exhaust-flow.svg",
+     "where": "流程圖第 4 個方塊"
+    }
+   ]
+  }
+ ],
+ "note": "每種副檔名一份檔，每份 4 筆事實。png、jpg、jpeg、webp、tif、tiff 的文字要經過 OCR 才讀得到"
+}

@@ -604,17 +604,17 @@ def test_facts_split_tables_by_row_without_the_model():
     manifest, module, cfg = plugin("densify_facts")
     ctx = make_ctx({}, ['{"facts": [], "skipped": [{"ref": "n1", "reason": "只有主題名稱"}]}'])
     result = module.run(ctx, [title, table], [], cfg)
+    assert not ctx.calls  # 頁上只剩標題，表格已由程式拆成事實：不問 model（stage 9）
     assert [d.payload["text"] for d in result.outputs] == [
         "量測：批號：L01；量測結果 / CD：45.2；量測結果 / 判定：OK",
         "量測：批號：L01（同上）；量測結果 / CD：無；量測結果 / 判定：NG（紅底）",
         "量測：批號：L02；量測結果 / CD：44.8；量測結果 / 判定：44.8（同左）"]
     assert all(d.payload["origin"] == "program" and d.payload["topic"] == "量測" for d in result.outputs)
     assert not any(list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
-    assert "45.2" not in ctx.calls[0]["prompt"]  # 表格不交給 model
     rows = records(result, manifest, [title, table])
     assert [at(r).get("region") for r in rows] == [[0.1, 0.4, 0.7, 0.5], [0.1, 0.5, 0.7, 0.6], [0.1, 0.2, 0.7, 0.6]]  # 看不到的列退回整張表
     assert [at(r)["range"] for r in rows] == ["A3:C3", "A4:C4", "A5:C5"] and not any("grid" in at(r) for r in rows)
-    assert [(d.input_id, d.reason) for d in result.dropped] == [("h", "只有主題名稱")]
+    assert [(d.input_id, d.reason) for d in result.dropped] == [("h", "只有標題，表格已由程式處理")]
 
     plain = _node("p", "table", **tables.finish(1, 2, [cell(0, 0, "甲"), cell(0, 1, "乙")]))  # 只有一列：判斷不出表頭
     result = module.run(make_ctx({}), [plain], [], cfg)
@@ -633,7 +633,7 @@ def test_facts_from_the_model_are_verified():
     reply = lambda *facts, skipped=(): json.dumps({"facts": list(facts), "skipped": [{"ref": r, "reason": "頁碼"} for r in skipped]}, ensure_ascii=False)
     ctx = make_ctx({}, [reply(fact("蝕刻異常：CH_PRESS 達 92 mTorr，超過 UCL 85", "n2"), fact("蝕刻異常觸發的警報是 ALM-2031", "n2"),
                               fact("蝕刻異常：停機 8 hr", "n3"),               # 數字不在引用的元素裡
-                              fact("蝕刻異常：CH_PRESS 達 92 mTorr", "n3"),    # 引用錯了元素
+                              fact("蝕刻異常：CH_PRESS 達 92 mTorr", "n3"),    # 引用錯了元素：改引用同一頁有依據的 n2（stage 9）
                               fact("蝕刻異常：停機很久", "n9"),                # 不存在的代號
                               fact("講者打算先講背景", "n4"), skipped=["n1"])])
     result = module.run(ctx, nodes, [], cfg)
@@ -641,11 +641,13 @@ def test_facts_from_the_model_are_verified():
     assert "這一頁的主題：蝕刻異常" in prompt and "n2 [body] CH_PRESS 達 92 mTorr" in prompt and "n4 [note] 〔備忘稿〕講者備忘" in prompt
     assert "第 3 頁" not in prompt  # 頁首頁尾不交給 model
     assert [(d.payload["text"], [s["id"] for s in d.support]) for d in result.outputs] == [
-        ("蝕刻異常：CH_PRESS 達 92 mTorr，超過 UCL 85", ["a"]), ("蝕刻異常觸發的警報是 ALM-2031", ["a"]), ("〔備忘稿〕講者打算先講背景", ["c"])]
-    assert [d.payload.get("retained_as") for d in result.outputs] == [None, None, "notes"]  # 沿用依據的 node 的 visibility
+        ("蝕刻異常：CH_PRESS 達 92 mTorr，超過 UCL 85", ["a"]), ("蝕刻異常觸發的警報是 ALM-2031", ["a"]), ("蝕刻異常：CH_PRESS 達 92 mTorr", ["a"]),
+        ("〔備忘稿〕講者打算先講背景", ["c"])]
+    assert [d.payload.get("retained_as") for d in result.outputs] == [None, None, None, "notes"]  # 沿用依據的 node 的 visibility
     assert all(d.payload["origin"] == "model" and not list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
-    (warning,) = result.checks
-    assert (warning.level, warning.code, warning.target) == ("warning", "fact_rejected", "h") and "第 1 頁：3 筆" in warning.detail and "8" in warning.detail
+    warning, repaired = result.checks
+    assert (warning.level, warning.code, warning.target) == ("warning", "fact_rejected", "h") and "第 1 頁：2 筆" in warning.detail and "8" in warning.detail
+    assert (repaired.level, repaired.code) == ("info", "fact_refs_repaired") and "1 筆" in repaired.detail
     # 每個輸入都有交代：a、c 被引用，h 與 d 有略過的原因；b 沒有被引用也沒有被略過，留給框架記 input_unaccounted
     assert {s["id"] for d in result.outputs for s in d.support} == {"a", "c"} and {d.input_id for d in result.dropped} == {"h", "d"}
 
@@ -684,6 +686,66 @@ def test_facts_reply_that_is_not_json_is_split_in_half():
     ctx = make_ctx({}, [cut])
     result = module.run(ctx, nodes, [], cfg)
     assert len(ctx.calls) == 3 and [c.code for c in result.checks] == ["fact_reply_invalid", "fact_reply_invalid"] and not result.outputs
+
+
+def test_facts_with_a_wrong_ref_are_repointed_to_the_element_that_supports_them():
+    """stage 9 實測（第 3 組 topics.txt）：model 把 8 筆事實都引用到標題行 n1，數字在 n2，8 筆全被丟掉。
+    事實的數字與代號在同一頁的另一個元素裡時，程式把那個元素加進引用，事實保留，記 info fact_refs_repaired。
+    單獨就有依據的元素優先，所以出處只指到 n2。同一頁都找不到依據的照舊丟掉。"""
+    nodes = [_node("h", "text", text="設備週報補充", role="body"),
+             _node("a", "text", text="甲機 AB-1 的用量本週平均為 53.6 公升。\n乙機 CD-2 的壓力本週平均為 11.5 mTorr。", role="body")]
+    manifest, module, cfg = plugin("densify_facts")
+    reply = json.dumps({"facts": [{"text": "甲機 AB-1 的用量本週平均為 53.6 公升。", "refs": ["n1"]},
+                                  {"text": "乙機 CD-2 的壓力本週平均為 11.5 mTorr。", "refs": ["n1"]},
+                                  {"text": "乙機 CD-2 的壓力為 99 mTorr。", "refs": ["n1"]}], "skipped": []}, ensure_ascii=False)
+    result = module.run(make_ctx({}, [reply]), nodes, [], cfg)
+    assert [(d.payload["text"], [s["id"] for s in d.support]) for d in result.outputs] == [
+        ("甲機 AB-1 的用量本週平均為 53.6 公升。", ["a"]), ("乙機 CD-2 的壓力本週平均為 11.5 mTorr。", ["a"])]
+    codes = [(c.level, c.code) for c in result.checks]
+    assert codes == [("warning", "fact_rejected"), ("info", "fact_refs_repaired")]
+    assert "2 筆" in result.checks[1].detail and "99" in result.checks[0].detail
+
+
+def test_facts_are_not_repointed_to_an_unrelated_element_with_the_same_number():
+    """數字剛好相同、內容無關的元素不是依據：核對不因修復引用而變鬆。有依據的元素不只一個時，取文字最接近的那個。"""
+    nodes = [_node("h", "text", text="交接事項", role="body"), _node("a", "text", text="週會在 8 樓會議室舉行。", role="body")]
+    manifest, module, cfg = plugin("densify_facts")
+    reply = lambda text: json.dumps({"facts": [{"text": text, "refs": ["n1"]}], "skipped": []}, ensure_ascii=False)
+    result = module.run(make_ctx({}, [reply("蝕刻機停機時間為 8 小時")]), nodes, [], cfg)
+    assert not result.outputs and [c.code for c in result.checks] == ["fact_rejected", "no_fact"]
+    nodes += [_node("b", "text", text="蝕刻機停機時間為 8 小時，原因是漏氣。", role="body")]
+    result = module.run(make_ctx({}, [reply("蝕刻機停機時間為 8 小時")]), nodes, [], cfg)
+    assert [[s["id"] for s in d.support] for d in result.outputs] == [["b"]]
+
+
+def test_facts_ask_the_model_when_a_table_page_has_another_heading():
+    """頁的主題以外的小標題可能帶內容（「結論：…」），不能當成只有 sheet 名稱而略過。"""
+    from kmp import tables
+    cell = lambda r, c, text: {"row": r, "col": c, "text": text}
+    nodes = [_node("s", "text", text="週報", role="heading"), _node("c", "text", text="結論：改用 B 料", role="heading"),
+             _node("t", "table", **tables.finish(2, 2, [cell(0, 0, "設備"), cell(0, 1, "數值"), cell(1, 0, "甲"), cell(1, 1, "3")], 1))]
+    manifest, module, cfg = plugin("densify_facts")
+    ctx = make_ctx({}, ['{"facts": [{"text": "週報的結論是改用 B 料", "refs": ["n2"]}], "skipped": [{"ref": "n1", "reason": "標題"}]}'])
+    assert len(module.run(ctx, nodes, [], cfg).outputs) == 2 and len(ctx.calls) == 1
+
+
+def test_facts_of_a_sheet_with_a_report_table_and_only_its_name_do_not_ask_the_model():
+    """stage 9 實測（第 3 組 topics.xlsx）：報表（layout: report）的列已由程式產生 8 筆事實，頁上只剩 sheet 名稱。
+    model 回覆 0 筆，結果記了 error no_fact，但這一頁有 8 筆事實。頁上只剩標題時不問 model。
+    一頁有程式產生的事實時，model 沒有事實通過也不記 no_fact（fact_rejected 仍記）。"""
+    from kmp import tables
+    cell = lambda r, c, text: {"row": r, "col": c, "text": text}
+    table = _node("t", "table", layout="report", **tables.finish(3, 2, [cell(0, 0, "設備"), cell(0, 1, "數值"), cell(1, 0, "AB-1"),
+                                                                         cell(1, 1, "59.6"), cell(2, 0, "CD-2"), cell(2, 1, "47.1")], 1))
+    title = _node("s", "text", text="管制", role="title")
+    manifest, module, cfg = plugin("densify_facts")
+    ctx = make_ctx({}, ['{"facts": [], "skipped": [{"ref": "n1", "reason": "只有主題名稱"}]}'])
+    result = module.run(ctx, [title, table], [], cfg)
+    assert len(result.outputs) == 2 and not ctx.calls and not result.checks
+    assert [d.input_id for d in result.dropped] == ["s"]
+    body = _node("b", "text", text="備註：AB-1 於 3 月保養", role="body")
+    result = module.run(make_ctx({}, ['{"facts": [{"text": "AB-1 於 4 月保養", "refs": ["n2"]}], "skipped": []}']), [title, table, body], [], cfg)
+    assert len(result.outputs) == 2 and [c.code for c in result.checks] == ["fact_rejected"]
 
 
 @pytest.mark.parametrize("claim, passes", [("Lot 12 有 34 片已出貨，A 線 56 片、另 78 片待出貨", True),  # 接縫兩邊的數字各自是依據
@@ -1033,7 +1095,7 @@ def test_ocr_rejecting_one_picture_does_not_fail_the_others():
             raise HTTPError("http://ocr/ocr", 400, "Bad Request", {}, None)
         return OCR_LINES[:1]
     manifest, module, cfg = plugin("extract_ocr")
-    result = module.run(make_ctx(blobs, ocr=read), pics, [], cfg)
+    result = module.run(make_ctx(blobs, ocr=read), pics, [], cfg | {"enlarge_max": 1})  # 不放大：下面比對送出的位元組
     assert [d.payload["target"] for d in result.outputs] == ["pic0", "pic2"]
     assert [(c.level, c.code, c.target) for c in result.checks] == [("warning", "ocr_failed", "pic1")] and "400" in result.checks[0].detail
     assert blobs["assets/3"] not in sent and [d.input_id for d in result.dropped] == ["pic3"]  # 小圖不送 OCR
@@ -1097,13 +1159,16 @@ def _densified(nodes) -> str:
         # derived（第 7 階段，design 7.4）不算：它只加在引用 OCR 或圖片描述的事實上，test_densify_derived_only_on_ocr_and_figure_facts 另外檢查
         out.append([[d.type, {k: v for k, v in d.payload.items() if k != "derived"}, d.support] for d in res.outputs]
                    + [[c.level, c.code, c.target, c.detail] for c in res.checks]
-                   + [[d.input_id, d.reason] for d in res.dropped] + ctx.calls)
+                   + [[d.input_id, d.reason] for d in res.dropped]
+                   # 回覆的格式不算：第 9 階段加了清單的長度上限（test_replies_have_bounded_lists）
+                   + [{k: v for k, v in c.items() if k != "response_format"} for c in ctx.calls])
     return hashlib.sha256(json.dumps(out, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-# 改動前（core.densify.basic 0.5.0、core.densify.facts 0.2.0，第 5 階段之前）pptx 與 pdf 的頁單元、事實與提示詞
-BEFORE_LAYOUT = {"slide": "13c780d63b3ebb699f0de151fbb70f6f652bc5eeeebcad4c0ff6511ec6397812",
-                 "page": "13c780d63b3ebb699f0de151fbb70f6f652bc5eeeebcad4c0ff6511ec6397812"}
+# 改動前（core.densify.basic 0.5.0、core.densify.facts 0.2.0，第 5 階段之前）pptx 與 pdf 的頁單元、事實與提示詞。
+# 第 9 階段：雜湊不再含回覆的格式，所以值重算一次。用 core.densify.facts 0.3.0 算出的值相同
+BEFORE_LAYOUT = {"slide": "46cb70929ea6e7bd9b0d94c73e3f87a630914b38532d725949982008df92c61f",
+                 "page": "46cb70929ea6e7bd9b0d94c73e3f87a630914b38532d725949982008df92c61f"}
 
 
 def test_densify_of_slides_and_documents_is_unchanged_by_layout(parsed, ocred):
@@ -1176,7 +1241,7 @@ def test_facts_of_a_3000_row_list_is_one_description():
     (desc,) = res.outputs
     text = desc.payload["text"]
     assert desc.payload["origin"] == "program" and not list(Draft202012Validator(SCHEMAS[desc.type]).iter_errors(desc.payload))
-    assert ctx.calls == [] and [(d.input_id, d.reason) for d in res.dropped] == [(recs[1]["id"], "只有 sheet 名稱，表格已由程式處理")]
+    assert ctx.calls == [] and [(d.input_id, d.reason) for d in res.dropped] == [(recs[1]["id"], "只有標題，表格已由程式處理")]
     assert not [c for c in res.checks if c.level != "info"]
     assert "3,000 列" in text and "最小 0.90，最大 0.99" in text and "最小 2026-01-01，最大 2026-01-28" in text
     assert "最常見 T0（600 次）、T1（600 次）、T2（600 次）" in text and "非空 2,625" in text
@@ -1245,3 +1310,18 @@ def test_embedded_workbook_uses_the_shared_number_formats():
     prs.save(deck)
     (t,) = [n for n in parse(deck.getvalue()).nodes if kind(n) == "table"]
     assert [c["text"] for c in t["payload"]["cells"] if c["col"] == 1][1:] == ["1,235", "15.3%", "2026/1/5（2026-01-05）", "2026-01-05"]
+
+
+def test_ocr_enlarges_small_images_only():
+    """stage 9 實測：720×440 的長條圖，原尺寸只讀到 5 個數值標籤中的 1 個，放大後全部讀到。大圖原樣送出，快取照舊命中。"""
+    manifest, module, cfg = plugin("extract_ocr")
+    def sent(size):
+        buf, seen = io.BytesIO(), []
+        Image.new("RGB", size, "white").save(buf, "JPEG")
+        node = _node("i", "picture", asset="a", media_type="image/jpeg", role="body")
+        res = module.run(make_ctx({"a": buf.getvalue()}, ocr=lambda image: seen.append(image) or [{"text": "x", "bbox": [0, 0, 1, 1], "confidence": 1.0}]), [node], [], cfg)
+        assert len(res.outputs) == 1
+        return Image.open(io.BytesIO(seen[0])).size, seen[0] == buf.getvalue()
+    assert sent((720, 440)) == ((2000, 1222), False)
+    assert sent((300, 200)) == ((900, 600), False)  # 最多 3 倍
+    assert sent((1920, 1080)) == ((1920, 1080), True)

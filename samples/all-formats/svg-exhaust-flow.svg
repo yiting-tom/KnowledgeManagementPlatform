@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="910" height="320" viewBox="0 0 910 320" font-family="'Heiti TC', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif" fill="#222B38">
+<rect width="910" height="320" fill="#FFFFFF"/>
+<text x="30" y="50" font-size="28">廢氣處理流程圖（虛構）</text>
+<text x="30" y="88" font-size="20">洗滌塔 SB-37</text>
+<rect x="30" y="120" width="175" height="110" rx="10" fill="#E8EEF5" stroke="#1F5FA8" stroke-width="2"/><text x="117.5" y="162" font-size="20" text-anchor="middle">進氣風量</text><text x="117.5" y="202" font-size="26" font-weight="bold" text-anchor="middle">850 CMM</text>
+<rect x="255" y="120" width="175" height="110" rx="10" fill="#E8EEF5" stroke="#1F5FA8" stroke-width="2"/><text x="342.5" y="162" font-size="20" text-anchor="middle">洗滌液酸鹼值</text><text x="342.5" y="202" font-size="26" font-weight="bold" text-anchor="middle">8.6 pH</text>
+<path d="M207 175 H239" stroke="#222B38" stroke-width="3"/><path d="M237 167 L251 175 L237 183 Z" fill="#222B38"/>
+<rect x="480" y="120" width="175" height="110" rx="10" fill="#E8EEF5" stroke="#1F5FA8" stroke-width="2"/><text x="567.5" y="162" font-size="20" text-anchor="middle">去除效率</text><text x="567.5" y="202" font-size="26" font-weight="bold" text-anchor="middle">97.3 %</text>
+<path d="M432 175 H464" stroke="#222B38" stroke-width="3"/><path d="M462 167 L476 175 L462 183 Z" fill="#222B38"/>
+<rect x="705" y="120" width="175" height="110" rx="10" fill="#E8EEF5" stroke="#1F5FA8" stroke-width="2"/><text x="792.5" y="162" font-size="20" text-anchor="middle">排氣濃度</text><text x="792.5" y="202" font-size="26" font-weight="bold" text-anchor="middle">0.8 ppm</text>
+<path d="M657 175 H689" stroke="#222B38" stroke-width="3"/><path d="M687 167 L701 175 L687 183 Z" fill="#222B38"/>
+</svg>

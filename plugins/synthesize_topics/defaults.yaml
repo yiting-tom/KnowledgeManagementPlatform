@@ -11,8 +11,8 @@ max_tokens: 6000
 # model 的上下文約 200k token；中文一字約一個 token，40,000 字加上回覆的 max_tokens 仍遠低於上限。
 batch_chars: 12000
 prompt_chars: 40000
-# 跨批的 conflict 候選（design 8.2）。兩個值都沒有依據，要在伺服器上量測後調整（tasks 9.7）。
-conflict_similarity: 0.6     # 遮住數字後，兩筆事實的字元 2-gram Jaccard 不低於這個值才算候選
+# 跨批的 conflict 候選（design 8.2）。值依 stage 9 的量測選定（docs/experiments/general-pipeline-stage9.md）。
+conflict_similarity: 0.1     # 遮住數字後，兩筆事實的字元 2-gram Jaccard 不低於這個值才算候選。句子和試算表的列字面差很多：0.6 時 20 對找到 0 對
 conflict_pairs_max: 50       # 每個主題最多判斷幾對。超過時留 info conflict_pairs_truncated
 
 prompt: |
@@ -22,6 +22,9 @@ prompt: |
   - 每筆知識的 refs 列出支持它的事實代號，只能用下面列出的代號。
   - 只根據事實綜整，不加入事實以外的知識。數字、單位、代號照事實原文寫，不自行計算平均、加總或換算。
   - 不同出處對同一個對象的說法對不上時，寫成 conflict：兩邊都列入 refs，note 說明各方說法（用出處稱呼），不要判斷誰對，也不要在其他知識中採信其中一方。
+  - conflict 的條件是兩個說法不能同時成立：對象、量、時間、種類（實際值、目標值、上限）都相同，值卻不同。
+  - 下面的情況不是 conflict：時間不同的值、實際值和目標值或上限不同、同一欄裡不同列的值、「約」的估讀值和精確值接近。
+  - 時間或條件不同，要事實寫明才算。事實沒有寫明時，不要自己推測，寫成 conflict。
   - 每筆事實不是被某筆知識引用，就是列入 dropped 並寫理由。
   - statement 與 note 不要寫出事實代號。
 
@@ -46,7 +49,7 @@ summary:
 conflict:
   prompt: |
     你是知識庫的綜整員。下面兩筆事實屬於同一個主題，來自不同的出處，講同一個對象，數字不同。請判斷它們是否互相矛盾。
-    量測的時間、條件或對象其實不同時，不算矛盾。
+    事實寫明時間、條件、對象或種類（實際值、目標值、上限）不同時，不算矛盾。事實沒有寫明時，不要自己推測，算矛盾。
     是矛盾時，statement 用一句話指出矛盾的對象，note 說明各方說法（用出處稱呼），不要判斷誰對。數字、單位、代號照事實原文寫。
 
     主題：{topic}

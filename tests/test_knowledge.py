@@ -4,12 +4,14 @@
 假 model 是確定性的替身：依提示裡的關鍵字回答，不看其他內容。
 """
 import re
+from urllib.error import HTTPError, URLError
 
 import pytest
 from jsonschema import Draft202012Validator
 
 from kmp import okf
 from kmp.types import SCHEMAS
+from kmp_platform.services import ServiceUnavailable
 from samples.pipeline import score as scoring
 from samples.pipeline.score import bcubed, from_relations, stability
 
@@ -136,6 +138,31 @@ def test_cluster_retries_once_then_leaves_bad_units_ungrouped():
         return standin(prompt)
     res, rels, _ = cluster(units, answers=broken)
     assert rels == [] and len([c for c in res.checks if c.code == "unit_not_grouped"]) == 4
+
+
+@pytest.mark.parametrize("first", ["none", "single"])  # model 說沒有需要的主題，或每個主題只有一個單元（不輸出）
+def test_cluster_puts_units_without_a_topic_in_other_and_regroups_them_next_time(first):
+    """小文件：沒有主題的單元放進「其他內容」，不可遺漏（stage 9 實測：1 到 3 筆事實的文件，產出是空的）。
+    這個群不沿用：下一份文件加入後，成員要能分到自己的主題。"""
+    def by_code(prompt):
+        units = re.findall(r"^(u\d+) (\S+ \S+)", prompt, re.M)
+        if '"topics"' in prompt:
+            assert "其他內容" not in prompt
+            return json_dump({"topics": [] if first == "none" and len(units) < 3 else [{"label": t, "note": ""} for t in sorted({t for _, t in units})]})
+        codes = {label: c for c, label in re.findall(r"^(t\d+) (.+?)：", prompt, re.M)}
+        return json_dump({"assign": [{"unit": u, "topic": codes.get(t)} for u, t in units]})
+    a = [fact("A", 1, "咖啡機 CM-21 的水溫是 92 度。"), fact("A", 2, "倉庫 WH-3 的面積是 450 平方公尺。")]
+    res, rels, ctx = cluster(a, answers=by_code)
+    assert [(r["payload"]["label"], r["payload"]["members"]) for r in rels] == [("其他內容", [u["id"] for u in a])]
+    b = [fact("B", 1, "咖啡機 CM-21 的重量是 12 公斤。"), fact("B", 2, "倉庫 WH-3 的高度是 6 公尺。")]
+    res, rels, ctx = cluster(a + b, prev=rels, answers=by_code)
+    assert {r["payload"]["label"]: r["payload"]["members"] for r in rels} == {"咖啡機 CM-21": ["A/u-1f", "B/u-1f"], "倉庫 WH-3": ["A/u-2f", "B/u-2f"]}
+
+
+def test_cluster_reports_a_single_unit_without_a_topic():
+    res, rels, ctx = cluster([fact(*c) for c in CORPUS])
+    assert [c.level for c in res.checks if c.code == "units_not_grouped"] == ["warning"]
+    assert "其他內容" not in {r["payload"]["label"] for r in rels}
 
 
 def test_cluster_keeps_old_groups_and_only_asks_about_new_units():
@@ -496,25 +523,58 @@ def test_merge_joins_a_new_topic_into_an_old_one_with_one_batch():
 
 
 def test_merge_stops_at_the_round_limit():
-    """model 每一輪都說要合併：程式在 merge_rounds 停下並記 warning。不相似的主題從沒有送去判斷。"""
+    """model 每一輪都說要合併：程式在 merge_rounds 停下並記 warning。不相似的主題從沒有送去判斷。一輪中一個主題最多出現在 5 對。"""
     family = [(f"腔體漏率第{i:02d}組", "腔體漏率的量測") for i in range(16)]
     units = [uf("v_a", 1, i, f"{l} 的紀錄 {i}。") for i, (l, _) in enumerate(family)] + LEAK_UNITS[2:]
-    res, rels, ctx = cluster(units, answers=scripted(family + LEAK[2:]), merge_rounds=3)
+    counts = {}
+    for rounds in (1, 5):
+        res, rels, ctx = cluster(units, answers=scripted(family + LEAK[2:]), merge_rounds=rounds)
+        merges = [c["prompt"] for c in ctx.calls if step(c["prompt"]) == "merge"]
+        assert len(merges) <= rounds and not any("O-ring" in m for m in merges)
+        assert all(len(re.findall(f"{l}：", m)) <= 5 for m in merges for l, _ in family)
+        last = next(c["prompt"] for c in reversed(ctx.calls) if step(c["prompt"]) == "assign")
+        counts[rounds] = len(re.findall(r"^t\d+ ", last, re.M)), any(c.code == "merge_rounds_reached" for c in res.checks)
+    assert counts[1][0] > 2 and counts[1][1] and counts[5] == (2, False)  # 夠多輪時漏率剩一個主題，加上 O-ring
+
+
+def test_similar_but_different_topics_are_all_compared_without_a_warning():
+    """stage 9 實測（第 3 組）：8 個主題兩兩相似但都不同。每輪一個主題只比一對時要 7 輪，每次都多 5 次呼叫並誤報 merge_rounds_reached。"""
+    family = [(f"機台{c}的用量", "機台的用量") for c in "甲乙丙丁戊己庚辛"]
+    units = [uf("v_a", 1, i, f"{family[i // 2][0]} 為 {i}。") for i in range(16)]
+    answer = scripted(family)
+
+    def different(prompt):
+        return json_dump({"pairs": [{"pair": p, "same": False} for p in re.findall(r"^(p\d+) ", prompt, re.M)]}) if '"pairs"' in prompt else answer(prompt)
+    res, rels, ctx = cluster(units, answers=different, merge_similarity_ngram=0.3)
     merges = [c["prompt"] for c in ctx.calls if step(c["prompt"]) == "merge"]
-    assert len(merges) == 3 and [len(re.findall(r"^p\d+ ", m, re.M)) for m in merges] == [8, 4, 2]
-    assert not any("O-ring" in m for m in merges)
-    assert any(c.code == "merge_rounds_reached" for c in res.checks)
-    last = next(c["prompt"] for c in reversed(ctx.calls) if step(c["prompt"]) == "assign")
-    assert len(re.findall(r"^t\d+ ", last, re.M)) == 3  # 漏率的兩個主題與 O-ring
+    assert sum(len(re.findall(r"^p\d+ ", m, re.M)) for m in merges) == 28 and len(merges) <= 3
+    assert not any(c.code == "merge_rounds_reached" for c in res.checks)
 
 
-def test_merge_survives_embedding_failure():
-    """embedding 服務中途失敗：記 warning embed_failed，改用字元 2-gram，plugin 完成。"""
+def test_first_file_prompt_says_more_files_will_come():
+    """只有一批時（通常是第一份文件），擬主題的提示說明之後還有文件：主題建立後會沿用，第一份分錯就不會改（D245）。其他步驟的提示不變。"""
+    _, _, ctx = cluster(LEAK_UNITS, answers=scripted(LEAK))
+    for c in ctx.calls:
+        assert ("之後還會加入更多文件" in c["prompt"]) == (step(c["prompt"]) == "propose")
+    _, _, ctx = cluster(LEAK_UNITS, answers=scripted(LEAK), batch_chars=60)  # 分成多批：改用原本的說明，不重複
+    first = [c["prompt"] for c in ctx.calls if step(c["prompt"]) == "propose"]
+    assert len(first) > 1 and all("只是全部" in p and "之後還會加入更多文件" not in p for p in first)
+
+
+@pytest.mark.parametrize("error", [URLError("連不上"), ServiceUnavailable("embedding", "URLError"), HTTPError("http://x", 502, "Bad Gateway", {}, None)])
+def test_embedding_failure_propagates(error):
+    """有 ctx.embed 而呼叫失敗：錯誤原樣往上傳，不改用字元 2-gram。平台依錯誤決定重試或記為失敗（D244）。"""
     def broken(texts):
-        raise OSError("embedding 服務斷線")
-    res, rels, _ = cluster(LEAK_UNITS, answers=scripted(LEAK), embed=broken)
-    assert any(c.code == "embed_failed" for c in res.checks)
-    assert {r["payload"]["label"] for r in rels} == {"腔體漏率", "O-ring 更換"}
+        raise error
+    with pytest.raises(type(error)) as caught:
+        cluster(LEAK_UNITS, answers=scripted(LEAK), embed=broken)
+    assert caught.value is error
+
+
+def test_embedding_with_missing_vectors_is_an_error():
+    """回傳的向量數和文字數不同時，分數會對到別的主題：丟出錯誤，不照用。"""
+    with pytest.raises(ValueError, match="向量"):
+        cluster(LEAK_UNITS, answers=scripted(LEAK), embed=lambda texts: [[1.0, 0.0]] * (len(texts) - 1))
 
 
 def many_topics(n=800, new=40):
@@ -558,6 +618,10 @@ def test_assign_without_embed_keeps_the_old_behavior():
     res, rels, ctx = cluster(units, prev=prev, answers=scripted([]))
     assert any(c.code == "prompt_too_long" for c in res.checks) and max((len(c["prompt"]) for c in ctx.calls), default=0) <= 40000
     assert not {u["id"] for u in fresh} & {m for r in rels for m in r["payload"]["members"]}
+    grouped = {m for r in rels for m in r["payload"]["members"]}
+    (total,) = [c for c in res.checks if c.code == "units_not_grouped"]  # 合計由輸出的群計算，同一筆事實只算一次
+    assert total.level == "warning" and f"{len(units)} 筆事實中有 {len(units) - len(grouped)} 筆沒有進到任何主題" in total.detail
+    assert f"影響 {len(fresh)} 筆事實" in next(c.detail for c in res.checks if c.code == "prompt_too_long" and "assign" in c.detail)
 
 
 def test_reorganize_old_topics_when_most_topics_have_one_source():
@@ -757,3 +821,94 @@ def test_score_reports_the_cluster_metrics():
     assert share["big"] == round(200 / 815, 3) and abs(sum(share.values()) - 1) < 0.01
     a = {"u1": "x", "u2": "x", "u3": "y", "u4": None}
     assert scoring.ari(a, a) == 1.0 and scoring.ari(a, {"u1": "p", "u2": "q", "u3": "q", "u4": "r"}) < 0.5
+
+
+def test_propose_prompt_groups_by_subject_not_by_source():
+    """stage 9 實測（第 3 組）：8 台設備各一個量、分在 4 份文件。舊的擬主題提示詞只說「粒度適中」，model 依文件的種類分成
+    「週報」與「管制目標與上限」2 個主題（BCubed F1 0.20，3 次相同）。跨文件的同一件事沒有放在一起，Synthesize 看不到它們的差異。
+    提示詞要寫出主題的用途與分法：依講的對象分，不依出處（文件、文件種類、時間、數值的種類）分。"""
+    prompt = plugin("cluster_topics")[2]["propose"]["prompt"]
+    assert "依單元講的對象來分主題" in prompt and "不要依出處分主題" in prompt and "放在一起比對" in prompt
+    assert "{topics}" in prompt and "{units}" in prompt
+
+
+def test_replies_have_bounded_lists_and_an_invalid_reply_is_reported():
+    """stage 9 實測（第 3 組）：model 在 refs 重複列出同樣的代號，直到 max_tokens。重問也一樣，整個主題沒有知識，也沒有任何 check。
+    格式要限制清單的長度，兩次都不合格時要記 warning reply_invalid。"""
+    broken = '{"insights": [{"kind": "point", "statement": "a", "refs": ["f1","f2","f1","f2"'
+    units = [fact(*c) for c in CORPUS]
+    _, rels, _ = cluster(units)
+    res, _, ctx = synth(units + rels, answers=lambda p: broken)
+    assert not res.outputs and [c.level for c in res.checks if c.code == "reply_invalid"] == ["warning"] * len(rels)
+    for call in ctx.calls:
+        schema = call["response_format"]["json_schema"]["schema"]["properties"]
+        n = len(re.findall(r"^f\d+ 〔", call["prompt"], re.M))
+        assert schema["insights"]["items"]["properties"]["refs"]["maxItems"] == n and schema["dropped"]["maxItems"] == n
+        assert schema["insights"]["maxItems"] >= n
+        # refs 只能是這一批的代號，而且排在 note 之前（和提示的範例相同）：順序相反時 model 把 note 的文字寫進 refs，4 個 conflict 全部被擋下
+        item = schema["insights"]["items"]["properties"]
+        assert item["refs"]["items"]["enum"] == [f"f{i + 1}" for i in range(n)] and list(item).index("refs") < list(item).index("note")
+    res, _, ctx = cluster(units, answers=lambda p: '{"topics": [')
+    assert any(c.code == "reply_invalid" for c in res.checks)
+
+
+def test_later_batches_see_the_topics_proposed_so_far():
+    """stage 9 實測：各批各自擬主題時，同一台設備在不同批得到不同粒度的主題（「充電次數」與「運行參數」），合併時判為不同（recall 0.58）。
+    後面的批要看到前面各批的提議。多批時提示要說明這只是一部分單元，只有一批時不說。"""
+    units = [uf(f"v_{i}", 1, i, f"第 {i} 號機台的腔體漏率紀錄。" + "說明" * 20) for i in range(20)]
+    _, _, ctx = cluster(units, batch_chars=300)
+    asked = [c["prompt"] for c in ctx.calls if step(c["prompt"]) == "propose"]
+    assert len(asked) > 1 and "（尚無）" in asked[0] and all("- 腔體漏率：" in p for p in asked[1:])
+    assert all("只是全部 20 個單元中的" in p for p in asked)
+    _, _, ctx = cluster(units)
+    assert not any("只是全部" in c["prompt"] for c in ctx.calls)
+
+
+def test_a_truncated_batch_is_split_in_half_and_loses_nothing():
+    """stage 9 實測（第 4 組）：一批約 200 筆事實，回覆超過 max_tokens 被截斷，同樣的提示重問也一樣，整批知識遺失。
+    切成兩半各問一次。原本只有一批時改走多批的 summary。"""
+    units = [uf("v_a", 1, i, f"腔體漏率第 {i} 次量測正常。") for i in range(20)]
+    rel = old_group("腔體漏率", units, "漏率")
+
+    def limited(prompt):
+        n = len(re.findall(r"^f\d+ 〔", prompt, re.M))
+        return '{"insights": [{"kind": "point"' if n > 6 else standin(prompt)
+    res, _, ctx = synth([rel, *units], answers=limited)
+    assert {s["id"] for d in res.outputs if d.payload["kind"] == "point" for s in d.support} == {u["id"] for u in units}
+    assert sum(d.payload["kind"] == "summary" for d in res.outputs) == 1
+    assert not any(c.code == "reply_invalid" for c in res.checks)
+
+
+@pytest.mark.parametrize("guess, estimated, kept", [("約為 92%", True, False), ("約為 60%", True, True), ("為 92%", False, True)])
+def test_an_estimate_close_to_the_exact_value_is_not_a_conflict(guess, estimated, kept):
+    """stage 9 實測（第 2 組）：圖上估讀的「約 92%」和試算表的 91% 被寫成 conflict，5 台都是。差很多的估讀值與精確值之間的差仍是 conflict。"""
+    units = [uf("v_a", 1, 0, "EX-03 的良率為 91%。"), uf("v_b", 1, 0, f"EX-03 的良率{guess}。")]
+    if estimated:
+        units[1]["payload"]["derived"] = ["chart_estimate"]
+    rel = old_group("良率", units, "各機台")
+    res, _, ctx = synth([rel, *units], answers=lambda p: json_dump({"insights": [
+        {"kind": "conflict", "statement": "EX-03 的良率說法不一致。", "refs": ["f1", "f2"], "note": ""}], "dropped": []}))
+    assert [d.payload["kind"] for d in res.outputs] == (["conflict"] if kept else [])
+    assert any("估讀值" in c.detail for c in res.checks) != kept
+
+
+def test_a_truncated_cluster_reply_is_split_in_half():
+    """stage 9 實測（第 7 組）：一批約 400 個單元，擬主題或歸類的回覆超過 max_tokens 時整批沒有結果。切成兩半各問一次，全部單元都歸群。"""
+    normal = scripted(LEAK)
+    units = [uf("v_a", 1, i, f"腔體漏率第 {i} 次紀錄。") for i in range(20)]
+
+    def limited(prompt):
+        many = len(re.findall(r"^u\d+ ", prompt, re.M)) > 6
+        return '{"assign": [{"unit": "u1"' if many and step(prompt) == "assign" else '{"topics": [{"label"' if many and step(prompt) == "propose" else normal(prompt)
+    res, rels, _ = cluster(units, answers=limited)
+    assert {m for r in rels for m in r["payload"]["members"]} == {u["id"] for u in units}
+    assert not any(c.code in ("reply_invalid", "unit_not_grouped") for c in res.checks)
+
+
+def test_topics_with_different_codes_are_not_sent_to_merge():
+    """stage 9 實測（第 7 組）：800 台機台的主題名稱兩兩相似，合併 5 輪後仍有 2,174 對沒有判斷。代號不同就是不同的對象，不送出。"""
+    family = [("SC-101 機台", "SC-101 的紀錄"), ("SC-102 機台", "SC-102 的紀錄"), ("SC-102 紀錄", "SC-102 的紀錄")]
+    units = [uf("v_a", 1, i, f"{('SC-101 機台', 'SC-102 機台')[i % 2]} 的第 {i} 筆。") for i in range(6)]
+    _, _, ctx = cluster(units, answers=scripted(family), merge_similarity_ngram=0.1)
+    asked = [line for c in ctx.calls if step(c["prompt"]) == "merge" for line in re.findall(r"^p\d+ .*$", c["prompt"], re.M)]
+    assert len(asked) == 1 and "SC-101" not in asked[0]

@@ -48,6 +48,11 @@ URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
 UNITS = {"": 1, "px": 1, "pt": 4 / 3, "pc": 16, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "em": 16, "ex": 8}
 MAX_DEPTH = 256
 RESVG_OPTIONS = {}  # 給 resvg_py.svg_to_bytes 的其他參數（測試以 skip_system_fonts 模擬沒有字型）
+# SVG 沒有指定字型、或指定的字型沒有安裝時，resvg 用它的預設（Times New Roman、Arial）。Linux 伺服器通常沒有這兩個字型，
+# 文字就整個不見（stage 9 在伺服器實測：裝了 CJK 字型也一樣）。預設畫不出來時，依序試下面的字型。
+FALLBACK_FONTS = ["Noto Sans CJK TC", "Noto Sans TC", "Noto Sans CJK SC", "Source Han Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC",
+                  "WenQuanYi Zen Hei", "Arial Unicode MS", "DejaVu Sans", "Liberation Sans"]
+FAMILIES = ("font_family", "serif_family", "sans_serif_family", "cursive_family", "fantasy_family", "monospace_family")
 
 
 def _resvg():
@@ -191,7 +196,19 @@ def _ink(png: bytes) -> bool:
     return Image.open(io.BytesIO(png)).convert("RGBA").getchannel("A").getextrema()[1] > 0
 
 
-def _fonts_missing(words: list[str], rv) -> list[str]:
+def _fonts(words: list[str], rv) -> tuple[dict, list[str]]:
+    """（畫得出最多字的字型設定, 仍畫不出來的字）。預設就畫得出來時不改設定，轉出的影像不變。"""
+    best = {}, _fonts_missing(words, rv, {})
+    for name in FALLBACK_FONTS:
+        if not best[1]:
+            break
+        options = dict.fromkeys(FAMILIES, name)
+        if len(missing := _fonts_missing(words, rv, options)) < len(best[1]):
+            best = options, missing
+    return best
+
+
+def _fonts_missing(words: list[str], rv, options: dict) -> list[str]:
     """resvg 畫不出來的字（沒有字型時 resvg 不畫，也不畫方框）。英數與其他字分開試。"""
     chars = sorted(set("".join(words)) - set(" \t\n"))
     missing = []
@@ -199,7 +216,7 @@ def _fonts_missing(words: list[str], rv) -> list[str]:
         if group:
             probe = (f'<svg xmlns="{SVG}" width="{24 * min(len(group), 40) + 20}" height="40"><text x="5" y="30" font-size="24">'
                      f"{escape(group[:40])}</text></svg>")
-            if not _ink(bytes(rv.svg_to_bytes(svg_string=probe, **RESVG_OPTIONS))):
+            if not _ink(bytes(rv.svg_to_bytes(svg_string=probe, **RESVG_OPTIONS | options))):
                 missing.append(group[:10])
     return missing
 
@@ -241,15 +258,16 @@ def _svg(data: bytes, cfg: dict, note) -> tuple:
     svg_text = _write(root)
     if rv := _resvg():
         try:
+            fonts, missing = _fonts([t for role, t in words if role == "body"], rv)
             with tempfile.TemporaryDirectory() as empty:  # 相對路徑只會找到這個空目錄
-                png_bytes = bytes(rv.svg_to_bytes(svg_string=svg_text, resources_dir=empty, **RESVG_OPTIONS))
+                png_bytes = bytes(rv.svg_to_bytes(svg_string=svg_text, resources_dir=empty, **RESVG_OPTIONS | fonts))
             im = open_image(png_bytes, cfg["max_pixels"])
         except safety.Rejected:
             raise
         except Exception:
             note("warning", "svg_render_failed", "resvg 轉圖失敗，文字仍輸出")
             return None, words, size
-        if missing := _fonts_missing([t for role, t in words if role == "body"], rv):
+        if missing:
             note("warning", "svg_font_missing", f"這個環境沒有字型可以畫出 SVG 內的部分文字（例：{'、'.join(missing)}），"
                                                 "轉出的影像缺這些字。文字已另外輸出。請安裝字型（例 CJK 字型）")
         return im, words, size

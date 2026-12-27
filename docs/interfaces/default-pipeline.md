@@ -1,6 +1,6 @@
 # 預設 pipeline：主題分群、主題綜合、知識 Compose
 
-給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。
+給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。用真實 model 量測後的改動見 D238–D241、D244、D245 與 [第 9 階段的實驗](../experiments/general-pipeline-stage9.md)。
 
 ## 1. 全貌
 
@@ -68,13 +68,15 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 | 輸入 | `core/unit.fact@0`（預設）。設定 `unit: page` 時改用 `core/unit.page@0` |
 | 輸出 | `core/relation@1`，一群一筆。只有一個成員的群不產出 |
 | 做法 | 擬主題（每批一次）→ 合併同義的主題（相似的配對才問）→ 歸類（每批一次）。主題由 LLM 擬與判斷，程式挑配對、挑候選、核對 |
-| 擬主題的取樣 | 每個來源最多取 `propose_per_source` 筆，依頁平均抽（小的頁全取，其餘平分，頁內取等距的位置）。歸類仍處理全部的新單元 |
-| 合併 | 新主題和全部主題（含沿用的舊主題）比對。只有一批時也合併。相似度達到門檻的配對送 LLM 判斷是否同一件事。重複做到沒有相似的配對，最多 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。每輪一個主題最多併一次，併後保留排序在前的名稱與說明（舊主題在前） |
-| 相似度 | 有 `ctx.embed` 時用「名稱：說明」的 embedding 的 cosine（`merge_similarity`）。沒有時用字元 2-gram 的 Jaccard（`merge_similarity_ngram`）。embedding 失敗時記 warning `embed_failed`，這次執行改用 2-gram |
+| 主題依什麼分 | 依事實講的對象（產品、機台、系統、問題），不依文件種類、時間或數值種類。一個對象有 3 到 30 個單元時自成一個主題。超過時依面向再分（D238） |
+| 擬主題的取樣 | 每個來源最多取 `propose_per_source` 筆，依頁平均抽（小的頁全取，其餘平分，頁內取等距的位置）。歸類仍處理全部的新單元。後面的批看得到前面各批提議的主題。只有一批時，提示說明之後還會加入更多文件，不要把不同的對象併成一個主題（D245） |
+| 合併 | 新主題和全部主題（含沿用的舊主題）比對。只有一批時也合併。相似度達到門檻的配對送 LLM 判斷是否同一件事。重複做到沒有相似的配對，最多 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。每輪一個主題最多和 5 個主題比。併後保留排序在前的名稱與說明（舊主題在前）。兩個名稱都有代號、而且沒有相同的代號時，不送判斷 |
+| 相似度 | 有 `ctx.embed` 時用「名稱：說明」的 embedding 的 cosine（`merge_similarity`）。沒有時用字元 2-gram 的 Jaccard（`merge_similarity_ngram`）。有 `ctx.embed` 而呼叫失敗時，錯誤往上傳，這個單位記為失敗（D244） |
 | 重整 | 沿用的群中單一來源主題的比例超過 `reorg_single_source_ratio` 時，舊主題之間也比對並合併。被併掉的舊主題的單元移到合併後的主題，記 info `topics_reorganized`。只在有新單元的執行發生 |
 | 兩層歸類 | 整份主題清單放不進 `prompt_chars`、而且有 `ctx.embed` 時，每個單元取 cosine 最高的 `assign_candidates` 個主題當候選，提示只列這一批的候選。擬主題的「現有主題」也只列和這一批最相近、放得下的主題。沒有 `ctx.embed` 時照舊送整份清單 |
-| 程式核對 | 每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次。仍不通過的單元不歸群，記 warning `unit_not_grouped` |
-| 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次沒成群的單元。例外是重整 |
+| 程式核對 | 每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次。仍不通過的單元不歸群，記 warning `unit_not_grouped`。回覆不是合格的 JSON（常見原因是被截斷）、而且一批有 8 個以上的單元時，切成兩半各問一次 |
+| 沒有主題的單元 | LLM 說都不合適，或主題只有它一個成員時，單元放進固定的群「其他內容」。這個群不沿用，也不列給 LLM。下次執行時重新分。只剩一個單元時不成群。最後有事實不在任何主題裡時，記 warning `units_not_grouped`，寫出「幾筆事實中有幾筆沒有進到任何主題」 |
+| 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次沒成群或在「其他內容」的單元。例外是重整。沿用的主題不會再拆開，所以文件加入的順序會影響結果。只有一批時（通常是第一份文件），Prompt 說明之後還會加入更多文件（D245）。建議第一次就上傳多份文件 |
 | 群的鍵 | `label`。名稱正規化（NFKC、小寫、去掉空白）後相同的主題視為同一個，保留排序在前的寫法 |
 | `origin` | 這次執行問過 model 時是 `model`。全部沿用上一次的群時是 `program` |
 
@@ -95,7 +97,9 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | 輸出 | `core/knowledge.insight@0`，一句一筆 |
 | 種類 | `summary`（這個主題講了什麼，一群最多一筆）、`point`（一個重點）、`conflict`（不同出處互相矛盾，只標出、不判斷誰對） |
 | `support` | 只放引用的事實。所屬的群以 `payload.topic` 表示 |
-| 程式核對 | 種類合法。引用的代號存在於這一批。陳述與 note 的數字與代號出自引用的事實（`kmp.reading.unsupported`）。依據只有引用的事實的文字，不含主題名稱與出處字串。陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。估讀值的規則也適用：事實寫「≈45%」時，知識要寫「約」或「≈」。conflict 至少引用兩筆，且出處（來源、頁）不同。summary 最多一筆。每筆事實不是被引用就是列入 `dropped` |
+| 程式核對 | 種類合法。引用的代號存在於這一批。陳述與 note 的數字與代號出自引用的事實（`kmp.reading.unsupported`）。依據只有引用的事實的文字，不含主題名稱與出處字串。陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。估讀值的規則也適用：事實寫「≈45%」時，知識要寫「約」或「≈」。conflict 至少引用兩筆，且出處（來源、頁）不同。值只差在圖表的估讀誤差（5% 以內）時不算 conflict。summary 最多一筆。每筆事實不是被引用就是列入 `dropped` |
+| 什麼算 conflict | 對象、量、時間、種類都相同，值卻不同（D239）。實際值與規格不同、不同時間的值不同，都不是 conflict |
+| 截斷 | 回覆不是合格的 JSON、而且一批有 8 筆以上的事實時，切成兩半各問一次。`model_calls` 記錄切了幾次 |
 | 相同的事實 | 正規化後文字相同的事實併成一個代號，出處列出全部來源（例「〔文件 A 第 1 頁；文件 B 第 3 頁〕」）。引用它的知識的 `support` 有每一筆 |
 | 跨批的 conflict | 一群要分成多批時，先依事實裡的第一個代號排序再切批。各批處理完後，程式找候選配對：來源不同、含同一個代號、遮住數字後字元 2-gram Jaccard 不低於 `conflict_similarity`、數值不同、落在不同批。每對問 LLM 一次，最多 `conflict_pairs_max` 對，超過時記 info `conflict_pairs_truncated` |
 | `derived` | 知識的 `derived` 是引用事實的 `derived` 的聯集（見 3.2 節） |
@@ -173,14 +177,14 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | | `model`、`max_tokens` | 見 `defaults.yaml` | 只能用 manifest 列出的 model |
 | | `batch_chars` | 12000 | 一批單元或主題提議的字數上限 |
 | | `prompt_chars` | 40000 | 一次呼叫整個提示的上限 |
-| | `propose_per_source` | 200 | 擬主題時每個來源最多取幾筆。研究 `batches.py` 用的值，沒有品質依據，待量測 |
-| | `merge_similarity`、`merge_similarity_ngram` | 0.5、0.5 | 合併的門檻：embedding cosine、字元 2-gram Jaccard。前者取自 TopicGPT（MiniLM），bge-m3 上沒有量測。後者沒有驗證 |
-| | `merge_rounds` | 5 | 合併最多幾輪。design 沒有給值，待量測 |
-| | `assign_candidates` | 20 | 兩層歸類的候選數。沒有依據，待量測 |
-| | `reorg_single_source_ratio` | 0.5 | 重整的門檻。沒有依據，待量測 |
+| | `propose_per_source` | 200 | 擬主題時每個來源最多取幾筆。量測見 [第 9 階段的實驗](../experiments/general-pipeline-stage9.md) |
+| | `merge_similarity`、`merge_similarity_ngram` | 0.7、0.1 | 合併的門檻：embedding cosine、字元 2-gram Jaccard。依同義名稱的實測選定（D238） |
+| | `merge_rounds` | 5 | 合併最多幾輪 |
+| | `assign_candidates` | 20 | 兩層歸類的候選數 |
+| | `reorg_single_source_ratio` | 0.5 | 重整的門檻。量測時沒有觸發過，所以仍沒有依據 |
 | | `propose.prompt`、`merge.prompt`、`assign.prompt` | 見 `defaults.yaml` | 可用 `{topics}`、`{units}`、`{proposals}`。`merge.prompt` 的 `{proposals}` 是主題配對 |
 | `core.synthesize.topics` | `model`、`max_tokens`、`batch_chars`、`prompt_chars` | 同上 | |
-| | `conflict_similarity`、`conflict_pairs_max` | 0.6、50 | 跨批 conflict 候選的門檻與每個主題的上限。沒有依據，待量測 |
+| | `conflict_similarity`、`conflict_pairs_max` | 0.1、50 | 跨批 conflict 候選的門檻與每個主題的上限。依實測選定（D239） |
 | | `prompt`、`summary.prompt`、`conflict.prompt` | 見 `defaults.yaml` | 可用 `{topic}`、`{kinds}`、`{facts}`、`{statements}`。`conflict.prompt` 的 `{facts}` 是兩筆事實 |
 | `core.compose.knowledge` | （無） | | 部件名是契約，不由設定改變 |
 | `core.extract.sheet` | `list_max_rows`、`max_cols`、`on_limit` | 200000、256、`reject` | 超過時拒收，或 `truncate` 只讀前面並在頁上、表說明、表卡寫明 |
