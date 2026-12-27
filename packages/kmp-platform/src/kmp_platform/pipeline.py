@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import uuid
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
 from functools import cache
@@ -130,25 +131,93 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def upload(project: str, path, *, classification: str, owner: str, supersedes: str | None = None) -> str:
-    """Acquire：手動上傳。副本逐位元保存；classification 與 owner 必填 [D80]。"""
+class VersionConflict(ValueError):
+    """同一份文件的新舊版本要由人處理。訊息說明原因與選項 [D250]。"""
+
+
+def older(srcs: dict[str, dict], sid: str) -> list[dict]:
+    """sid 取代的全部舊版，近的在前。srcs：{來源 id: record}。"""
+    out = []
+    while (sid := srcs[sid]["payload"].get("supersedes")) in srcs:
+        out.append(srcs[sid])
+    return out
+
+
+def _sources(key: str) -> dict[str, dict]:
+    return {r["id"]: r for r in storage.records(key, "acquire")}
+
+
+def inactive(key: str) -> set[str]:
+    """內容不進 project 層的來源：已被取代的舊版（stale），以及舊版還沒停用的新版 [D250]。
+    「新版等待中」由紀錄推算，所以舊版改成 stale 的那一次寫入就同時換掉兩版。"""
+    srcs = _sources(key)
+    return {i for i, r in srcs.items() if r["state"] != "active" or any(o["state"] == "active" for o in older(srcs, i))}
+
+
+def cited(records: list[dict]) -> set[str]:
+    """這些 record 的出處指到的來源。"""
+    return {loc["source"] for r in records for loc in r["lineage"].get("locators", [])}
+
+
+def _latest(srcs: dict[str, dict]) -> list[dict]:
+    """每份文件最後上傳的那一版，不論處理完了沒有。"""
+    replaced = {r["payload"].get("supersedes") for r in srcs.values()}
+    return [r for i, r in srcs.items() if r["state"] == "active" and i not in replaced]
+
+
+def same_name(project: str, filename: str) -> list[dict]:
+    """檔名相同的文件，各取最後上傳的那一版。改過名的文件也比對它的舊檔名。"""
+    srcs = _sources(control.data_project(project)["key"])
+    return [r for r in _latest(srcs) if filename in {v["payload"]["filename"] for v in [r, *older(srcs, r["id"])]}]
+
+
+def upload(project: str, path, *, classification: str, owner: str, supersedes: str | None = None, keep_both: bool = False) -> str:
+    """Acquire：手動上傳。副本逐位元保存；classification 與 owner 必填 [D80]。
+
+    supersedes：取代這個來源。新版的 document 層處理成功、沒有 error 後，舊版才停用（見 _switch、accept）[D250]。
+    keep_both：和已上傳的檔同名、內容不同，兩份都有效。同名、內容不同而兩個都沒有給時，丟出 VersionConflict。"""
     if classification not in CLASSIFICATION_ORDER:
         raise ValueError(f"classification 必填，且須為 {CLASSIFICATION_ORDER} 之一")
     if not owner:
         raise ValueError("owner 必填")
-    key, data, sid = control.data_project(project)["key"], Path(path).read_bytes(), f"v_{uuid.uuid4().hex[:12]}"
-    storage.put_blob(key, f"sources/{sid}", data, "application/octet-stream")
-    digest = hashlib.sha256(data).hexdigest()
-    record = {
-        "id": sid, "type": "core/source@1",
-        "payload": {"blob": f"sources/{sid}", "filename": Path(path).name, "sha256": digest, "owner": owner, "supersedes": supersedes},
-        "lineage": {"support": [], "inputs": []},
-        "acl": {"project": project, "classification": classification},
-        "version": {"rev": 1, "at": _now(), "producer": {"plugin": "core.acquire.upload", "plugin_version": "0"},
-                    "fingerprint": f"sha256:{digest}"},
-        "state": "active"}
-    storage.commit(key, "acquire", "core.acquire.upload", sid, [record], digest, "ok", [])
-    return sid
+    return _add(project, Path(path).name, Path(path).read_bytes(), classification, owner, supersedes, keep_both)
+
+
+def restore(project: str, source: str) -> str:
+    """還原舊版：把它的副本當成新的一版上傳，取代最後上傳的那一版。規則和一般的取代相同 [D251]。回傳新的來源 id。"""
+    key = control.data_project(project)["key"]
+    srcs = _sources(key)
+    now = next((r["id"] for r in _latest(srcs) if source in {o["id"] for o in older(srcs, r["id"])}), None)
+    if not now:
+        raise VersionConflict(f"project {project} 沒有被取代的來源 {source}，不能還原")
+    old = srcs[source]
+    return _add(project, old["payload"]["filename"], storage.get_blob(key, old["payload"]["blob"]), old["acl"]["classification"],
+                old["payload"]["owner"], now)
+
+
+def _add(project: str, filename: str, data: bytes, classification: str, owner: str, supersedes: str | None, keep_both: bool = False) -> str:
+    key, sid, digest = control.data_project(project)["key"], f"v_{uuid.uuid4().hex[:12]}", hashlib.sha256(data).hexdigest()
+    with storage.locked(key):  # 檢查與寫入之間不能插進另一次上傳：一版只能被一個新版取代
+        if supersedes:
+            srcs = _sources(key)
+            if supersedes not in {r["id"] for r in _latest(srcs)}:
+                newer = next((i for i, r in srcs.items() if r["payload"].get("supersedes") == supersedes), None)
+                raise VersionConflict(f"來源 {supersedes} 已經有新版 {newer}。請改成取代 {newer}" if newer else
+                                      f"project {project} 沒有來源 {supersedes}，不能取代")
+        elif not keep_both and (same := [r["id"] for r in same_name(project, filename) if r["payload"]["sha256"] != digest]):
+            raise VersionConflict(f"{filename} 和已上傳的 {'、'.join(same)} 同名、內容不同，沒有上傳。請選一個："
+                                  f"取代舊版（supersedes=來源 id），或兩份都有效（keep_both=True）")
+        storage.put_blob(key, f"sources/{sid}", data, "application/octet-stream")
+        record = {
+            "id": sid, "type": "core/source@1",
+            "payload": {"blob": f"sources/{sid}", "filename": filename, "sha256": digest, "owner": owner, "supersedes": supersedes},
+            "lineage": {"support": [], "inputs": []},
+            "acl": {"project": project, "classification": classification},
+            "version": {"rev": 1, "at": _now(), "producer": {"plugin": "core.acquire.upload", "plugin_version": "0"},
+                        "fingerprint": f"sha256:{digest}"},
+            "state": "active"}
+        storage.commit(key, "acquire", "core.acquire.upload", sid, [record], digest, "ok", [])
+        return sid
 
 
 def _overrides(project: str) -> dict:
@@ -171,6 +240,7 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     沒有 plugin 的階段原樣通過，所以往前找到最近一個有輸出的階段 [D33]。自己的輸出不在其中。
     Cluster 與 Synthesize 的輸出疊在單元之上：讀到它們之後繼續往前讀，下游同時讀得到關係、知識與單元 [D144, D198]。
     上游階段的階段內部 type 不交給這個階段 [D130]。
+    project 層讀不到已被取代的舊版與還在等待的新版（見 inactive）[D250]。
     """
     stage, scope = manifest["stage"], unit if manifest["unit_of_work"] == "document" else None
     if scope and manifest.get("formats"):  # 只處理宣告的格式：其他格式的文件整份沒有輸入，因此不執行 [D153]
@@ -184,7 +254,8 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
             recs = [r for r in storage.records(key, prev, scope) if r["type"] not in internal] + recs
             if prev not in ("cluster", "synthesize"):
                 break
-    return [r for r in recs if r["state"] == "active" and any(fnmatchcase(r["type"], t) for t in manifest["input_types"])]
+    out = set() if scope else inactive(key)
+    return [r for r in recs if r["state"] == "active" and r["id"].split("/")[0] not in out and any(fnmatchcase(r["type"], t) for t in manifest["input_types"])]
 
 
 def _input_fp(manifest: dict, cfg: dict, inputs: list[dict]) -> str:
@@ -192,7 +263,76 @@ def _input_fp(manifest: dict, cfg: dict, inputs: list[dict]) -> str:
                *sorted(f"{r['id']}@{r['version']['rev']}:{r['version']['fingerprint']}" for r in inputs))
 
 
+def obstacles(key: str, sid: str, states: dict[tuple[str, str], str]) -> tuple[list[str], list[str]]:
+    """新版還不能取代舊版的原因：（一定要排除的, 人看過處理報告後可以接受的）。states 是 _plan 的結果。只有 plugin 名稱、代碼與數量，沒有內容 [D250]。
+
+    只看這個來源自己的 document 層：每個 plugin 都要是 ok，沒有 error 級的 check，最後一個 document 層階段有輸出。warning 與 info 不擋。"""
+    mine = {name: state for (name, unit), state in states.items() if unit == sid}
+    if not mine:
+        return ["沒有 document 層 plugin 的狀態（沒有載入 plugin，或都關閉了）"], []
+    hard, soft = [], []
+    checks = {r["plugin"]: r["checks"] for stage in STAGES[1:] for r in storage.runs(key, stage) if r["unit"] == sid}
+    for name, state in mine.items():
+        codes = "、".join(f"{c} {n}" for c, n in sorted(Counter(c["code"] for c in checks.get(name, []) if c["level"] == "error").items()))
+        if state in ("pending", "wait"):
+            hard.append(f"{name} 還沒處理完")
+        elif state != "ok":
+            (soft if _plugins[name][0].get("optional") else hard).append(f"{name} 失敗" + (f"（{codes}）" if codes else ""))
+        elif codes:
+            soft.append(f"{name} 有 error（{codes}）")
+    if not storage.records(key, stage := max((_plugins[n][0]["stage"] for n in mine), key=STAGES.index), sid):
+        hard.append(f"{stage} 階段沒有輸出")
+    return hard, soft
+
+
+def waiting_for(srcs: dict[str, dict], sid: str) -> list[dict]:
+    """sid 等著取代、現在還有效的舊版，近的在前。不是等待中的新版時是空的。"""
+    return [o for o in older(srcs, sid) if o["state"] == "active"] if srcs[sid]["state"] == "active" else []
+
+
+def _retire_versions(key: str, old: list[dict], checks: list[dict]) -> None:
+    """舊版各寫入一個 stale 的 rev。近的先寫：中途中斷時，最舊的那一版仍有效，新版仍在等待。checks 記在舊版的 runs 列。"""
+    for o in old:
+        rec = o | {"state": "stale", "version": o["version"] | {"rev": o["version"]["rev"] + 1, "at": _now()}}
+        storage.commit(key, "acquire", "core.acquire.upload", o["id"], [rec], o["payload"]["sha256"], "ok", checks)
+
+
+def _switch(key: str, states: dict[tuple[str, str], str]) -> bool:
+    """沒有 obstacles 的新版取代它的舊版。回傳有沒有換 [D250]。
+    換過之後不會換回來：新版因為 plugin 或設定改變而重跑、失敗或出現 error 時，舊版仍是 stale。"""
+    srcs, done = _sources(key), False
+    for sid in srcs:
+        if (old := waiting_for(srcs, sid)) and obstacles(key, sid, states) == ([], []):
+            _retire_versions(key, old, [])
+            done = True
+    return done
+
+
+def accept(project: str, source: str) -> list[str]:
+    """人看過處理報告後接受這一個新版，立刻取代舊版 [D250]。回傳放行的原因：error 級的 check、選用 plugin 的失敗。
+    必要的 plugin 失敗、還沒處理完、沒有輸出、不是等待中的新版時，丟出 VersionConflict。放行的原因記成舊版那一列的 info check supersede_accepted。"""
+    key = control.data_project(project)["key"]
+    srcs = _sources(key)
+    old = waiting_for(srcs, source) if source in srcs else []
+    if not old:
+        raise VersionConflict(f"來源 {source} 不是等待取代舊版的新版，不能接受")
+    hard, soft = obstacles(key, source, _plan(project, None))  # 不用 plan()：它可能先自己換掉
+    if hard:
+        raise VersionConflict(f"來源 {source} 還不能接受：{'；'.join(hard)}。舊版維持有效")
+    _retire_versions(key, old, [{"level": "info", "code": "supersede_accepted", "target": source, "detail": "；".join(soft)}])
+    return soft
+
+
 def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], str]:
+    """每個（plugin, 處理單位）的狀態，依執行順序（見 _plan）。新版已處理成功時，先讓它取代舊版。
+
+    在這裡換，不在提交時換：關閉失敗的選用 plugin、程式在提交後中斷，都不會再有一次提交，而每個執行的迴圈與 Dagster 都會呼叫 plan。
+    overrides：呼叫者已經讀出的現行設定，不是候選設定。"""
+    out = _plan(project, overrides)
+    return _plan(project, overrides) if _switch(control.data_project(project)["key"], out) else out
+
+
+def _plan(project: str, overrides: dict | None) -> dict[tuple[str, str], str]:
     """每個（plugin, 處理單位）的狀態，依執行順序。
 
     ok：輸入與設定都沒變。pending：可以執行。wait：同階段在前的 plugin 還沒跑完。failed：上次以同樣的輸入失敗。
@@ -225,9 +365,11 @@ def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], s
                     out[name, unit] = "dead"
                 else:
                     inputs, run = _inputs(key, manifest, unit), last.get((name, unit))
-                    # ponytail: 輸入變成空的時候不執行，舊輸出會留著。來源版本不可變，目前只有關閉上游部件時會遇到。
+                    # ponytail: 輸入變成空的時候不執行，舊輸出會留著。目前只有關閉上游部件時會遇到。
+                    # 例外：舊輸出指到被取代的來源時要執行，把它清掉（例如新版沒有表格）[D250]
+                    keep = not inputs and (by_doc or not cited(storage.records(key, stage, unit, name)) & inactive(key))
                     # 服務連不上（unavailable）沒有提交，同樣的輸入仍待處理（host-plugin-services design 6）
-                    if not inputs or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs) and run["status"] != "unavailable"):
+                    if keep or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs) and run["status"] != "unavailable"):
                         out[name, unit] = "failed" if run and run["status"] != "ok" else "ok"
                     else:
                         out[name, unit] = "pending"
@@ -305,6 +447,8 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     by_id = {r["id"]: r for r in inputs}
     input_fp, models, checks = _input_fp(manifest, cfg, inputs), [], []
     prev = storage.records(key, stage, unit, name)
+    if not inputs:  # 沒有東西可處理：不呼叫 plugin，清掉之前的輸出
+        return {"status": "ok", "records": [], "input_fp": input_fp, "checks": []}
 
     used = lambda: getattr(_item, "models", models)  # ctx.map 之內記在該項自己的清單，結束後依項目順序併入
 

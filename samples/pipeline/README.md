@@ -15,7 +15,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 
 | 檔案 | 內容 |
 |---|---|
-| `run.py` | `build`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
+| `run.py` | `build`、`sources`、`accept`、`restore`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
 | `compare_search.py` | 檢索比較：OKF 的 `search`、之前的 `chunks`、平台的 `rag_chunks` 的命中名次。不呼叫 model |
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
@@ -62,6 +62,32 @@ uv run python samples/pipeline/run.py clean
 1. 欄位表：`title`、`description`、`members`（成員數）、`review: none`。
 2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。
 3. 同一節裡的依據：群裡的每筆原子事實，標題是出處。每段都帶來源註腳。
+
+## 文件改版
+
+上傳的檔和已上傳的檔同名、內容不同時，`build` 要你選一個。沒有選時，`build` 說明兩個選項後停下，整批都不上傳。
+
+```bash
+uv run python samples/pipeline/run.py build --replace 新版/報告.pptx     # 取代同名的舊版
+uv run python samples/pipeline/run.py build --keep-both 新版/報告.pptx   # 兩份都有效
+uv run python samples/pipeline/run.py sources                            # 查來源 id、狀態與取代的關係
+uv run python samples/pipeline/run.py build --replace=v_1a2b3c4d5e6f 報告-1月.pdf   # 改了檔名或格式：指定取代哪一份
+uv run python samples/pipeline/run.py accept v_1a2b3c4d5e6f              # 新版有 error：看過處理報告後接受它，立刻切換
+uv run python samples/pipeline/run.py restore v_1a2b3c4d5e6f             # 還原舊版
+uv run python samples/pipeline/run.py build                              # accept 之後發佈新的內容。restore 之後處理一次，成功才切換
+```
+
+- 新版處理成功後，舊版才停用。成功的意思是：這個檔的 Extract 與 Densify 的每個 plugin 都成功，沒有 error 級的 check，而且有輸出。選用的 plugin 也算。warning 與 info 不擋。
+- 新版失敗或還沒處理完時，舊版維持有效。處理報告在新版那一列寫 `supersede_waiting`，列出擋住的 plugin、check 的代碼與數量，以及可以用的命令。`build` 結束時也會列出還沒生效的新版。
+- 有 error 或選用的 plugin 失敗時，先看處理報告。可以接受缺少的內容時，執行 `accept`。不想要這個新版時，還原舊版。
+- 必要的 plugin 失敗、還沒處理完或沒有輸出時，`accept` 會拒絕並說明原因。
+- 切換之後，已 publish 與 release 的版本不變。`build` 會發佈新的版本。你執行 `release` 之後，取用方才讀到新內容。
+- 切換之後 Cluster、Synthesize 或 Compose 失敗，而它的舊輸出仍指到舊版時，`build` 不發佈，並印出原因。
+- 舊版保留在平台上，可以還原。還原也套用同樣的規則，包含 error 的規則。
+- 一份舊版只能被一個新版取代。還沒處理完就要再改版時，取代最後上傳的那一版。`--replace` 會自動選它。
+- 新版不會自動撤回已 release 的內容。
+
+決策見 `design-notes.html` 的 D250–D252。測試見 `tests/test_supersede.py`。
 
 ## 圖片的成本
 

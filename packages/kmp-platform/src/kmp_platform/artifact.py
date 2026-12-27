@@ -79,16 +79,23 @@ def _select(records: list[dict], part: dict) -> list[dict]:
             and r["type"] in formats.TYPES[part["type"]] and r["payload"].get("part") == part.get("label")]
 
 
+def _one_version(key: str, records: list[dict]) -> None:
+    """不發佈已被取代的舊版：舊版停用後，要等 Compose 重跑成功才發佈，否則新舊兩版會並存 [D250]。先讀 records 再呼叫。"""
+    if old := sorted(pipeline.cited(records) & pipeline.inactive(key)):
+        raise pipeline.VersionConflict(f"要發佈的內容仍含已被取代的來源 {'、'.join(old)}，整次不發佈。已發佈的版本不變。"
+                                       "請先把 pipeline 跑完。有 plugin 失敗時，排除原因後重跑，或還原舊版")
+
+
 def publish(project: str, artifact: str) -> str:
     """<project>/chunks 的一步做完：發佈時就建向量、寫好位置，登記成完成的加工版本 1。沒有內容快照，所以不能再 build。回傳 `<內容版本>-b1`。"""
     if artifact != f"{project}/chunks":
         raise ValueError("M1 只有 chunk set：<資料管理 project>/chunks")
     key = control.data_project(project)["key"]
-    version = _next_version(project, artifact)
-    collection = f"dp_{key}_{hashlib.sha1(f'{artifact}@{version}'.encode()).hexdigest()[:10]}"
-
     # <project>/chunks 即只有一個部件 chunks（core.compose.chunks、無 label）的成品（design 7，Q18）；同階段其他 Compose 的輸出不混進來
     chunks = _select(storage.records(key, "compose"), {"type": "retrieval", "composer": "core.compose.chunks"})
+    _one_version(key, chunks)
+    version = _next_version(project, artifact)
+    collection = f"dp_{key}_{hashlib.sha1(f'{artifact}@{version}'.encode()).hexdigest()[:10]}"
     items = [item(project, key, chunk) for chunk in chunks]
     model = gateway.embed_model() if items else None
     vectors = gateway.embed(project, model, [i["payload"]["text"] for i in items]) if model else None
@@ -194,6 +201,7 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     key = control.data_project(project)["key"]
     records = [r for c in dict.fromkeys(p["composer"] for p in parts) for r in storage.records(key, "compose", plugin=c)]  # 只讀用到的 Compose
     chosen, kind = {p["name"]: _select(records, p) for p in parts}, {p["name"]: p["type"] for p in parts}
+    _one_version(key, [r for rs in chosen.values() for r in rs])
     bad = _bad_refs(kind, {n: [(r["id"], r["payload"]) for r in rs] for n, rs in chosen.items()})
     if bad:
         raise ValueError("部件間引用不存在，整次不發佈：\n" + "\n".join(bad))

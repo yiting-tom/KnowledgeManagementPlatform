@@ -3,6 +3,7 @@
 `key` 來自 control.create_data_project，只含十六進位字元，所以可以直接組進識別字。
 """
 import io
+from contextlib import contextmanager
 
 from psycopg.types.json import Jsonb
 
@@ -55,6 +56,14 @@ def get_blob(key: str, name: str) -> bytes:
 
 def drop_blob(key: str, name: str) -> None:
     s3().remove_object(f"dp-{key}", name)
+
+
+@contextmanager
+def locked(key: str):
+    """同一個 project 的上傳一次只有一個。鎖隨交易結束放開。"""
+    with pg().transaction():
+        pg().execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"kmp.upload:{key}",))
+        yield
 
 
 def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], input_fp: str, status: str, checks: list[dict],

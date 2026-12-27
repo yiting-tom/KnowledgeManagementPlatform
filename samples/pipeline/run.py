@@ -7,6 +7,12 @@ pdf、影像檔（含 svg）、ppt、含圖片的 pptx 與 md 另需 OCR 服務�
 ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，svg 要 resvg_py 或 LibreOffice 轉圖。沒有時見 README 的「外部工具」。
 
     uv run python samples/pipeline/run.py build 檔案.pptx 檔案.pdf …   # 建 project（已存在就沿用）、上傳、跑 pipeline、發佈成品、做加工版本（還讀不到）
+    uv run python samples/pipeline/run.py build --replace 檔案 …       # 和已上傳的檔同名：取代它。新版處理成功後舊版才停用
+    uv run python samples/pipeline/run.py build --replace=來源id 檔案  # 新版改了檔名或格式：指定要取代哪一份
+    uv run python samples/pipeline/run.py build --keep-both 檔案 …     # 和已上傳的檔同名：兩份都有效
+    uv run python samples/pipeline/run.py sources                     # 列出每個來源的 id、狀態、檔名與它取代哪一份
+    uv run python samples/pipeline/run.py accept 來源id                # 新版有 error 而沒有切換時：看過處理報告後接受它，立刻切換。再跑 build 發佈
+    uv run python samples/pipeline/run.py restore 來源id               # 還原舊版。再跑 build 不帶檔案，成功後才換回來
     uv run python samples/pipeline/run.py rebuild                     # 只重做加工版本：上一步在算向量時失敗，或換了 embedding model。不重新發佈
     uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
     uv run python samples/pipeline/run.py profile                     # 把 PROFILE 套到已建好的 project（改了設定之後），再跑 build 不帶檔案
@@ -17,6 +23,7 @@ project 名稱預設 pipeline-demo，用環境變數 KMP_PROJECT 換。再跑一
 build 上傳前擋下兩種檔：沒有 Extract plugin 宣告的副檔名（rejected_format），內容和已上傳的檔相同（skipped_duplicate）。
 結束時印出處理報告（kmp_platform.report）。OCR、LLM、embedding 服務中斷時，平台等它恢復，最多約 5 分鐘（D247）。
 仍不在線時印出提醒並以結束碼 1 結束，已完成的單位已提交，再跑 build 時接著做。
+同名、內容不同，而且沒有給 --replace 或 --keep-both 時，build 說明兩個選項後停下，一份都不上傳 [D250]。
 <project>/knowledge 帶處理報告的部件 report（processing-report.md 與 processing-report.json）。
 """
 import asyncio
@@ -55,8 +62,8 @@ def artifacts(project: str) -> dict[str, list[dict]]:
     return {f"{project}/knowledge": [*KNOWLEDGE, *SHEETS, REPORT]}
 
 
-def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE) -> dict:
-    """上傳、跑完 pipeline、發佈、做加工版本。回傳 {stage: 秒數}、失敗的單位、成品的加工版本與處理報告的列。"""
+def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE, **choice) -> dict:
+    """choice：replace、keep_both，見 upload。上傳、跑完 pipeline、發佈、做加工版本。回傳 {stage: 秒數}、失敗的單位、成品的加工版本與處理報告的列。"""
     from kmp_platform import artifact as registry, control, pipeline, report, storage
     control.init()
     for name in PLUGINS:
@@ -64,7 +71,7 @@ def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE) -> 
     if not control.data_project(project):
         storage.create_project(control.create_data_project(project, catalog_listed=False))
         pipeline.set_profile(project, profile, by=project)
-    skipped = upload(project, paths)
+    skipped = upload(project, paths, **choice)
     seconds, failed, stage_of = {}, [], lambda name: pipeline._plugins[name][0]["stage"]
     while todo := [k for k, state in pipeline.plan(project).items() if state == "pending"]:
         first = min((pipeline.STAGES.index(stage_of(n)) for n, _ in todo))
@@ -125,7 +132,7 @@ def missing_services(paths: list[str]) -> list[str]:
 def cli_build(paths: list[str], **kw) -> int:
     """命令列的 build：印出處理報告，回傳結束碼。服務不在線時印出提醒並回傳 1，已完成的單位已提交（design 9.3）。
     服務沒有設定時，開始前印出缺哪一個、影響哪些檔，回傳 1，不上傳。"""
-    from kmp_platform import report, services
+    from kmp_platform import pipeline, report, services
     if missing := missing_services(paths):
         print("\n".join(missing))
         return 1
@@ -136,9 +143,14 @@ def cli_build(paths: list[str], **kw) -> int:
         return 1
     except ArtifactBuildError as exc:
         return _build_failed(exc)
-    print(report.text(result.pop("report")))
+    except pipeline.VersionConflict as exc:
+        print(exc)
+        return 1
+    print(report.text(rows := result.pop("report")))
     print(result)
     _show_release(result["versions"])
+    if waiting := [f"    {r['filename']}  {r['source']}：{n['detail']}" for r in rows for n in r["notes"] if n["code"] == "supersede_waiting"]:
+        print("注意：這些新版還沒有生效，發佈的內容仍是舊版：\n" + "\n".join(waiting))
     return 0
 
 
@@ -191,18 +203,19 @@ def cli_query(project: str = PROJECT) -> int:
     return 0
 
 
-def upload(project: str, paths: list[str]) -> list[dict]:
+def upload(project: str, paths: list[str], replace: bool | str = False, keep_both: bool = False) -> list[dict]:
     """上傳 paths，回傳沒有上傳的檔在處理報告的列（design 4.1）。
 
     - 副檔名不在已裝的 Extract plugin 的 formats 之內：不上傳，rejected_format（unsupported_format）。
     - 內容（sha256）和 project 內的來源或這一批前面的檔相同：不上傳，skipped_duplicate（duplicate_of，帶已存在的來源）。
-    - 檔名相同、內容不同：兩份都上傳，印出提醒。
+    - 檔名相同、內容不同：replace=True 時取代舊的那一份，keep_both=True 時兩份都有效。都沒有給時丟出 VersionConflict，整批都不上傳。
+    - replace 是來源 id 時：paths 只能有一個檔，它取代那個來源，不看檔名。
     """
     from kmp_platform import control, pipeline, storage
     formats = sorted({f for m, *_ in pipeline._plugins.values() if m["stage"] == "extract" for f in m.get("formats", [])})
     have = [r for r in storage.records(control.data_project(project)["key"], "acquire") if r["state"] == "active"]
-    by_sha, by_name = {r["payload"]["sha256"]: r["id"] for r in have}, {r["payload"]["filename"]: r["payload"]["sha256"] for r in have}
-    skipped = []
+    by_sha = {r["payload"]["sha256"]: r["id"] for r in have}
+    skipped, same_content, todo = [], [], []
     for p in map(Path, paths):
         ext = p.suffix.lower().lstrip(".")
         if ext not in formats:
@@ -211,15 +224,36 @@ def upload(project: str, paths: list[str]) -> list[dict]:
                             "detail": f"副檔名 {ext or '（無）'} 不在支援的清單：{'、'.join(formats)}"}]})
             continue
         digest = hashlib.sha256(p.read_bytes()).hexdigest()
-        if digest in by_sha:
-            skipped.append({"filename": p.name, "status": "skipped_duplicate",
-                            "notes": [{"level": "info", "code": "duplicate_of", "detail": f"內容和來源 {by_sha[digest]} 相同，沒有上傳"}]})
-            continue
-        if by_name.get(p.name, digest) != digest:
-            print(f"提醒：{p.name} 和已上傳的檔同名、內容不同。兩份都會處理。")
-        by_sha[digest] = pipeline.upload(project, p, classification="C", owner=project)
-        by_name[p.name] = digest
-    return skipped
+        if digest in by_sha or digest in {d for _, d in todo}:
+            same_content.append((p, digest))
+        else:
+            todo.append((p, digest))
+    if isinstance(replace, str) and len(paths) != 1:
+        raise pipeline.VersionConflict("--replace=來源id 一次只能給一個檔")
+    names = [p.name for p, _ in todo]
+    for p, _ in todo if not isinstance(replace, str) and not keep_both else []:  # 先檢查整批再上傳，免得只傳了一半
+        same = [r["id"] for r in pipeline.same_name(project, p.name)]
+        if not replace and (same or names.count(p.name) > 1):
+            raise pipeline.VersionConflict(f"{p.name} 和{'已上傳的 ' + '、'.join(same) if same else '這一批的另一個檔'} 同名、內容不同。沒有上傳任何檔。請選一個再執行：\n"
+                                           "    build --replace    取代舊的那一份。新版處理成功後，舊版才停用\n    build --keep-both  兩份都有效")
+        if len(same) > 1:
+            raise pipeline.VersionConflict(f"{p.name} 和 {len(same)} 份檔同名：{'、'.join(same)}。沒有上傳任何檔。請用 --replace=來源id 指定取代哪一份")
+    for p, digest in todo:
+        old = replace if isinstance(replace, str) else next((r["id"] for r in pipeline.same_name(project, p.name)), None) if replace else None
+        by_sha[digest] = pipeline.upload(project, p, classification="C", owner=project, supersedes=old, keep_both=keep_both)
+        if replace:
+            print(f"{p.name} 取代 {old}：處理成功後才切換" if old else f"{p.name} 沒有同名的檔，當成新文件上傳")
+    return skipped + [{"filename": p.name, "status": "skipped_duplicate", "notes": [
+        {"level": "info", "code": "duplicate_of", "detail": f"內容和來源 {by_sha[digest]} 相同，沒有上傳"}]} for p, digest in same_content]
+
+
+def sources(project: str = PROJECT) -> list[tuple[str, str, str, str]]:
+    """每個來源的（id、狀態、檔名、它取代的來源）。"""
+    from kmp_platform import control, pipeline, storage
+    key = control.data_project(project)["key"]
+    out = pipeline.inactive(key)
+    return [(r["id"], "已被取代" if r["state"] != "active" else "等待取代舊版" if r["id"] in out else "有效", r["payload"]["filename"],
+             r["payload"].get("supersedes") or "") for r in storage.records(key, "acquire")]
 
 
 def clean(project: str = PROJECT) -> None:
@@ -255,7 +289,31 @@ async def tour(project: str = PROJECT, show=print) -> list[tuple[str, dict, dict
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "build":
-        sys.exit(cli_build(sys.argv[2:]))
+        flags, files = [a for a in sys.argv[2:] if a.startswith("--")], [a for a in sys.argv[2:] if not a.startswith("--")]
+        if len(flags) > 1 or any(f not in ("--replace", "--keep-both") and not f.startswith("--replace=v_") for f in flags):
+            sys.exit("build 的選項只能給一個：--replace、--replace=來源id 或 --keep-both")
+        flag = "".join(flags)
+        sys.exit(cli_build(files, replace=flag.partition("=")[2] or flag == "--replace", keep_both=flag == "--keep-both"))
+    elif cmd in ("sources", "restore", "accept"):
+        from kmp_platform import control, pipeline
+        control.init()
+        if not control.data_project(PROJECT):
+            sys.exit(f"沒有這個 project：{PROJECT}")
+        if cmd == "sources":
+            for row in sources():
+                print("  ".join(row[:3]) + (f"  取代 {row[3]}" if row[3] else ""))
+            sys.exit()
+        if len(sys.argv) != 3:
+            sys.exit(f"用法：{RUN} {cmd} 來源id。來源id 用 {RUN} sources 查")
+        try:
+            if cmd == "accept":
+                for name in PLUGINS:
+                    pipeline.install_plugin(REPO / "plugins" / name)
+                print(f"已接受 {sys.argv[2]}，舊版停用。放行的原因：{'；'.join(pipeline.accept(PROJECT, sys.argv[2])) or '無'}。執行 {RUN} build 發佈新的內容")
+                sys.exit()
+            print(f"已建立還原用的新版 {pipeline.restore(PROJECT, sys.argv[2])}。執行 {RUN} build，處理成功後才換回來")
+        except pipeline.VersionConflict as exc:
+            sys.exit(str(exc))
     elif cmd == "profile":
         from kmp_platform import control, pipeline
         control.init()

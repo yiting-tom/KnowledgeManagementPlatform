@@ -15,7 +15,7 @@ from .acceptance.helpers import SAMPLES, uniq
 from .test_platform import stores  # noqa: F401（stores 是 fixture）
 
 
-def test_build_filters_uploads_and_reports(stores, tmp_path, monkeypatch, capsys):
+def test_build_filters_uploads_and_reports(stores, tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "PLUGINS", ["extract_pptx", "densify_basic", "compose_chunks"])
     monkeypatch.setattr(runner, "artifacts", lambda project: {})
     (tmp_path / "old").mkdir()
@@ -25,16 +25,15 @@ def test_build_filters_uploads_and_reports(stores, tmp_path, monkeypatch, capsys
     (tmp_path / "memo.docx").write_bytes(b"PK\x03\x04 synthetic")
     project = uniq("run")
     try:
-        res = runner.build([a, same, other, tmp_path / "memo.docx"], project=project, profile={})
+        res = runner.build([a, same, other, tmp_path / "memo.docx"], project=project, profile={}, keep_both=True)
         rows = {(r["filename"], r["status"]) for r in res["report"]}
         assert rows == {("a.pptx", "complete"), ("copy.PPTX", "skipped_duplicate"), ("memo.docx", "rejected_format")}
-        assert sum(r["filename"] == "a.pptx" for r in res["report"]) == 2  # 同名不同內容：兩份都上傳
+        assert sum(r["filename"] == "a.pptx" for r in res["report"]) == 2  # 同名不同內容，選了兩份都有效
         first = next(r for r in res["report"] if r["filename"] == "a.pptx")["source"]
         dup = next(r for r in res["report"] if r["status"] == "skipped_duplicate")
         assert dup["notes"][0]["code"] == "duplicate_of" and first in dup["notes"][0]["detail"]
         reject = next(r for r in res["report"] if r["status"] == "rejected_format")["notes"][0]
         assert reject["code"] == "unsupported_format" and "docx" in reject["detail"] and "pptx" in reject["detail"]
-        assert "a.pptx" in capsys.readouterr().out  # 同名不同內容的提醒
 
         res = runner.build([same], project=project, profile={})  # 再跑一次：和 project 內已有的來源相同
         assert [(r["filename"], r["status"]) for r in res["report"] if "source" not in r] == [("copy.PPTX", "skipped_duplicate")]

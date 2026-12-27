@@ -25,6 +25,7 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 - `run.py build` 發佈成品（內容版本），再從它做出加工版本（含 OKF 頁、檢索段落與向量），不做 release。加工時沒有轉換的資料與原因，在結束時印出。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到（D235、D236）。
 - 做加工版本失敗時，內容版本還在。執行 `run.py rebuild` 只重做這一步。
 - 平台的轉換規則與通用 OKF Compose 相同。主題頁是它對 graph 部件的一般處理：一個點一頁，指到這個點的段落併進這一頁（D182、D192）。
+- 文件改版時，上傳的人選「取代」（`--replace`）或「兩份都有效」（`--keep-both`）。新版處理成功、而且沒有 error 級的 check 後，舊版才停用。有 error 時，看過處理報告的人可以接受它（`run.py accept`）。舊版可以還原（`run.py restore`）。操作見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md) 的「文件改版」（D250–D252）。
 
 ### 1.1 資料清單（csv）
 

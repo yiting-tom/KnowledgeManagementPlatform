@@ -203,6 +203,21 @@ Compose 在下列任一情況拒絕整份詞條表：
 
 專案裡沒有任何詞條表時，Compose 不輸出紀錄。所以裝上它不影響其他 project。它是選用的 plugin，project 可以關掉它。有詞條表時，沒有詞條表的頁記為略過，原因寫「這一頁沒有詞條表」。
 
+### 4.4 更新詞條表
+
+詞條表用一般文件的規則改版（D250–D252）。兩版的詞條表並存時，concept 代號重複，Compose 會拒絕。所以改版時選「取代」。
+
+```python
+new = pipeline.upload("dictionary-demo", "詞條表.pptx", classification="C", owner="me", supersedes=舊版的來源id)
+# 跑完 pipeline、publish、release 之後，Agent 才讀到新的字典
+pipeline.restore("dictionary-demo", 舊版的來源id)          # 還原舊版。同樣要再跑一次
+```
+
+- 詞條表分成好幾個檔時，每個檔各自取代自己的舊版。
+- 同名、內容不同的檔沒有給 `supersedes` 或 `keep_both=True` 時，`upload` 丟出 `VersionConflict`，說明兩個選項。
+- 第 4.3 節的檢查在 Compose 做，這時舊版已經停用。Compose 拒絕新的詞條表時，publish 也拒絕。已 release 的字典不變。請上傳修正的檔取代它，或還原舊版。修正之前，同一個字典 project 的其他更新也不能 publish。
+- 詞條表的 Extract 或 Densify 有 error 級的 check 時，新版不會取代舊版。看過處理報告後，可以用 `pipeline.accept("dictionary-demo", new)` 接受它。
+
 ## 5. 多義的 alias 與主要的意思
 
 `primary` 標明一個 alias 文字的主要意思（D214）。規則：

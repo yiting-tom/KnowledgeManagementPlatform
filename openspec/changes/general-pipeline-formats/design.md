@@ -197,7 +197,7 @@ OCR、圖片分類、圖片描述、貼圖表格四個 plugin 可以直接處理
 | 上傳了但沒有 plugin 認領 | warning `source_unclaimed`，狀態 `unclaimed`。 | `report.py`（9.2 節） | 2.28 |
 | 空檔（0 位元組，或 txt、md 沒有可讀文字） | 拒收 `empty_file`。 | 每個 Extract plugin | 2.16 |
 | 內容完全相同（sha256 相同） | 不上傳，`build` 印出已存在的來源 id。狀態 `skipped_duplicate`。 | `run.py` | 2.27 |
-| 檔名相同、內容不同 | 兩份都是來源。`build` 印出提醒。出處的顯示名稱加 sha256 前 8 碼。 | `run.py`、`core.synthesize.topics`、`core.compose.knowledge` | 2.16 |
+| 檔名相同、內容不同 | 2026-12-27 改變（D252）：`build` 要求選 `--replace`（取代舊版）或 `--keep-both`（兩份都有效）。沒有選時停下。出處的顯示名稱加 sha256 前 8 碼。 | `run.py`、`core.synthesize.topics`、`core.compose.knowledge` | 2.16 |
 | 同一內容的不同格式、近似的新舊版本 | 都處理，不刪。Extract 的文字 5-gram Jaccard 超過 `near_duplicate` 時記 info `near_duplicate_of`。相同的事實在 Synthesize 合併（8.3 節）。 | `report.py`、`core.synthesize.topics` | 2.27 |
 | 損壞的檔 | 拒收 `corrupt_file`。 | 每個 Extract plugin | |
 | 副檔名與內容不符 | Office 依檔頭選讀法，讀不了就拒收 `format_mismatch`。txt、md 的內容是 ZIP、PDF、PNG、JPEG、GIF、WebP、CFB 的簽章時，拒收 `format_mismatch`，訊息寫偵測到的格式。 | `kmp.safety` | 2.16 |
@@ -770,7 +770,7 @@ md 與 txt 的選擇（研究 2.11）：
 | 檔案或頁的近似重複 | 不刪。`report.py` 比對 Extract 文字的 5-gram Jaccard，不低於 `near_duplicate`（預設 0.7，沒有依據）時記 info `near_duplicate_of`，帶對方的來源 id 與相似度 | 2.27：只改一個數字的新版本 Jaccard 0.941，刪掉會遺失 conflict |
 | 事實正規化後完全相同、來源不同 | Synthesize 併成一個代號（8.2 節） | 2.27 |
 | 事實相近、數字不同、來源不同 | conflict 候選（8.2 節） | 2.27 |
-| 使用者宣告的新版本（`supersedes`） | 這次不處理。plugin 要讀到來源紀錄，要改 `pipeline.py` 的 `_inputs`，研究沒有確認 | 2.27 |
+| 使用者宣告的新版本（`supersedes`） | 2026-12-27 由 D250 在平台核心實作，plugin 不用讀來源紀錄。原本的決定：這次不處理。plugin 要讀到來源紀錄，要改 `pipeline.py` 的 `_inputs`，研究沒有確認 | 2.27 |
 | 同一文件內重複（頁尾） | 現有的範本規則（D154） | |
 | SVG 的文字與 OCR 重複 | 接受 | |
 
