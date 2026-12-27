@@ -1,6 +1,6 @@
 """處理報告：每個來源的狀態、頁數、事實數、check 的數量與代碼、dead 的處理單位（design 9.2、8.3）。
 
-唯讀：只讀 storage 與 pipeline.plan()，不寫資料庫，不改 plan() 的回傳值。報告自己的 check（source_unclaimed、near_duplicate_of）
+只讀 storage 與 pipeline.plan()，自己不寫資料庫，不改 plan() 的回傳值。plan() 會讓處理成功的新版取代舊版 [D250]。報告自己的 check（source_unclaimed、near_duplicate_of）
 在讀取時算出，不寫進 runs 表，所以 Dagster 的畫面看不到它們（design 9.2 的已知上限）。
 
 來源的狀態：
@@ -9,6 +9,7 @@
 - failed：非選用的 plugin 在這個來源的執行不是 ok。
 - partial：選用的 plugin 執行不是 ok、有 dead 的單位，或有 error 級的 check。
 - complete：其他。
+等待取代舊版的新版另有一列，附 warning supersede_waiting。被取代的舊版不列。
 沒有上傳的檔（rejected_format、skipped_duplicate）由上傳的程式（samples/pipeline/run.py）加進報告。
 沒有載入 plugin 時（例如單獨執行 show），不判斷 pending 與 dead，plugin 一律當成非選用。
 """
@@ -37,7 +38,8 @@ def build(project: str) -> list[dict]:
     manifest = lambda name: pipeline._plugins[name][0] if name in pipeline._plugins else {}
     runs = [r for stage in pipeline.STAGES[1:] for r in storage.runs(key, stage)]
     rows, shingles = [], {}
-    for src in (r for r in storage.records(key, "acquire") if r["state"] == "active"):
+    srcs = {r["id"]: r for r in storage.records(key, "acquire")}
+    for src in (r for r in srcs.values() if r["state"] == "active"):
         sid, name = src["id"], src["payload"]["filename"]
         mine = [r for r in runs if r["unit"] == sid]
         here = {p: s for (p, u), s in states.items() if u == sid}
@@ -58,6 +60,9 @@ def build(project: str) -> list[dict]:
             status = "partial"
         else:
             status = "complete"
+        if old := [o for o in pipeline.older(srcs, sid) if o["state"] == "active"]:
+            notes.append({"level": "warning", "code": "supersede_waiting", "detail": f"還沒有取代 {'、'.join(o['id'] for o in old)}。"
+                          "這個檔的每個 plugin 都成功、而且有輸出後才切換。在那之前舊版維持有效"})
         rows.append({"source": sid, "filename": name, "status": status,
                      "pages": len({loc["page"] for n in nodes for loc in n["lineage"].get("locators", []) if loc["source"] == sid}),
                      "facts": sum(r["type"] == "core/unit.fact@0" for r in storage.records(key, "densify", sid)),
@@ -78,11 +83,12 @@ def build(project: str) -> list[dict]:
 def items(project: str, key: str) -> list[dict]:
     """artifact 的報告部件：processing-report.md 與 processing-report.json 兩個 core/file@0（design 9.4）。
 
-    error 只留 plugin 與代碼，不留 detail：detail 可能是例外訊息的原文。classification 是 active 來源中最高的一級，
-    沒有來源時用最高的一級。locators 列出全部 active 來源。lineage_ids 只有自己：來源上千份時不超過 formats 的上限。
+    error 只留 plugin 與代碼，不留 detail：detail 可能是例外訊息的原文。只列有效的來源，不列等待取代舊版的新版 [D250]。
+    classification 是有效來源中最高的一級，沒有來源時用最高的一級。locators 列出全部有效的來源。lineage_ids 只有自己：來源上千份時不超過 formats 的上限。
     """
-    sources = [r for r in storage.records(key, "acquire") if r["state"] == "active"]
-    rows = [r | {"errors": [e.partition("：")[0] for e in r["errors"]]} for r in build(project)]
+    rows, out = build(project), pipeline.inactive(key)
+    sources = [r for r in storage.records(key, "acquire") if r["id"] not in out]
+    rows = [r | {"errors": [e.partition("：")[0] for e in r["errors"]]} for r in rows if r["source"] not in out]
     classification = min((r["acl"]["classification"] for r in sources), key=CLASSIFICATION_ORDER.index, default=CLASSIFICATION_ORDER[0])
     locators = [{"source": r["id"]} for r in sources]
     files = {"processing-report.md": ("text/markdown", f"# 處理報告\n\n```text\n{text(rows)}\n```\n"),

@@ -156,9 +156,11 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 > **與第 2 點的關係**：D163（已確認）規定已發佈的 artifact 在查詢時以每筆資料發佈時記下的 lineage（`lineage_ids`）排除已撤回的資料，而不是沿 `inputs` 傳播：處理單位為 `project` 的 Compose，`inputs` 是整個 project，沿它傳播會使撤回一份文件就撤回整個 artifact。容器與欄位的定義**提案中**，見 `openspec/changes/define-artifact-formats`，未實作。第 2 點對 pipeline 內的 record 是否同樣改寫，D163 沒有說，未確認。
 >
-> **實作現況**：程式只寫入 `active`。沒有 `stale`、`tombstoned` 的轉移：上傳時給了 `supersedes`，舊版本也不會變成 `stale`，新舊兩版都繼續被處理與發佈；撤回（driver 的 `withdraw`）標為 M3、未實作。另外 `pipeline.upload` 先把檔案寫進 MinIO 再提交 record，提交失敗時留下沒有 record 指向的物件，安全性撤回找不到它（`design-notes.html` 第 12 節「架構審查（2026-12-09）」第 5、15 項）。
+> **實作現況**：程式寫入 `active`，以及來源版本的 `stale`（D250，提案，2026-12-27）。上傳時給了 `supersedes`，新版的 document 層處理成功後，框架替舊版的來源寫入一個 `state: stale` 的新 rev。在那之前舊版有效，新版不進 project 層。舊版的衍生 record 不改 `state`，project 層讀取時依來源的 `state` 過濾。要發佈的內容仍指到 `stale` 的來源時，發佈整次拒絕。沒有 `tombstoned` 的轉移：撤回（driver 的 `withdraw`）標為 M3、未實作。另外 `pipeline.upload` 先把檔案寫進 MinIO 再提交 record，提交失敗時留下沒有 record 指向的物件，安全性撤回找不到它（`design-notes.html` 第 12 節「架構審查（2026-12-09）」第 5、15 項）。
 >
-> **未定義**（設計缺口，不是實作落差）：`stale` 之後可以轉到哪裡（來源再被取代、撤回、回到 `active`）本節沒有規定，只規定 `tombstoned` 為終態；見 `design-notes.html` 第 12 節「架構審查（2026-12-09）」第 15 項。
+> **提案**（D250、D251）：`stale` 不回到 `active`。還原舊版時，框架把舊版的副本當成新的來源版本上傳，它取代最後上傳的那一版。一個來源版本最多被一個新版取代（D252）。
+>
+> **未定義**（設計缺口，不是實作落差）：`stale` 能不能轉到 `tombstoned` 本節沒有規定，只規定 `tombstoned` 為終態；見 `design-notes.html` 第 12 節「架構審查（2026-12-09）」第 15 項。
 
 ---
 
