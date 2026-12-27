@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import uuid
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
 from functools import cache
@@ -173,7 +174,7 @@ def same_name(project: str, filename: str) -> list[dict]:
 def upload(project: str, path, *, classification: str, owner: str, supersedes: str | None = None, keep_both: bool = False) -> str:
     """Acquire：手動上傳。副本逐位元保存；classification 與 owner 必填 [D80]。
 
-    supersedes：取代這個來源。新版的 document 層處理成功後，舊版才停用（見 _switch）[D250]。
+    supersedes：取代這個來源。新版的 document 層處理成功、沒有 error 後，舊版才停用（見 _switch、accept）[D250]。
     keep_both：和已上傳的檔同名、內容不同，兩份都有效。同名、內容不同而兩個都沒有給時，丟出 VersionConflict。"""
     if classification not in CLASSIFICATION_ORDER:
         raise ValueError(f"classification 必填，且須為 {CLASSIFICATION_ORDER} 之一")
@@ -262,24 +263,64 @@ def _input_fp(manifest: dict, cfg: dict, inputs: list[dict]) -> str:
                *sorted(f"{r['id']}@{r['version']['rev']}:{r['version']['fingerprint']}" for r in inputs))
 
 
-def _switch(key: str, states: dict[tuple[str, str], str]) -> bool:
-    """處理成功的新版取代它的舊版：舊版寫入一個 stale 的 rev。回傳有沒有換 [D250]。
+def obstacles(key: str, sid: str, states: dict[tuple[str, str], str]) -> tuple[list[str], list[str]]:
+    """新版還不能取代舊版的原因：（一定要排除的, 人看過處理報告後可以接受的）。states 是 _plan 的結果。只有 plugin 名稱、代碼與數量，沒有內容 [D250]。
 
-    成功：這個來源的每個 document 層 plugin 都是 ok（含選用的），而且最後一個 document 層階段有輸出。
-    換過之後不會換回來：新版因為 plugin 或設定改變而重跑、甚至失敗時，舊版仍是 stale。"""
+    只看這個來源自己的 document 層：每個 plugin 都要是 ok，沒有 error 級的 check，最後一個 document 層階段有輸出。warning 與 info 不擋。"""
+    mine = {name: state for (name, unit), state in states.items() if unit == sid}
+    if not mine:
+        return ["沒有 document 層 plugin 的狀態（沒有載入 plugin，或都關閉了）"], []
+    hard, soft = [], []
+    checks = {r["plugin"]: r["checks"] for stage in STAGES[1:] for r in storage.runs(key, stage) if r["unit"] == sid}
+    for name, state in mine.items():
+        codes = "、".join(f"{c} {n}" for c, n in sorted(Counter(c["code"] for c in checks.get(name, []) if c["level"] == "error").items()))
+        if state in ("pending", "wait"):
+            hard.append(f"{name} 還沒處理完")
+        elif state != "ok":
+            (soft if _plugins[name][0].get("optional") else hard).append(f"{name} 失敗" + (f"（{codes}）" if codes else ""))
+        elif codes:
+            soft.append(f"{name} 有 error（{codes}）")
+    if not storage.records(key, stage := max((_plugins[n][0]["stage"] for n in mine), key=STAGES.index), sid):
+        hard.append(f"{stage} 階段沒有輸出")
+    return hard, soft
+
+
+def waiting_for(srcs: dict[str, dict], sid: str) -> list[dict]:
+    """sid 等著取代、現在還有效的舊版，近的在前。不是等待中的新版時是空的。"""
+    return [o for o in older(srcs, sid) if o["state"] == "active"] if srcs[sid]["state"] == "active" else []
+
+
+def _retire_versions(key: str, old: list[dict], checks: list[dict]) -> None:
+    """舊版各寫入一個 stale 的 rev。近的先寫：中途中斷時，最舊的那一版仍有效，新版仍在等待。checks 記在舊版的 runs 列。"""
+    for o in old:
+        rec = o | {"state": "stale", "version": o["version"] | {"rev": o["version"]["rev"] + 1, "at": _now()}}
+        storage.commit(key, "acquire", "core.acquire.upload", o["id"], [rec], o["payload"]["sha256"], "ok", checks)
+
+
+def _switch(key: str, states: dict[tuple[str, str], str]) -> bool:
+    """沒有 obstacles 的新版取代它的舊版。回傳有沒有換 [D250]。
+    換過之後不會換回來：新版因為 plugin 或設定改變而重跑、失敗或出現 error 時，舊版仍是 stale。"""
     srcs, done = _sources(key), False
-    for sid, src in srcs.items():
-        old = [o for o in older(srcs, sid) if o["state"] == "active"]
-        mine = {name: state for (name, unit), state in states.items() if unit == sid}
-        if src["state"] != "active" or not old or not mine or set(mine.values()) != {"ok"}:
-            continue
-        if not storage.records(key, max((_plugins[n][0]["stage"] for n in mine), key=STAGES.index), sid):
-            continue
-        for o in old:  # 近的先寫：中途中斷時，最舊的那一版仍有效，新版仍在等待，下次 plan 接著換
-            rec = o | {"state": "stale", "version": o["version"] | {"rev": o["version"]["rev"] + 1, "at": _now()}}
-            storage.commit(key, "acquire", "core.acquire.upload", o["id"], [rec], o["payload"]["sha256"], "ok", [])
-        done = True
+    for sid in srcs:
+        if (old := waiting_for(srcs, sid)) and obstacles(key, sid, states) == ([], []):
+            _retire_versions(key, old, [])
+            done = True
     return done
+
+
+def accept(project: str, source: str) -> list[str]:
+    """人看過處理報告後接受這一個新版，立刻取代舊版 [D250]。回傳放行的原因：error 級的 check、選用 plugin 的失敗。
+    必要的 plugin 失敗、還沒處理完、沒有輸出、不是等待中的新版時，丟出 VersionConflict。放行的原因記成舊版那一列的 info check supersede_accepted。"""
+    key = control.data_project(project)["key"]
+    srcs = _sources(key)
+    old = waiting_for(srcs, source) if source in srcs else []
+    if not old:
+        raise VersionConflict(f"來源 {source} 不是等待取代舊版的新版，不能接受")
+    hard, soft = obstacles(key, source, _plan(project, None))  # 不用 plan()：它可能先自己換掉
+    if hard:
+        raise VersionConflict(f"來源 {source} 還不能接受：{'；'.join(hard)}。舊版維持有效")
+    _retire_versions(key, old, [{"level": "info", "code": "supersede_accepted", "target": source, "detail": "；".join(soft)}])
+    return soft
 
 
 def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], str]:

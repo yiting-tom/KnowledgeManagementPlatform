@@ -60,9 +60,12 @@ def build(project: str) -> list[dict]:
             status = "partial"
         else:
             status = "complete"
-        if old := [o for o in pipeline.older(srcs, sid) if o["state"] == "active"]:
-            notes.append({"level": "warning", "code": "supersede_waiting", "detail": f"還沒有取代 {'、'.join(o['id'] for o in old)}。"
-                          "這個檔的每個 plugin 都成功、而且有輸出後才切換。在那之前舊版維持有效"})
+        if old := pipeline.waiting_for(srcs, sid):
+            hard, soft = pipeline.obstacles(key, sid, states)
+            todo = (f"排除後重跑，或還原舊版：run.py restore {old[-1]['id']}" if hard else
+                    f"看過這份報告後可以接受這一版：run.py accept {sid}（pipeline.accept）。或還原舊版：run.py restore {old[-1]['id']}")
+            notes.append({"level": "warning", "code": "supersede_waiting", "detail": f"還沒有取代 {'、'.join(o['id'] for o in old)}，舊版維持有效。"
+                          f"原因：{'；'.join(hard + soft)}。{todo}"})
         rows.append({"source": sid, "filename": name, "status": status,
                      "pages": len({loc["page"] for n in nodes for loc in n["lineage"].get("locators", []) if loc["source"] == sid}),
                      "facts": sum(r["type"] == "core/unit.fact@0" for r in storage.records(key, "densify", sid)),

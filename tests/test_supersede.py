@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from kmp.plugin import Draft, StageResult
+from kmp.plugin import Check, Draft, StageResult
 from kmp_platform import artifact, control, pipeline, report, services, storage
 from kmp_platform.config import pg
 from samples.pipeline import run as runner
@@ -23,13 +23,17 @@ sup = lambda r: {"id": r["id"], "rev": r["version"]["rev"]}
 
 @pytest.fixture
 def env(stores, tmp_path, monkeypatch):
-    broken, down = set(), set()
+    broken, down, checks = set(), set(), {}  # checks：{plugin: [(level, code)]}，遇到以 ? 開頭的內容時回報
 
     def guard(name, inputs):
         if name in down:
             raise services.ServiceUnavailable(name, "timeout")
         if name in broken and any(r["payload"].get("text", "").startswith("!") for r in inputs):
             raise RuntimeError("boom")
+
+    def noted(name, inputs):
+        hit = any(r["payload"].get("text", "").startswith("?") for r in inputs)
+        return [Check(level, code, "x", "機密原文") for level, code in checks.get(name, []) if hit]
 
     def extract(ctx, inputs, prev, cfg):
         lines = [ln for ln in ctx.blob.read(inputs[0]["id"]).decode().split("\n") if ln]
@@ -39,7 +43,8 @@ def env(stores, tmp_path, monkeypatch):
     def copy(name, type_, keep=lambda t: True):
         def run(ctx, inputs, prev, cfg):
             guard(name, inputs)
-            return StageResult(outputs=[Draft(type_, {"text": r["payload"]["text"]}, [sup(r)]) for r in inputs if keep(r["payload"]["text"])])
+            return StageResult(outputs=[Draft(type_, {"text": r["payload"]["text"]}, [sup(r)]) for r in inputs if keep(r["payload"]["text"])],
+                               checks=noted(name, inputs))
         return run
 
     def topics(ctx, inputs, prev, cfg):  # 和 core.cluster.topics 一樣：從上一次的群沿用還在的成員
@@ -87,7 +92,7 @@ def env(stores, tmp_path, monkeypatch):
         snap = pg().execute("select snapshot from control.artifact_versions where name = %s and version = %s", (f"{dp}/a", version)).fetchone()["snapshot"]
         return sorted(t for ln in storage.get_blob(key, snap).splitlines() if (t := json.loads(ln)["payload"]["text"]) != "群")
     state = lambda sid: storage.get(key, sid)["state"]
-    yield SimpleNamespace(dp=dp, key=key, put=put, step=step, drain=drain, text=text, published=published, state=state, broken=broken, down=down, tmp=tmp_path)
+    yield SimpleNamespace(dp=dp, key=key, put=put, step=step, drain=drain, text=text, published=published, state=state, broken=broken, down=down, checks=checks, tmp=tmp_path)
     artifact.drop(f"{dp}/a")
     storage.drop_project(key)
     pg().execute("delete from control.data_projects where name = %s", (dp,))
@@ -209,6 +214,8 @@ def test_interrupted_between_commit_and_switch(env, monkeypatch):
         with pytest.raises(KeyboardInterrupt):
             pipeline.plan(env.dp)
     assert (env.state(v1), env.state(v2)) == ("active", "stale") and pipeline.inactive(env.key) == {v2, v3}
+    with pytest.raises(pipeline.VersionConflict, match="不是等待"):  # v2 已停用，不能再被接受
+        pipeline.accept(env.dp, v2)
     env.drain()
     assert env.state(v1) == "stale" and env.published() == ["甲三"]
 
@@ -252,6 +259,113 @@ def test_replaced_version_never_comes_back(env):
     assert not [u for _, u in pipeline.pending(env.dp) if u == v1]
     env.drain()
     assert env.state(v1) == "stale" and env.published() == ["!甲二"]
+
+
+# ---- error 級的 check 與人工接受 ----
+
+def _waiting(env, sid):
+    return next(n["detail"] for r in report.build(env.dp) if r["source"] == sid for n in r["notes"] if n["code"] == "supersede_waiting")
+
+
+@pytest.mark.parametrize("level, switched", [("error", False), ("warning", True), ("info", True)])
+def test_only_error_checks_block_the_switch(env, level, switched):
+    env.checks["s.units"] = [(level, "figure_not_seen")]
+    env.put("other.txt", "?別的文件")  # 別的文件的 error 不算
+    v1 = env.put("a.txt", "?甲一")  # 舊版自己的 error 也不算
+    env.drain()
+    env.checks["s.units"] *= 2
+    v2 = env.put("a.txt", "?甲二", supersedes=v1)
+    env.drain()
+    assert env.published() == ["?別的文件", "?甲二" if switched else "?甲一"] and env.state(v1) == ("stale" if switched else "active")
+    if not switched:
+        why = _waiting(env, v2)
+        assert "s.units 有 error（figure_not_seen 2）" in why and f"accept {v2}" in why and f"restore {v1}" in why and "機密原文" not in why
+        assert "supersede_waiting" not in json.dumps(report.items(env.dp, env.key), ensure_ascii=False)
+
+
+def test_project_layer_errors_do_not_block(env):
+    env.checks["s.all"] = [("error", "x")]
+    v1 = env.put("a.txt", "?甲一")
+    env.put("a.txt", "?甲二", supersedes=v1)
+    env.drain()
+    assert env.state(v1) == "stale"
+
+
+def test_accept_lets_errors_and_optional_failures_through(env):
+    v1 = env.put("a.txt", "甲一")
+    env.drain()
+    env.checks["s.units"] = [("error", "figure_not_seen")]
+    env.broken.add("s.facts")
+    v2 = env.put("a.txt", "?甲二\n!表", supersedes=v1)
+    env.drain()
+    assert env.state(v1) == "active"
+    assert sorted(pipeline.accept(env.dp, v2)) == ["s.facts 失敗（RuntimeError 1）", "s.units 有 error（figure_not_seen 1）"]
+    assert env.state(v1) == "stale"  # 立刻切換
+    [note] = next(r["checks"] for r in storage.runs(env.key, "acquire") if r["unit"] == v1)
+    assert (note["code"], note["target"]) == ("supersede_accepted", v2) and "figure_not_seen" in note["detail"]
+    env.drain()
+    assert env.published() == ["!表", "?甲二"]
+    with pytest.raises(pipeline.VersionConflict, match="不是等待"):
+        pipeline.accept(env.dp, v2)  # 已經切換
+
+
+def test_accept_refuses_what_a_person_cannot_judge(env):
+    v1 = env.put("a.txt", "甲一")
+    env.drain()
+    v2 = env.put("a.txt", "!甲二", supersedes=v1)
+    for sid in (v1, "v_000000000000"):  # 有效的來源、不存在的來源
+        with pytest.raises(pipeline.VersionConflict, match="不是等待"):
+            pipeline.accept(env.dp, sid)
+    with pytest.raises(pipeline.VersionConflict, match="s.extract 還沒處理完"):
+        pipeline.accept(env.dp, v2)
+    env.broken.add("s.units")
+    env.drain()
+    with pytest.raises(pipeline.VersionConflict, match="s.units 失敗"):
+        pipeline.accept(env.dp, v2)
+    assert "accept" not in _waiting(env, v2)  # 不能接受時不建議這個命令
+    v3 = env.put("a.txt", "\n", supersedes=v2)
+    env.drain()
+    with pytest.raises(pipeline.VersionConflict, match="densify 階段沒有輸出"):
+        pipeline.accept(env.dp, v3)
+    assert env.state(v1) == "active" and env.published() == ["甲一"]
+
+
+def test_accept_without_plugins_and_before_plan(env, monkeypatch):
+    """沒有載入 plugin 時不能判斷，拒絕。已經處理成功、只是還沒呼叫 plan 的新版可以接受。"""
+    v1 = env.put("a.txt", "甲一")
+    env.drain()
+    v2 = env.put("a.txt", "甲二", supersedes=v1)
+    for name in ("s.extract", "s.units", "s.facts", "s.tab"):
+        pipeline.run_unit(env.dp, name, v2)
+    with monkeypatch.context() as m:
+        m.setattr(pipeline, "_plugins", {})
+        with pytest.raises(pipeline.VersionConflict, match="沒有載入 plugin"):
+            pipeline.accept(env.dp, v2)
+        assert "沒有載入 plugin" in _waiting(env, v2)  # show 沒有載入 plugin 時也印得出報告
+    assert pipeline.accept(env.dp, v2) == [] and env.state(v1) == "stale"
+
+
+def test_error_after_the_switch_does_not_bring_the_old_version_back(env):
+    v1 = env.put("a.txt", "甲一")
+    env.put("a.txt", "?甲二", supersedes=v1)
+    env.drain()
+    env.checks["s.units"] = [("error", "figure_not_seen")]
+    _bump("s.units")
+    env.drain()
+    assert env.state(v1) == "stale" and env.published() == ["?甲二"]
+
+
+def test_restore_follows_the_error_rule(env):
+    v1 = env.put("a.txt", "?甲一")
+    v2 = env.put("a.txt", "甲二", supersedes=v1)
+    env.drain()
+    env.checks["s.units"] = [("error", "figure_not_seen")]
+    v3 = pipeline.restore(env.dp, v1)
+    env.drain()
+    assert env.published() == ["甲二"] and env.state(v2) == "active"
+    pipeline.accept(env.dp, v3)
+    env.drain()
+    assert env.published() == ["?甲一"]
 
 
 # ---- 連續改版與宣告 ----
@@ -389,6 +503,7 @@ def test_nothing_changes_without_supersedes(env, monkeypatch):
             assert fp == pipeline._input_fp(manifest, {}, pipeline._inputs(env.key, manifest, unit))
     monkeypatch.setattr(storage, "commit", lambda *a, **k: pytest.fail("不該寫入"))
     assert set(pipeline.plan(env.dp).values()) == {"ok"} and fps() == before
+    assert not pipeline._switch(env.key, pipeline._plan(env.dp, None))  # 沒有換，plan 不用算第二次
     assert {r["version"]["rev"] for r in storage.records(env.key, "acquire")} == {1}
 
 
@@ -497,10 +612,17 @@ def test_run_py_asks_replaces_keeps_and_restores(stores, monkeypatch, tmp_path, 
         v3 = next(i for i, s, f, _ in runner.sources(dp) if f == "d.md")
         assert build(put("e.md", "戊\n"), put("f.md", "己\n"), replace=v3) == 1  # 指定來源時只能給一個檔
         assert "只能給一個檔" in capsys.readouterr().out and "e.md" not in [f for _, f in status()]
-        pipeline.restore(dp, v1)
+        v4 = pipeline.restore(dp, v1)
         assert ("等待取代舊版", "a.md") in status()
+        capsys.readouterr()
+        real = pipeline.obstacles
+        with monkeypatch.context() as m:  # 新版有 error：build 結束時明確說還沒生效，並寫出命令
+            m.setattr(pipeline, "obstacles", lambda *a: ([], ["p 有 error（x 1）"]) if a[1] == v4 else real(*a))
+            assert build() == 0
+        out = capsys.readouterr().out
+        assert "這些新版還沒有生效" in out and f"run.py accept {v4}" in out.split("這些新版還沒有生效")[1]
         assert build() == 0
-        assert sorted(f for s, f in status() if s == "有效") == ["a.md", "b.md", "b.md"]
+        assert sorted(f for s, f in status() if s == "有效") == ["a.md", "b.md", "b.md"] and "還沒有生效" not in capsys.readouterr().out
     finally:
         runner.clean(dp)
 

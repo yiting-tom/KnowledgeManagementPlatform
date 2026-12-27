@@ -11,6 +11,7 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
     uv run python samples/pipeline/run.py build --replace=來源id 檔案  # 新版改了檔名或格式：指定要取代哪一份
     uv run python samples/pipeline/run.py build --keep-both 檔案 …     # 和已上傳的檔同名：兩份都有效
     uv run python samples/pipeline/run.py sources                     # 列出每個來源的 id、狀態、檔名與它取代哪一份
+    uv run python samples/pipeline/run.py accept 來源id                # 新版有 error 而沒有切換時：看過處理報告後接受它，立刻切換。再跑 build 發佈
     uv run python samples/pipeline/run.py restore 來源id               # 還原舊版。再跑 build 不帶檔案，成功後才換回來
     uv run python samples/pipeline/run.py rebuild                     # 只重做加工版本：上一步在算向量時失敗，或換了 embedding model。不重新發佈
     uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
@@ -144,9 +145,11 @@ def cli_build(paths: list[str], **kw) -> int:
     except pipeline.VersionConflict as exc:
         print(exc)
         return 1
-    print(report.text(result.pop("report")))
+    print(report.text(rows := result.pop("report")))
     print(result)
     _show_release(result["versions"])
+    if waiting := [f"    {r['filename']}  {r['source']}：{n['detail']}" for r in rows for n in r["notes"] if n["code"] == "supersede_waiting"]:
+        print("注意：這些新版還沒有生效，發佈的內容仍是舊版：\n" + "\n".join(waiting))
     return 0
 
 
@@ -290,7 +293,7 @@ if __name__ == "__main__":
             sys.exit("build 的選項只能給一個：--replace、--replace=來源id 或 --keep-both")
         flag = "".join(flags)
         sys.exit(cli_build(files, replace=flag.partition("=")[2] or flag == "--replace", keep_both=flag == "--keep-both"))
-    elif cmd in ("sources", "restore"):
+    elif cmd in ("sources", "restore", "accept"):
         from kmp_platform import control, pipeline
         control.init()
         if not control.data_project(PROJECT):
@@ -300,8 +303,13 @@ if __name__ == "__main__":
                 print("  ".join(row[:3]) + (f"  取代 {row[3]}" if row[3] else ""))
             sys.exit()
         if len(sys.argv) != 3:
-            sys.exit(f"用法：{RUN} restore 來源id。來源id 用 {RUN} sources 查")
+            sys.exit(f"用法：{RUN} {cmd} 來源id。來源id 用 {RUN} sources 查")
         try:
+            if cmd == "accept":
+                for name in PLUGINS:
+                    pipeline.install_plugin(REPO / "plugins" / name)
+                print(f"已接受 {sys.argv[2]}，舊版停用。放行的原因：{'；'.join(pipeline.accept(PROJECT, sys.argv[2])) or '無'}。執行 {RUN} build 發佈新的內容")
+                sys.exit()
             print(f"已建立還原用的新版 {pipeline.restore(PROJECT, sys.argv[2])}。執行 {RUN} build，處理成功後才換回來")
         except pipeline.VersionConflict as exc:
             sys.exit(str(exc))
