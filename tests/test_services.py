@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -210,7 +211,8 @@ def test_registration_is_checked(svc, tmp_path):
     assert not pg().execute("select 1 from control.services where name like %s", (f"{prefix}.%",)).fetchone()
 
 
-def test_unreachable_service_keeps_unit_pending_then_fails(svc):
+def test_unreachable_service_keeps_unit_pending(svc):
+    """連不上幾次都是待處理。Dagster 在服務每次恢復在線後再觸發，滿 AUTO_RETRIES 次後停止，由人重跑 [D253]。"""
     project, start, prefix = svc
     url = start()
     name = services.register_service(url, project=project, by="t")
@@ -220,15 +222,63 @@ def test_unreachable_service_keeps_unit_pending_then_fails(svc):
     pipeline._plugins.pop(name)  # 換成指向已關閉的埠：服務停止
     row = dict(services._row(name)) | {"url": "http://127.0.0.1:9"}
     services._install(row)
-    for n in (1, 2):
+    triggered = lambda: [r for r in run_requests([project])[0] if r.partition_key.endswith(unit) and "extract_b" in str(r.asset_selection)]
+    up = lambda: pg().execute("update control.services set status = 'up', up_since = now() where name = %s", (name,))
+    assert triggered()
+    services._set_status(name, "down")  # 健康檢查先看到不在線：還沒有斷線紀錄，也算沒有補完
+    assert not triggered() and [(x["unit"], x["service"]) for x in pipeline.unfinished(project)] == [(unit, name)]
+    keys = []
+    for n in range(1, 6):
         with pytest.raises(services.ServiceUnavailable):
             pipeline.run_unit(project, name, unit)
         assert pipeline.plan(project)[name, unit] == "pending" and services.status(name)["status"] == "down"
-        assert not [r for r in run_requests([project]) [0] if r.partition_key.endswith(unit) and "extract_b" in str(r.asset_selection)]
-        assert _runrow(project, name, unit)["checks"][0]["count"] == n
-    res = pipeline.run_unit(project, name, unit)  # 第 3 次：記為失敗
-    assert res["status"] == "failed" and _runrow(project, name, unit)["checks"][0]["code"] == "ServiceUnavailable"
-    assert pipeline.plan(project)[name, unit] == "failed"
+        assert not triggered()  # 不在線時不觸發
+        run = _runrow(project, name, unit)
+        assert run["status"] == "unavailable" and (run["checks"][0]["count"], run["checks"][0]["service"]) == (n, name)
+        up()
+        keys += [r.run_key for r in triggered()]
+        assert len(keys) == min(n, services.AUTO_RETRIES - 1)
+    assert len(set(keys)) == len(keys)  # 每次恢復在線的 run key 都不同，Dagster 才會再觸發
+    services._install(services._row(name))  # 服務恢復，人在介面重跑
+    assert pipeline.run_unit(project, name, unit)["status"] == "ok" and pipeline.plan(project)[name, unit] == "ok" and not pipeline.unfinished(project)
+
+
+def test_removed_service_no_longer_blocks(svc):
+    """服務移除後，它的斷線紀錄不再擋住發佈。"""
+    project, start, prefix = svc
+    name = services.register_service(start(), project=project, by="t")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    services._install(dict(services._row(name)) | {"url": "http://127.0.0.1:9"})
+    with pytest.raises(services.ServiceUnavailable):
+        pipeline.run_unit(project, name, _unit(project))
+    with pytest.raises(services.OutagePending, match=f"服務 {name} 斷線：1 個單位"):
+        pipeline.require_finished(project)
+    services.remove_service(name, by="t")
+    assert pipeline.unfinished(project) == []
+
+
+def test_template_stops_on_sigterm_even_if_the_parent_ignores_it(tmp_path):
+    """bash 以 & 啟動的程式可能忽略 SIGTERM，子行程會繼承。服務仍要能以 terminate() 關閉。"""
+    import signal
+    import subprocess
+    import sys
+    old = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        with (tmp_path / "out").open("w+") as out:
+            proc = subprocess.Popen([sys.executable, "-m", "kmp_service", str(EXAMPLE), "--port", "0"], stdout=out, stderr=subprocess.STDOUT)
+            try:
+                signal.signal(signal.SIGTERM, old)
+                until = time.monotonic() + 30
+                while "serving" not in (tmp_path / "out").read_text() and proc.poll() is None and time.monotonic() < until:
+                    time.sleep(0.05)
+                assert "serving" in (tmp_path / "out").read_text() and proc.poll() is None
+                proc.terminate()
+                assert proc.wait(timeout=5) == -signal.SIGTERM
+            finally:
+                proc.kill()
+                proc.wait(timeout=5)
+    finally:
+        signal.signal(signal.SIGTERM, old)
 
 
 def _codes(project, name, unit):

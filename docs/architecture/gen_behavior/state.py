@@ -25,7 +25,7 @@ def note(p, x, y, w, text, prop=False):
 def state1():
     p = Page("狀態 1 處理單位")
     y0 = title(p, LX, 20, 1700, "狀態圖 1：一個（plugin, 處理單位）的狀態",
-               "狀態名稱是 pipeline.plan() 回傳的值；runs 表只存 ok 或 failed 與輸入指紋。依據：pipeline.plan、run_unit、set_profile、storage.retire、driver.refresh；提案 host-plugin-services 第 6 節、run-on-dagster。")
+               "狀態名稱是 pipeline.plan() 回傳的值；runs 表只存 ok、failed 或 unavailable 與輸入指紋。依據：pipeline.plan、run_unit、set_profile、storage.retire、driver.refresh；提案 host-plugin-services 第 6 節、run-on-dagster。")
     gx, gy = LX + 20, y0 + 70
     g = p.vertex(gx, gy, 1300, 560, "列入 plan()：每次呼叫依 runs 表與輸入指紋重新推導", GROUP)
     ax, bx_, cx_ = gx + 60, gx + 520, gx + 980
@@ -49,9 +49,8 @@ def state1():
            points=[(cx_ + 230, rb + 27), (cx_ + 230, ra + 27)])
     p.edge(wait, dead, "在前的非選用 plugin\n變為 failed／dead", SI, exit=(0.5, 1), entry=(0.5, 0))
     p.edge(dead, pend, "在前的 plugin 恢復 ok，\n且本身輸入有變", SI, exit=(1, 0.2), entry=(0, 0.9))
-    p.edge(pend, unav, "服務連不上\n（第 1、2 次）", SP, exit=(0.3, 1), entry=(0.3, 0), label_off=(-58, 0))
-    p.edge(unav, pend, "服務恢復，\nsensor 再觸發", SP, exit=(0.7, 0), entry=(0.7, 1), label_off=(50, 0))
-    p.edge(unav, fail, "同指紋第 3 次連不上：\nServiceUnavailable", SP, exit=(1, 0.6), entry=(0, 0.6))
+    p.edge(pend, unav, "服務連不上\n（不論幾次）", SP, exit=(0.3, 1), entry=(0.3, 0), label_off=(-58, 0))
+    p.edge(unav, pend, "服務恢復，sensor\n再觸發或人工重跑", SP, exit=(0.7, 0), entry=(0.7, 1), label_off=(50, 0))
     out = st(p, gx + 1400, gy + 250, "不列入\n（不在 plan 結果中）", w=160)
     p.edge(g, out, "plugin 被關閉（set_profile\n→ retire 清除 runs）；或上游\n階段有非選用 plugin 不是 ok", SI, exit=(1, 0.3), entry=(0.5, 0), points=[(gx + 1480, gy + 168)])
     p.edge(out, g, "重新啟用（runs 已清除）、\n上游階段全部 ok：\n依輸入重新判斷", SI, exit=(0.5, 1), entry=(1, 0.8), points=[(gx + 1480, gy + 448)])

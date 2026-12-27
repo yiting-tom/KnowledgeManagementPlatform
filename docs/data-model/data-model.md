@@ -213,7 +213,15 @@ Gateway 對資料管理 project 的呼叫以 `sha256(model 或引擎名稱 ‖ �
 
 Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一筆 error（代碼為例外的類別名稱），上次的輸出維持現行（`pipeline._execute`）。
 
-服務型 plugin 或 OCR 服務連不上時，框架收到 `ServiceUnavailable`。該單位的 `status` 記為 `unavailable`，不提交，同樣的輸入仍待處理。同一個輸入指紋連不上滿 3 次（`services.MAX_UNAVAILABLE`）才記為 `failed`（host-plugin-services design 6、D231）。第 11 節的 ER 圖仍把 `unavailable` 寫成提案，圖由 `gen_er_diagram.py` 產生，這次沒有改。
+服務型 plugin 或 OCR 服務連不上時，框架收到 `ServiceUnavailable`。該單位的 `status` 記為 `unavailable`，不提交，同樣的輸入仍待處理。不論連不上幾次，都不改記 `failed`（D253）。LLM 與 embedding 服務也適用（D247）。
+
+- 斷線的 check 是 `ServiceUnavailable`。它另帶 `count`（同一個輸入指紋連續斷線的次數）與 `service`（服務名稱）。
+- 之前的規則滿 3 次改記的 `failed`，代碼也是 `ServiceUnavailable`。平台把它當作待處理。
+- 補跑成功時，`checks` 多一筆 info `service_recovered`，`at` 是補好的時間。之後重跑時保留它。
+- `runs.at` 是這次執行讀輸入的時間。平台比較這兩個時間，找出還沒用補好的內容重做的下游單位。
+- 成品的上游還有斷線沒補完的單位時，`publish` 與 `publish_parts` 丟出 `services.OutagePending`，不建立版本（`pipeline.unfinished`）。
+
+第 11 節的 ER 圖仍把 `unavailable` 寫成提案，圖由 `gen_er_diagram.py` 產生，這次沒有改。
 
 ## 7. 檢查結果的代碼
 
@@ -228,7 +236,9 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `payload_schema` | error | 處理單位 | 共用 type 的 payload 不符 `kmp.types`，該筆不提交 |
 | `origin_mismatch` | error | 處理單位 | `origin` 與實際不符，該筆不提交 |
 | `input_unaccounted` | warning | 輸入的 id | 輸入既沒有被引用，也不在 dropped 中（A1 3.2；Cluster 除外） |
-| 例外的類別名稱 | error | 處理單位 | Plugin 丟出例外，該單位失敗 |
+| 例外的類別名稱 | error | 處理單位 | Plugin 丟出例外，該單位失敗。Plugin 自己的例外也叫 `ServiceUnavailable` 時，記為 `plugin_ServiceUnavailable` |
+| `ServiceUnavailable` | error | 處理單位 | 服務斷線，單位維持待處理（6.4、D253） |
+| `service_recovered` | info | 處理單位 | 斷線的單位已補跑成功（D253） |
 
 ### Plugin 發出的
 

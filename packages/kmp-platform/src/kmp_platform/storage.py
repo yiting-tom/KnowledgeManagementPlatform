@@ -67,11 +67,11 @@ def locked(key: str):
 
 
 def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], input_fp: str, status: str, checks: list[dict],
-           input_set: tuple[str, list[str]] | None = None) -> None:
+           input_set: tuple[str, list[str]] | None = None, at=None) -> None:
     """一個 plugin 在一個處理單位的原子提交（A1 5.4 第 3 點）：輸出與檢查結果一起生效。
 
     同一個 id 已存在時保留原本的 record（id 終身不變，payload 不變）；這次沒有再產生的舊輸出改為非現行。
-    input_set：（inputs_fp, 輸入 id 清單），與紀錄一起寫入；同一份清單已存在時不重寫 [D195]。
+    input_set：（inputs_fp, 輸入 id 清單），與紀錄一起寫入；同一份清單已存在時不重寫 [D195]。at 見 mark_run。
     """
     with pg().transaction():
         pg().execute(f"update dp_{key}.records set live = false where plugin = %s and unit = %s", (plugin, unit))
@@ -81,14 +81,14 @@ def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], in
             cur.executemany(f"""insert into dp_{key}.records (id, rev, stage, plugin, unit, doc) values (%s, %s, %s, %s, %s, %s)
                                 on conflict (id, rev) do update set live = true""",
                             [(r["id"], r["version"]["rev"], stage, plugin, unit, Jsonb(r)) for r in records])
-        mark_run(key, stage, plugin, unit, input_fp, status, checks)
+        mark_run(key, stage, plugin, unit, input_fp, status, checks, at)
 
 
-def mark_run(key: str, stage: str, plugin: str, unit: str, input_fp: str, status: str, checks: list[dict]) -> None:
-    """只記執行狀態、不動 record：服務連不上時用（host-plugin-services design 6）。"""
-    pg().execute(f"""insert into dp_{key}.runs (plugin, unit, stage, input_fp, status, checks) values (%s, %s, %s, %s, %s, %s)
+def mark_run(key: str, stage: str, plugin: str, unit: str, input_fp: str, status: str, checks: list[dict], at=None) -> None:
+    """只記執行狀態、不動 record：服務連不上時用（host-plugin-services design 6）。at：讀輸入的時間，預設是現在。"""
+    pg().execute(f"""insert into dp_{key}.runs (plugin, unit, stage, input_fp, status, checks, at) values (%s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()))
                      on conflict (plugin, unit) do update set input_fp = excluded.input_fp, status = excluded.status,
-                       checks = excluded.checks, at = now()""", (plugin, unit, stage, input_fp, status, Jsonb(checks)))
+                       checks = excluded.checks, at = excluded.at""", (plugin, unit, stage, input_fp, status, Jsonb(checks), at))
 
 
 def retire(key: str, plugin: str) -> None:
@@ -129,6 +129,15 @@ def input_ids(key: str, record: dict) -> list[str]:
 
 def runs(key: str, stage: str) -> list[dict]:
     return list(pg().execute(f"select * from dp_{key}.runs where stage = %s", (stage,)))
+
+
+def run(key: str, plugin: str, unit: str) -> dict | None:
+    return pg().execute(f"select * from dp_{key}.runs where plugin = %s and unit = %s", (plugin, unit)).fetchone()
+
+
+def clock():
+    """資料庫的時間。執行紀錄的時間都用它，不受各台機器的時鐘影響。"""
+    return pg().execute("select clock_timestamp() as t").fetchone()["t"]
 
 
 CACHE_MAX = 50000  # 每個 project 的快取筆數上限 [D125]

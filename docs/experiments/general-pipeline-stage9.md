@@ -427,7 +427,7 @@ KMP_PROJECT=formats-measure uv run python samples/pipeline/stage9.py pairs 3
 - LLM 閘道或 embedding 服務短暫中斷時，單位會記為失敗。輸入沒有改變時，平台不會自動重試，使用者要重跑那個單位。
 - 例子一：大型 g7 的第 1 次執行。閘道重啟約 30 秒，整個 Synthesize 記為失敗。
 - 例子二：大型 g7 的第 3 次執行。embedding 連不上。0.4.0 默默降級。0.5.0 會記為失敗。
-- OCR 服務中斷時，平台會自動重試，連續 3 次才記為失敗。LLM 與 embedding 還沒有這個做法，要改平台核心。
+- OCR 服務中斷時，平台會自動重試，連續 3 次才記為失敗。LLM 與 embedding 還沒有這個做法，要改平台核心。（2026-12-27 後續：三種服務的做法已相同，見 D247。不再記為失敗，見 D253）。
 
 ### 10.2 大量檔案時，分群的時間大多在等 embedding
 

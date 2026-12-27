@@ -42,7 +42,7 @@ asset 的執行 SHALL 呼叫 `pipeline.run_unit(project, plugin, unit)`，並把
 - **THEN** 沒有執行請求
 
 ### Requirement: 服務的監控與恢復
-一個健康檢查 sensor SHALL 定時對每個已註冊的服務呼叫 `pipeline.check_service`，MUST NOT 發起執行；有服務不在線或 manifest 已變時，SHALL 在該次 sensor 的紀錄中列出服務名稱與狀態。服務連不上而使執行沒有提交時（平台同時把服務的狀態設為不在線），服務恢復在線後 sensor SHALL 再觸發一次該項目，不需人工重跑；這 SHALL 在健康檢查從未看到服務不在線時同樣成立。同一項目以同一指紋連不上滿 3 次後平台記為失敗，sensor SHALL NOT 再為它回報。
+一個健康檢查 sensor SHALL 定時對每個已註冊的服務呼叫 `pipeline.check_service`，MUST NOT 發起執行；有服務不在線或 manifest 已變時，SHALL 在該次 sensor 的紀錄中列出服務名稱與狀態。服務連不上而使執行沒有提交時（平台同時把服務的狀態設為不在線），服務恢復在線後 sensor SHALL 再觸發一次該項目，不需人工重跑；這 SHALL 在健康檢查從未看到服務不在線時同樣成立。同一項目以同一指紋連不上滿 3 次後，sensor SHALL NOT 再為它回報，由人在介面重跑；該項目 SHALL 仍為待處理（D253）。
 
 #### Scenario: 服務停止
 - **WHEN** 一個已註冊的服務停止後，健康檢查 sensor 執行一次
@@ -58,7 +58,7 @@ asset 的執行 SHALL 呼叫 `pipeline.run_unit(project, plugin, unit)`，並把
 
 #### Scenario: 每次都使服務中斷的輸入
 - **WHEN** 某份文件每次送到服務都使服務中斷後重啟
-- **THEN** 該處理單位最多被觸發 3 次，第 3 次後平台記為失敗，sensor 不再為它回報執行請求
+- **THEN** 該處理單位最多被觸發 3 次，第 3 次後 sensor 不再為它回報執行請求；該單位仍為待處理，由人重跑
 
 ### Requirement: 註冊後重新載入定義
 `kmp_dagster` 的註冊與移除指令 SHALL 先完成平台的註冊或移除，再重新載入 Dagster 的 code location，使服務的 asset 出現或消失，不需要修改程式或重新部署。服務只換建置時 MUST NOT 需要重新載入。

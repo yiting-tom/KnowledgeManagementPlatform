@@ -22,7 +22,7 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
 project 名稱預設 pipeline-demo，用環境變數 KMP_PROJECT 換。再跑一次 build 加入新的文件時，舊的群沿用、只問新的單元。
 build 上傳前擋下兩種檔：沒有 Extract plugin 宣告的副檔名（rejected_format），內容和已上傳的檔相同（skipped_duplicate）。
 結束時印出處理報告（kmp_platform.report）。OCR、LLM、embedding 服務中斷時，平台等它恢復，最多約 5 分鐘（D247）。
-仍不在線時印出提醒並以結束碼 1 結束，已完成的單位已提交，再跑 build 時接著做。
+仍不在線時不發佈，印出哪個服務、幾個單位、哪些檔，以結束碼 1 結束 [D253]。已完成的單位已提交。服務恢復後再跑 build（不必帶檔案）就會補跑。
 同名、內容不同，而且沒有給 --replace 或 --keep-both 時，build 說明兩個選項後停下，一份都不上傳 [D250]。
 <project>/knowledge 帶處理報告的部件 report（processing-report.md 與 processing-report.json）。
 """
@@ -30,7 +30,6 @@ import asyncio
 import hashlib
 import os
 import sys
-import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -72,12 +71,9 @@ def build(paths: list[str], project: str = PROJECT, profile: dict = PROFILE, **c
         storage.create_project(control.create_data_project(project, catalog_listed=False))
         pipeline.set_profile(project, profile, by=project)
     skipped = upload(project, paths, **choice)
-    seconds, failed, stage_of = {}, [], lambda name: pipeline._plugins[name][0]["stage"]
-    while todo := [k for k, state in pipeline.plan(project).items() if state == "pending"]:
-        first = min((pipeline.STAGES.index(stage_of(n)) for n, _ in todo))
-        batch, t = [k for k in todo if pipeline.STAGES.index(stage_of(k[0])) == first], time.time()
-        done = pipeline.run_units(project, batch)  # 同一個階段可以同時執行的單位一起跑
-        seconds[pipeline.STAGES[first]] = seconds.get(pipeline.STAGES[first], 0) + time.time() - t
+    seconds, failed = {}, []
+    for stage, done, secs in pipeline.run_rounds(project):  # 有服務斷線沒補完的單位時丟出 OutagePending，不發佈
+        seconds[stage] = seconds.get(stage, 0) + secs
         failed += [f"{r['plugin']}:{r['unit']}" for r in done if r["status"] != "ok"]
     for name, parts in artifacts(project).items():
         registry.publish_parts(project, name, parts)
@@ -130,7 +126,7 @@ def missing_services(paths: list[str]) -> list[str]:
 
 
 def cli_build(paths: list[str], **kw) -> int:
-    """命令列的 build：印出處理報告，回傳結束碼。服務不在線時印出提醒並回傳 1，已完成的單位已提交（design 9.3）。
+    """命令列的 build：印出處理報告，回傳結束碼。服務斷線時不發佈，印出沒有完成的單位並回傳 1，已完成的單位已提交（D253）。
     服務沒有設定時，開始前印出缺哪一個、影響哪些檔，回傳 1，不上傳。"""
     from kmp_platform import pipeline, report, services
     if missing := missing_services(paths):
@@ -139,7 +135,7 @@ def cli_build(paths: list[str], **kw) -> int:
     try:
         result = build(paths, **kw)
     except services.ServiceUnavailable as exc:
-        print(f"{'OCR 服務' if exc.name == 'ocr 引擎' else f'服務 {exc.name} '}不在線，稍後再執行 build")
+        print(exc)
         return 1
     except ArtifactBuildError as exc:
         return _build_failed(exc)

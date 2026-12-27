@@ -87,7 +87,7 @@ def swim2():
     d10 = s.box(2, 10, "回應？", prop=True, kind="dec")
     ok = s.box(2, 11, "200 且 build 相符：檢查 output_types、within、blob 雜湊後原子提交", prop=True, dy=-55)
     fl = s.box(2, 11, "記為失敗：例外、逾時、無效回應、build_mismatch", prop=True, dy=55)
-    dn = s.box(4, 11, "連不上：不提交、status 設為 down；仍 pending，同指紋滿 3 次記失敗", prop=True)
+    dn = s.box(4, 11, "連不上：不提交、status 設為 down；仍 pending，同指紋滿 3 次後由人重跑", prop=True)
 
     P_ = E_PROP + ORTHO
     p.edge(a1, s1, "", P_, exit=(0.5, 1), entry=(0.5, 0))

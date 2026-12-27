@@ -32,16 +32,9 @@ def asset_key(name: str) -> dg.AssetKey:
 
 
 def _upstream(name: str) -> list[dg.AssetKey]:
-    """輸出與它的輸入 type 相符的 plugin：同階段的，加上框架交給它的上游階段（與 pipeline._inputs 相同：往前找到最近一個有 plugin
-    的階段，Cluster、Synthesize 疊在單元之上所以繼續往前）。讀來源版本的是 Acquire。只用於畫圖。"""
-    manifest = pipeline._plugins[name][0]
-    ups = {asset_key(n) for n in pipeline._deps(manifest["stage"])[name]}
-    for prev in reversed(pipeline.STAGES[1:pipeline.STAGES.index(manifest["stage"])]):
-        here = [n for n, p in pipeline._plugins.items() if p[0]["stage"] == prev]
-        ups |= {asset_key(n) for n in here if pipeline._matches(pipeline._plugins[n][0], manifest)}
-        if here and prev not in ("cluster", "synthesize"):
-            break
-    if any(fnmatchcase("core/source@1", t) for t in manifest["input_types"]):
+    """它讀得到輸出的 plugin（見 pipeline.reads）。讀來源版本的是 Acquire。只用於畫圖。"""
+    ups = {asset_key(n) for n in pipeline.reads(name)}
+    if any(fnmatchcase("core/source@1", t) for t in pipeline._plugins[name][0]["input_types"]):
         ups.add(ACQUIRE)
     return sorted(ups, key=str) or [ACQUIRE]
 
@@ -77,7 +70,10 @@ def _asset(name: str) -> dg.AssetsDefinition:
 
 
 def run_requests(projects: list[str] | None = None, keys: set | None = None) -> tuple[list[dg.RunRequest], list[str]]:
-    """觸發用 sensor 的內容：（執行請求, 用到的分割鍵）。服務不在線的項目不回報（run-on-dagster design 4）。"""
+    """觸發用 sensor 的內容：（執行請求, 用到的分割鍵）。服務不在線的項目不回報（run-on-dagster design 4）。
+
+    服務斷線的單位一直待處理 [D253]，但不會無限觸發：內建 plugin 的 run key 是輸入指紋，同一指紋只觸發一次，之後由人在介面重跑。
+    服務型 plugin 每次恢復在線後再觸發，同一指紋斷線滿 services.AUTO_RETRIES 次後停止，之後也由人重跑。"""
     reqs, parts = [], []
     for project in control.data_projects() if projects is None else projects:
         for name, unit, token in pipeline.pending_runs(project):
@@ -88,6 +84,8 @@ def run_requests(projects: list[str] | None = None, keys: set | None = None) -> 
             if getattr(pipeline._plugins[name][1], "service", None):
                 st = services.status(name)
                 if not st or st["status"] != "up":
+                    continue
+                if pipeline.outage_count(storage.run(control.data_project(project)["key"], name, unit), token) >= services.AUTO_RETRIES:
                     continue
                 run_key += f":{st['up_since'].isoformat()}"  # 恢復在線後 run key 改變，未提交的單位再觸發一次
             reqs.append(dg.RunRequest(run_key=run_key, partition_key=pk, asset_selection=[key]))

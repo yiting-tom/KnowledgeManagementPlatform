@@ -276,7 +276,7 @@ def test_run_py_finishes_after_a_short_outage_and_stops_in_a_long_one(stores, re
     try:
         remote.default = 503
         assert runner.cli_build(files, project=project, profile={}) == 1  # 持續中斷：停下，不發佈
-        assert "服務 LLM 不在線，稍後再執行 build" in capsys.readouterr().out
+        assert "服務 LLM 斷線：3 個單位沒有完成" in (said := capsys.readouterr().out) and "0.txt、1.txt、2.txt" in said
         assert artifact.resolve(f"{project}/r", published=True) is None
         done = {r["unit"]: r["at"] for r in storage.runs(key(), "extract")}
         assert len(done) == 3 and {r["status"] for r in storage.runs(key(), "densify")} == {"unavailable"}

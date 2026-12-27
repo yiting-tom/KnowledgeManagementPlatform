@@ -95,8 +95,27 @@
 - **WHEN** 服務重新啟動後 `output_types` 與註冊時不同
 - **THEN** 狀態為 `changed`，註冊的 manifest 不變
 
+### Requirement: 斷線補完之前不發佈
+會影響一個成品內容的處理單位，因服務斷線而沒有完成時，平台 MUST NOT 發佈該成品（D253）。選用的 plugin 斷線時 SHALL 同樣拒絕。斷線的單位已補跑成功、下游單位還沒用補好的內容重做時，SHALL 同樣拒絕。錯誤 SHALL 寫出服務名稱、單位數、檔名與補跑的方法。已發佈的版本 MUST NOT 改變。下列單位 MUST NOT 擋住發佈：來源已被取代、等待取代舊版的新版、plugin 已停用或移除、因必要的 plugin 失敗而不會執行、不影響該成品。
+
+#### Scenario: 上游斷線時發佈
+- **WHEN** 一份新文件的 Densify 因服務斷線沒有完成，而 Compose 還有上一次的輸出，此時發佈
+- **THEN** 發佈被拒絕，錯誤寫出服務、1 個單位與檔名，沒有新的內容版本
+
+#### Scenario: 補跑成功而 Compose 還沒重做
+- **WHEN** 上述單位補跑成功，Compose 還沒重跑，此時發佈
+- **THEN** 發佈被拒絕；Compose 重跑後發佈成功，內容含新文件
+
+#### Scenario: 等待中的新版斷線
+- **WHEN** 一份文件的新版斷線，舊版仍有效，此時發佈
+- **THEN** 發佈成功，內容是舊版，同時上傳的其他文件也在內
+
+#### Scenario: 每次都使服務中斷的文件被取代
+- **WHEN** 一份文件每次都使服務中斷，之後上傳修好的檔取代它，新版處理成功
+- **THEN** 舊檔停用，它的斷線紀錄不再擋住發佈
+
 ### Requirement: 逾時與錯誤
-服務回 500 並帶 `error` 時，平台 SHALL 把該單位記為失敗，check 的 code 為服務回報的例外類別。超過註冊的 `timeout` 時，平台 SHALL 把該單位記為失敗，code 為 `TimeoutError`。服務有回應但回應無效時——502、503、504 以外的非 200（含 3xx）、本文完整但無法解析、超過平台的回應大小上限——平台 MUST NOT 提交這次的輸出，SHALL 把該單位記為失敗，code 依序為 `unexpected_status`、`bad_response`、`response_too_large`；讀到大小上限時 SHALL 停止讀取。連不上（連線被拒、連線逾時、回應讀完之前連線中斷、502、503、504）時，平台 MUST NOT 提交，SHALL 把服務的狀態設為 `down`，SHALL 丟出只含服務名稱與原因的 `ServiceUnavailable`，該單位在 `plan` 中 SHALL 仍為 `pending`；同一個單位以同一個輸入指紋連不上滿 3 次時，第 3 次 SHALL 改記為失敗（`ServiceUnavailable`）。
+服務回 500 並帶 `error` 時，平台 SHALL 把該單位記為失敗，check 的 code 為服務回報的例外類別。超過註冊的 `timeout` 時，平台 SHALL 把該單位記為失敗，code 為 `TimeoutError`。服務有回應但回應無效時——502、503、504 以外的非 200（含 3xx）、本文完整但無法解析、超過平台的回應大小上限——平台 MUST NOT 提交這次的輸出，SHALL 把該單位記為失敗，code 依序為 `unexpected_status`、`bad_response`、`response_too_large`；讀到大小上限時 SHALL 停止讀取。連不上（連線被拒、連線逾時、回應讀完之前連線中斷、502、503、504）時，平台 MUST NOT 提交，SHALL 把服務的狀態設為 `down`，SHALL 丟出只含服務名稱與原因的 `ServiceUnavailable`，該單位在 `plan` 中 SHALL 仍為 `pending`。不論連不上幾次，平台 MUST NOT 把該單位改記為失敗，SHALL 累計同一個輸入指紋連續連不上的次數（D253）。
 
 #### Scenario: plugin 丟出例外
 - **WHEN** 服務內的 plugin 對一份文件丟出 `ValueError`
@@ -112,7 +131,11 @@
 
 #### Scenario: 連不上滿 3 次
 - **WHEN** 同一個處理單位、同樣的輸入，平台執行它時連續 3 次連不上服務（每次之間服務都恢復在線）
-- **THEN** 前兩次沒有提交、仍為 `pending`；第 3 次該單位記為失敗，code 為 `ServiceUnavailable`，之後 `plan` 中為 `failed`
+- **THEN** 每一次都沒有提交、仍為 `pending`，次數為 3；服務恢復後執行該單位時正常提交
+
+#### Scenario: 之前的規則留下的失敗
+- **WHEN** 資料庫裡有一個單位以同樣的輸入記為失敗，code 為 `ServiceUnavailable`
+- **THEN** 該單位在 `plan` 中為 `pending`
 
 #### Scenario: 回應無法解析
 - **WHEN** 服務以 200 回應，本文完整但不是 JSON

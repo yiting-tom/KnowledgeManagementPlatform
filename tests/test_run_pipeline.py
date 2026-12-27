@@ -54,7 +54,8 @@ def test_build_stops_when_ocr_is_down(stores, tmp_path, monkeypatch, capsys):
     project = uniq("run")
     try:
         assert runner.cli_build([a, b], project=project, profile={}) == 1
-        assert "OCR 服務不在線，稍後再執行 build" in capsys.readouterr().out
+        said = capsys.readouterr().out
+        assert "服務 ocr 引擎 斷線：1 個單位沒有完成" in said and "檔案：b.pdf" in said and "補跑：" in said
         runs = {r["plugin"]: r["status"] for r in storage.runs(control.data_project(project)["key"], "extract")}
         assert (runs["core.extract.pptx"], runs["core.extract.pdf"]) == ("ok", "unavailable")
     finally:
