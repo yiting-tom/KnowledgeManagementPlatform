@@ -9,7 +9,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 <project>/knowledge → 平台加工 → 另加 okf_bundle、okf_links、okf_catalog（OKF 頁）與 rag_chunks（檢索段落）
 ```
 
-契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。
+契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。程式彙整見 D248、D249。
 
 ## 檔案
 
@@ -60,7 +60,7 @@ uv run python samples/pipeline/run.py clean
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 
 1. 欄位表：`title`、`description`、`members`（成員數）、`review: none`。
-2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。
+2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。程式寫的彙整標明「程式彙整，未經審核」。
 3. 同一節裡的依據：群裡的每筆原子事實，標題是出處。每段都帶來源註腳。
 
 ## 文件改版
@@ -232,6 +232,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 - 依據：預設 model 的上下文約 200k token。中文一字約一個 token（推估，沒有量過）。40,000 字加上回覆的 `max_tokens` 仍遠低於上限。`batch_chars` 沿用原型 KE 的 12,000 字。
 - 單一單元超過 `batch_chars` 時，送出的文字截到 `batch_chars`，記 warning `unit_clipped`。它的 support 不變。
 - 大的群：Synthesize 把事實依固定順序（加入的時間、來源、頁、id）依序裝成批。一群要分成多批時，先依事實裡的第一個代號排序。每批各自產生 point 與 conflict，各自核對，引用只能指向該批。程式另找落在不同批的候選配對，逐對問 model。summary 由各批的句子產生，support 是那些句子引用的事實的聯集。
+- 同一種紀錄或表格列達到 `series_min`（預設 5）筆時，程式寫成一筆 point，不送 LLM。0 是不彙整。規則與限制見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 2.2 節的「程式彙整」。
 - 加入新文件時，只有一批的群把新的事實排在最後。多批的群把有代號的新事實插在同一個代號的位置，插入點之後的批重問。前面的批提示不變，命中快取。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 第 5 節。
 - 已知的限制：
   - 跨批的 conflict 只找含同一個代號、遮住數字後文字相近的配對。沒有代號的矛盾仍可能偵測不到。

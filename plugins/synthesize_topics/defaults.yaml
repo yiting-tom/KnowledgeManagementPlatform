@@ -11,6 +11,8 @@ max_tokens: 6000
 # model 的上下文約 200k token；中文一字約一個 token，40,000 字加上回覆的 max_tokens 仍遠低於上限。
 batch_chars: 12000
 prompt_chars: 40000
+# 程式彙整（D248）：同一種紀錄或表格列達到這個筆數時，由程式寫成一筆 point。0：不彙整。
+series_min: 5
 # 跨批的 conflict 候選（design 8.2）。值依 stage 9 的量測選定（docs/experiments/general-pipeline-stage9.md）。
 conflict_similarity: 0.1     # 遮住數字後，兩筆事實的字元 2-gram Jaccard 不低於這個值才算候選。句子和試算表的列字面差很多：0.6 時 20 對找到 0 對
 conflict_pairs_max: 50       # 每個主題最多判斷幾對。超過時留 info conflict_pairs_truncated

@@ -3,7 +3,7 @@
 | 部件 | 型別 | 紀錄 |
 |---|---|---|
 | topics | graph | 一群一點：key 是群的 label，kind 是 topic，props 是 title、description、members（成員數）、review |
-| insights | retrieval（`part: insights`） | 一句知識一段，依 payload.topic 對到群，refs 指到該群的點。文字的標題標明「模型綜合，未經審核」 |
+| insights | retrieval（`part: insights`） | 一句知識一段，依 payload.topic 對到群，refs 指到該群的點。文字的標題標明「模型綜合，未經審核」，程式寫的標明「程式彙整，未經審核」 |
 | evidence | retrieval（`part: evidence`） | 群裡的每個單元一段，refs 指到該群的點。Synthesize 失敗或被關閉時，主題頁仍列出依據 |
 
 未經審核的標示：每個點的 props 帶 review: none，主題頁的欄位表看得到；每段知識的標題也標明。
@@ -41,7 +41,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         p = r["payload"]
         how = set(p.get("derived", []))  # 取得方式（general-pipeline-formats design 7.4）：取用方從標題看得出數字的來源
         mark = "（含圖片判讀的數字）" if how & {"figure", "chart_estimate"} else "（含 OCR 讀取的文字）" if "ocr" in how else ""
-        text = f"# {TITLE[p['kind']]}（模型綜合，未經審核）{mark}\n\n{p['statement']}" + (f"\n\n說明：{p['note']}" if p.get("note") else "")
+        who = "程式彙整" if p["origin"] == "program" else "模型綜合"  # 程式寫的句子沒有經過 model [D248]
+        text = f"# {TITLE[p['kind']]}（{who}，未經審核）{mark}\n\n{p['statement']}" + (f"\n\n說明：{p['note']}" if p.get("note") else "")
         out.append(Draft("core/chunk@0", {"part": "insights", "text": text, "refs": [{"part": "topics", "key": rel["payload"]["label"]}]}, sup(r)))
         used.add(r["id"])
     return StageResult(outputs=out, dropped=[Dropped(r["id"], "不屬於任何主題") for r in inputs if r["id"] not in used])
