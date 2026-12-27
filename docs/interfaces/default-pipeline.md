@@ -1,6 +1,6 @@
 # 預設 pipeline：主題分群、主題綜合、知識 Compose
 
-給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。用真實 model 量測後的改動見 D238–D241、D244、D245 與 [第 9 階段的實驗](../experiments/general-pipeline-stage9.md)。
+給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。用真實 model 量測後的改動見 D238–D241、D244–D247 與 [第 9 階段的實驗](../experiments/general-pipeline-stage9.md)。
 
 ## 1. 全貌
 
@@ -71,7 +71,7 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 | 主題依什麼分 | 依事實講的對象（產品、機台、系統、問題），不依文件種類、時間或數值種類。一個對象有 3 到 30 個單元時自成一個主題。超過時依面向再分（D238） |
 | 擬主題的取樣 | 每個來源最多取 `propose_per_source` 筆，依頁平均抽（小的頁全取，其餘平分，頁內取等距的位置）。歸類仍處理全部的新單元。後面的批看得到前面各批提議的主題。只有一批時，提示說明之後還會加入更多文件，不要把不同的對象併成一個主題（D245） |
 | 合併 | 新主題和全部主題（含沿用的舊主題）比對。只有一批時也合併。相似度達到門檻的配對送 LLM 判斷是否同一件事。重複做到沒有相似的配對，最多 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。每輪一個主題最多和 5 個主題比。併後保留排序在前的名稱與說明（舊主題在前）。兩個名稱都有代號、而且沒有相同的代號時，不送判斷 |
-| 相似度 | 有 `ctx.embed` 時用「名稱：說明」的 embedding 的 cosine（`merge_similarity`）。沒有時用字元 2-gram 的 Jaccard（`merge_similarity_ngram`）。有 `ctx.embed` 而呼叫失敗時，錯誤往上傳，這個單位記為失敗（D244） |
+| 相似度 | 有 `ctx.embed` 時用「名稱：說明」的 embedding 的 cosine（`merge_similarity`）。沒有時用字元 2-gram 的 Jaccard（`merge_similarity_ngram`）。有 `ctx.embed` 而呼叫失敗時，錯誤往上傳（D244）。服務中斷時，平台先等服務恢復，超過約 5 分鐘時單位維持待處理（D247）。其他錯誤讓這個單位記為失敗 |
 | 重整 | 沿用的群中單一來源主題的比例超過 `reorg_single_source_ratio` 時，舊主題之間也比對並合併。被併掉的舊主題的單元移到合併後的主題，記 info `topics_reorganized`。只在有新單元的執行發生 |
 | 兩層歸類 | 整份主題清單放不進 `prompt_chars`、而且有 `ctx.embed` 時，每個單元取 cosine 最高的 `assign_candidates` 個主題當候選，提示只列這一批的候選。擬主題的「現有主題」也只列和這一批最相近、放得下的主題。沒有 `ctx.embed` 時照舊送整份清單 |
 | 程式核對 | 每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次。仍不通過的單元不歸群，記 warning `unit_not_grouped`。回覆不是合格的 JSON（常見原因是被截斷）、而且一批有 8 個以上的單元時，切成兩半各問一次 |

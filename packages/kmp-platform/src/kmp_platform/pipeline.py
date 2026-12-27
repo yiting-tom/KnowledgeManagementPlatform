@@ -296,8 +296,8 @@ def _inside(s: dict, upstream: dict) -> bool:
     return True
 
 
-def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool) -> dict:
-    """執行一個 plugin 的一個處理單位，不提交。回傳 {status, records, checks, input_fp}。"""
+def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool, trial: bool = False) -> dict:
+    """執行一個 plugin 的一個處理單位，不提交。回傳 {status, records, checks, input_fp}。trial：服務連不上時也不記執行狀態。"""
     key = control.data_project(project)["key"]
     manifest, run, defaults = _plugins[name]
     stage, (cfg, _) = manifest["stage"], profile.effective(overrides, manifest, defaults)
@@ -366,6 +366,8 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool)
         result = run(ctx, inputs, prev, cfg)
         models += getattr(result, "models", [])  # 服務自填、平台不核對（host-plugin-services design 4）
     except services.ServiceUnavailable as exc:  # 不提交、不動 record；同一指紋連不上滿 MAX_UNAVAILABLE 次才記為失敗
+        if trial:
+            raise
         last = next((r for r in storage.runs(key, stage) if (r["plugin"], r["unit"]) == (name, unit)), None)
         n = 1 + ((last["checks"] or [{}])[0].get("count", 0) if last and last["status"] == "unavailable" and last["input_fp"] == input_fp else 0)
         if n < services.MAX_UNAVAILABLE:
@@ -519,7 +521,7 @@ def trial(project: str, overrides: dict, documents: list[str]) -> dict:
         slot = lambda r: (r["type"], tuple(sorted(s["id"] for s in r["lineage"]["support"])))
         added, removed, status = [], [], "ok"
         for unit in documents if manifest["unit_of_work"] == "document" else [f"p_{key}"]:
-            res = _execute(project, name, unit, overrides, False)
+            res = _execute(project, name, unit, overrides, False, True)
             old, new = {r["id"]: r for r in storage.records(key, manifest["stage"], unit, name)}, {r["id"]: r for r in res["records"]}
             added += [new[i] for i in new.keys() - old.keys()]
             removed += [old[i] for i in old.keys() - new.keys()]

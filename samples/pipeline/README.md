@@ -52,6 +52,7 @@ uv run python samples/pipeline/run.py clean
 
   在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 1.2 節。
 - `build` 發佈每份成品（內容版本），再從它做出加工版本。OKF 頁、檢索段落與向量在加工時做。沒有轉換的資料與原因在結束時印出。加工失敗時，例如 embedding 服務不在線，內容版本還在。排除原因後執行 `run.py rebuild`，它只重做加工，不重新發佈。換 embedding model 後也執行它（D235）。
+- LLM、OCR、embedding 服務短暫中斷時，`build` 與 `rebuild` 自動等待，並在 stderr 印出「暫時無法使用，幾秒後再試」。約 5 分鐘內恢復時不用動手。超過時 `build` 以結束碼 1 結束，已完成的單位已提交，再執行一次 `build` 就接著做。同一個單位連續 3 次 `build` 都遇到中斷時記為失敗，之後不會自動重跑（D247）。
 - `build` 不做 release。`build` 結束時印出每份成品的 release 命令，版本是 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到那個版本。再跑一次 `build` 時，取用方仍讀已 release 的版本。要退回舊版時，release 舊的版本（D236）。
 - `build` 發佈一份成品 `<project>/knowledge`。它有知識部件 `topics`、`insights`、`evidence`，資料清單的 `sheets`（rdb）與表卡 `sheet_cards`，處理報告 `report`，以及平台加工時產生的 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`（D237）。只有 `rag_chunks` 有向量。
 - 2026-12-25 之前的版本發佈三份成品：`okf-knowledge`、`rag-knowledge`、`naive-rag`。它們不再更新，也不會自動刪除。讀它們的程式要改讀 `knowledge`。`clean` 會一起刪掉它們。

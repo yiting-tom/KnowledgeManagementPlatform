@@ -39,7 +39,7 @@ Extract 的輸出分兩層。下游各階段只讀共用層，所以加入新格
 - **範本內容只記一次**（D154）：母片、版面配置上的圖形與背景圖、投影片上的頁尾／日期／頁碼版位，payload 帶 `template`（`master`、`layout`、`placeholder`）。同一份文件中內容相同的只有一筆，`support` 列出看得到它的每一頁，所以 `lineage.locators` 就是它適用的頁。範本上的圖片存範本上的樣子，不塗各頁疊在上面的內容。
 - **作者保留的內容**：隱藏的投影片與備忘稿照常擷取，標 `visibility: retained`。發佈時平台沿 lineage 收集，寫進 envelope 的 `retained`。
 - **圖片描述可調整**：`core.extract.figure` 的設定有 `max_tokens`（回覆長度上限）與 `reasoning`（是否先推理再回答，預設關閉），整體或各圖片類型都可以由 project 覆蓋。開啟推理時推理的字數也算在 `max_tokens` 內。
-- **暫時性的失敗會重試**：gateway 對逾時、連不上、429、5xx 重試兩次。
+- **暫時性的失敗會重試**：gateway 對逾時、連不上、429、5xx 先重試兩次。仍失敗時等服務恢復，最多約 5 分鐘（D247）。
 - **讀不到的內容留下 warning**：`unsupported_smartart`、`unsupported_embedded`（xlsx 以外的嵌入物件）、`unsupported_equation`、`unsupported_animation`、`unsupported_comment`、`unsupported_image`、`unsupported_graphic`（SmartArt、嵌入物件以外讀不到的圖形框）；文字或表格被部分蓋住、或被非矩形的圖形蓋到記 `partly_occluded`；群組有旋轉時記 `group_rotated`（成員的位置照未旋轉處理）。
 
 ## 標記與表格（變更 `extract-marks-and-tables`，D140）

@@ -98,8 +98,9 @@ def made(art, monkeypatch):
     key, sent = control.data_project(dp)["key"], []
 
     def post(url, data, headers):
-        sent.append(json.loads(data)["texts"][0])
-        return {"model": os.environ["KMP_EMBED_MODEL"], "vectors": [[1.0, 0.0]]}
+        texts = json.loads(data)["texts"]
+        sent.extend(texts)
+        return {"model": os.environ["KMP_EMBED_MODEL"], "vectors": [[1.0, 0.0]] * len(texts)}
     monkeypatch.setenv("KMP_EMBED_URL", "http://embed.invalid")
     monkeypatch.setenv("KMP_EMBED_MODEL", "m1")
     monkeypatch.setattr(gateway, "_post", post)

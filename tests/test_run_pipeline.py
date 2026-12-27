@@ -48,6 +48,7 @@ def test_build_stops_when_ocr_is_down(stores, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(runner, "PLUGINS", ["extract_pptx", "extract_pdf"])
     monkeypatch.setattr(runner, "artifacts", lambda project: {})
     monkeypatch.setattr(gateway, "RETRY_WAITS", (0, 0))
+    monkeypatch.setattr(gateway, "OUTAGE_WAITS", ())
     monkeypatch.setenv("KMP_OCR_URL", "http://127.0.0.1:9")
     a = shutil.copy(SAMPLES / "sample-04.pptx", tmp_path / "a.pptx")
     b = shutil.copy(SAMPLES / "sample-pdf-01.pdf", tmp_path / "b.pdf")

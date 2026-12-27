@@ -802,7 +802,7 @@ Cluster（`core.cluster.topics` 0.5.0）：
 - 合併時每輪一個主題最多和 5 個主題比。名稱的代號不同時不送出。
 - 回覆不是合格的 JSON 時，把這一批切成兩半各問一次（擬主題與歸類）。
 - 歸類後沒有主題的單元放進固定的群「其他內容」。這個群不沿用，也不列給 LLM，下次重新分。最後有事實不在任何主題裡時，記 warning `units_not_grouped`，寫出筆數。
-- 有 `ctx.embed` 而呼叫失敗時，錯誤往上傳，這個單位記為失敗，不改用字元 2-gram（D244）。沒有設定 embedding 服務時照舊用字元 2-gram。
+- 有 `ctx.embed` 而呼叫失敗時，錯誤往上傳，不改用字元 2-gram（D244）。服務中斷時的處理見 9.3 節的 2026-12-27 更新。沒有設定 embedding 服務時照舊用字元 2-gram。
 - `prompt_too_long` 寫出那一批的事實數。
 
 Synthesize（`core.synthesize.topics` 0.4.0）：
@@ -872,6 +872,13 @@ plugin 要處理 `ctx.embed` 是 None 或不存在（驗收測試的 fake driver
 | 範圍 | 只改 OCR。model 與 embedding 呼叫有同樣的缺口，這次不改 |
 
 `run.py build` 遇到 `ServiceUnavailable` 時，印出「OCR 服務不在線，稍後再執行 build」並結束（`run_units` 在其他單位提交後丟出例外）。這是 `run.py` 的改動，不是核心。
+
+**2026-12-27 更新（D246、D247）**：
+
+- model 與 embedding 呼叫現在和 OCR 相同，中斷時丟出 `ServiceUnavailable`。
+- 上表寫「Dagster 的 sensor 下一輪重試」，這不正確。run key 是輸入指紋，單位沒有提交時指紋不變，所以 sensor 不會再觸發。`run.py build` 也不會自己重跑。
+- 現在由 gateway 在同一次呼叫裡等服務恢復，最多約 5 分鐘。超過時照上表的方式結束。
+- embedding 每批最多送 32 段文字。
 
 ### 9.4 處理報告放進 artifact
 

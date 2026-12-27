@@ -18,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from . import formats, gateway
 from . import artifact as registry  # 工具的參數叫 artifact，模組換個名字免得被遮住
+from .services import ServiceUnavailable
 
 HIDDEN = ()  # ponytail: 撤回過濾沒有接上（define-artifact-formats 2.3、5）；接上時由登記的撤回集合算出
 server = MCPServer("kmp-knowledge", instructions=(
@@ -107,7 +108,7 @@ def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mo
         try:
             for model in {found["parts"][n]["embed_model"] for n in names}:
                 vectors[model] = gateway.embed("mcp", model, [text])[0]  # 用建向量時的同一個 model；呼叫方不是資料管理 project，不快取
-        except (RuntimeError, OSError) as exc:
+        except (RuntimeError, OSError, ServiceUnavailable) as exc:
             raise ToolError(f"unavailable: 無法把問句轉成向量（embedding 服務）：{exc}") from None
     hits = [{**i, "artifact": {"name": found["name"], "version": found["version"], "part": n}}
             for n in names for i in _run(formats.search, found["parts"][n]["location"], text, HIDDEN, top_k,

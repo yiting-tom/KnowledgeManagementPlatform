@@ -176,7 +176,7 @@ ssh <JUMP_HOST> 'ssh <USER>@<OCR_HOST> "tail -n 100 ~/kmp-ocr/server.log"'
 COPYFILE_DISABLE=1 tar cf - -C deploy/ocr start.sh server.py | ssh <JUMP_HOST> "ssh <USER>@<OCR_HOST> 'mkdir -p ~/kmp-ocr && cd ~/kmp-ocr && tar xf - && ./start.sh'"
 ```
 
-中斷的長度：`start.sh` 停掉舊行程到新行程開始聽埠之間（套件已裝好時 `uv pip install` 不重裝）。之後第一個 `/table`、`/document` 請求要再付一次模型載入（見第 1 節）。gateway 對連不上會隔 2 秒、10 秒各重試一次，短暫中斷通常被重試吸收；這是依程式推論，沒有量測過。
+中斷的長度：`start.sh` 停掉舊行程到新行程開始聽埠之間（套件已裝好時 `uv pip install` 不重裝）。之後第一個 `/table`、`/document` 請求要再付一次模型載入（見第 1 節）。gateway 對連不上會隔 2 秒、10 秒各重試一次。仍失敗時，pipeline 的呼叫依序再等 20、40、60、120 秒，每等一次再試 3 次（D247）。所以約 5 分鐘內恢復的中斷，不用重跑。
 
 步驟 3 的補充：`start.sh` 只 `pkill` 自己目錄下的 `server.py`（`pkill -f "$PWD/server.py"`），所以在另一個目錄以 `KMP_OCR_PORT=<試驗埠> ./start.sh` 啟動不會停掉 8765。但 `start.sh` 會在該目錄另建 `.venv`，並從該目錄的 `wheels/` 找 wheel；D149、D153 試驗時實際怎麼建環境，紀錄沒有寫（D153 的可行性試驗直接用了 `~/kmp-ocr/.venv`）。
 
@@ -243,7 +243,7 @@ curl http://<OCR_HOST>:8765/
 
 | | |
 |---|---|
-| 背景 | gateway 每次呼叫逾時 600 秒；逾時、連不上、429、5xx 各隔 2 秒、10 秒重試，共最多 3 次。服務的 docling 工作一次一件，排隊的請求會等前面的做完。單頁 `/document` 試驗最慢 34 秒（`<OCR_HOST>` 滿載時），需要裁切的 `/table` 每張約 8–15 秒 |
+| 背景 | gateway 每次呼叫逾時 600 秒；逾時、連不上、429、5xx 各隔 2 秒、10 秒重試，共最多 3 次。之後的等待見第 4 節「步驟」的「中斷的長度」（D247）。服務的 docling 工作一次一件，排隊的請求會等前面的做完。單頁 `/document` 試驗最慢 34 秒（`<OCR_HOST>` 滿載時），需要裁切的 `/table` 每張約 8–15 秒 |
 | 症狀 | Extract 遠比平常慢；最後以 `TimeoutError` 失敗（PDF 是該頁 `pdf_page_not_parsed`） |
 | 怎麼確認 | `uptime` 看 load average（試驗期間 `<OCR_HOST>` 有其他工作，load average 27–124，32 核）；`server.log` 看請求是否仍陸續完成 |
 | 處置 | 服務仍在處理就等它做完；不要為了解決慢而重啟（會中斷其他請求，且要再付一次載入）。結果有快取，重跑時已完成的頁不再送出 |
@@ -323,3 +323,5 @@ curl http://<OCR_HOST>:8766/        # {"model": "bge-m3", "dim": 1024}
 
 - 與 OCR 服務相同：以 `nohup` 啟動，主機重開機後要再執行 `~/kmp-embed/start.sh`；不保存、不記錄送來的文字。
 - 每段文字只取前 2048 個 token 計算向量（CPU 上約 1 到 2 秒一段）。換 model 時改 `KMP_EMBED_MODEL` 與服務，並重新發佈 artifact。
+- 平台一次最多送 32 段文字（D246）。服務仍是一段一段算。
+- 服務短暫中斷時，平台自動等待，做法和 OCR 相同（D247）。查詢不等：重試 2 次（約 12 秒）後回報 embedding 服務無法使用。

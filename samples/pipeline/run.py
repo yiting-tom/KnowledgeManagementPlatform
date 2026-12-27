@@ -15,7 +15,8 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
 
 project 名稱預設 pipeline-demo，用環境變數 KMP_PROJECT 換。再跑一次 build 加入新的文件時，舊的群沿用、只問新的單元。
 build 上傳前擋下兩種檔：沒有 Extract plugin 宣告的副檔名（rejected_format），內容和已上傳的檔相同（skipped_duplicate）。
-結束時印出處理報告（kmp_platform.report）。OCR 服務不在線時印出提醒並以結束碼 1 結束，已完成的單位已提交，再跑 build 時接著做。
+結束時印出處理報告（kmp_platform.report）。OCR、LLM、embedding 服務中斷時，平台等它恢復，最多約 5 分鐘（D247）。
+仍不在線時印出提醒並以結束碼 1 結束，已完成的單位已提交，再跑 build 時接著做。
 <project>/knowledge 帶處理報告的部件 report（processing-report.md 與 processing-report.json）。
 """
 import asyncio
