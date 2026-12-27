@@ -38,6 +38,15 @@ def standin(prompt: str) -> str:
     return json.dumps({"summary": "替身主題的內容。"}, ensure_ascii=False)
 
 
+def okf_files(key: str, version: str) -> dict[str, str | None]:
+    """<project>/knowledge 這個加工版本的 okf_bundle 部件，給 okf.check 的形狀：路徑 → 文字（附件是 None）[D237]。還沒有 release 也讀得到。"""
+    from kmp_platform import artifact as registry, storage
+    location = registry.parts(f"{run.PROJECT}/knowledge@{version}", published=True)["parts"]["okf_bundle"]["location"]
+    prefix = location.partition("/")[2]  # 位置是 <bucket>/<prefix>，get_blob 自己補 bucket
+    index = json.loads(storage.get_blob(key, f"{prefix}/index.json"))["files"]
+    return {f["path"]: None if f["binary"] else storage.get_blob(key, f"{prefix}/{f['path']}").decode() for f in index}
+
+
 def main(label: str, paths: list[str], use_standin: bool) -> dict:
     from kmp import okf
     from kmp_platform import control, gateway, storage
@@ -70,9 +79,10 @@ def main(label: str, paths: list[str], use_standin: bool) -> dict:
     rels, ins = storage.records(key, "cluster"), storage.records(key, "synthesize")
     units = storage.records(key, "densify")
     checks = {s: [c for r in storage.runs(key, s) for c in r["checks"]] for s in ("densify", "cluster", "synthesize", "compose")}
-    files = {r["payload"]["path"]: r["payload"].get("text") for r in storage.records(key, "compose", plugin="core.compose.okf_any")
-             if r["type"] == "core/file@0" and r["payload"].get("part") == "knowledge"}
-    pages = [p for p, text in files.items() if p.endswith(".md") and not p.endswith("index.md")]
+    files = okf_files(key, built["versions"][f"{run.PROJECT}/knowledge"])
+    pages = [p for p in files if p.endswith(".md") and not p.endswith("index.md")]
+    if not pages:
+        raise RuntimeError(f"okf_bundle 沒有內容頁（共 {len(files)} 個檔）：{built['versions']}")
     topic = max((p for p in pages if p.startswith("topics/topic/")), key=lambda p: len(files[p]), default=None)
     chars = sorted(c["chars"] for c in calls)
     tokens = [c["usage"] for c in calls if c["usage"]]
