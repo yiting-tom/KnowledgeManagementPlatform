@@ -6,17 +6,20 @@
     GET  /manifest → {manifest, defaults, build}
     POST /run      ← {inputs, prev, cfg, blobs}  → {version, build, outputs, dropped, proposals, checks, metrics, models, blobs}
                    plugin 丟出例外時回 500 {error, detail}
+                   ctx.model、ctx.ocr 呼叫的服務斷線時回 503 {error: "ServiceUnavailable", detail}：平台保留等待，之後再送
 
 只相依 kmp-sdk 與 pyyaml，HTTP 用標準函式庫。不依賴 kmp-platform：載入 plugin 與 ctx.map 和平台各寫一份。
 """
 import base64
 import dataclasses
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
 import re
 import threading
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,15 +54,23 @@ def load(path) -> tuple[dict, dict, object]:
     return read("manifest.yaml"), read("defaults.yaml") or {}, module.run
 
 
-def _post(url: str, data: bytes, headers: dict) -> dict:
-    with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=600) as resp:
-        return json.load(resp)
+class ServiceUnavailable(Exception):
+    """範本呼叫的 model 或 OCR 服務斷線。訊息只有環境變數名稱與原因，沒有網址。"""
 
 
-def _endpoint(name: str) -> str:
-    if not (url := os.environ.get(name)):
-        raise RuntimeError(f"沒有設定 {name}")
-    return url.rstrip("/")
+def _post(endpoint: str, path: str, data: bytes, headers: dict) -> dict:
+    """送到環境變數 endpoint 指的服務。逾時、連不上、429、5xx 算斷線，其他錯誤照原樣丟出（規則和平台的 gateway 相同，但不重試）。"""
+    if not (url := os.environ.get(endpoint)):
+        raise RuntimeError(f"沒有設定 {endpoint}")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url.rstrip("/") + path, data=data, headers=headers), timeout=600) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 429 and exc.code < 500:
+            raise
+        raise ServiceUnavailable(f"{endpoint}：HTTP {exc.code}") from exc
+    except (TimeoutError, urllib.error.URLError, ConnectionError, http.client.HTTPException) as exc:
+        raise ServiceUnavailable(f"{endpoint}：{type(exc).__name__}") from exc
 
 
 def _ctx(blobs_in: dict[str, bytes], blobs_out: dict[str, bytes], models: list[str]) -> SimpleNamespace:
@@ -68,14 +79,14 @@ def _ctx(blobs_in: dict[str, bytes], blobs_out: dict[str, bytes], models: list[s
     def call_model(model, messages, *, cache=True, **options):  # 預設送往 OpenAI 相容端點；要用別的方法時改這裡
         headers = {"Content-Type": "application/json"} | (
             {"Authorization": f"Bearer {k}"} if (k := os.environ.get("KMP_SVC_MODEL_KEY")) else {})
-        body = _post(_endpoint("KMP_SVC_MODEL_URL") + "/v1/chat/completions",
+        body = _post("KMP_SVC_MODEL_URL", "/v1/chat/completions",
                      json.dumps({"model": model, "messages": messages, **options}).encode(), headers)
         used().append(body.get("model", model))
         return body["choices"][0]["message"]["content"] or ""
 
     def recognize(path, field):  # 與平台現用的 OCR 服務同形狀
         def call(engine, image, media_type):
-            out = _post(_endpoint("KMP_SVC_OCR_URL") + path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
+            out = _post("KMP_SVC_OCR_URL", path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
             used().append(engine)
             return out
         return call
@@ -145,6 +156,8 @@ def app(path) -> type[BaseHTTPRequestHandler]:
                 blobs_in = {k: base64.b64decode(v) for k, v in req["blobs"].items()}
                 blobs_out, models = {}, []
                 result = run(_ctx(blobs_in, blobs_out, models), req["inputs"], req["prev"], req["cfg"])
+            except ServiceUnavailable as exc:  # 不是這份輸入的錯：回 503，平台不記為失敗
+                return self._send(503, {"error": "ServiceUnavailable", "detail": str(exc)})
             except Exception as exc:  # plugin 的例外（含壞輸入）：回 500，平台記為該單位失敗
                 return self._send(500, {"error": type(exc).__name__, "detail": str(exc)[:500]})
             self._send(200, {"version": manifest["version"], "build": build, **dataclasses.asdict(result), "models": models,

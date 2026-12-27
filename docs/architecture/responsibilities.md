@@ -38,8 +38,8 @@ control plane 目前沒有「負責人」欄位，後兩個角色在系統裡都
 | 服務下線時已產出內容的處置 | 負責 | 被告知 | 被告知 | `remove_service` 在同一個交易內讓該服務在所有 project 的輸出不再是現行輸出、下游隨之重算（`storage.retire`），並從各 project 的設定刪除這個名稱（design 第 8 節）。已發佈的 artifact version 不可變，要等該 project 重新發佈才不含這些內容。服務只是停掉而沒有移除時，舊輸出仍是現行輸出 |
 | 範本與協定的維護與相容性 | 負責 | 被告知 | 無 | 協定沒有版本欄位，平台無法判斷服務用的是哪一版範本；擁有者改過範本（design 第 5 節允許）平台也看不出來。相容性只能靠約定 |
 | 健康檢查與監控 | 負責 | 被告知 | 被告知 | `check_service` 與健康檢查 sensor（design 第 9 節；run-on-dagster design 第 5 點）。服務內部的監控由擁有者自理 |
-| 連不上而未提交的單位的重跑 | 負責 | 無 | 無 | 自動：連不上時代理把服務設為 `down`，下一次健康檢查連得上時 `up_since` 與 run key 改變，sensor 再觸發一次（host-plugin-services design 第 6 節；run-on-dagster design 第 4 點），所以服務被輸入弄垮後立刻重啟也接得起來。同一單位以同一指紋連不上滿 3 次後，sensor 不再觸發，由人在 Dagster 介面重跑。單位仍是待處理，補完之前不能發佈（D253、T18）。內建 plugin 的 LLM、OCR、embedding 斷線超過約 5 分鐘時，run key 不變，也由人重跑 |
-| 失敗單位的重跑 | 負責 | 負責 | 被告知 | Plugin 的例外、逾時、服務有回應但回應無效（無法解析、超過大小上限、blob 名稱不符、其他非 200）記為失敗，同樣輸入不自動重跑（host-plugin-services design 第 6 節）；要等擁有者修好並換建置（輸入指紋改變後自動重跑），或由人在 Dagster 介面重跑。誰去按重跑只能靠約定 |
+| 斷線或太慢而未提交的單位的重跑 | 負責 | 無 | 無 | 自動：連不上時代理把服務設為 `down`，下一次健康檢查連得上時 `up_since` 改變，sensor 立刻再觸發（host-plugin-services design 第 6 節、run-on-dagster design 第 4 點）。所以服務被輸入弄垮後立刻重啟也接得起來。服務太慢、服務使用的 model 斷線、內建 plugin 的 LLM、OCR、embedding 斷線時，sensor 等 10 分鐘與 60 分鐘再觸發（D255、D256）。同一單位以同一指紋滿 3 次後，由人在 Dagster 介面重跑。單位仍是待處理，補完之前不能發佈（D253、T18） |
+| 失敗單位的重跑 | 負責 | 負責 | 被告知 | Plugin 的例外、服務有回應但回應無效（無法解析、超過大小上限、blob 名稱不符、其他非 200）記為失敗，同樣輸入不自動重跑（host-plugin-services design 第 6 節）；要等擁有者修好並換建置（輸入指紋改變後自動重跑），或由人在 Dagster 介面重跑。誰去按重跑只能靠約定 |
 | 服務型 composer 回報的依據是否完整 | 無 | 負責 | 被告知 | 平台只檢查 support 在輸入內、不為空（出處不變量，已實作），不檢查是否完整；每筆 artifact 資料的 `lineage_ids` 由 support 推得，撤回依它生效（define-artifact-formats design 第 4、5 節）。內建 plugin 由平台團隊負責。T23 |
 | 服務型 composer 輸出的部件標籤與引用 | 無 | 負責 | 被告知 | 一份成品由若干部件組成，部件之間可以引用；發佈時平台檢查每個引用指到的部件在同一份成品的本次宣告中、且有這個鍵，不合格整次不上架（D178 第 (3) 點，已確認。最小版本已實作，見 `artifact.publish_parts`）。紀錄怎麼對到部件（`part` 標籤）與引用的表示法（`refs`）是草案（composite-artifact-impact Q6、Q8）。平台只檢查鍵存在，不檢查引用是否正確；一筆懸空的引用會讓整份成品（若 Q5 保留跨成品同一快照，是整個 project）這次不換版，pipeline 提供者要依拒絕訊息修正後由 pipeline 提供者再發佈。T25、T26 |
 

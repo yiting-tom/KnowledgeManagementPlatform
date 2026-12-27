@@ -131,7 +131,7 @@ Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都�
 
 | type | 欄位 |
 |---|---|
-| `core/source@1` | `blob`（`sources/<id>`）、`filename`、`sha256`、`owner`、`supersedes`（這一版取代的來源版本 id 或 null）。舊版停用的時機見 D250 |
+| `core/source@1` | `blob`（`sources/<id>`）、`filename`、`sha256`、`owner`、`supersedes`（這一版取代的來源版本 id 或 null）。舊版停用的時機見 D250。還原已移除的來源時，`supersedes` 指到被還原的那一版（D254） |
 | `core/node.text` | `text`、`role`（`title`、`heading`、`body`、`list_item`、`caption`、`footnote`、`header`、`footer`、`note`、`comment`）、`level`、`spans`（`start`、`end`、`marks`、`color`、`highlight`、`link`） |
 | `core/node.table` | `rows`、`cols`、`header_rows`、`cells`（`row`、`col`、`rowspan`、`colspan`、`text`、`header`、`fill`、`spans`、`formula`）、`text` |
 | `core/node.picture` | `asset`、`media_type`、`alt`、`name`、`cell`（圖片疊在或填在哪一格） |
@@ -215,7 +215,9 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 
 服務型 plugin 或 OCR 服務連不上時，框架收到 `ServiceUnavailable`。該單位的 `status` 記為 `unavailable`，不提交，同樣的輸入仍待處理。不論連不上幾次，都不改記 `failed`（D253）。LLM 與 embedding 服務也適用（D247）。
 
-- 斷線的 check 是 `ServiceUnavailable`。它另帶 `count`（同一個輸入指紋連續斷線的次數）與 `service`（服務名稱）。
+- 斷線的 check 是 `ServiceUnavailable`。它另帶 `count`（同一個輸入指紋連續斷線的次數）、`service`（服務名稱）與 `at`（斷線的時間）。
+- 服務型 plugin 超過註冊的逾時時，也記為 `unavailable`，check 另帶 `slow: true`（D255）。服務自己使用的 model 或 OCR 斷線時，記法和斷線相同。
+- Dagster 的 sensor 用 `count` 與 `at` 決定什麼時候自動再觸發，最多 3 次（`pipeline.retry_at`，D256）。run key 是輸入指紋加上 `runs.at`。
 - 之前的規則滿 3 次改記的 `failed`，代碼也是 `ServiceUnavailable`。平台把它當作待處理。
 - 補跑成功時，`checks` 多一筆 info `service_recovered`，`at` 是補好的時間。之後重跑時保留它。
 - `runs.at` 是這次執行讀輸入的時間。平台比較這兩個時間，找出還沒用補好的內容重做的下游單位。
@@ -237,8 +239,9 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `origin_mismatch` | error | 處理單位 | `origin` 與實際不符，該筆不提交 |
 | `input_unaccounted` | warning | 輸入的 id | 輸入既沒有被引用，也不在 dropped 中（A1 3.2；Cluster 除外） |
 | 例外的類別名稱 | error | 處理單位 | Plugin 丟出例外，該單位失敗。Plugin 自己的例外也叫 `ServiceUnavailable` 時，記為 `plugin_ServiceUnavailable` |
-| `ServiceUnavailable` | error | 處理單位 | 服務斷線，單位維持待處理（6.4、D253） |
+| `ServiceUnavailable` | error | 處理單位 | 服務斷線或太慢，單位維持待處理（6.4、D253、D255） |
 | `service_recovered` | info | 處理單位 | 斷線的單位已補跑成功（D253） |
+| `source_removed` | info | 來源的 id | 由人移除的來源（`pipeline.remove`，D254）。記在 plugin `core.acquire.upload` 的那一列 |
 
 ### Plugin 發出的
 
@@ -741,7 +744,7 @@ python3 docs/data-model/gen_er_diagram.py docs/data-model/er-diagram.drawio <Mer
 1. **type 的版本格式。** A1 第 2 節第 1 點規定 `<namespace>/<name>@<major>.<minor>`，第 1 節範例為 `core/unit.fact@0.1`；程式與所有 manifest 只用 major（`@0`、`@1`）。（2026-12-09 已修正：A1 改為 `@<major>`，見 A1 修訂紀錄）
 2. **Schema 驗證的範圍。** A1 第 2 節第 3 點寫「非 `core/` 的 type 在 type registry 實作前不驗證」，讀起來 `core/` 的 type 都會驗證；實際上 `kmp.types.SCHEMAS` 沒有 `core/source@1`、`core/unit.page@0`、`core/chunk@0` 的 schema，框架不驗證這三種。
 3. **`core/source@1` 與前一版的關係。** A1 第 2 節的表寫「與前一版的關係（取代／延續）」；payload 只有 `supersedes`，沒有「延續」。上傳時選「兩份都有效」（`keep_both`）不會存進 payload（D252）。
-4. **`state`。** A1 1.6 定義 `active`、`stale`、`tombstoned`；程式寫入 `active`，以及來源版本的 `stale`：新版處理成功而且沒有 error 後，或由人接受後，舊版的來源多一個 `state: stale` 的 rev（`pipeline._switch`、`pipeline.accept`，D250）。由人接受時，舊版在 `runs` 的那一列（`core.acquire.upload`）的 `checks` 有一筆 info `supersede_accepted`：`target` 是新版的 id，`detail` 是放行的 plugin、代碼與數量。舊版的衍生 record 仍是 `active`，project 層讀取時依來源過濾（`pipeline.inactive`）。沒有 `tombstoned`。
+4. **`state`。** A1 1.6 定義 `active`、`stale`、`tombstoned`；程式寫入 `active`，以及來源版本的 `stale`：新版處理成功而且沒有 error 後，或由人接受後，舊版的來源多一個 `state: stale` 的 rev（`pipeline._switch`、`pipeline.accept`，D250）。由人接受時，舊版在 `runs` 的那一列（`core.acquire.upload`）的 `checks` 有一筆 info `supersede_accepted`：`target` 是新版的 id，`detail` 是放行的 plugin、代碼與數量。由人移除的來源也寫 `state: stale`，同一列的 `checks` 有一筆 info `source_removed`（`pipeline.remove`，D254）。實體資料沒有刪除。舊版的衍生 record 仍是 `active`，project 層讀取時依來源過濾（`pipeline.inactive`）。沒有 `tombstoned`。
 5. **內容不變量與重試。** A1 3.3（輸出的數字必須出現在 support 中）與 3.5（未通過時讓 plugin 重試一次）沒有實作，`pipeline.py` 第 346 行的註記說明延到 M3。
 6. **`proposals` 與 `metrics`。** A1 5.3 的 `StageResult.proposals`、`metrics` 由 plugin 回傳，但框架不讀也不存。
 7. **`ctx.blob.read` 的參數。** A1 5.2 寫 `ctx.blob.read(record_id)` 讀「來源副本或 asset」；程式中 asset 以 payload 裡的 asset 名稱（`assets/<sha256>`）讀取，不是 record id，而且任何 asset 都可讀，不限本次輸入。

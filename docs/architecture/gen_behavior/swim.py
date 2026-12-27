@@ -81,13 +81,13 @@ def swim2():
     o7 = s.box(0, 6, "changed：要重新註冊。沒有告警，只記在 sensor 紀錄", prop=True)
     w7 = s.box(4, 7, "寫 status：up／down／changed；變為 up 時記 up_since", prop=True)
     t8 = s.box(1, 8, "觸發 sensor：\nstatus 為 up？", prop=True, kind="dec")
-    nt = s.box(1, 9, "不觸發；恢復 up 後 run key 改變，再觸發", prop=True, dy=-40)
+    nt = s.box(1, 9, "不觸發；恢復 up 後再觸發", prop=True, dy=-40)
     p9 = s.box(2, 8, "run_unit：服務代理組請求（只送啟用它的 project）", prop=True)
     s9 = s.box(3, 8, "POST /run：執行 run(ctx, inputs, prev, cfg)，回 StageResult、models、blobs", prop=True)
     d10 = s.box(2, 10, "回應？", prop=True, kind="dec")
     ok = s.box(2, 11, "200 且 build 相符：檢查 output_types、within、blob 雜湊後原子提交", prop=True, dy=-55)
-    fl = s.box(2, 11, "記為失敗：例外、逾時、無效回應、build_mismatch", prop=True, dy=55)
-    dn = s.box(4, 11, "連不上：不提交、status 設為 down；仍 pending，同指紋滿 3 次後由人重跑", prop=True)
+    fl = s.box(2, 11, "記為失敗：例外、無效回應、build_mismatch", prop=True, dy=55)
+    dn = s.box(4, 11, "連不上（status 設為 down）、太慢：不提交，仍 pending，同指紋滿 3 次後由人重跑", prop=True)
 
     P_ = E_PROP + ORTHO
     p.edge(a1, s1, "", P_, exit=(0.5, 1), entry=(0.5, 0))

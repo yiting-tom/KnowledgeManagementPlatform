@@ -9,7 +9,7 @@
 - failed：非選用的 plugin 在這個來源的執行不是 ok。
 - partial：選用的 plugin 執行不是 ok、有 dead 的單位，或有 error 級的 check。
 - complete：其他。
-等待取代舊版的新版另有一列，附 warning supersede_waiting。被取代的舊版不列。
+等待取代舊版的新版另有一列，附 warning supersede_waiting。被取代的舊版與已移除的來源不列（run.py sources 列得出來）[D254]。
 沒有上傳的檔（rejected_format、skipped_duplicate）由上傳的程式（samples/pipeline/run.py）加進報告。
 沒有載入 plugin 時（例如單獨執行 show），不判斷 pending 與 dead，plugin 一律當成非選用。
 """
@@ -62,8 +62,7 @@ def build(project: str) -> list[dict]:
             status = "complete"
         if old := pipeline.waiting_for(srcs, sid):
             hard, soft = pipeline.obstacles(key, sid, states)
-            todo = (f"排除後重跑，或還原舊版：run.py restore {old[-1]['id']}" if hard else
-                    f"看過這份報告後可以接受這一版：run.py accept {sid}（pipeline.accept）。或還原舊版：run.py restore {old[-1]['id']}")
+            todo = ("排除後重跑" if hard else f"看過這份報告後可以接受這一版：run.py accept {sid}（pipeline.accept）") + f"。不要這一版時移除它：run.py remove {sid}"
             notes.append({"level": "warning", "code": "supersede_waiting", "detail": f"還沒有取代 {'、'.join(o['id'] for o in old)}，舊版維持有效。"
                           f"原因：{'；'.join(hard + soft)}。{todo}"})
         rows.append({"source": sid, "filename": name, "status": status,

@@ -23,7 +23,7 @@ asset 的執行 SHALL 呼叫 `pipeline.run_unit(project, plugin, unit)`，並把
 - **THEN** 該 plugin 照常執行並提交，record 的 id 與 payload 不變，執行成功
 
 ### Requirement: 輸入有變時由 sensor 觸發
-`pipeline.pending_runs(project)` SHALL 回傳 `plan` 中狀態為 `pending` 的（plugin, 處理單位, 記號），記號為該項目的輸入指紋。一個 sensor SHALL 對所有 data project 取得這些項目，登記尚未存在的分割，並對每一項觸發一次只選該 plugin 的 asset 的執行，以 `<asset>:<分割鍵>:<記號>` 為 run key；服務型 plugin 的 run key SHALL 另含服務最近一次變為在線的時間。服務狀態不是在線時 SHALL NOT 觸發它的項目。上游階段有非選用 plugin 未完成的處理單位 MUST NOT 被觸發。
+`pipeline.pending_runs(project)` SHALL 回傳 `plan` 中狀態為 `pending` 的（plugin, 處理單位, 記號），記號為該項目的輸入指紋。一個 sensor SHALL 對所有 data project 取得這些項目，登記尚未存在的分割，並對每一項觸發一次只選該 plugin 的 asset 的執行，以 `<asset>:<分割鍵>:<記號>` 為 run key；該處理單位執行過時，run key SHALL 另含它上一次執行的時間（D256）。服務狀態不是在線時 SHALL NOT 觸發它的項目。上游階段有非選用 plugin 未完成的處理單位 MUST NOT 被觸發。
 
 #### Scenario: 新文件
 - **WHEN** 一個 project 上傳一份新文件後，sensor 執行一次
@@ -32,6 +32,10 @@ asset 的執行 SHALL 呼叫 `pipeline.run_unit(project, plugin, unit)`，並把
 #### Scenario: 執行中不重複觸發
 - **WHEN** sensor 連續執行兩次，期間平台的狀態沒有變化
 - **THEN** 兩次的 run key 相同
+
+#### Scenario: 輸入回到更早的一次
+- **WHEN** 移除剛加入的來源，使 project 層的輸入和加入之前相同
+- **THEN** 該處理單位的 run key 和之前的都不同，Dagster 會執行它
 
 #### Scenario: 上游完成後觸發下游
 - **WHEN** 一份文件的 `core.extract.render` 執行完成並提交後，sensor 執行一次
@@ -42,7 +46,7 @@ asset 的執行 SHALL 呼叫 `pipeline.run_unit(project, plugin, unit)`，並把
 - **THEN** 沒有執行請求
 
 ### Requirement: 服務的監控與恢復
-一個健康檢查 sensor SHALL 定時對每個已註冊的服務呼叫 `pipeline.check_service`，MUST NOT 發起執行；有服務不在線或 manifest 已變時，SHALL 在該次 sensor 的紀錄中列出服務名稱與狀態。服務連不上而使執行沒有提交時（平台同時把服務的狀態設為不在線），服務恢復在線後 sensor SHALL 再觸發一次該項目，不需人工重跑；這 SHALL 在健康檢查從未看到服務不在線時同樣成立。同一項目以同一指紋連不上滿 3 次後，sensor SHALL NOT 再為它回報，由人在介面重跑；該項目 SHALL 仍為待處理（D253）。
+一個健康檢查 sensor SHALL 定時對每個已註冊的服務呼叫 `pipeline.check_service`，MUST NOT 發起執行；有服務不在線或 manifest 已變時，SHALL 在該次 sensor 的紀錄中列出服務名稱與狀態。服務連不上而使執行沒有提交時（平台同時把服務的狀態設為不在線），服務恢復在線後 sensor SHALL 再觸發一次該項目，不需人工重跑；這 SHALL 在健康檢查從未看到服務不在線時同樣成立。服務太慢、服務使用的 model 斷線，以及內建 plugin 使用的服務斷線時，sensor SHALL 在第 1 次之後至少等 10 分鐘、第 2 次之後至少等 60 分鐘再觸發（D256）。同一項目以同一指紋斷線或太慢滿 3 次後，sensor SHALL NOT 再為它回報，由人在介面重跑；該項目 SHALL 仍為待處理（D253）。
 
 #### Scenario: 服務停止
 - **WHEN** 一個已註冊的服務停止後，健康檢查 sensor 執行一次
@@ -59,6 +63,14 @@ asset 的執行 SHALL 呼叫 `pipeline.run_unit(project, plugin, unit)`，並把
 #### Scenario: 每次都使服務中斷的輸入
 - **WHEN** 某份文件每次送到服務都使服務中斷後重啟
 - **THEN** 該處理單位最多被觸發 3 次，第 3 次後 sensor 不再為它回報執行請求；該單位仍為待處理，由人重跑
+
+#### Scenario: 內建 plugin 的服務長時間中斷
+- **WHEN** LLM 服務中斷，一個內建 plugin 的處理單位沒有完成
+- **THEN** 10 分鐘內 sensor 不為它回報執行請求，之後回報一個新的 run key。滿 3 次後不再回報，該單位仍為待處理
+
+#### Scenario: 太慢的服務
+- **WHEN** 服務一直在線，但處理一份文件每次都超過註冊的逾時
+- **THEN** 該處理單位最多被觸發 3 次，每次之間照上述間隔等待
 
 ### Requirement: 註冊後重新載入定義
 `kmp_dagster` 的註冊與移除指令 SHALL 先完成平台的註冊或移除，再重新載入 Dagster 的 code location，使服務的 asset 出現或消失，不需要修改程式或重新部署。服務只換建置時 MUST NOT 需要重新載入。

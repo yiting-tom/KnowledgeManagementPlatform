@@ -156,9 +156,9 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 > **與第 2 點的關係**：D163（已確認）規定已發佈的 artifact 在查詢時以每筆資料發佈時記下的 lineage（`lineage_ids`）排除已撤回的資料，而不是沿 `inputs` 傳播：處理單位為 `project` 的 Compose，`inputs` 是整個 project，沿它傳播會使撤回一份文件就撤回整個 artifact。容器與欄位的定義**提案中**，見 `openspec/changes/define-artifact-formats`，未實作。第 2 點對 pipeline 內的 record 是否同樣改寫，D163 沒有說，未確認。
 >
-> **實作現況**：程式寫入 `active`，以及來源版本的 `stale`（D250，提案，2026-12-27）。上傳時給了 `supersedes`，新版的 document 層處理成功、而且沒有 error 級的 check 後，框架替舊版的來源寫入一個 `state: stale` 的新 rev。有 error 或選用的 plugin 失敗時，人可以用 `pipeline.accept` 接受這個新版，框架立刻做同樣的寫入。在那之前舊版有效，新版不進 project 層。舊版的衍生 record 不改 `state`，project 層讀取時依來源的 `state` 過濾。要發佈的內容仍指到 `stale` 的來源時，發佈整次拒絕。沒有 `tombstoned` 的轉移：撤回（driver 的 `withdraw`）標為 M3、未實作。另外 `pipeline.upload` 先把檔案寫進 MinIO 再提交 record，提交失敗時留下沒有 record 指向的物件，安全性撤回找不到它（`design-notes.html` 第 12 節「架構審查（2026-12-09）」第 5、15 項）。
+> **實作現況**：程式寫入 `active`，以及來源版本的 `stale`（D250，提案，2026-12-27）。上傳時給了 `supersedes`，新版的 document 層處理成功、而且沒有 error 級的 check 後，框架替舊版的來源寫入一個 `state: stale` 的新 rev。有 error 或選用的 plugin 失敗時，人可以用 `pipeline.accept` 接受這個新版，框架立刻做同樣的寫入。在那之前舊版有效，新版不進 project 層。舊版的衍生 record 不改 `state`，project 層讀取時依來源的 `state` 過濾。人用 `pipeline.remove` 移除一份來源時，框架也寫入 `state: stale` 的新 rev（D254）。它只停用，不清除 payload，所以不是 `tombstoned`。要發佈的內容仍指到 `stale` 的來源時，發佈整次拒絕。沒有 `tombstoned` 的轉移：撤回（driver 的 `withdraw`）標為 M3、未實作。另外 `pipeline.upload` 先把檔案寫進 MinIO 再提交 record，提交失敗時留下沒有 record 指向的物件，安全性撤回找不到它（`design-notes.html` 第 12 節「架構審查（2026-12-09）」第 5、15 項）。
 >
-> **提案**（D250、D251）：`stale` 不回到 `active`。還原舊版時，框架把舊版的副本當成新的來源版本上傳，它取代最後上傳的那一版。一個來源版本最多被一個新版取代（D252）。
+> **提案**（D250、D251）：`stale` 不回到 `active`。還原舊版時，框架把舊版的副本當成新的來源版本上傳，它取代最後上傳的那一版。還原已移除的來源也用這個做法（D254）。一個來源版本最多被一個新版取代（D252）。
 >
 > **未定義**（設計缺口，不是實作落差）：`stale` 能不能轉到 `tombstoned` 本節沒有規定，只規定 `tombstoned` 為終態；見 `design-notes.html` 第 12 節「架構審查（2026-12-09）」第 15 項。
 
@@ -390,7 +390,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 
 > **提案中**：由 Dagster 呼叫 `pending`／`run_unit`、每個 plugin 一個 asset（D159），見 `openspec/changes/run-on-dagster`；服務型 plugin 連不上時不提交、維持待處理（D161 第（4）項），見 `openspec/changes/host-plugin-services`。兩者都未實作。
 >
-> **實作現況**：第 1 點：只有 `document` 與 `project` 兩種單位，`group` 沒有實作（`pipeline.plan` 的註記）。第 2、3、3a 點：已實作（`pipeline.plan`、`storage.commit` 在一個交易內寫入輸出與檢查結果）。第 4 點：框架對 plugin 沒有時限，也不重試 plugin；gateway 對外呼叫有 600 秒逾時與暫時性失敗的重試，那是對外呼叫，不是 plugin。第 5 點：輸入指紋未變時框架一律略過，不論 `deterministic` 為何（`pipeline.plan` 不讀這個欄位）。另：輸入變成空的時候不執行，舊輸出會留著（`pipeline.plan` 的註記）。
+> **實作現況**：第 1 點：只有 `document` 與 `project` 兩種單位，`group` 沒有實作（`pipeline.plan` 的註記）。第 2、3、3a 點：已實作（`pipeline.plan`、`storage.commit` 在一個交易內寫入輸出與檢查結果）。第 4 點：框架對內建 plugin 沒有時限，也不重試 plugin。服務型 plugin 超過註冊的逾時時，不記為失敗，單位維持待處理，補完之前不能發佈（D255，2026-12-27）。gateway 對外呼叫有 600 秒逾時與暫時性失敗的重試，那是對外呼叫，不是 plugin。第 5 點：輸入指紋未變時框架一律略過，不論 `deterministic` 為何（`pipeline.plan` 不讀這個欄位）。另：輸入變成空的時候不執行，舊輸出會留著（`pipeline.plan` 的註記）。
 
 ### 5.5 各階段的補充
 

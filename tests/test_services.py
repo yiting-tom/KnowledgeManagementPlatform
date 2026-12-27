@@ -6,6 +6,7 @@
 import asyncio
 import base64
 import hashlib
+import http.client
 import json
 import threading
 import time
@@ -211,6 +212,12 @@ def test_registration_is_checked(svc, tmp_path):
     assert not pg().execute("select 1 from control.services where name like %s", (f"{prefix}.%",)).fetchone()
 
 
+def age(project, plugin, seconds):
+    """把上一次斷線的時間往前移，代替等待。"""
+    pg().execute(f"""update dp_{control.data_project(project)["key"]}.runs set checks = jsonb_set(checks, '{{0,at}}',
+                     to_jsonb(((checks->0->>'at')::timestamptz - make_interval(secs => %s))::text)) where plugin = %s""", (seconds, plugin))
+
+
 def test_unreachable_service_keeps_unit_pending(svc):
     """連不上幾次都是待處理。Dagster 在服務每次恢復在線後再觸發，滿 AUTO_RETRIES 次後停止，由人重跑 [D253]。"""
     project, start, prefix = svc
@@ -235,12 +242,129 @@ def test_unreachable_service_keeps_unit_pending(svc):
         assert not triggered()  # 不在線時不觸發
         run = _runrow(project, name, unit)
         assert run["status"] == "unavailable" and (run["checks"][0]["count"], run["checks"][0]["service"]) == (n, name)
+        assert "連不上" in run["checks"][0]["detail"] and "太慢" not in str(_refusal(project))
         up()
         keys += [r.run_key for r in triggered()]
         assert len(keys) == min(n, services.AUTO_RETRIES - 1)
     assert len(set(keys)) == len(keys)  # 每次恢復在線的 run key 都不同，Dagster 才會再觸發
     services._install(services._row(name))  # 服務恢復，人在介面重跑
     assert pipeline.run_unit(project, name, unit)["status"] == "ok" and pipeline.plan(project)[name, unit] == "ok" and not pipeline.unfinished(project)
+
+
+def _refusal(project):
+    with pytest.raises(services.OutagePending) as exc:
+        pipeline.require_finished(project)
+    return exc.value
+
+
+def test_slow_service_waits_and_is_triggered_a_limited_number_of_times(svc):
+    """讀取逾時：維持待處理、擋發佈。服務仍算在線，其他單位照常送。Dagster 隔一段時間再觸發，次數有上限 [D255, D256]。"""
+    from kmp_dagster import run_requests
+    project, start, prefix = svc
+    url = start("import time; time.sleep(1.5)")
+    name = services.register_service(url, project=project, timeout=1, by="t")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    unit, seen = _unit(project), []
+    triggered = lambda: [r.run_key for r in run_requests([project])[0] if "extract_b" in str(r.asset_selection)]
+    seen += triggered()
+    since = services.status(name)["up_since"]
+    for n, wait in enumerate([*services.RETRY_AFTER, None], 1):
+        with pytest.raises(services.ServiceUnavailable, match="太慢，超過註冊的逾時") as exc:
+            pipeline.run_unit(project, name, unit)
+        assert exc.value.slow and services.status(name) == {"status": "up", "up_since": since}
+        assert (_runrow(project, name, unit)["status"], pipeline.plan(project)[name, unit]) == ("unavailable", "pending")
+        said = str(_refusal(project))
+        assert f"服務 {name} 太慢：1 個單位超過註冊的逾時" in said and "較大的 timeout 重新註冊" in said and "斷線" not in said
+        assert triggered() == []  # 服務一直在線，仍要等
+        if wait:
+            age(project, name, wait + 1)
+            assert len(new := triggered()) == 1 and new[0] not in seen
+            seen += new
+    age(project, name, 10**6)
+    assert triggered() == [] and len(seen) == services.AUTO_RETRIES
+    services.register_service(url, project=project, timeout=30, by="t")  # 調高逾時，人重跑
+    assert pipeline.run_unit(project, name, unit)["status"] == "ok" and not pipeline.unfinished(project)
+
+
+ASK = "ctx.model.call('m', [])"
+READ = "ctx.ocr.table('e', b'x', 'image/png')"
+
+
+@pytest.mark.parametrize("call, var", [(ASK, "KMP_SVC_MODEL_URL"), (READ, "KMP_SVC_OCR_URL")])
+@pytest.mark.parametrize("status, code, error", [(None, 503, "ServiceUnavailable"), (429, 503, "ServiceUnavailable"), (500, 503, "ServiceUnavailable"),
+                                                 (400, 500, "HTTPError"), ("unset", 500, "RuntimeError")])
+def test_template_says_when_its_own_model_or_ocr_is_down(tmp_path, monkeypatch, call, var, status, code, error):
+    """連不上（None）、429、5xx 回 503。其他 4xx、沒有設定回 500。訊息沒有網址。"""
+    fake, furl = _fake(status, {"error": "synthetic"}, []) if isinstance(status, int) else (None, "http://127.0.0.1:9")
+    monkeypatch.delenv(var, raising=False) if status == "unset" else monkeypatch.setenv(var, furl)
+    server, url = _serve(kmp_service.app(_mini(tmp_path, "t.b", "extract", ["x/a@0"], ["x/b@0"], call)))
+    try:
+        got, body = _post(url + "/run", _req([PAGE]))
+        assert (got, body["error"]) == (code, error) and "127.0.0.1" not in body["detail"]
+        assert code == 500 or var in body["detail"]
+    finally:
+        [s.shutdown() or s.server_close() for s in (server, fake) if s]
+
+
+@pytest.mark.parametrize("raised, out", [(TimeoutError(), kmp_service.ServiceUnavailable), (ConnectionResetError(), kmp_service.ServiceUnavailable),
+                                         (http.client.RemoteDisconnected(), kmp_service.ServiceUnavailable), (ValueError(), ValueError)])
+def test_template_counts_timeouts_and_dropped_connections_as_outages(monkeypatch, raised, out):
+    monkeypatch.setenv("KMP_SVC_MODEL_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(kmp_service.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(raised))
+    with pytest.raises(out):
+        kmp_service._post("KMP_SVC_MODEL_URL", "/x", b"", {})
+
+
+def test_template_plugin_errors_stay_500(tmp_path):
+    """plugin 自己的逾時、連線錯誤與同名的例外：範本不知道原因，仍回 500。"""
+    for i, body in enumerate(["raise TimeoutError()", "raise ConnectionError()", "class ServiceUnavailable(Exception): pass\n    raise ServiceUnavailable()"]):
+        (tmp_path / str(i)).mkdir()
+        server, url = _serve(kmp_service.app(_mini(tmp_path / str(i), "t.b", "extract", ["x/a@0"], ["x/b@0"], body)))
+        try:
+            assert _post(url + "/run", _req([PAGE]))[0] == 500
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_outage_behind_a_service_keeps_the_unit_and_the_service(svc, monkeypatch):
+    """服務使用的 model 斷線：單位保留等待，服務仍在線，不擋其他單位，也不會很快用完次數。恢復後補跑成功。"""
+    from kmp_dagster import run_requests
+    project, start, prefix = svc
+    monkeypatch.setenv("KMP_SVC_MODEL_URL", "http://127.0.0.1:9")
+    name = services.register_service(start(ASK), project=project, by="t")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    unit = _unit(project)
+    with pytest.raises(services.ServiceUnavailable, match="它使用的 model 或 OCR 斷線") as exc:
+        pipeline.run_unit(project, name, unit)
+    assert not exc.value.slow and services.status(name)["status"] == "up" and pipeline.plan(project)[name, unit] == "pending"
+    triggered = lambda: [r for r in run_requests([project])[0] if "extract_b" in str(r.asset_selection)]
+    assert services.check_service(name) == "up" and triggered() == []  # 健康檢查一直看到在線：要等 RETRY_AFTER
+    fake, url = _fake(200, {"choices": [{"message": {"content": "ok"}}]}, [])
+    try:
+        monkeypatch.setenv("KMP_SVC_MODEL_URL", url)
+        age(project, name, services.RETRY_AFTER[0] + 1)
+        assert len(triggered()) == 1 and pipeline.run_unit(project, name, unit)["status"] == "ok" and not pipeline.unfinished(project)
+    finally:
+        fake.shutdown()
+        fake.server_close()
+
+
+@pytest.mark.parametrize("status, body, state", [(503, {"error": "ServiceUnavailable", "detail": "機密"}, "up"), (503, {"error": "busy"}, "down"), (503, [], "down"),
+                                                 (502, {"error": "ServiceUnavailable"}, "down"), (504, {}, "down")])
+def test_only_the_template_reply_keeps_the_service_up(svc, status, body, state):
+    project, start, prefix = svc
+    name = services.register_service(start(), project=project, by="t")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    fake, url = _fake(status, body, [])
+    services._install(dict(services._row(name)) | {"url": url})
+    try:
+        with pytest.raises(services.ServiceUnavailable) as exc:
+            pipeline.run_unit(project, name, _unit(project))
+    finally:
+        fake.shutdown()
+        fake.server_close()
+    assert services.status(name)["status"] == state and "機密" not in str(exc.value)
 
 
 def test_removed_service_no_longer_blocks(svc):
@@ -285,22 +409,15 @@ def _codes(project, name, unit):
     return {c["code"] for c in _runrow(project, name, unit)["checks"]}
 
 
-def test_timeout_exception_and_bad_records(svc):
+def test_plugin_exception_is_a_failure(svc):
     project, start, prefix = svc
     pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
     key = control.data_project(project)["key"]
 
-    def run_with(url, timeout=600):
-        name = services.register_service(url, project=project, timeout=timeout, by="t")
-        unit = _unit(project)
-        res = pipeline.run_unit(project, name, unit)
-        return res, _codes(project, name, unit), storage.records(key, "extract", plugin=name)
-
-    res, codes, out = run_with(start("import time; time.sleep(3)"), timeout=1)
-    assert res["status"] == "failed" and codes == {"TimeoutError"} and not out
-    res, codes, out = run_with(start("raise ValueError('boom')"))
-    assert res["status"] == "failed" and codes == {"ValueError"} and not out
-    assert pipeline.plan(project)[f"{prefix}.extract.b", _unit(project)] == "failed"  # 同樣的輸入不再自動執行
+    name = services.register_service(start("raise ValueError('boom')"), project=project, by="t")
+    unit = _unit(project)
+    assert pipeline.run_unit(project, name, unit)["status"] == "failed" and _codes(project, name, unit) == {"ValueError"}
+    assert not storage.records(key, "extract", plugin=name) and pipeline.plan(project)[name, unit] == "failed"  # 同樣的輸入不再自動執行
 
 
 @pytest.mark.parametrize("reply, code", [
