@@ -19,7 +19,7 @@
 5. g5-versions：舊版與新版只差一個數字（md 與 xlsx 各一組）。
 6. g6-failures：損壞、加密、不支援的副檔名、零位元組、超過上限、內容與副檔名不符。答案是處理報告的狀態與代碼。
 7. large/g7-scale（--large）：800 個主題、每個主題 5 筆事實，分在 80 份 md。
-   validation（--validation）：領域（餐飲門市與倉儲）、種子、句型都和第 1 到 8 組不同。調整 Prompt 與參數時不看它，只在定案後跑（stage 9）。
+   validation（--validation）：領域（餐飲門市與倉儲，v6 是動物照護與鳥類調查）、種子、句型都和第 1 到 8 組不同。調整 Prompt 與參數時不看它，只在定案後跑（stage 9）。
 8. g8-numcheck：數字核對的對抗組，來自 tests/test_numcheck.py 的案例（含已知的限制）。
 """
 import argparse
@@ -470,6 +470,51 @@ def validation(root: Path, rng: random.Random) -> None:
           {"group": 5, "changed": [{"old": "rules-old.txt", "new": "rules-new.txt", "from": 36, "to": 48}, {"old": "price-old.md", "new": "price-new.md", "from": 72, "to": 81}]})
 
 
+def series_validation(root: Path, rng: random.Random) -> None:
+    """程式彙整的獨立驗證 [D248]：動物照護紀錄與鳥類調查。規則定案後才第一次執行。答案檔列出種下的例外、離群值與 conflict。"""
+    animals = [("紅鶴 FL-12", 280, 360, 39.0, 40.5), ("水獺 OT-3", 700, 950, 37.8, 38.9), ("石虎 LC-8", 240, 330, 38.0, 39.2), ("食蟹獴 MG-21", 310, 420, 37.9, 39.0)]
+    odd = ["，左翅下垂。", "，整天待在角落。", "，改以管餵。", "，已通知獸醫到場。", "，體溫高於參考範圍。", "，籠門曾被推開。"]
+    slots = rng.sample([(a, d) for a in range(len(animals)) for d in range(2, 27)], len(odd) + 3)
+    lines, exceptions, values = [], [], {}
+    for a, (name, lo, hi, t0, t1) in enumerate(animals):
+        for d in range(1, 28):
+            food, temp, water = rng.randint(lo, hi), round(rng.uniform(t0, t1), 1), rng.randint(30, 95) * 10
+            if (a, d) == slots[-1]:
+                food = hi * 10
+            text = f"7 月 {d} 日，{name} 進食 {food} 公克，飲水 {water} 毫升，體溫 {temp} °C"
+            if (a, d) in slots[:len(odd)]:
+                tail = odd[slots.index((a, d))]
+                exceptions.append({"tool": name, "food": food, "water": water, "temp": temp, "tail": tail.strip("，。")})
+                text += tail
+            else:
+                text += "。"
+            values[a, d] = food
+            lines.append(text)
+    md = "# 七月照護日誌（虛構）\n\n" + "\n".join(f"- {x}" for x in lines) + "\n"
+    conflicts, slides = [], []
+    for a, d in slots[len(odd):len(odd) + 2]:  # 同一隻、同一天，簡報寫不同的值
+        name, v = animals[a][0], values[a, d]
+        slides.append((f"{name} 回顧", [f"7 月 {d} 日，{name} 進食 {v + 95} 公克。"]))
+        conflicts.append({"tool": name, "quantity": "進食", "unit": "公克", "batch": "same", "values": [{"file": "review.pptx", "value": v + 95}, {"file": "care-log.md", "value": v}]})
+    slides.append(("照護目標", [f"{n} 每日進食目標為 {hi} 公克。" for n, _, hi, *_ in animals]))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "樣區調查"
+    ws.append(["樣區", "日期", "黑面琵鷺", "覆蓋率", "狀況"])
+    for i in range(16):
+        ws.append([f"PL-{201 + i}", f"2026-07-{i + 1:02d}", rng.randint(4, 60), f"{rng.randint(35, 90)}%", "巢位淹水" if i == 6 else "無異狀"])
+    mixed = wb.create_sheet("飼料進貨")
+    mixed.append(["批次", "日期", "數量"])
+    for i in range(8):
+        mixed.append([f"FD-{31 + i}", f"2026-07-{i + 3:02d}", f"{rng.randint(2, 9)} 公斤" if i % 3 else f"{rng.randint(300, 900)} 公克"])
+    note = ("園區規範（虛構）\n\n訪客不得餵食。夜間巡視由兩人一組進行。獸醫室的冷藏櫃 RF-5 存放疫苗，溫度維持在 2 到 8 °C。\n\n"
+            "新進動物先隔離 30 天。隔離區 QA-1 的門禁由照護組管理。\n")
+    write(root / "v6-series", {"care-log.md": md, "review.pptx": save_pptx(slides), "survey.xlsx": save_xlsx(wb), "rules.txt": note},
+          {"group": 4, "conflicts": conflicts, "not_conflicts": [], "exceptions": exceptions,
+           "far": {"tool": animals[slots[-1][0]][0], "food": animals[slots[-1][0]][2] * 10}, "odd_row": {"tool": "PL-207", "status": "巢位淹水"},
+           "mixed_units": [f"FD-{31 + i}" for i in range(8)]})
+
+
 def main(out: Path = OUT, large: bool = False) -> None:
     rng = random.Random(SEED)
     group1(out / "g1-number-formats")
@@ -491,6 +536,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.validation:
         validation(args.out / "large" / "validation", random.Random(SEED + 1009))
+        series_validation(args.out / "large" / "validation", random.Random(SEED + 2003))
     else:
         main(args.out, args.large)
     print(f"寫到 {args.out}")

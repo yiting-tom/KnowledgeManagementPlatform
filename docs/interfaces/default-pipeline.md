@@ -1,6 +1,6 @@
 # 預設 pipeline：主題分群、主題綜合、知識 Compose
 
-給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。用真實 model 量測後的改動見 D238–D241、D244、D245 與 [第 9 階段的實驗](../experiments/general-pipeline-stage9.md)。
+給 pipeline 提供者。本文說明預設 pipeline 的後半段：三個 plugin 怎麼分工、彼此的契約、設定與限制。怎麼跑、怎麼調整見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。程式彙整見 D248、D249。用真實 model 量測後的改動見 D238–D241、D244、D245 與 [第 9 階段的實驗](../experiments/general-pipeline-stage9.md)。
 
 ## 1. 全貌
 
@@ -102,16 +102,56 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | 截斷 | 回覆不是合格的 JSON、而且一批有 8 筆以上的事實時，切成兩半各問一次。`model_calls` 記錄切了幾次 |
 | 相同的事實 | 正規化後文字相同的事實併成一個代號，出處列出全部來源（例「〔文件 A 第 1 頁；文件 B 第 3 頁〕」）。引用它的知識的 `support` 有每一筆 |
 | 跨批的 conflict | 一群要分成多批時，先依事實裡的第一個代號排序再切批。各批處理完後，程式找候選配對：來源不同、含同一個代號、遮住數字後字元 2-gram Jaccard 不低於 `conflict_similarity`、數值不同、落在不同批。每對問 LLM 一次，最多 `conflict_pairs_max` 對，超過時記 info `conflict_pairs_truncated` |
+| 程式彙整 | 同一種紀錄或表格列達到 `series_min` 筆時，程式寫一筆 `point`（`origin: program`）。見下面的「程式彙整」 |
 | `derived` | 知識的 `derived` 是引用事實的 `derived` 的聯集（見 3.2 節） |
 | 不通過 | 附上問題重問一次。仍不通過的陳述丟棄，記 warning `insight_rejected` |
 | 交代 | 不屬於任何群的單元、群的 relation 本身列入捨棄清單 |
+
+#### 程式彙整（D248、D249）
+
+大表的列與週期性的紀錄，LLM 會一筆寫一個 `point`。程式把它們彙整成一筆。規則在 `kmp.series`。
+
+一個序列是同一個主題裡，除了時間、鍵與量的數字之外，文字完全相同的事實。一個序列至少 `series_min` 筆，而且至少有一個量。每筆還要有時間、序數（第 N 次）或鍵。鍵是表格裡每列都不同的代號。
+
+- `statement` 寫筆數、表格的列範圍、時間或鍵的範圍、每個量的最小與最大、單位。「〔40 至 45〕」是最小到最大。數字照原文的寫法。
+- `note` 在 50 筆以內逐筆列出原值。超過 50 筆時，列出最小值與最大值各在哪一筆。
+- `support` 是全部的原始事實。主題頁的依據或它的 CSV 附件有每一筆。
+- 彙整的事實不送 LLM。其餘的事實照舊送 LLM。
+- 不寫平均、最近值與趨勢。
+
+下列事實不彙整，原樣送 LLM：
+
+- 單位不同，或同一欄的寫法混雜（文字、科學記號、千分位、前面補零）。
+- 沒有量，或沒有時間、序數與鍵。
+- 估讀值。
+- 同一對象、同一時間、同一個量有不同的值。兩筆都不彙整。
+- 多寫了別的內容，例如警報、停機、處置。程式比對的是文字是否相同，沒有關鍵字清單。
+
+例外的內容有兩個保底：
+
+- 和某個序列同一張表、或寫法相近，卻沒有進入序列的事實：LLM 沒有把它寫進 `point` 或 `conflict` 時，程式照原文寫成一筆 `point`。
+- 離四分位數超過 3 倍四分位距的值：它計入範圍，程式另外照原文寫成一筆 `point`。
+
+序列裡的事實仍是跨批 conflict 的候選。序列外的每筆事實，對每個序列只取最接近的一筆來問。
+
+限制：
+
+- 保底只看同一個主題。Densify 把例外拆成單獨的事實，Cluster 又放進別的主題時，由那個主題的 LLM 決定要不要寫。
+- 對象只認代號（英文字母加數字）。以名稱為鍵的表不彙整。
+- 同一個量有兩種寫法時（「進食」與「的進食量為」），分成兩個序列。
+- 一句話裡同一個子句有兩個數字時（由 85 降到 80）不彙整。
+- 值相同、寫法相同的例外沒有辦法辨認。例如某一列本來就不該是「正常」，但原文寫「正常」。
+- 每列各說一件事的資料（不同對象各一筆）不彙整。
+- 超過 50 筆的彙整不逐筆列值。單筆的值用 `search` 查，或看依據的 CSV 附件。
+- LLM 改寫得多時，保底可能重複寫一筆意思相同的 `point`。
+- 一筆彙整最多 2,000 筆事實。超過時切成幾筆。
 
 ### 2.3 `core.compose.knowledge`（Compose）
 
 | 部件 | 型別 | 紀錄 |
 |---|---|---|
 | `topics` | graph | 一群一點：`key` 是 `label`，`kind` 是 `topic`，`props` 是 `title`、`description`、`members`（成員數）、`review`（`none`） |
-| `insights` | retrieval（`part: insights`） | 一句知識一段。`refs` 指到該群的點。文字的第一行是「# 摘要（模型綜合，未經審核）」這類標題 |
+| `insights` | retrieval（`part: insights`） | 一句知識一段。`refs` 指到該群的點。文字的第一行是「# 摘要（模型綜合，未經審核）」這類標題。`origin` 是 `program` 時寫「程式彙整，未經審核」 |
 | `evidence` | retrieval（`part: evidence`） | 群裡的每個單元一段。`refs` 指到該群的點 |
 
 知識的 `derived` 含 `figure` 或 `chart_estimate` 時，標題另加「（含圖片判讀的數字）」。只含 `ocr` 時加「（含 OCR 讀取的文字）」。
@@ -184,6 +224,7 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | | `reorg_single_source_ratio` | 0.5 | 重整的門檻。量測時沒有觸發過，所以仍沒有依據 |
 | | `propose.prompt`、`merge.prompt`、`assign.prompt` | 見 `defaults.yaml` | 可用 `{topics}`、`{units}`、`{proposals}`。`merge.prompt` 的 `{proposals}` 是主題配對 |
 | `core.synthesize.topics` | `model`、`max_tokens`、`batch_chars`、`prompt_chars` | 同上 | |
+| | `series_min` | 5 | 同一種紀錄達到幾筆時由程式彙整。0 是不彙整（D248） |
 | | `conflict_similarity`、`conflict_pairs_max` | 0.1、50 | 跨批 conflict 候選的門檻與每個主題的上限。依實測選定（D239） |
 | | `prompt`、`summary.prompt`、`conflict.prompt` | 見 `defaults.yaml` | 可用 `{topic}`、`{kinds}`、`{facts}`、`{statements}`。`conflict.prompt` 的 `{facts}` 是兩筆事實 |
 | `core.compose.knowledge` | （無） | | 部件名是契約，不由設定改變 |
@@ -234,6 +275,8 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | `core.cluster.topics` | 0.1.0 → 0.2.0 | 沒有新單元時不呼叫 model，群原樣輸出 | id 改變的事實（上一列）是新單元，重問擬主題與歸類。合併的提示是新的格式。來源超過 200 筆新事實時擬主題的批改變 |
 | `core.synthesize.topics` | 0.2.0 → 0.3.0 | 只有一批的群，而且沒有正規化後相同的事實、引用的事實 id 沒變 | 多批的群（依代號排序）、有相同事實的群、成員 id 改變的群。另加跨批配對的呼叫 |
 | `core.compose.knowledge` | 0.1.0 → 0.2.0 | 不呼叫 model | 無 |
+| `core.synthesize.topics` | 0.4.0 → 0.5.0 | 沒有序列的群 | 有序列的群：批的內容改變，summary 另外問一次 |
+| `core.compose.knowledge` | 0.2.0 → 0.3.0 | 不呼叫 model | 無。程式彙整的知識換標題 |
 
 - 沿用的群：id 沒變的單元留在原群，名稱不變。例外是重整：沿用的群中單一來源主題超過一半，而且這次有新單元時，相似的舊主題可能合併，被併掉的主題的名稱消失，有 info `topics_reorganized`。
 - 契約：`core/relation@1` 與 `core/knowledge.insight@0` 的必填欄位不變，`derived` 是選填。部件名 `topics`、`insights`、`evidence` 與主題頁的路徑不變。知識的標題可能多「（含圖片判讀的數字）」或「（含 OCR 讀取的文字）」。
@@ -243,14 +286,14 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 這一版沒有審核流程（D146 是提案，未實作）。需求方同意發佈未經審核的綜合內容，但每一頁要標明（D201）。
 
 - 主題頁的欄位表有 `review | none`。
-- 每段知識的標題寫「模型綜合，未經審核」。這段文字也在 `rag_chunks` 的段落裡。
+- 每段知識的標題寫「模型綜合，未經審核」。程式寫的彙整寫「程式彙整，未經審核」。這段文字也在 `rag_chunks` 的段落裡。
 - 發佈時每筆 item 的 `review` 仍是平台既有的 `auto-passed`（A1 3.5 的實作現況）。
 
 ## 7. 沒有做的事
 
 - embedding 分群（embedding 只用來挑合併的配對與歸類的候選）、處理單位 `group`、審核流程。
 - `same`、`supersede` 關係，主題的合併與拆分，次要主題，實體頁。
-- 趨勢這種知識。
+- 趨勢與平均。程式彙整只寫筆數與範圍（2.2 節）。
 - chunk 帶所屬的主題（`cluster-semantic-groups` 原提案的 3.1）。
 - 分群品質的標準答案只有合成語料（`tests/test_knowledge.py`）。真實文件的評分要人標註，評分程式是 `samples/pipeline/score.py`。
 
