@@ -351,6 +351,7 @@ def core(monkeypatch, tmp_path):
         pytest.skip(f"儲存未啟動（docker compose -f deploy/compose.yaml up -d）：{type(exc).__name__}")
     monkeypatch.setattr(pipeline, "_plugins", {})
     monkeypatch.setattr(gateway, "RETRY_WAITS", (0, 0))  # 重試之間不等待
+    monkeypatch.setattr(gateway, "OUTAGE_WAITS", ())  # 不等服務恢復
     project = uniq("core")
     storage.create_project(control.create_data_project(project, catalog_listed=False))
     (tmp_path / "a.txt").write_text("合成的測試文字。", encoding="utf-8")
@@ -403,15 +404,15 @@ def test_ctx_embed_uses_the_platform_model(core, tmp_path, monkeypatch):
     assert rec["payload"]["text"] == "None" and "model" not in rec["version"]["producer"]
 
     hits, calls = [], _Calls()
-    server, url = _fake(200, lambda raw: {"model": "bge-m3", "vectors": [[float(len(json.loads(raw)["texts"][0])), 1.0]]}, hits)
+    server, url = _fake(200, lambda raw: {"model": "bge-m3", "vectors": [[float(len(t)), 1.0] for t in json.loads(raw)["texts"]]}, hits)
     monkeypatch.setattr(pipeline, "_calls", calls)
     try:
         monkeypatch.setenv("KMP_EMBED_URL", url)
         assert pipeline.run_unit(project, "t.e", sid)["status"] == "ok"
         rec = _output(project, "t.e", sid)
         assert rec["payload"]["text"] == "[[2.0, 1.0], [1.0, 1.0]]" and rec["version"]["producer"]["model"] == "bge-m3"
-        assert len(hits) == 2 and calls.n == 1  # 經 gateway，受同一個並行上限限制
-        assert gateway.embed(project, gateway.embed_model(), ["甲乙", "丙"]) == [[2.0, 1.0], [1.0, 1.0]] and len(hits) == 2  # 和平台共用快取
+        assert len(hits) == 1 and calls.n == 1  # 兩段文字一次送出。經 gateway，受同一個並行上限限制
+        assert gateway.embed(project, gateway.embed_model(), ["甲乙", "丙"]) == [[2.0, 1.0], [1.0, 1.0]] and len(hits) == 1  # 和平台共用快取
     finally:
         server.shutdown()
         server.server_close()

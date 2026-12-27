@@ -506,9 +506,9 @@ def test_hybrid_retrieval_uses_the_model_recorded_at_publish(stores, monkeypatch
     """有 embedding 服務時發佈會建向量索引、查詢走混合檢索；沒有時只用 BM25 [D127]。"""
     sent = []
     def post(url, data, headers):  # 假的 embedding 服務：含「良率」的文字指向同一個方向
-        text = json.loads(data)["texts"][0]
-        sent.append(text)
-        return {"model": "bge-m3", "vectors": [[1.0, 0.0] if "良率" in text or "yield" in text.lower() else [0.0, 1.0]]}
+        texts = json.loads(data)["texts"]
+        sent.extend(texts)
+        return {"model": "bge-m3", "vectors": [[1.0, 0.0] if "良率" in t or "yield" in t.lower() else [0.0, 1.0] for t in texts]}
     monkeypatch.setattr(gateway, "_post", post)
     dp, user = _project(), control.create_user(uniq("user"))
     pipeline.upload(dp, SAMPLES / "sample-01.pptx", classification="C", owner=user)
