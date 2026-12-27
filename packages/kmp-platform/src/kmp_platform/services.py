@@ -26,16 +26,20 @@ from . import control, pipeline, profile, storage
 from .config import DEFAULTS, pg
 
 MAX_RESPONSE = 64 * 2**20  # ponytail: 平台常數，先定 64 MB；量到實際請求與回應的大小後調整（design 1）
-# ponytail: 同一單位、同一指紋連不上滿這個次數後，Dagster 不再自動觸發，要由人重跑。單位仍是待處理，不記為失敗 [D253]。有需要再改成註冊時設定
-AUTO_RETRIES = 3
+# 秒：同一單位、同一指紋第 1、2 次斷線之後，Dagster 隔多久自動再觸發 [D256]。加上第一次共 AUTO_RETRIES 次，之後由人重跑。單位仍是待處理 [D253]
+# ponytail: 平台常數，三種斷線共用。LLM 不在線時每個單位各試 3 次，每次最多等約 5 分鐘。單位很多而且常長時間中斷時，改成先試一個單位
+RETRY_AFTER = (600, 3600)
+AUTO_RETRIES = len(RETRY_AFTER) + 1
 CHECK_TIMEOUT = 5  # 秒：GET /manifest（註冊與健康檢查）
 
 
 class ServiceUnavailable(Exception):
-    """連不上服務：該單位不提交、維持待處理。訊息只有名稱與原因，不含內容。"""
-    def __init__(self, name: str, reason: str):
+    """連不上服務，或服務太慢（slow）：該單位不提交、維持待處理。訊息只有名稱與原因，不含內容。"""
+    slow = False  # 連得上，但超過註冊的逾時 [D255]
+
+    def __init__(self, name: str, reason: str, slow: bool = False):
         super().__init__(f"{name}：{reason}")
-        self.name, self.reason = name, reason
+        self.name, self.reason, self.slow = name, reason, slow
 
 
 class OutagePending(ServiceUnavailable):
@@ -137,6 +141,15 @@ def load() -> list[str]:
     return [r["name"] for r in rows]
 
 
+def _upstream_down(data: bytes) -> bool:
+    """503 的本文是 {"error": "ServiceUnavailable"}：服務說它自己呼叫的 model 或 OCR 斷線（範本 kmp_service 的約定）[D255]。本文的其他內容不採用。"""
+    try:
+        body = json.loads(data)
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("error") == "ServiceUnavailable"
+
+
 def _call(row: dict, ctx, inputs: list[dict], prev: list[dict], cfg: dict) -> StageResult:
     name = row["name"]
     # 請求帶的 blob：輸入中每筆來源的副本，加上每筆輸入 payload 的 asset 所指的檔案（design 2）
@@ -147,14 +160,16 @@ def _call(row: dict, ctx, inputs: list[dict], prev: list[dict], cfg: dict) -> St
                        "blobs": {n: base64.b64encode(ctx.blob.read(n)).decode() for n in sorted(wanted)}}, ensure_ascii=False).encode()
     try:
         code, data = _http(row["url"] + "/run", body, row["timeout"])
-    except TimeoutError:  # 讀取逾時：記為該單位失敗（A1 5.4 第 4 點）
-        raise
+    except TimeoutError:  # 讀取逾時 [D255]。連線逾時由 urllib 包成 URLError，走下一段。不設 down：服務可能只對這份輸入慢，其他單位照常送
+        raise ServiceUnavailable(name, f"太慢，超過註冊的逾時 {row['timeout']} 秒", slow=True) from None
     except (urllib.error.URLError, ConnectionError, http.client.HTTPException) as exc:  # 連線被拒、連線逾時、中途斷線
         _set_status(name, "down")
-        raise ServiceUnavailable(name, type(getattr(exc, "reason", exc)).__name__) from None
+        raise ServiceUnavailable(name, f"連不上（{type(getattr(exc, 'reason', exc)).__name__}）") from None
+    if code == 503 and _upstream_down(data):  # 服務本身在線，所以不設 down
+        raise ServiceUnavailable(name, "它使用的 model 或 OCR 斷線")
     if code in (502, 503, 504):
         _set_status(name, "down")
-        raise ServiceUnavailable(name, f"HTTP {code}")
+        raise ServiceUnavailable(name, f"連不上（HTTP {code}）")
     if code not in (200, 500):  # 含 3xx：不跟隨轉址
         raise ServiceError("unexpected_status", f"HTTP {code}")
     if len(data) > MAX_RESPONSE:

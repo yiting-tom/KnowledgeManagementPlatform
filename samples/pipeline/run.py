@@ -12,7 +12,8 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
     uv run python samples/pipeline/run.py build --keep-both 檔案 …     # 和已上傳的檔同名：兩份都有效
     uv run python samples/pipeline/run.py sources                     # 列出每個來源的 id、狀態、檔名與它取代哪一份
     uv run python samples/pipeline/run.py accept 來源id                # 新版有 error 而沒有切換時：看過處理報告後接受它，立刻切換。再跑 build 發佈
-    uv run python samples/pipeline/run.py restore 來源id               # 還原舊版。再跑 build 不帶檔案，成功後才換回來
+    uv run python samples/pipeline/run.py restore 來源id               # 還原被取代或移除的來源。再跑 build 不帶檔案，成功後才換回來
+    uv run python samples/pipeline/run.py remove 來源id                # 移除一份來源：停用，不刪除，可以用 restore 還原。再跑 build，內容才會從新的版本消失
     uv run python samples/pipeline/run.py rebuild                     # 只重做加工版本：上一步在算向量時失敗，或換了 embedding model。不重新發佈
     uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
     uv run python samples/pipeline/run.py profile                     # 把 PROFILE 套到已建好的 project（改了設定之後），再跑 build 不帶檔案
@@ -247,8 +248,8 @@ def sources(project: str = PROJECT) -> list[tuple[str, str, str, str]]:
     """每個來源的（id、狀態、檔名、它取代的來源）。"""
     from kmp_platform import control, pipeline, storage
     key = control.data_project(project)["key"]
-    out = pipeline.inactive(key)
-    return [(r["id"], "已被取代" if r["state"] != "active" else "等待取代舊版" if r["id"] in out else "有效", r["payload"]["filename"],
+    out, gone = pipeline.inactive(key), pipeline.removed(key)
+    return [(r["id"], "已移除" if r["id"] in gone else "已被取代" if r["state"] != "active" else "等待取代舊版" if r["id"] in out else "有效", r["payload"]["filename"],
              r["payload"].get("supersedes") or "") for r in storage.records(key, "acquire")]
 
 
@@ -290,7 +291,7 @@ if __name__ == "__main__":
             sys.exit("build 的選項只能給一個：--replace、--replace=來源id 或 --keep-both")
         flag = "".join(flags)
         sys.exit(cli_build(files, replace=flag.partition("=")[2] or flag == "--replace", keep_both=flag == "--keep-both"))
-    elif cmd in ("sources", "restore", "accept"):
+    elif cmd in ("sources", "restore", "accept", "remove"):
         from kmp_platform import control, pipeline
         control.init()
         if not control.data_project(PROJECT):
@@ -307,7 +308,13 @@ if __name__ == "__main__":
                     pipeline.install_plugin(REPO / "plugins" / name)
                 print(f"已接受 {sys.argv[2]}，舊版停用。放行的原因：{'；'.join(pipeline.accept(PROJECT, sys.argv[2])) or '無'}。執行 {RUN} build 發佈新的內容")
                 sys.exit()
-            print(f"已建立還原用的新版 {pipeline.restore(PROJECT, sys.argv[2])}。執行 {RUN} build，處理成功後才換回來")
+            if cmd == "remove":
+                kept = pipeline.remove(PROJECT, sys.argv[2])
+                print(f"已移除 {sys.argv[2]}：只停用，不刪除。檔案的副本、已發佈與 release 的版本都還在。\n"
+                      + (f"舊版 {kept} 維持有效。" if kept else f"執行 {RUN} build，新的版本才沒有它的內容。取用方讀的內容要到 release 新的版本才改變。")
+                      + f"\n還原：{RUN} restore {sys.argv[2]}")
+                sys.exit()
+            print(f"已建立還原用的新版 {pipeline.restore(PROJECT, sys.argv[2])}。執行 {RUN} build，處理成功後才生效")
         except pipeline.VersionConflict as exc:
             sys.exit(str(exc))
     elif cmd == "profile":

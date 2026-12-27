@@ -96,7 +96,7 @@
 - **THEN** 狀態為 `changed`，註冊的 manifest 不變
 
 ### Requirement: 斷線補完之前不發佈
-會影響一個成品內容的處理單位，因服務斷線而沒有完成時，平台 MUST NOT 發佈該成品（D253）。選用的 plugin 斷線時 SHALL 同樣拒絕。斷線的單位已補跑成功、下游單位還沒用補好的內容重做時，SHALL 同樣拒絕。錯誤 SHALL 寫出服務名稱、單位數、檔名與補跑的方法。已發佈的版本 MUST NOT 改變。下列單位 MUST NOT 擋住發佈：來源已被取代、等待取代舊版的新版、plugin 已停用或移除、因必要的 plugin 失敗而不會執行、不影響該成品。
+會影響一個成品內容的處理單位，因服務斷線而沒有完成時，平台 MUST NOT 發佈該成品（D253）。選用的 plugin 斷線時 SHALL 同樣拒絕。斷線的單位已補跑成功、下游單位還沒用補好的內容重做時，SHALL 同樣拒絕。錯誤 SHALL 寫出服務名稱、單位數、檔名與補跑的方法。已發佈的版本 MUST NOT 改變。下列單位 MUST NOT 擋住發佈：來源已被取代或移除、等待取代舊版的新版、plugin 已停用或移除、因必要的 plugin 失敗而不會執行、不影響該成品。
 
 #### Scenario: 上游斷線時發佈
 - **WHEN** 一份新文件的 Densify 因服務斷線沒有完成，而 Compose 還有上一次的輸出，此時發佈
@@ -114,8 +114,35 @@
 - **WHEN** 一份文件每次都使服務中斷，之後上傳修好的檔取代它，新版處理成功
 - **THEN** 舊檔停用，它的斷線紀錄不再擋住發佈
 
+#### Scenario: 每次都使服務中斷的文件被移除
+- **WHEN** 一份全新的文件每次都使服務中斷，資料提供者以 `pipeline.remove` 移除它，pipeline 再跑完
+- **THEN** 發佈成功，內容有其他文件，沒有它
+
+### Requirement: 移除一份來源
+`pipeline.remove(project, source)` SHALL 停用一份來源，使它的內容不再進入新的內容版本（D254）。它 MUST NOT 刪除檔案的副本與處理結果，MUST NOT 改變已發佈與 release 的版本。要發佈的內容仍含已移除的來源時，平台 SHALL 拒絕發佈，直到下游重做。只有一份文件最後上傳的那一版 SHALL 能移除。移除等待取代舊版的新版時，舊版 SHALL 維持有效。來源已被取代、已移除、不存在，或有新版時，SHALL 拒絕並說明原因，MUST NOT 改變任何東西。`pipeline.restore` SHALL 能還原已移除的來源。整份文件都已移除，而且已經有另一份同名的來源時，`restore` SHALL 拒絕。
+
+#### Scenario: 移除一份有效的來源
+- **WHEN** 兩份文件都已發佈，移除其中一份後立刻發佈
+- **THEN** 發佈被拒絕。下游重做後發佈成功，內容只有另一份。先前的內容版本不變
+
+#### Scenario: 移除等待中的新版
+- **WHEN** 新版處理失敗，舊版仍有效，移除新版
+- **THEN** 舊版維持有效，沒有單位需要重做，之後上傳的檔可以取代舊版
+
+#### Scenario: 移除有新版在等待的舊版
+- **WHEN** 移除的來源有新版在等待
+- **THEN** 移除被拒絕，訊息說明先移除新版
+
+#### Scenario: 移除後還原
+- **WHEN** 移除 project 唯一的來源並跑完 pipeline，之後還原它並再跑完
+- **THEN** 第一次發佈的內容是空的，第二次發佈的內容和移除前相同
+
+#### Scenario: 移除與切換同時發生
+- **WHEN** 平台判斷新版可以取代舊版之後、停用舊版之前，新版被移除
+- **THEN** 舊版維持有效
+
 ### Requirement: 逾時與錯誤
-服務回 500 並帶 `error` 時，平台 SHALL 把該單位記為失敗，check 的 code 為服務回報的例外類別。超過註冊的 `timeout` 時，平台 SHALL 把該單位記為失敗，code 為 `TimeoutError`。服務有回應但回應無效時——502、503、504 以外的非 200（含 3xx）、本文完整但無法解析、超過平台的回應大小上限——平台 MUST NOT 提交這次的輸出，SHALL 把該單位記為失敗，code 依序為 `unexpected_status`、`bad_response`、`response_too_large`；讀到大小上限時 SHALL 停止讀取。連不上（連線被拒、連線逾時、回應讀完之前連線中斷、502、503、504）時，平台 MUST NOT 提交，SHALL 把服務的狀態設為 `down`，SHALL 丟出只含服務名稱與原因的 `ServiceUnavailable`，該單位在 `plan` 中 SHALL 仍為 `pending`。不論連不上幾次，平台 MUST NOT 把該單位改記為失敗，SHALL 累計同一個輸入指紋連續連不上的次數（D253）。
+服務回 500 並帶 `error` 時，平台 SHALL 把該單位記為失敗，check 的 code 為服務回報的例外類別。超過註冊的 `timeout` 時，平台 MUST NOT 提交，MUST NOT 改變服務的狀態，SHALL 丟出 `ServiceUnavailable`，原因寫明服務太慢，該單位在 `plan` 中 SHALL 仍為 `pending`，並和斷線一樣擋住發佈（D255）。服務回 503 且本文的 `error` 為 `ServiceUnavailable` 時，平台 SHALL 視為服務使用的 model 或 OCR 斷線，處理方式相同，錯誤 MUST NOT 含服務寫的文字。服務有回應但回應無效時——502、503、504 以外的非 200（含 3xx）、本文完整但無法解析、超過平台的回應大小上限——平台 MUST NOT 提交這次的輸出，SHALL 把該單位記為失敗，code 依序為 `unexpected_status`、`bad_response`、`response_too_large`；讀到大小上限時 SHALL 停止讀取。連不上（連線被拒、連線逾時、回應讀完之前連線中斷、502、504、其他的 503）時，平台 MUST NOT 提交，SHALL 把服務的狀態設為 `down`，SHALL 丟出只含服務名稱與原因的 `ServiceUnavailable`，該單位在 `plan` 中 SHALL 仍為 `pending`。不論連不上幾次，平台 MUST NOT 把該單位改記為失敗，SHALL 累計同一個輸入指紋連續連不上的次數（D253）。
 
 #### Scenario: plugin 丟出例外
 - **WHEN** 服務內的 plugin 對一份文件丟出 `ValueError`
@@ -123,7 +150,15 @@
 
 #### Scenario: 逾時
 - **WHEN** 服務的 `timeout` 為 1 秒，plugin 對一份文件執行 3 秒
-- **THEN** 該單位記為失敗，code 為 `TimeoutError`
+- **THEN** 沒有提交，該單位仍為 `pending`，服務的狀態仍為 `up`，發佈被拒絕，錯誤寫明太慢與調高 `timeout` 的方法
+
+#### Scenario: 服務使用的 model 斷線
+- **WHEN** 以範本啟動的服務呼叫 `ctx.model.call`，而 model 服務連不上、逾時、回 429 或 5xx
+- **THEN** 範本回 503，`error` 為 `ServiceUnavailable`。該單位仍為 `pending`，服務的狀態仍為 `up`
+
+#### Scenario: 服務使用的 model 拒絕請求
+- **WHEN** 同樣的呼叫，model 服務回 400
+- **THEN** 範本回 500，該單位記為失敗
 
 #### Scenario: 服務不在線
 - **WHEN** 服務已停止，平台執行它的一個處理單位

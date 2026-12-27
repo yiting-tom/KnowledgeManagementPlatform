@@ -49,7 +49,7 @@ def state1():
            points=[(cx_ + 230, rb + 27), (cx_ + 230, ra + 27)])
     p.edge(wait, dead, "在前的非選用 plugin\n變為 failed／dead", SI, exit=(0.5, 1), entry=(0.5, 0))
     p.edge(dead, pend, "在前的 plugin 恢復 ok，\n且本身輸入有變", SI, exit=(1, 0.2), entry=(0, 0.9))
-    p.edge(pend, unav, "服務連不上\n（不論幾次）", SP, exit=(0.3, 1), entry=(0.3, 0), label_off=(-58, 0))
+    p.edge(pend, unav, "服務斷線或太慢\n（不論幾次）", SP, exit=(0.3, 1), entry=(0.3, 0), label_off=(-58, 0))
     p.edge(unav, pend, "服務恢復，sensor\n再觸發或人工重跑", SP, exit=(0.7, 0), entry=(0.7, 1), label_off=(50, 0))
     out = st(p, gx + 1400, gy + 250, "不列入\n（不在 plan 結果中）", w=160)
     p.edge(g, out, "plugin 被關閉（set_profile\n→ retire 清除 runs）；或上游\n階段有非選用 plugin 不是 ok", SI, exit=(1, 0.3), entry=(0.5, 0), points=[(gx + 1480, gy + 168)])
@@ -58,7 +58,7 @@ def state1():
          "• 任何狀態：同階段在前的 plugin 為 pending／wait → wait；為非選用的 failed／dead → dead。選用的 plugin 失敗不擋後面的 plugin。\n"
          "• 沒有「執行中」的狀態：執行中的單位在 plan() 裡仍是 pending。也沒有終止狀態。\n"
          "• 輸入為空時判為 ok（不執行，舊輸出留著；pipeline.py 的 ponytail 註記）；若上次失敗則仍是 failed。\n"
-         "• pending → failed 的原因，現行只有 plugin 的例外；提案另有服務的例外、逾時、無效回應、build_mismatch。\n"
+         "• pending → failed 的原因，現行只有 plugin 的例外；提案另有服務的例外、無效回應、build_mismatch。服務太慢時是 unavailable（D255）。\n"
          "• failed 不會自動重跑：要等輸入指紋改變，或有人以 refresh 重跑（refresh 不經 plan，直接執行並提交）。")
     legend(p, gx, gy + 700, 600)
     return p
@@ -67,7 +67,7 @@ def state1():
 def state2():
     p = Page("狀態 2 Record")
     y0 = title(p, LX, 20, 1400, "狀態圖 2：一筆 record（兩個獨立的欄位）",
-               "左：storage 的 live 旗標（已實作，決定是不是「現行輸出」）。右：record 的 state（A1 1.6）；程式只寫入 active。依據：storage.commit、retire、records；pipeline._execute、upload；A1 1.5、1.6；D23、D82。")
+               "左：storage 的 live 旗標（已實作，決定是不是「現行輸出」）。右：record 的 state（A1 1.6）；程式寫入 active 與來源的 stale。依據：storage.commit、retire、records；pipeline._execute、upload；A1 1.5、1.6；D23、D82。")
     ax = LX + 20
     p.vertex(ax, y0 + 20, 520, 470, "已實作：live（dp_<key>.records 的欄位）", GROUP)
     i1 = dot(p, ax + 249, y0 + 60)
@@ -89,7 +89,7 @@ def state2():
     p.edge(tom, fin, "終態", SC, exit=(0.5, 1), entry=(0.5, 0), label_pos=0, label_off=(30, 0))
     note(p, LX + 20, y0 + 510, 1300,
          "• 兩個欄位互不影響：plan 與 publish 都只看 live 且 state = active。轉移只能由框架執行（A1 1.6 第 1 點）。\n"
-         "• upload 的 supersedes 有存進 payload，但沒有程式把被取代的版本改為 stale；兩個版本都會繼續被處理與發佈。\n"
+         "• 來源的 stale 已實作：新版處理成功後的舊版（D250），以及由人移除的來源（D254）。衍生 record 不改 state，讀取時依來源過濾。\n"
          "• stale 能否再轉為 tombstoned、取代關係改判後能否回到 active，契約沒有定義，所以沒有畫。")
     legend(p, LX + 20, y0 + 590, 600)
     return p

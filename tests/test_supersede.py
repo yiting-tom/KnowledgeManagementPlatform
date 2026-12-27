@@ -194,7 +194,7 @@ def test_unavailable_service_retries_then_switches(env):
 
 
 def test_interrupted_between_commit_and_switch(env, monkeypatch):
-    """最後一個 document 層的單位提交後程式中斷：重新執行時接著切換。切換寫到一半中斷也一樣，兩版不會並存。"""
+    """最後一個 document 層的單位提交後程式中斷：重新執行時接著切換。切換寫到一半中斷時全部不算，兩版不會並存。"""
     v1 = env.put("a.txt", "甲一")
     env.drain()
     v2 = env.put("a.txt", "甲二", supersedes=v1)
@@ -213,9 +213,7 @@ def test_interrupted_between_commit_and_switch(env, monkeypatch):
         m.setattr(storage, "commit", once)
         with pytest.raises(KeyboardInterrupt):
             pipeline.plan(env.dp)
-    assert (env.state(v1), env.state(v2)) == ("active", "stale") and pipeline.inactive(env.key) == {v2, v3}
-    with pytest.raises(pipeline.VersionConflict, match="不是等待"):  # v2 已停用，不能再被接受
-        pipeline.accept(env.dp, v2)
+    assert (env.state(v1), env.state(v2)) == ("active", "active") and pipeline.inactive(env.key) == {v2, v3}
     env.drain()
     assert env.state(v1) == "stale" and env.published() == ["甲三"]
 
@@ -279,7 +277,7 @@ def test_only_error_checks_block_the_switch(env, level, switched):
     assert env.published() == ["?別的文件", "?甲二" if switched else "?甲一"] and env.state(v1) == ("stale" if switched else "active")
     if not switched:
         why = _waiting(env, v2)
-        assert "s.units 有 error（figure_not_seen 2）" in why and f"accept {v2}" in why and f"restore {v1}" in why and "機密原文" not in why
+        assert "s.units 有 error（figure_not_seen 2）" in why and f"accept {v2}" in why and f"remove {v2}" in why and "機密原文" not in why
         assert "supersede_waiting" not in json.dumps(report.items(env.dp, env.key), ensure_ascii=False)
 
 
@@ -466,7 +464,7 @@ def test_restore_follows_the_same_rule(env):
     assert env.published() == ["甲二"]
     latest = next(r["id"] for r in pipeline.same_name(env.dp, "a.txt"))
     for source in (latest, "v_000000000000"):
-        with pytest.raises(pipeline.VersionConflict, match="沒有被取代的來源"):
+        with pytest.raises(pipeline.VersionConflict, match="沒有被取代或移除的來源"):
             pipeline.restore(env.dp, source)
 
 
@@ -568,7 +566,11 @@ def test_dictionary_uses_the_same_rule(stores, monkeypatch, tmp_path):
         assert aliases() == {"預防保養", "保養", "舊稱"}
         pipeline.upload(dp, deck("dict.pptx", ["保養", "新稱"]), classification="C", owner="u", supersedes=v1)
         assert aliases() == {"預防保養", "保養", "新稱"}
-        pipeline.restore(dp, v1)
+        now = pipeline.restore(dp, v1)
+        assert aliases() == {"預防保養", "保養", "舊稱"}
+        pipeline.remove(dp, now)  # 字典來源也能移除 [D254]
+        assert aliases() == set()
+        pipeline.restore(dp, now)
         assert aliases() == {"預防保養", "保養", "舊稱"}
     finally:
         storage.drop_project(key)

@@ -536,7 +536,7 @@ if OUT_COMP:
      "DG_ASSET": ("asset", "Dagster 自管", P, [("list", "asset key", "", "[<階段>, <plugin 名稱的 . 換成 _>]", 0)]),
      "DG_PARTITION": ("分割（動態，全部 asset 共用）", "Dagster 自管", P, [("text", "分割鍵", "", "<project>/<處理單位>", 0)]),
      "DG_RUN": ("執行（run）", "Dagster 自管", P, [
-         ("text", "run key", "", "<asset>:<分割鍵>:<輸入指紋>；服務型另加 up_since", 0), ("list", "asset_selection", "", "一個 asset", 0),
+         ("text", "run key", "", "<asset>:<分割鍵>:<輸入指紋>:<上一次執行的時間>（D256）", 0), ("list", "asset_selection", "", "一個 asset", 0),
          ("text", "partition_key", "", "", 0), ("json", "metadata", "", "plugin、階段、處理單位、狀態、筆數", 0)]),
     })
     R += [
@@ -545,7 +545,7 @@ if OUT_COMP:
      ("D2", "DG_PARTITION", "one", "DG_RUN", "zm", "partition_key", P),
      ("D3", "DATA_PROJECT", "one", "DG_PARTITION", "zm", "分割鍵的 <project>", P),
      ("D4", "DG_RUN", "zm", "RUN", "zo", "run_unit 提交", P),
-     ("D5", "SERVICE", "zo", "DG_RUN", "zm", "up_since 併入 run key", P),
+     ("D5", "SERVICE", "zo", "DG_RUN", "zm", "斷線後恢復在線（up_since）時立刻再觸發", P),
     ]
     RD.update({r[0]: r for r in R})
     pages, cells = [], []
@@ -742,7 +742,7 @@ if OUT_COMP:
     edge(pg, "D4", ex=1, ey=0.6, nx=0, ny=0.4)
     edge(pg, "D5", ex=0, ey=0.5, nx=0.7, ny=0, pts=[(665, 111)])
     note(f"{pg}-n1", "每個 plugin 一個 asset（D159，待確認）；分割鍵 &lt;project&gt;/&lt;處理單位&gt;；run key 中的輸入指紋由 plan 算出。"
-         "同一 run key 只建立一次執行，所以同一份輸入不重跑。", 20, 540, 500, 60)
+         "同一 run key 只建立一次執行，所以同一個執行結果只觸發一次。", 20, 540, 500, 60)
     note(f"{pg}-n2", "<b>待定</b>：同一單位以同一指紋連不上的次數（host-plugin-services 第 6 節），存在 runs 的哪個欄位提案未寫。單位不改記失敗（D253）。", 540, 540, 420, 60)
     legend_c(pg, 1280, 70)
     page("6 Dagster", 1650, 640)

@@ -33,15 +33,15 @@ Dagster 的用法依 2026-12 的官方文件（1.13）確認：`DynamicPartition
    執行一格就是既有的 `run_unit`。原本為「一個階段 × 一個處理單位」設計的 `run_stage` 不再需要。`plan` 每次計算整個 project；文件數量大時是成本所在，留 `ponytail:` 註記，等量到再改成只算需要的部分。
 
 4. **一個 sensor，以 run key 去重，不查詢進行中的執行（沿用去重的做法）。** 選項：每個階段一個 sensor（原設計）、每個 plugin 一個、全部一個。選全部一個：每個 `RunRequest` 本來就以 `asset_selection` 指定 asset，多個 sensor 只會讓每個都各算一次 `plan`。sensor 每次對所有 data project 取 `pending_runs`，登記尚未存在的分割，對每一項回報 `RunRequest(asset_selection=[key], partition_key, run_key)`：
-   - 內建 plugin 的 run key 為 `<asset>:<分割鍵>:<token>`；
-   - 服務型 plugin 另加服務的 `up_since`。服務狀態不是 `up` 的項目不回報。
+   - run key 為 `<asset>:<分割鍵>:<token>:<這個單位上一次執行的時間>`，沒有執行過時沒有最後一段（D256，2026-12-27 改。之前服務型 plugin 加的是 `up_since`）。只用 token 不夠：移除來源後，輸入可能和更早的一次相同（D254）。
+   - 服務型 plugin 的服務狀態不是 `up` 時不回報。
 
    執行中、或已經以同樣輸入跑過的項目，Dagster 不會再建立執行。plugin 失敗時平台已記下「以這份輸入失敗」，`plan` 的狀態是 `failed`，不會再被回報。服務型 plugin 的各種結果如何接回來（處理方式在 `host-plugin-services` design 第 6 節）：
    - 服務有回應但回應無效（無法解析、超過大小上限、blob 名稱不符、其他非 200）：平台記為失敗，與 plugin 失敗相同，不再被回報；換建置後 token 改變才再觸發。
    - 版本或建置不符：平台記為失敗並立刻做一次健康檢查；建置真的換了時註冊表更新、token 改變，下一次 sensor 以新的 run key 回報。
-   - 連不上：平台不提交，token 不變，並把服務的狀態設為 `down`，所以從下一次 sensor 起不再回報它的項目。下一次健康檢查連得上時狀態變回 `up`、`up_since` 改變，run key 隨之改變，每個未提交的單位重新觸發一次，不必人一格一格重跑。服務一直在線時也一樣：狀態由代理設為 `down`，不依賴健康檢查剛好在服務停止的那段時間執行。
-   - 不會無限重試：每次再觸發都要經過一次由 `down` 變 `up`，所以每個單位最多每個健康檢查週期（60 秒）一次；同一單位以同一指紋連不上滿 3 次後不再被回報，由人在介面重跑。單位仍是待處理，不記為失敗（D253）。
-   - 內建 plugin 的 LLM、OCR、embedding 斷線超過約 5 分鐘時（D247），token 不變，run key 也不變，所以 sensor 不會再觸發。服務恢復後由人在介面重跑這些分割，或執行 `run.py build`。
+   - 連不上：平台不提交，token 不變，並把服務的狀態設為 `down`，所以從下一次 sensor 起不再回報它的項目。下一次健康檢查連得上時狀態變回 `up`、`up_since` 改變，sensor 立刻重新觸發每個未提交的單位，不必人一格一格重跑。服務一直在線時也一樣：狀態由代理設為 `down`，不依賴健康檢查剛好在服務停止的那段時間執行。
+   - 服務太慢、服務使用的 model 斷線（D255），以及內建 plugin 的 LLM、OCR、embedding 斷線超過約 5 分鐘（D247）：平台沒有「恢復」的訊號。sensor 在第 1 次之後等 10 分鐘、第 2 次之後等 60 分鐘再回報（`services.RETRY_AFTER`、`pipeline.retry_at`，D256）。
+   - 不會無限重試：同一個執行結果只有一個 run key。同一單位以同一指紋斷線或太慢滿 3 次後不再被回報，由人在介面重跑。單位仍是待處理，不記為失敗（D253）。
 
    換建置時 token 本身就變了。代價：平台本身的錯誤（儲存連不上、行程被殺）而沒有提交時，token 不變，不會自動再觸發，要從介面手動重跑；與「不自動重試」一致，等實際遇到再加。
 
@@ -58,7 +58,7 @@ Dagster 的用法依 2026-12 的官方文件（1.13）確認：`DynamicPartition
 
    服務型 plugin 的執行**佔全平台 `max_concurrent_runs` 的一格**：每次執行是一個行程，在 `POST /run` 回應之前一直佔著，最長為服務註冊的 `timeout`（預設 600 秒），另加行程啟動的時間。服務內的並行由負責人決定，與這一格無關。後果：
    - 預設只有 2 格，所有 project、所有 plugin 共用。兩個慢的或掛住（接受連線但不回應）的服務型執行就使全平台的其他執行——包含其他 project 的內建 plugin——排隊最久 10 分鐘；佇列中同一個掛住的服務的後續執行每個都再等滿逾時，直到健康檢查（`GET /manifest` 逾時 5 秒，每 60 秒）把它標為 `down`、觸發 sensor 不再回報為止。已在佇列中的仍會執行。
-   - 逾時記為失敗（`host-plugin-services` 第 6 節），不會自動重跑，要等換建置或由人重跑。
+   - 逾時的單位維持待處理，最多自動執行 3 次（D255、D256）。所以一個太慢的單位最多占用一格 3 × `timeout`，預設 30 分鐘。N 個單位都太慢時，占滿 2 格的時間約 N × 3 × `timeout` ÷ 2。兩次之間隔 10 分鐘與 60 分鐘，其他執行可以排進來。
    - 一個 project 啟用的服務會拖慢與它無關的 project（threat-model T18、responsibilities 第 3 節第 9 項）。
 
    是否對服務型執行另設上限，**待需求方確認**，本 change 不加機制。選項：(a) 不另設，維持共用 2 格，只在 README 寫明上述後果；(b) 以 Dagster 依標籤的同時執行數限制（`tag_concurrency_limits`，設定的寫法實作時以官方文件確認），sensor 為服務型執行加上標籤，讓它們合計最多佔 `max_concurrent_runs - 1` 格，保留至少一格給內建 plugin；可再加「每個服務最多 1 格」；(c) 調高 `max_concurrent_runs`，但內建 plugin 對外呼叫的總量隨之增加（上一段）。建議 (b)：只是設定檔與一個標籤，不改平台；(a) 在第二個 project 的服務上線後就不夠，(c) 解決的是另一個問題。

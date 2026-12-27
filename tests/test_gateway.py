@@ -17,7 +17,7 @@ from samples.pipeline import run as runner
 from .acceptance.helpers import REPO, uniq
 from .test_platform import _mini, stores  # noqa: F401（stores 是 fixture）
 from .test_release import PARTS, _records, art  # noqa: F401（art 是 fixture）
-from .test_services import _output, _runrow, _serve, core  # noqa: F401（core 是 fixture）
+from .test_services import _output, _runrow, _serve, age, core  # noqa: F401（core 是 fixture）
 
 OK = object()
 DROP = object()  # 收到請求後直接斷線：閘道重啟時的樣子
@@ -225,7 +225,7 @@ def test_trial_outage_does_not_touch_the_unit(core, remote, tmp_path):  # noqa: 
 
 
 def test_dagster_run_waits_out_a_short_outage(core, remote, tmp_path, monkeypatch):  # noqa: F811
-    """Dagster 以輸入指紋當 run key，同一個輸入只觸發一次。所以短暫中斷要在同一次執行裡等完。"""
+    """短暫中斷在同一次執行裡等完。超過上限時，sensor 隔 RETRY_AFTER 再觸發，同一個輸入最多 AUTO_RETRIES 次，之後由人重跑 [D256]。"""
     import dagster as dg
     import kmp_dagster
     project, sid = core
@@ -235,8 +235,18 @@ def test_dagster_run_waits_out_a_short_outage(core, remote, tmp_path, monkeypatc
     with dg.DagsterInstance.ephemeral() as instance:
         instance.add_dynamic_partitions(kmp_dagster.PARTITIONS.name, [pk])
         run = lambda: dg.materialize([asset], partition_key=pk, instance=instance, raise_on_error=False)
-        remote.default = 503
-        assert not run().success and keys() == first  # 超過上限：待處理，但 run key 沒變，sensor 不會再觸發
+        remote.default, seen = 503, list(first)
+        for n, wait in enumerate([*services.RETRY_AFTER, None], 1):
+            assert not run().success and keys() == []  # 超過上限：待處理，還沒到時間，不觸發
+            assert _runrow(project, "t.m", sid)["checks"][0]["count"] == n
+            if wait:
+                age(project, "t.m", wait - 30)
+                assert keys() == []
+                age(project, "t.m", 60)
+                assert len(new := keys()) == 1 and new[0] not in seen and keys() == new  # 只有這一次斷線的 run key
+                seen += new
+        age(project, "t.m", 10**6)
+        assert keys() == [] and len(seen) == services.AUTO_RETRIES and pipeline.plan(project)["t.m", sid] == "pending"
         monkeypatch.setattr(gateway, "OUTAGE_WAITS", (0.01, 0.01))
         remote.default, remote.plan = OK, [DROP] * 5
         assert run().success and keys() == []

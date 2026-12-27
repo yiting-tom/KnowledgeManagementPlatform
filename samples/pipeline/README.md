@@ -15,7 +15,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 
 | 檔案 | 內容 |
 |---|---|
-| `run.py` | `build`、`sources`、`accept`、`restore`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
+| `run.py` | `build`、`sources`、`accept`、`restore`、`remove`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
 | `compare_search.py` | 檢索比較：OKF 的 `search`、之前的 `chunks`、平台的 `rag_chunks` 的命中名次。不呼叫 model |
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
@@ -57,7 +57,8 @@ uv run python samples/pipeline/run.py clean
   - 用修好的檔取代它：`build --replace 檔案`。
   - 還原它的舊版：`restore 來源id`，再執行 `build`。
   - 斷線的是選用的 plugin 時，在 `PROFILE` 關閉它，執行 `profile`，再執行 `build`。
-  - 必要的 plugin（例如 `core.extract.ocr`）不能關閉。平台也還不能移除一份來源，只能取代。
+  - 沒有修好的版本時，移除它：`remove 來源id`，再執行 `build`。說明見「移除一份來源」。
+  - 必要的 plugin（例如 `core.extract.ocr`）不能關閉。
 - `build` 不做 release。`build` 結束時印出每份成品的 release 命令，版本是 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到那個版本。再跑一次 `build` 時，取用方仍讀已 release 的版本。要退回舊版時，release 舊的版本（D236）。
 - `build` 發佈一份成品 `<project>/knowledge`。它有知識部件 `topics`、`insights`、`evidence`，資料清單的 `sheets`（rdb）與表卡 `sheet_cards`，處理報告 `report`，以及平台加工時產生的 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`（D237）。只有 `rag_chunks` 有向量。
 - 2026-12-25 之前的版本發佈三份成品：`okf-knowledge`、`rag-knowledge`、`naive-rag`。它們不再更新，也不會自動刪除。讀它們的程式要改讀 `knowledge`。`clean` 會一起刪掉它們。
@@ -78,13 +79,14 @@ uv run python samples/pipeline/run.py build --keep-both 新版/報告.pptx   # �
 uv run python samples/pipeline/run.py sources                            # 查來源 id、狀態與取代的關係
 uv run python samples/pipeline/run.py build --replace=v_1a2b3c4d5e6f 報告-1月.pdf   # 改了檔名或格式：指定取代哪一份
 uv run python samples/pipeline/run.py accept v_1a2b3c4d5e6f              # 新版有 error：看過處理報告後接受它，立刻切換
-uv run python samples/pipeline/run.py restore v_1a2b3c4d5e6f             # 還原舊版
+uv run python samples/pipeline/run.py restore v_1a2b3c4d5e6f             # 還原被取代或移除的來源
+uv run python samples/pipeline/run.py remove v_1a2b3c4d5e6f              # 移除一份來源：停用，不刪除
 uv run python samples/pipeline/run.py build                              # accept 之後發佈新的內容。restore 之後處理一次，成功才切換
 ```
 
 - 新版處理成功後，舊版才停用。成功的意思是：這個檔的 Extract 與 Densify 的每個 plugin 都成功，沒有 error 級的 check，而且有輸出。選用的 plugin 也算。warning 與 info 不擋。
 - 新版失敗或還沒處理完時，舊版維持有效。處理報告在新版那一列寫 `supersede_waiting`，列出擋住的 plugin、check 的代碼與數量，以及可以用的命令。`build` 結束時也會列出還沒生效的新版。
-- 有 error 或選用的 plugin 失敗時，先看處理報告。可以接受缺少的內容時，執行 `accept`。不想要這個新版時，還原舊版。
+- 有 error 或選用的 plugin 失敗時，先看處理報告。可以接受缺少的內容時，執行 `accept`。不想要這個新版時，執行 `remove`，舊版維持有效，不用重做。
 - 必要的 plugin 失敗、還沒處理完或沒有輸出時，`accept` 會拒絕並說明原因。
 - 切換之後，已 publish 與 release 的版本不變。`build` 會發佈新的版本。你執行 `release` 之後，取用方才讀到新內容。
 - 切換之後 Cluster、Synthesize 或 Compose 失敗，而它的舊輸出仍指到舊版時，`build` 不發佈，並印出原因。
@@ -93,6 +95,24 @@ uv run python samples/pipeline/run.py build                              # accep
 - 新版不會自動撤回已 release 的內容。
 
 決策見 `design-notes.html` 的 D250–D252。測試見 `tests/test_supersede.py`。
+
+## 移除一份來源
+
+不要一份檔案時，執行 `remove 來源id`，再執行 `build`。來源 id 用 `sources` 查。
+
+**移除只停用，不刪除。** 檔案的副本、處理結果、已發佈與 release 的版本都還在平台上。`build` 發佈的新版本沒有它的內容。你 `release` 新的版本之後，取用方預設讀的內容才會改變。鎖定舊版本的取用方仍讀得到它。
+
+- 移除等待取代舊版的新版時，舊版維持有效。
+- 有新版在等待時，不能移除舊版。整份文件都不要時，先移除新版，再移除舊版。
+- 移除有效的版本時，更早的舊版不會自己回來。
+- 已被取代、已移除或不存在的來源，`remove` 拒絕並說明原因。
+- 移除最後一份來源後，`build` 發佈空的內容。
+- 移除後再上傳同名或同內容的檔，`build` 當成新文件處理，不用選。
+- 反悔時執行 `restore 來源id`，再執行 `build`。沒有舊版在等時，還原的檔立刻生效，不等處理成功。已經有另一份同名的檔時，`restore` 拒絕。先移除那一份。
+- 處理報告不列已移除的來源。`sources` 列出它，狀態是「已移除」。
+- 它的斷線紀錄不再擋住發佈。
+
+決策見 `design-notes.html` 的 D254。測試見 `tests/test_remove.py`。
 
 ## 圖片的成本
 

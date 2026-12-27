@@ -36,9 +36,12 @@ GET  /manifest → 200 {manifest, defaults, build}
 POST /run      ← {inputs, prev, cfg, blobs}
                → 200 {version, build, outputs, dropped, proposals, checks, metrics, models, blobs}
                → 500 {error, detail}（plugin 丟出例外，含壞輸入）
+               → 503 {error: "ServiceUnavailable", detail}（ctx.model 或 ctx.ocr 呼叫的服務斷線）
 ```
 
 `ctx.blob.read` 只讀得到請求帶來的 blob。`ctx.blob.put` 存的檔案以 `assets/<sha256>` 命名，隨回應交回。平台只存被輸出引用的檔案。
+
+`ctx.model` 與 `ctx.ocr` 遇到逾時、連不上、429、5xx 時，範本回 503。平台保留這個單位，之後再送，不記為失敗（D255）。範本自己不重試。其他 4xx 與 plugin 自己的例外回 500，單位記為失敗。
 
 ## 註冊
 
@@ -50,4 +53,4 @@ uv run python -m kmp_dagster register http://<主機>:8080 --project <data proje
 
 - 服務沒有身分驗證，也沒有加密。能連到服務的人就能叫它處理內容。
 - 一次請求帶齊所有 blob，請求大小與來源檔成正比。
-- 沒有非同步呼叫。處理時間超過註冊的逾時（預設 600 秒）時，該單位記為失敗。
+- 沒有非同步呼叫。處理時間超過註冊的逾時（預設 600 秒）時，平台不提交，之後再送，同一輸入最多自動執行 3 次。這段時間不能發佈（D255、D256）。請加快服務，或用較大的 `--timeout` 重新註冊。

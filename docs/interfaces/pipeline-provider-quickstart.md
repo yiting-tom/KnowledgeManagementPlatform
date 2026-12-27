@@ -207,8 +207,9 @@ MCP 客戶端的設定與工具見 [`graphrag-end-to-end.md`](graphrag-end-to-en
 
 | 情況 | 該單位 |
 |---|---|
-| 連不上（連線被拒、連線逾時、502、503、504） | 不提交，維持待處理，服務標為 `down`。同一份輸入連不上滿 3 次後不再自動重送，要由人重跑，仍是待處理。補完之前不能發佈受影響的成品（D253） |
-| 讀取逾時（註冊的 `--timeout`，預設 600 秒） | 失敗，code `TimeoutError` |
+| 連不上（連線被拒、連線逾時、502、504、其他的 503） | 不提交，維持待處理，服務標為 `down`。服務恢復在線後自動重送。同一份輸入滿 3 次後不再自動重送，要由人重跑，仍是待處理。補完之前不能發佈受影響的成品（D253） |
+| 太慢：超過註冊的 `--timeout`（預設 600 秒） | 不提交，維持待處理，服務仍是 `up`。10 分鐘後重送，第 2 次之後等 60 分鐘，滿 3 次後由人重跑。同樣擋住發佈（D255、D256）。請加快服務，或用較大的 `--timeout` 重新註冊 |
+| 服務使用的 model 或 OCR 斷線（範本回 503，`error` 是 `ServiceUnavailable`） | 和太慢相同（D255） |
 | plugin 丟出例外（500） | 失敗，code 是例外的類別 |
 | 其他狀態碼（含轉址，平台不跟隨） | 失敗，code `unexpected_status` |
 | 本文不是 JSON，或形狀不對 | 失敗，code `bad_response` |
@@ -230,6 +231,6 @@ MCP 客戶端的設定與工具見 [`graphrag-end-to-end.md`](graphrag-end-to-en
 - **只有 `document` 與 `project` 兩種處理單位**。
 - **別的 project 要用你的服務**：預設不送。對方以 `set_profile(<project>, {<服務名稱>: {enabled: true}})` 啟用。啟用後要關掉時，要從設定中刪掉這一項，不能寫 `enabled: false`（非選用的 plugin 不能關閉）。
 - **註冊沒有權限檢查**：control plane 沒有「負責人」，任何能執行指令的人都能註冊。
-- **Dagster 的執行數**：一格一個執行，`dagster dev` 之下每個執行另起一個行程。啟動成本還沒量。服務型的執行在等待回應期間佔 `max_concurrent_runs`（預設 2）的一格。
+- **Dagster 的執行數**：一格一個執行，`dagster dev` 之下每個執行另起一個行程。啟動成本還沒量。服務型的執行在等待回應期間佔 `max_concurrent_runs`（預設 2）的一格。一個太慢的單位最多占用一格 3 × `--timeout`（D256）。
 - **同一格可能同時執行兩次**：執行中上游又提交新的輸出時，sensor 會以新的 run key 再送一次。提交時沒有加鎖（`run-on-dagster` tasks 3.8，待決定）。
 - **服務內部的 model 呼叫平台看不到**：沒有紀錄、計量、快取。`producer.model` 是服務自己填的。

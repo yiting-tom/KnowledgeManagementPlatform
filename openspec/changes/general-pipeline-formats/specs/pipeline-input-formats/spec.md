@@ -26,7 +26,7 @@ Extract plugin 拒收文件時，例外訊息 SHALL 只含固定的原因代碼�
 - **THEN** 處理單位為 failed，訊息含 `too_many_pages`、742 與 500
 
 ### Requirement: OCR 服務斷線時之後重試
-`build` 遇到 OCR 服務斷線時 SHALL 印出「OCR 服務不在線，稍後再執行 build」並以非 0 結束。已完成的處理單位 SHALL 已提交。服務恢復後再次執行 `build` 時，斷線時未完成的處理單位 SHALL 被執行。
+`build` 遇到 OCR 服務斷線時 SHALL 印出「OCR 服務不在線，稍後再執行 build」並以非 0 結束。已完成的處理單位 SHALL 已提交。服務恢復後再次執行 `build` 時，斷線時未完成的處理單位 SHALL 被執行。每次都讓服務斷線的檔案 SHALL 能以 `run.py remove 來源id` 移除，之後的 `build` SHALL 能發佈其他檔案（D254）。
 
 #### Scenario: 服務恢復
 - **WHEN** 第一次 `build` 時 OCR 服務斷線，第二次時恢復

@@ -217,6 +217,7 @@ pipeline.restore("dictionary-demo", 舊版的來源id)          # 還原舊版�
 - 同名、內容不同的檔沒有給 `supersedes` 或 `keep_both=True` 時，`upload` 丟出 `VersionConflict`，說明兩個選項。
 - 第 4.3 節的檢查在 Compose 做，這時舊版已經停用。Compose 拒絕新的詞條表時，publish 也拒絕。已 release 的字典不變。請上傳修正的檔取代它，或還原舊版。修正之前，同一個字典 project 的其他更新也不能 publish。
 - 詞條表的 Extract 或 Densify 有 error 級的 check 時，新版不會取代舊版。看過處理報告後，可以用 `pipeline.accept("dictionary-demo", new)` 接受它。
+- 不要一份詞條表時，呼叫 `pipeline.remove("dictionary-demo", 來源id)`，再跑完 pipeline、publish 與 release。它只停用，不刪除，可以用 `restore` 還原（D254）。其他檔的 alias 或關係還指到它的 concept 時，Compose 會拒絕。這時請一起修正那些檔，或還原它。移除全部的詞條表後，發佈的字典是空的。
 
 ## 5. 多義的 alias 與主要的意思
 

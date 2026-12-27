@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
 from functools import cache
 from graphlib import CycleError, TopologicalSorter
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -149,7 +149,7 @@ def _sources(key: str) -> dict[str, dict]:
 
 
 def inactive(key: str) -> set[str]:
-    """內容不進 project 層的來源：已被取代的舊版（stale），以及舊版還沒停用的新版 [D250]。
+    """內容不進 project 層的來源：已被取代的舊版與已移除的來源（stale），以及舊版還沒停用的新版 [D250, D254]。
     「新版等待中」由紀錄推算，所以舊版改成 stale 的那一次寫入就同時換掉兩版。"""
     srcs = _sources(key)
     return {i for i, r in srcs.items() if r["state"] != "active" or any(o["state"] == "active" for o in older(srcs, i))}
@@ -161,9 +161,23 @@ def cited(records: list[dict]) -> set[str]:
 
 
 def _latest(srcs: dict[str, dict]) -> list[dict]:
-    """每份文件最後上傳的那一版，不論處理完了沒有。"""
-    replaced = {r["payload"].get("supersedes") for r in srcs.values()}
+    """每份文件最後上傳的那一版，不論處理完了沒有。已移除的版本不算：移除等待中的新版後，舊版又是最後一版 [D254]。"""
+    replaced = {o["id"] for i, r in srcs.items() if r["state"] == "active" for o in older(srcs, i)}
     return [r for i, r in srcs.items() if r["state"] == "active" and i not in replaced]
+
+
+def _current(srcs: dict[str, dict], sid: str) -> list[str]:
+    """sid 所屬的文件最後上傳的那一版（見 _latest）。整份文件都已移除時是空的。"""
+    root = lambda i: [i, *(o["id"] for o in older(srcs, i))][-1]
+    return [r["id"] for r in _latest(srcs) if root(r["id"]) == root(sid)]
+
+
+REMOVED = "source_removed"  # check 的代碼，記在來源的 runs 列
+
+
+def removed(key: str) -> set[str]:
+    """由人移除的來源。其他 stale 的來源是被新版取代的。"""
+    return {r["unit"] for r in storage.runs(key, "acquire") if any(c["code"] == REMOVED for c in r["checks"])}
 
 
 def same_name(project: str, filename: str) -> list[dict]:
@@ -185,15 +199,41 @@ def upload(project: str, path, *, classification: str, owner: str, supersedes: s
 
 
 def restore(project: str, source: str) -> str:
-    """還原舊版：把它的副本當成新的一版上傳，取代最後上傳的那一版。規則和一般的取代相同 [D251]。回傳新的來源 id。"""
+    """還原被取代或已移除的來源：把它的副本當成新的一版上傳，取代最後上傳的那一版。規則和一般的取代相同 [D251]。回傳新的來源 id。
+    整份文件都已移除時，沒有舊版要等，所以新的一版立刻生效 [D254]。"""
     key = control.data_project(project)["key"]
-    srcs = _sources(key)
-    now = next((r["id"] for r in _latest(srcs) if source in {o["id"] for o in older(srcs, r["id"])}), None)
-    if not now:
-        raise VersionConflict(f"project {project} 沒有被取代的來源 {source}，不能還原")
-    old = srcs[source]
-    return _add(project, old["payload"]["filename"], storage.get_blob(key, old["payload"]["blob"]), old["acl"]["classification"],
-                old["payload"]["owner"], now)
+    with storage.locked(key):
+        srcs = _sources(key)
+        if source not in srcs or source in (now := _current(srcs, source)):
+            raise VersionConflict(f"project {project} 沒有被取代或移除的來源 {source}，不能還原")
+        old = srcs[source]
+        if not now and (same := [r["id"] for r in same_name(project, old["payload"]["filename"])]):  # 移除之後又上傳了同名的檔：兩份不能默默並存 [D252]
+            raise VersionConflict(f"{old['payload']['filename']} 已經有同名的來源 {'、'.join(same)}，沒有還原。"
+                                  "要換回這一份時，先移除同名的來源。兩份都要時，用 keep_both 上傳這個檔")
+        return _add(project, old["payload"]["filename"], storage.get_blob(key, old["payload"]["blob"]), old["acl"]["classification"],
+                    old["payload"]["owner"], now[0] if now else source)
+
+
+def remove(project: str, source: str) -> str | None:
+    """移除一份來源：它的內容不再進入新的內容版本 [D254]。回傳這份文件還有效的舊版（移除的是等待中的新版時），沒有時是 None。
+
+    只停用，不刪除：檔案的副本、處理結果、已發佈與 release 的版本都還在。用 restore 還原。
+    只能移除最後上傳的那一版。下游重做、清掉它的內容之後才能發佈（見 artifact._one_version）。"""
+    key = control.data_project(project)["key"]
+    with storage.locked(key):  # 和上傳、切換互斥：不會在移除新版的同時停用舊版
+        srcs = _sources(key)
+        if source not in srcs:
+            raise VersionConflict(f"project {project} 沒有來源 {source}，不能移除")
+        now = _current(srcs, source)
+        if srcs[source]["state"] != "active":
+            raise VersionConflict(f"來源 {source} {'之前已移除' if source in removed(key) else '已經被取代'}，沒有改變。"
+                                  + (f"這份文件現在的版本是 {now[0]}" if now else "這份文件沒有有效的版本"))
+        if source not in now:
+            raise VersionConflict(f"來源 {source} 有新版 {now[0]}，沒有移除。整份文件都不要時，先移除 {now[0]}，再移除 {source}。"
+                                  "只要新版時，等它處理成功，或用 accept 接受它")
+        kept = waiting_for(srcs, source)
+        _retire_versions(key, [srcs[source]], [{"level": "info", "code": REMOVED, "target": source}])
+        return kept[-1]["id"] if kept else None
 
 
 def _add(project: str, filename: str, data: bytes, classification: str, owner: str, supersedes: str | None, keep_both: bool = False) -> str:
@@ -201,10 +241,10 @@ def _add(project: str, filename: str, data: bytes, classification: str, owner: s
     with storage.locked(key):  # 檢查與寫入之間不能插進另一次上傳：一版只能被一個新版取代
         if supersedes:
             srcs = _sources(key)
-            if supersedes not in {r["id"] for r in _latest(srcs)}:
-                newer = next((i for i, r in srcs.items() if r["payload"].get("supersedes") == supersedes), None)
-                raise VersionConflict(f"來源 {supersedes} 已經有新版 {newer}。請改成取代 {newer}" if newer else
-                                      f"project {project} 沒有來源 {supersedes}，不能取代")
+            if supersedes not in srcs:
+                raise VersionConflict(f"project {project} 沒有來源 {supersedes}，不能取代")
+            if (now := _current(srcs, supersedes)) and supersedes not in now:
+                raise VersionConflict(f"來源 {supersedes} {'已移除，這份文件現在的版本是' if supersedes in removed(key) else '已經有新版'} {now[0]}。請改成取代 {now[0]}")
         elif not keep_both and (same := [r["id"] for r in same_name(project, filename) if r["payload"]["sha256"] != digest]):
             raise VersionConflict(f"{filename} 和已上傳的 {'、'.join(same)} 同名、內容不同，沒有上傳。請選一個："
                                   f"取代舊版（supersedes=來源 id），或兩份都有效（keep_both=True）")
@@ -267,7 +307,7 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     沒有 plugin 的階段原樣通過，所以往前找到最近一個有輸出的階段 [D33]。自己的輸出不在其中。
     Cluster 與 Synthesize 的輸出疊在單元之上：讀到它們之後繼續往前讀，下游同時讀得到關係、知識與單元 [D144, D198]。
     上游階段的階段內部 type 不交給這個階段 [D130]。
-    project 層讀不到已被取代的舊版與還在等待的新版（見 inactive）[D250]。
+    project 層讀不到已被取代的舊版、已移除的來源與還在等待的新版（見 inactive）[D250, D254]。
     """
     stage, scope = manifest["stage"], unit if manifest["unit_of_work"] == "document" else None
     if scope and manifest.get("formats"):  # 只處理宣告的格式：其他格式的文件整份沒有輸入，因此不執行 [D153]
@@ -303,11 +343,26 @@ def outage_count(run: dict | None, input_fp: str) -> int:
     return run["checks"][0].get("count", 0) if _outage(run) and run["input_fp"] == input_fp else 0
 
 
-def unfinished(project: str, composers=None) -> list[dict]:
-    """會影響 composers（None：全部 plugin）的輸出、因服務斷線還沒補完的單位：[{plugin, unit, service}] [D253]。只讀，不切換版本。
+def retry_at(run: dict | None, input_fp: str) -> datetime | None:
+    """自動再觸發最早的時間 [D256]：從上一次斷線起算，依次數等 services.RETRY_AFTER。
+    沒有以這個輸入斷線過時是最早的時間，滿 services.AUTO_RETRIES 次後是 None（由人重跑）。"""
+    if not (n := outage_count(run, input_fp)):
+        return datetime.min.replace(tzinfo=timezone.utc)
+    if n >= services.AUTO_RETRIES:
+        return None
+    return outage_at(run) + timedelta(seconds=services.RETRY_AFTER[n - 1])
 
-    service 為 None：斷線的單位已補跑成功，但這個下游單位還沒用新的輸入重跑。
-    不需要的單位不算：plugin 停用或移除、來源被取代、等待取代舊版的新版、因必要的 plugin 失敗而不會執行的。
+
+def outage_at(run: dict) -> datetime:
+    """上一次斷線的時間。舊紀錄沒有記，改用讀輸入的時間。"""
+    return datetime.fromisoformat(run["checks"][0]["at"]) if "at" in run["checks"][0] else run["at"]
+
+
+def unfinished(project: str, composers=None) -> list[dict]:
+    """會影響 composers（None：全部 plugin）的輸出、因服務斷線還沒補完的單位：[{plugin, unit, service, slow}] [D253]。只讀，不切換版本。
+
+    slow：服務連得上，但超過註冊的逾時。service 為 None：斷線的單位已補跑成功，但這個下游單位還沒用新的輸入重跑。
+    不需要的單位不算：plugin 停用或移除、來源被取代或移除、等待取代舊版的新版、因必要的 plugin 失敗而不會執行的。
     這個行程沒有載入 composers 時無法判斷上游，所以有效來源的全部斷線紀錄都算。"""
     key, overrides = control.data_project(project)["key"], _overrides(project)
     rows = {(r["plugin"], r["unit"]): r for stage in STAGES[1:] for r in storage.runs(key, stage)}
@@ -331,11 +386,13 @@ def unfinished(project: str, composers=None) -> list[dict]:
         if not (state in ("pending", "wait") or (state is None and unit not in stuck)):  # None：前面的階段還沒完成，所以沒有列入
             continue
         if _outage(row) or (state == "pending" and name in down):
-            named = [c["service"] for c in (row or {"checks": []})["checks"] if "service" in c]  # 舊紀錄沒有記服務名稱
-            out.append({"plugin": name, "unit": unit, "service": named[0] if named else name if name in down else f"（{name} 使用的服務）"})
+            checks = row["checks"] if row else []
+            named = [c["service"] for c in checks if "service" in c]  # 舊紀錄沒有記服務名稱
+            out.append({"plugin": name, "unit": unit, "service": named[0] if named else name if name in down else f"（{name} 使用的服務）",
+                        "slow": any(c.get("slow") for c in checks)})
         elif name in _plugins and any((not row or row["at"] < at) and unit in (u, unit_p) and u not in held and n in above(name)
                                       for (n, u), at in fixed.items()) and (row or _inputs(key, _plugins[name][0], unit)):  # 沒有輸入的不會執行，也就沒有紀錄
-            out.append({"plugin": name, "unit": unit, "service": None})
+            out.append({"plugin": name, "unit": unit, "service": None, "slow": False})
     return out
 
 
@@ -350,14 +407,19 @@ def require_finished(project: str, composers=None, head: str = "pipeline 沒有�
         return "、".join(names[:10]) + (f" 等 {len(names)} 份" if len(names) > 10 else "")
     lines, by = [head], {}
     for x in left:
-        by.setdefault(x["service"], []).append((x["plugin"], x["unit"]))
-    for service, units in by.items():
-        what = f"服務 {service} 斷線：{len(units)} 個單位沒有完成" if service else f"斷線的內容已補好，但 {len(units)} 個下游單位還沒重做"
+        by.setdefault((x["service"], x["slow"]), []).append((x["plugin"], x["unit"]))
+    for (service, slow), units in by.items():
+        what = (f"斷線的內容已補好，但 {len(units)} 個下游單位還沒重做" if not service else
+                f"服務 {service} 太慢：{len(units)} 個單位超過註冊的逾時，沒有完成" if slow else f"服務 {service} 斷線：{len(units)} 個單位沒有完成")
         lines.append(f"  {what}。plugin：{'、'.join(sorted({p for p, _ in units}))}。檔案：{files(units)}")
-    lines.append("補跑：確認服務恢復後，再執行一次 pipeline（預設 pipeline 是 run.py build，不必帶檔案）。使用 Dagster 時，在介面重新執行這些分割")
-    if len(by) > (None in by):
+    lines.append("補跑：確認服務恢復後，再執行一次 pipeline（預設 pipeline 是 run.py build，不必帶檔案）。"
+                 f"使用 Dagster 時，它會自動再試，同一個輸入最多 {services.AUTO_RETRIES} 次。之後要在介面重新執行這些分割")
+    if any(slow for _, slow in by):
+        lines.append("服務太慢時，先加快服務，或用較大的 timeout 重新註冊它，再補跑")
+    if any(service for service, _ in by):
         optional = sorted({x["plugin"] for x in left if x["service"] and x["plugin"] in _plugins and _plugins[x["plugin"]][0].get("optional")})
-        lines.append("同一份檔案每次都讓服務失敗時，選一個：用修好的檔取代它、還原它的舊版"
+        lines.append("同一份檔案每次都讓服務失敗時，選一個：用修好的檔取代它、還原它的舊版、移除它（pipeline.remove，預設 pipeline 是 run.py remove 來源id。"
+                     "只停用，不刪除，可以還原）"
                      + (f"、在 project 的設定關閉選用的 plugin（{'、'.join(optional)}）" if optional else "") + "。服務型 plugin 也可以移除或更新服務")
     raise services.OutagePending("\n".join(lines))
 
@@ -390,7 +452,7 @@ def waiting_for(srcs: dict[str, dict], sid: str) -> list[dict]:
 
 
 def _retire_versions(key: str, old: list[dict], checks: list[dict]) -> None:
-    """舊版各寫入一個 stale 的 rev。近的先寫：中途中斷時，最舊的那一版仍有效，新版仍在等待。checks 記在舊版的 runs 列。"""
+    """來源各寫入一個 stale 的 rev。checks 記在這個來源的 runs 列。呼叫者持有 storage.locked，所以全部生效或全部沒有。"""
     for o in old:
         rec = o | {"state": "stale", "version": o["version"] | {"rev": o["version"]["rev"] + 1, "at": _now()}}
         storage.commit(key, "acquire", "core.acquire.upload", o["id"], [rec], o["payload"]["sha256"], "ok", checks)
@@ -400,10 +462,15 @@ def _switch(key: str, states: dict[tuple[str, str], str]) -> bool:
     """沒有 obstacles 的新版取代它的舊版。回傳有沒有換 [D250]。
     換過之後不會換回來：新版因為 plugin 或設定改變而重跑、失敗或出現 error 時，舊版仍是 stale。"""
     srcs, done = _sources(key), False
-    for sid in srcs:
-        if (old := waiting_for(srcs, sid)) and obstacles(key, sid, states) == ([], []):
-            _retire_versions(key, old, [])
-            done = True
+    ready = [sid for sid in srcs if waiting_for(srcs, sid) and obstacles(key, sid, states) == ([], [])]
+    if not ready:
+        return False
+    with storage.locked(key):  # 鎖內重讀：新版可能剛被移除，這時不能再停用舊版 [D254]
+        srcs = _sources(key)
+        for sid in ready:
+            if old := waiting_for(srcs, sid):
+                _retire_versions(key, old, [])
+                done = True
     return done
 
 
@@ -411,15 +478,16 @@ def accept(project: str, source: str) -> list[str]:
     """人看過處理報告後接受這一個新版，立刻取代舊版 [D250]。回傳放行的原因：error 級的 check、選用 plugin 的失敗。
     必要的 plugin 失敗、還沒處理完、沒有輸出、不是等待中的新版時，丟出 VersionConflict。放行的原因記成舊版那一列的 info check supersede_accepted。"""
     key = control.data_project(project)["key"]
-    srcs = _sources(key)
-    old = waiting_for(srcs, source) if source in srcs else []
-    if not old:
-        raise VersionConflict(f"來源 {source} 不是等待取代舊版的新版，不能接受")
-    hard, soft = obstacles(key, source, _plan(project, None))  # 不用 plan()：它可能先自己換掉
-    if hard:
-        raise VersionConflict(f"來源 {source} 還不能接受：{'；'.join(hard)}。舊版維持有效")
-    _retire_versions(key, old, [{"level": "info", "code": "supersede_accepted", "target": source, "detail": "；".join(soft)}])
-    return soft
+    with storage.locked(key):
+        srcs = _sources(key)
+        old = waiting_for(srcs, source) if source in srcs else []
+        if not old:
+            raise VersionConflict(f"來源 {source} 不是等待取代舊版的新版，不能接受")
+        hard, soft = obstacles(key, source, _plan(project, None))  # 不用 plan()：它可能先自己換掉
+        if hard:
+            raise VersionConflict(f"來源 {source} 還不能接受：{'；'.join(hard)}。舊版維持有效")
+        _retire_versions(key, old, [{"level": "info", "code": "supersede_accepted", "target": source, "detail": "；".join(soft)}])
+        return soft
 
 
 def plan(project: str, overrides: dict | None = None) -> dict[tuple[str, str], str]:
@@ -465,7 +533,7 @@ def _plan(project: str, overrides: dict | None) -> dict[tuple[str, str], str]:
                 else:
                     inputs, run = _inputs(key, manifest, unit), last.get((name, unit))
                     # ponytail: 輸入變成空的時候不執行，舊輸出會留著。目前只有關閉上游部件時會遇到。
-                    # 例外：舊輸出指到被取代的來源時要執行，把它清掉（例如新版沒有表格）[D250]
+                    # 例外：舊輸出指到被取代或移除的來源時要執行，把它清掉（例如新版沒有表格、移除了最後一份來源）[D250, D254]
                     keep = not inputs and (by_doc or not cited(storage.records(key, stage, unit, name)) & inactive(key))
                     # 服務斷線的單位一直待處理，不論次數 [D253]。輸入變成空的時候也要執行：不呼叫服務，只清掉斷線的紀錄
                     if not _outage(run) and (keep or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs))):
@@ -485,7 +553,7 @@ def pending(project: str) -> list[tuple[str, str]]:
 
 
 def pending_runs(project: str) -> list[tuple[str, str, str]]:
-    """plan 中可以立刻執行的（plugin, 處理單位, 記號）；記號是輸入指紋，Dagster 的 run key 用它去重（run-on-dagster design 3）。"""
+    """plan 中可以立刻執行的（plugin, 處理單位, 記號）；記號是輸入指紋，Dagster 的 run key 用它與上一次執行的時間去重（run-on-dagster design 3）。"""
     # ponytail: 每次算整個 project 的 plan，再為 pending 的項目重算一次指紋；文件多時改成只算需要的部分。
     key, overrides = control.data_project(project)["key"], _overrides(project)
     return [(name, unit, _input_fp(_plugins[name][0], _effective(project, overrides, name)[0], _inputs(key, _plugins[name][0], unit)))
@@ -609,11 +677,11 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     try:
         result = run(ctx, inputs, prev, cfg)
         models += getattr(result, "models", [])  # 服務自填、平台不核對（host-plugin-services design 4）
-    except services.ServiceUnavailable as exc:  # 不提交、不動 record，單位維持待處理，不論幾次 [D253]。次數給人看，也用來停止 Dagster 的自動觸發
+    except services.ServiceUnavailable as exc:  # 不提交、不動 record，單位維持待處理，不論幾次 [D253]。次數給人看，也用來停止 Dagster 的自動觸發（見 retry_at）
         if not trial:
             storage.mark_run(key, stage, name, unit, input_fp, "unavailable", [
                 {"level": "error", "code": OUTAGE, "target": unit, "count": 1 + outage_count(storage.run(key, name, unit), input_fp),
-                 "service": exc.name, "detail": str(exc)}], read_at)
+                 "service": exc.name, "detail": str(exc), "at": storage.clock().isoformat()} | ({"slow": True} if exc.slow else {})], read_at)
         raise
     except Exception as exc:  # 一個單位失敗不影響其他單位（A1 5.4 第 2 點）；記下輸入指紋，避免同樣的輸入反覆重跑
         code = exc.code if isinstance(exc, services.ServiceError) else type(exc).__name__

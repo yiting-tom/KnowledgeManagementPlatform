@@ -80,9 +80,9 @@ def _select(records: list[dict], part: dict) -> list[dict]:
 
 
 def _one_version(key: str, records: list[dict]) -> None:
-    """不發佈已被取代的舊版：舊版停用後，要等 Compose 重跑成功才發佈，否則新舊兩版會並存 [D250]。先讀 records 再呼叫。"""
+    """不發佈已被取代的舊版與已移除的來源：停用後，要等 Compose 重跑成功才發佈，否則它的內容還在 [D250, D254]。先讀 records 再呼叫。"""
     if old := sorted(pipeline.cited(records) & pipeline.inactive(key)):
-        raise pipeline.VersionConflict(f"要發佈的內容仍含已被取代的來源 {'、'.join(old)}，整次不發佈。已發佈的版本不變。"
+        raise pipeline.VersionConflict(f"要發佈的內容仍含已被取代或移除的來源 {'、'.join(old)}，整次不發佈。已發佈的版本不變。"
                                        "請先把 pipeline 跑完。有 plugin 失敗時，排除原因後重跑，或還原舊版")
 
 

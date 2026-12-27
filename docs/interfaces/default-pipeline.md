@@ -22,11 +22,12 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 - 預設只發佈一份成品 `<project>/knowledge`（D237）。第一階段的部件是 `topics`、`insights`、`evidence`、`sheets`、`sheet_cards`、`report`。平台加工時從它們做出 OKF 頁與檢索段落。只有 `rag_chunks` 有向量。
 - 2026-12-25 之前的 `okf-knowledge`、`rag-knowledge`、`naive-rag` 不再更新，也不會自動刪除。`run.py clean` 會刪掉它們。
 - 發佈時，平台為 `<project>/knowledge` 附上處理報告（files 部件 `report`，composer `core.platform.report`）。報告列出每個來源的狀態、頁數、事實數與 check。沒有 plugin 認領的來源記 warning `source_unclaimed`（D220、D231）。
-- 有服務斷線沒補完的單位時，不發佈成品（D253）。`build` 印出哪個服務、幾個單位、哪些檔案。它先處理完其他文件的 document 層，不跑 Cluster 之後的階段。服務恢復後再執行 `build`，不必帶檔案。已發佈的版本不變。
+- 有服務斷線沒補完的單位時，不發佈成品（D253）。`build` 印出哪個服務、幾個單位、哪些檔案。它先處理完其他文件的 document 層，不跑 Cluster 之後的階段。服務恢復後再執行 `build`，不必帶檔案。已發佈的版本不變。使用 Dagster 時，平台自動再試，同一個輸入最多 3 次（D256）。
+- 不要一份檔案時，執行 `run.py remove 來源id`，再執行 `build`。它只停用，不刪除，可以用 `restore` 還原。已發佈與 release 的版本不變（D254）。
 - `run.py build` 發佈成品（內容版本），再從它做出加工版本（含 OKF 頁、檢索段落與向量），不做 release。加工時沒有轉換的資料與原因，在結束時印出。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到（D235、D236）。
 - 做加工版本失敗時，內容版本還在。執行 `run.py rebuild` 只重做這一步。
 - 平台的轉換規則與通用 OKF Compose 相同。主題頁是它對 graph 部件的一般處理：一個點一頁，指到這個點的段落併進這一頁（D182、D192）。
-- 文件改版時，上傳的人選「取代」（`--replace`）或「兩份都有效」（`--keep-both`）。新版處理成功、而且沒有 error 級的 check 後，舊版才停用。有 error 時，看過處理報告的人可以接受它（`run.py accept`）。舊版可以還原（`run.py restore`）。操作見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md) 的「文件改版」（D250–D252）。
+- 文件改版時，上傳的人選「取代」（`--replace`）或「兩份都有效」（`--keep-both`）。新版處理成功、而且沒有 error 級的 check 後，舊版才停用。有 error 時，看過處理報告的人可以接受它（`run.py accept`）。舊版可以還原（`run.py restore`）。不要的新版可以移除（`run.py remove`）。操作見 [`samples/pipeline/README.md`](../../samples/pipeline/README.md) 的「文件改版」（D250–D252）。
 
 ### 1.1 資料清單（csv）
 

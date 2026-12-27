@@ -72,22 +72,27 @@ def _asset(name: str) -> dg.AssetsDefinition:
 def run_requests(projects: list[str] | None = None, keys: set | None = None) -> tuple[list[dg.RunRequest], list[str]]:
     """觸發用 sensor 的內容：（執行請求, 用到的分割鍵）。服務不在線的項目不回報（run-on-dagster design 4）。
 
-    服務斷線的單位一直待處理 [D253]，但不會無限觸發：內建 plugin 的 run key 是輸入指紋，同一指紋只觸發一次，之後由人在介面重跑。
-    服務型 plugin 每次恢復在線後再觸發，同一指紋斷線滿 services.AUTO_RETRIES 次後停止，之後也由人重跑。"""
-    reqs, parts = [], []
+    run key 是輸入指紋加上這個單位上一次執行的時間：同一次執行的結果只觸發一次。只用指紋不夠，因為移除來源後，輸入可能和更早的一次相同 [D254]。
+    服務斷線的單位一直待處理 [D253]，但不會無限觸發：內建與服務型 plugin 都等一段時間再觸發，同一指紋滿 services.AUTO_RETRIES 次後停止，
+    之後由人在介面重跑（見 pipeline.retry_at）[D256]。服務型 plugin 斷線之後又恢復在線時不必等。"""
+    reqs, parts, now = [], [], storage.clock()
     for project in control.data_projects() if projects is None else projects:
         for name, unit, token in pipeline.pending_runs(project):
             key, pk = asset_key(name), f"{project}/{unit}"
             if keys is not None and key not in keys:  # 註冊之後、重新載入之前：Dagster 還沒有它的 asset
                 continue
-            run_key = f"{key.to_user_string()}:{pk}:{token}"
+            last = storage.run(control.data_project(project)["key"], name, unit)
+            if (due := pipeline.retry_at(last, token)) is None:
+                continue
+            back = False  # 服務在上一次斷線之後才恢復在線
             if getattr(pipeline._plugins[name][1], "service", None):
                 st = services.status(name)
                 if not st or st["status"] != "up":
                     continue
-                if pipeline.outage_count(storage.run(control.data_project(project)["key"], name, unit), token) >= services.AUTO_RETRIES:
-                    continue
-                run_key += f":{st['up_since'].isoformat()}"  # 恢復在線後 run key 改變，未提交的單位再觸發一次
+                back = due > now and st["up_since"] > pipeline.outage_at(last)
+            if due > now and not back:
+                continue
+            run_key = f"{key.to_user_string()}:{pk}:{token}" + (f":{last['at'].isoformat()}" if last else "")
             reqs.append(dg.RunRequest(run_key=run_key, partition_key=pk, asset_selection=[key]))
             parts.append(pk)
     return reqs, sorted(set(parts))
