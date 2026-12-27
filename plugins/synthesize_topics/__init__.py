@@ -11,20 +11,23 @@ relation 本身列為捨棄（交代不變量）。
   引用只能指向該批的事實。再由程式找跨批的 conflict 候選配對，逐對問一次（最多 conflict_pairs_max 對）。
   最後以各批通過核對的句子（不是原始事實）呼叫一次，產生一句 summary；它的 support 是那些句子所引用事實的聯集，
   數字與代號也以這個聯集核對。句子的總字數超過 batch_chars 時不產生 summary，記 warning summary_skipped。
+- 一批的回覆不是合格的 JSON（常見原因是超過 max_tokens 被截斷）時，切成兩半各問一次，可以再切。少於 SPLIT 筆時以同樣的提示重問一次。
 - 加入一份文件時，沒有代號的新事實排在最後，有代號的插在同一個代號的位置。插入點之後的批會重問，前面的批命中 gateway 的快取。
 - 送出前估計提示的字數，超過 prompt_chars 時不送出，記 warning prompt_too_long。單一事實超過 batch_chars 時，送出的文字截到
   batch_chars，記 warning unit_clipped，support 仍指向它。
 
 程式核對每一句：種類合法；引用的代號存在於這一批；陳述與 note 裡的數字與代號出自引用的事實（kmp.reading.unsupported）。
 核對的依據只有引用的事實的文字，不含主題名稱與出處字串；陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。
-conflict 至少引用兩筆、且出處（來源、頁）不同；summary 最多一筆；每筆事實不是被引用就是列入 dropped。
+conflict 至少引用兩筆、且出處（來源、頁）不同，而且不能只是圖上的估讀值和精確值差一點（ESTIMATE_SLACK）；summary 最多一筆；每筆事實不是被引用就是列入 dropped。
 不通過時附上問題重問一次；重問後仍不通過的句子丟棄，記 warning insight_rejected。
+回覆兩次都不是合格的 JSON 時記 warning reply_invalid。
 知識的 derived 是引用事實的 derived 的聯集（design 7.4）。
 輸出的格式、種類與核對寫在程式裡，不能由設定改變 [D122]。
 """
 import json
 import re
 import unicodedata
+from decimal import Decimal
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
@@ -33,13 +36,22 @@ from kmp.reading import codes, flat, similar, unsupported, values
 
 KINDS = {"summary": "這個主題講了什麼，一句話（最多一筆）",
          "point": "一個具體的重點：做法、規則、結論或數據",
-         "conflict": "不同出處對同一個對象的說法互相矛盾。至少引用兩筆不同出處的事實，note 說明各方說法，不判斷誰對"}
-INSIGHTS = {"type": "object", "required": ["insights", "dropped"], "properties": {
-    "insights": {"type": "array", "items": {"type": "object", "required": ["kind", "statement", "refs"], "properties": {
-        "kind": {"enum": list(KINDS)}, "statement": {"type": "string"}, "note": {"type": "string"},
-        "refs": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}},
-    "dropped": {"type": "array", "items": {"type": "object", "required": ["ref", "reason"], "properties": {
-        "ref": {"type": "string"}, "reason": {"type": "string"}}}}}}
+         "conflict": "不同出處對同一個對象的說法不能同時成立。至少引用兩筆不同出處的事實，note 說明各方說法，不判斷誰對"}
+
+
+def insights_schema(batch: list[str]) -> dict:
+    """回覆的格式，batch 是這一批的事實代號。三個限制都來自 stage 9 的實測：
+    - 清單有長度上限：沒有上限時 model 可能在 refs 重複列同樣的代號，直到 max_tokens。
+    - refs 只能是這一批的代號，而且 refs 在 note 之前，和提示的範例相同。順序相反時 model 把 note 的文字寫進 refs，conflict 全部被核對擋下。"""
+    n, ref = len(batch), {"enum": list(batch)}
+    return {"type": "object", "required": ["insights", "dropped"], "properties": {
+        "insights": {"type": "array", "maxItems": 2 * n + 2, "items": {"type": "object", "required": ["kind", "statement", "refs"], "properties": {
+            "kind": {"enum": list(KINDS)}, "statement": {"type": "string"}, "refs": {"type": "array", "items": ref, "minItems": 1, "maxItems": n},
+            "note": {"type": "string"}}}},
+        "dropped": {"type": "array", "maxItems": n, "items": {"type": "object", "required": ["ref", "reason"], "properties": {
+            "ref": ref, "reason": {"type": "string"}}}}}}
+
+
 SUMMARY = {"type": "object", "required": ["summary"], "properties": {"summary": {"type": "string"}}}
 FORMAT = ('\n只輸出 JSON：{"insights": [{"kind": "point", "statement": "一句完整的陳述", "refs": ["f1"], "note": "選填"}], '
           '"dropped": [{"ref": "f2", "reason": "…"}]}。kind 只能是上面列出的種類；refs 與 ref 只能使用上面列出的事實代號。')
@@ -49,6 +61,12 @@ PAIR = {"type": "object", "required": ["conflict"], "properties": {
 FORMAT_PAIR = ('\n只輸出 JSON：{"conflict": true, "statement": "一句完整的陳述", "note": "各方的說法"}。'
                '不是矛盾時輸出 {"conflict": false}。statement 與 note 不要寫出事實代號。')
 RETRY = "\n\n上一次的回覆有以下問題，請修正後輸出完整的 JSON：\n"
+
+
+SPLIT = 8  # 一批至少這麼多筆事實時，回覆不合格就切成兩半，不用同樣的提示重問
+
+
+ESTIMATE_SLACK = 0.05  # 估讀值和精確值相差不超過 5% 時不算矛盾。第 2 組的估讀誤差最大 1.3%（stage 9）
 
 
 def fill(items: list, size, budget: int) -> list[list]:
@@ -78,6 +96,13 @@ def order(r: Record) -> tuple:
     return r["version"].get("at", ""), loc.get("source", ""), loc.get("page", 0), r["id"]
 
 
+def agree(a: set, b: set, slack: float) -> bool:
+    """a 的每個值在 b 都有相同的值，或反過來。slack：相差不超過這個比例也算相同。"""
+    def near(x, y):
+        return bool(x & y) or any(abs(i - j) <= Decimal(str(slack)) * max(abs(i), abs(j)) for i in x for j in y if isinstance(i, Decimal) and isinstance(j, Decimal))
+    return all(any(near(x, y) for y in b) for x in a) or all(any(near(x, y) for x in a) for y in b)
+
+
 def letter(n: int) -> str:
     return (letter(n // 26 - 1) if n >= 26 else "") + chr(65 + n % 26)
 
@@ -92,7 +117,7 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
     """一個群 → {drafts, checks, dropped, calls, sizes}。不改動共用的狀態（ctx.map 的規定）。"""
     label, budget = rel["payload"]["label"], cfg["batch_chars"]
     topic = label + (f"：{rel['payload']['note']}" if rel["payload"].get("note") else "")
-    checks, dropped, calls, sizes, drafts = [], [], {"batch": 0, "summary": 0, "pair": 0, "retry": 0}, [], []
+    checks, dropped, calls, sizes, drafts = [], [], {"batch": 0, "summary": 0, "pair": 0, "retry": 0, "split": 0}, [], []
     loc = lambda f: (f["lineage"].get("locators") or [{"page": 0}])[0]
     place = lambda f: (loc(f).get("source", ""), loc(f).get("page", 0))
     text = lambda c: " ".join(code[c][0]["payload"]["text"].split())
@@ -115,7 +140,8 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         if len(t := " ".join(fs[0]["payload"]["text"].split())) > budget:
             checks.append(Check("warning", "unit_clipped", fs[0]["id"], f"事實 {len(t)} 字，送出前 {budget} 字"))
 
-    def ask(step, prompt, schema, key, cache=True):
+    def ask(step, prompt, schema, key, cache=True, again=True):
+        """again：回覆不是合格的 JSON 時，不帶快取以同樣的提示重問一次。"""
         if len(prompt) > cfg["prompt_chars"]:
             checks.append(Check("warning", "prompt_too_long", rel["id"], f"{label}：{step} 提示 {len(prompt)} 字，超過 prompt_chars {cfg['prompt_chars']}，沒有送出"))
             return None
@@ -124,7 +150,13 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         answer = ctx.model.call(cfg["model"], [{"role": "user", "content": [{"type": "text", "text": prompt}]}], cache=cache, temperature=0,
                                 max_tokens=cfg["max_tokens"], response_format={"type": "json_schema", "json_schema": {"name": key, "schema": schema}})
         data = parse(answer, key)
-        return ask("retry", prompt, schema, key, cache=False) if data is None and cache else data
+        if data is None and not again:
+            return None
+        if data is None and cache:
+            return ask("retry", prompt, schema, key, cache=False)
+        if data is None:
+            checks.append(Check("warning", "reply_invalid", rel["id"], f"{label}：{key} 的回覆兩次都不是合格的 JSON（{len(answer)} 字），這一批沒有知識"))
+        return data
 
     def basis(refs) -> str:  # 核對數字與代號的依據：只有引用的事實的文字（design 8.2）。換行分隔：「…12」接「34…」不變成 1234
         return "\n".join(text(c) for c in refs)
@@ -137,6 +169,12 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
             claim = re.sub(rf"第\s*0*(?:{'|'.join(sorted(nums))})\s*(?:頁|張|行|列)", " ", claim)
         return unsupported(claim, basis(refs))
 
+    def only_estimates(refs) -> bool:
+        """conflict 引用了圖上估讀的值，而且去掉估讀的誤差之後，各出處的數字都一致。"""
+        guess = {c for c in refs if any("chart_estimate" in f["payload"].get("derived", []) for f in code[c])}
+        nums = {c: values(text(c)) for c in refs}
+        return bool(guess) and all(agree(nums[a], nums[b], ESTIMATE_SLACK if {a, b} & guess else 0) for i, a in enumerate(refs) for b in refs[i + 1:])
+
     def check(data, batch, allowed):
         """（通過的句子 [(kind, statement, note, refs)], 不通過的 [(句子, 原因)], 問題, model 列為略過的 {代號: 原因}）"""
         good, bad, cited, skip = [], [], set(), {}
@@ -148,6 +186,7 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
                    else f"引用了這一批沒有的代號 {next(r for r in refs if r not in batch)}" if any(r not in batch for r in refs)
                    else "summary 最多一筆" if kind == "summary" and any(k == "summary" for k, *_ in good)
                    else "conflict 至少要引用兩筆、且出處（來源、頁）不同" if kind == "conflict" and len({place(code[r][0]) for r in refs}) < 2
+                   else "估讀值和精確值接近，不是矛盾。寫成 point" if kind == "conflict" and only_estimates(refs)
                    else f"含引用的事實裡沒有的 {'、'.join(m[:3])}" if (m := miss(f"{st} {note}", refs))
                    else "")
             if why:
@@ -176,7 +215,7 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         # ponytail: 同一個代號的事實兩兩比對，O(n²)。一個代號有上千筆事實時會變慢；屆時先依遮住數字後的文字分桶。
         pairs = {(a, b) for cs in index.values() for i, a in enumerate(cs) for b in cs[i + 1:]}
         found = sorted((-s, int(a[1:]), int(b[1:]), a, b) for a, b in pairs
-                       if batch_of[a] != batch_of[b] and not srcs[a] & srcs[b] and nums[a] and nums[b] and nums[a] != nums[b]
+                       if batch_of[a] != batch_of[b] and not srcs[a] & srcs[b] and nums[a] and nums[b] and nums[a] != nums[b] and not only_estimates([a, b])
                        and (s := round(similar(masked[a], masked[b]), 6)) >= cfg["conflict_similarity"])
         if len(found) > cfg["conflict_pairs_max"]:
             checks.append(Check("info", "conflict_pairs_truncated", rel["id"], f"{label}：{len(found)} 對候選，只判斷相似度最高的 {cfg['conflict_pairs_max']} 對"))
@@ -204,16 +243,23 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
                 out.append(("conflict", st, note, [a, b]))
         return out
 
-    batches = fill(list(code), lambda c: len(body[c]) + 1, budget)
-    allowed = ("point", "conflict") if len(batches) > 1 else tuple(KINDS)
-    kinds = "\n".join(f"- {k}：{KINDS[k]}" for k in allowed)
+    todo, batches = fill(list(code), lambda c: len(body[c]) + 1, budget), []
     accepted = []
-    for batch in batches:
+    while todo:
+        batch = todo.pop(0)
+        allowed = ("point", "conflict") if batches or todo else tuple(KINDS)
+        kinds = "\n".join(f"- {k}：{KINDS[k]}" for k in allowed)
         prompt = cfg["prompt"].format(topic=topic, kinds=kinds, facts="\n".join(body[c] for c in batch), statements="") + FORMAT
-        data = ask("batch", prompt, INSIGHTS, "insights")
+        data = ask("batch", prompt, insights_schema(batch), "insights", again=len(batch) < SPLIT)
+        if data is None and len(batch) >= SPLIT and len(prompt) <= cfg["prompt_chars"]:
+            # 事實多的批，回覆可能超過 max_tokens 被截斷。同樣的提示再問一次也一樣，所以切成兩半各問一次（stage 9 實測）
+            todo[:0] = [batch[:len(batch) // 2], batch[len(batch) // 2:]]
+            calls["split"] += 1
+            continue
+        batches.append(batch)
         good, bad, problems, skip = check(data, batch, allowed)
         if problems and data is not None:  # data 是 None 時 ask 已經重問過一次
-            again = ask("retry", prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20]), INSIGHTS, "insights")
+            again = ask("retry", prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20]), insights_schema(batch), "insights", again=False)  # 沒有合格的回覆時保留第一次通過的句子
             if again is not None:
                 good, bad, _, skip = check(again, batch, allowed)
         accepted += good
@@ -271,5 +317,5 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     if sizes:
         sizes.sort()
         checks.append(Check("info", "model_calls", "synthesize", f"{len(rels)} 群；每批 {calls['batch']}、summary {calls['summary']}、跨批配對 {calls['pair']}、"
-                            f"重問 {calls['retry']}；提示字數 最大 {sizes[-1]}、中位數 {sizes[len(sizes) // 2]}"))
+                            f"重問 {calls['retry']}、切半 {calls['split']}；提示字數 最大 {sizes[-1]}、中位數 {sizes[len(sizes) // 2]}"))
     return StageResult(outputs=out, checks=checks, dropped=dropped)

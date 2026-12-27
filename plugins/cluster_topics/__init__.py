@@ -4,20 +4,25 @@
 2. 其餘的單元（新的、改過的、上次沒成群的）：
    擬主題 → 合併同義的主題 → 歸類（general-pipeline-formats design 8.1）。
    - 擬主題：每個來源最多取 propose_per_source 筆，依頁平均抽，再依序裝成批（每批不超過 batch_chars 字）。大來源不主導主題。
+     前面各批的提議和沿用的主題一起列為「現有主題」，所以後面的批沿用同樣的粒度與名稱（stage 9 實測）。
    - 合併：新主題和全部主題（含沿用的舊主題）比對，相似度達到門檻的配對送 LLM 判斷是否同一件事。重複做到沒有相似的配對，
      最多 merge_rounds 輪。有 ctx.embed 時用名稱與說明的 embedding 的 cosine（merge_similarity），沒有時用字元 2-gram 的 Jaccard
-     （merge_similarity_ngram）。每輪一個主題最多併一次，併後保留排序在前的名稱與說明（舊主題在前），所以不會串成一個過大的主題。
+     （merge_similarity_ngram）。每輪一個主題最多和 NEIGHBOURS 個最相近的主題比，併後保留排序在前的名稱與說明（舊主題在前）。
+     兩個主題只在它們自己那一對被判斷為同一件事時才合併，所以不會串成一個過大的主題。
    - 重整：沿用的群中單一來源主題的比例超過 reorg_single_source_ratio 時，舊主題之間也比對並合併，記 info topics_reorganized。
    - 歸類：全部的新單元，每批一次。整份主題清單放不進 prompt_chars 時，有 ctx.embed 就先為每個單元挑 assign_candidates 個候選主題，
      提示只列這一批的候選。沒有 ctx.embed 時照舊送整份清單，超過上限時不送出。
 3. 程式核對歸類：每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次；仍不通過的單元不歸群，記 warning unit_not_grouped。
+   歸類後還沒有主題的單元（model 寫 null，或主題只有它一個成員），放進固定的群「其他內容」。這個群不沿用，下次重新分。只剩一個單元時放不進去。
+   最後有事實不在任何主題裡時，記 warning units_not_grouped，寫出筆數（由輸出的群計算）。
 4. 只有一個成員的群不產出。群的鍵是 label：名稱正規化（NFKC、小寫、空白）後相同的主題視為同一個，保留排序在前的寫法。
 5. 三個 info：topic_sources（每個主題的來源數）、single_source_topics（單一來源主題的比例）、propose_share（各來源佔擬主題批次的比例）。
 
 上下文長度：送出前估計整個提示的字數，超過 prompt_chars 時不送出，記 warning prompt_too_long。單一單元超過 batch_chars 時，
 送出的文字截到 batch_chars，記 warning unit_clipped。提示詞固定排序、temperature 0，同樣的輸入命中 gateway 的快取。
 embedding 的分數取到小數第 6 位，同分時依主題的固定順序，所以順序穩定。embedding 一律在同一步的 LLM 呼叫之前取，
-最後一次呼叫是 LLM，平台記下的 producer model 是 LLM。embedding 服務失敗時記 warning embed_failed，這次執行改用字元 2-gram。
+最後一次呼叫是 LLM，平台記下的 producer model 是 LLM。有 ctx.embed 而呼叫失敗時，錯誤原樣往上傳，
+這個單位記為失敗：改用字元 2-gram 時，主題多的 project 幾乎沒有分組，執行卻顯示成功（stage 9 實測：4,078 筆事實有 4,013 筆沒有主題）。
 輸出的格式與核對寫在程式裡，不能由設定改變 [D122]。
 """
 import json
@@ -28,7 +33,7 @@ import unicodedata
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, StageContext, StageResult
-from kmp.reading import similar
+from kmp.reading import codes, similar
 
 TOPICS = {"type": "object", "required": ["topics"], "properties": {"topics": {"type": "array", "items": {
     "type": "object", "required": ["label", "note"], "properties": {"label": {"type": "string"}, "note": {"type": "string"}}}}}}
@@ -36,11 +41,18 @@ ASSIGN = {"type": "object", "required": ["assign"], "properties": {"assign": {"t
     "type": "object", "required": ["unit", "topic"], "properties": {"unit": {"type": "string"}, "topic": {"type": ["string", "null"]}}}}}}
 PAIRS = {"type": "object", "required": ["pairs"], "properties": {"pairs": {"type": "array", "items": {
     "type": "object", "required": ["pair", "same"], "properties": {"pair": {"type": "string"}, "same": {"type": "boolean"}}}}}}
+PART = ("\n上面的單元只是全部 {total} 個單元中的 {n} 個。一個對象在這裡只有一個單元時，其他地方可能還有它的單元，仍然給它一個主題。"
+        "不要為了湊單元數，把不同的對象併成一個主題。\n")  # 分成多批時才加
+GROW = ("\n之後還會加入更多文件。一個對象在這裡只有一個單元時，之後可能還有它的單元，仍然給它一個主題。"
+        "不要為了湊單元數，把不同的對象併成一個主題。\n")  # 只有一批時才加：主題建立後會沿用，第一份文件分錯就不會改（D245，stage 9 實測）
+OTHER, OTHER_NOTE = "其他內容", "還沒有足夠的相關內容成為獨立主題的事實"  # 固定的群：不沿用、不列給 model。下次執行時成員重新分（stage 9 實測）
 FORMAT_TOPICS = '\n只輸出 JSON：{"topics": [{"label": "主題名稱", "note": "一句話說明範圍"}]}。沒有需要的主題時輸出 {"topics": []}。'
 FORMAT_ASSIGN = ('\n只輸出 JSON：{"assign": [{"unit": "u1", "topic": "t1"}]}。上面每個單元代號恰好出現一次；'
                  "topic 只能用上面列出的主題代號，都不合適時寫 null。")
 FORMAT_PAIRS = '\n只輸出 JSON：{"pairs": [{"pair": "p1", "same": true}]}。上面每個配對代號恰好出現一次；同一件事寫 true，不是寫 false。'
 RETRY = "\n\n上一次的回覆有以下問題，請修正後輸出完整的 JSON：\n"
+SPLIT = 8  # 一批至少這麼多個單元時，回覆不合格就切成兩半各問一次，不用同樣的提示重問。常見原因是超過 max_tokens 被截斷
+NEIGHBOURS = 5  # 合併時每輪一個主題最多出現在幾對。只有 1 對時，8 個兩兩相似但不同的主題要 7 輪才比得完（stage 9 實測）
 LABEL_MAX = 40  # 主題名稱的字數上限：它是 OKF 主題頁的檔名
 
 
@@ -112,35 +124,34 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         return t[:budget]
     shown = {r["id"]: text(r) for r in units}
 
-    def ask(step: str, prompt: str, schema: dict, key: str, target: str, cache: bool = True) -> dict | None:
-        """送出一次；提示超過 prompt_chars 時不送出。回覆不是合格的 JSON 時不帶快取重問一次。"""
+    def ask(step: str, prompt: str, schema: dict, key: str, target: str, cache: bool = True, again: bool = True, facts: int = 0) -> dict | None:
+        """送出一次；facts 是這一批的事實數，寫進 prompt_too_long。提示超過 prompt_chars 時不送出。回覆不是合格的 JSON 時不帶快取重問一次。again=False：不重問，由呼叫者切半。"""
         if len(prompt) > cfg["prompt_chars"]:
-            checks.append(Check("warning", "prompt_too_long", target, f"{step}：提示 {len(prompt)} 字，超過 prompt_chars {cfg['prompt_chars']}，沒有送出"))
+            checks.append(Check("warning", "prompt_too_long", target, f"{step}：提示 {len(prompt)} 字，超過 prompt_chars {cfg['prompt_chars']}，沒有送出" + (f"。影響 {facts} 筆事實" if facts else "")))
             return None
         calls[step] += 1
         sizes.append(len(prompt))
         answer = ctx.model.call(cfg["model"], [{"role": "user", "content": [{"type": "text", "text": prompt}]}], cache=cache, temperature=0,
                                 max_tokens=cfg["max_tokens"], response_format={"type": "json_schema", "json_schema": {"name": key, "schema": schema}})
         data = parse(answer, key)
+        if data is None and not again:
+            return None
         if data is None and cache:
             return ask("retry", prompt, schema, key, target, cache=False)
+        if data is None:
+            checks.append(Check("warning", "reply_invalid", target, f"{key} 的回覆兩次都不是合格的 JSON（{len(answer)} 字）"))
         return data
 
-    vectors, embed = {}, getattr(ctx, "embed", None)
+    vectors, embed = {}, getattr(ctx, "embed", None)  # 沒有設定 embedding 服務時是 None，改用字元 2-gram
 
     def vec(texts: list[str]) -> bool:
-        """把還沒有向量的文字送 embedding。沒有 ctx.embed 或服務失敗時回傳 False（這次執行之後都用字元 2-gram）。"""
-        nonlocal embed
+        """把還沒有向量的文字送 embedding。沒有 ctx.embed 時回傳 False。服務的錯誤不在這裡攔下，由平台決定重試或記為失敗。"""
         todo = list(dict.fromkeys(t for t in texts if t not in vectors))
         if embed and todo:
-            try:
-                got = embed(todo)
-                if len(got) != len(todo):
-                    raise ValueError(f"送 {len(todo)} 段，回 {len(got)} 個向量")
-                vectors.update(zip(todo, map(unit_vector, got)))  # 先正規化：cosine 就是內積
-            except Exception as exc:  # 服務斷線、回覆不對：不讓整個單位失敗
-                checks.append(Check("warning", "embed_failed", "cluster", f"embedding 失敗（{type(exc).__name__}），這次改用字元 2-gram"))
-                embed = None
+            got = embed(todo)
+            if len(got) != len(todo):
+                raise ValueError(f"embedding 送 {len(todo)} 段，回 {len(got)} 個向量")
+            vectors.update(zip(todo, map(unit_vector, got)))  # 先正規化：cosine 就是內積
         return embed is not None
 
     def score(a: str, b: str, use_vec: bool) -> float:
@@ -158,7 +169,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         return [sorted(range(len(topics)), key=lambda i: (-score(t, about(topics[i]), True), i)) for t in texts]
 
     # 1. 沿用上一次的群：id 還在的成員留在原群
-    old = sorted((r for r in prev if r["type"] == "core/relation@1" and r["payload"].get("label")), key=lambda r: r["payload"]["label"])
+    old = sorted((r for r in prev if r["type"] == "core/relation@1" and r["payload"].get("label") not in (None, "", OTHER)), key=lambda r: r["payload"]["label"])
     groups: dict[str, dict] = {}  # 比對鍵 -> {label, note, members, old}
     for r in old:
         g = groups.setdefault(same(r["payload"]["label"]), {"label": r["payload"]["label"], "note": r["payload"].get("note", ""), "members": [], "old": True})
@@ -176,11 +187,13 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         picked = sorted((r for rs in by_source.values() for r in sample(rs, cfg["propose_per_source"])), key=place)
         for s, rs in by_source.items():
             shares[s] = sum(place(r)[0] == s for r in picked) / len(picked)
-        existing = list(groups.values())
-        proposals = set()
-        for batch in fill(picked, lambda r: len(shown[r["id"]]) + 6, budget):
-            make = lambda ts: cfg["propose"]["prompt"].format(topics=listing(ts), units=lines(batch), proposals="") + FORMAT_TOPICS
-            shown_topics = existing
+        with_sources = [g for g in groups.values() if g["members"]]  # 沿用的群
+        parts = fill(picked, lambda r: len(shown[r["id"]]) + 6, budget)
+        while parts:
+            batch = parts.pop(0)
+            part = PART.format(total=len(new), n=len(batch)) if len(batch) < len(picked) else GROW  # 沒有這段時，第一批把 8 個對象併成一個主題（stage 9 實測）
+            make = lambda ts: cfg["propose"]["prompt"].format(topics=listing(ts), units=lines(batch), proposals="") + part + FORMAT_TOPICS
+            shown_topics = existing = list(groups.values())
             if len(make(existing)) > cfg["prompt_chars"] and (rank := ranked([shown[r["id"]] for r in batch], existing)):
                 # 現有主題太多：只列和這一批最相近的主題（依任一單元的最佳名次），放得下多少列多少
                 pos = {}
@@ -193,34 +206,38 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                     mid = (lo + hi + 1) // 2
                     lo, hi = (mid, hi) if len(make([existing[i] for i in sorted(best[:mid])])) <= cfg["prompt_chars"] else (lo, mid - 1)
                 shown_topics = [existing[i] for i in sorted(best[:lo])]
-            proposals |= {(label, " ".join(str(t.get("note", "")).split())) for t in (ask("propose", make(shown_topics), TOPICS, "topics", batch[0]["id"]) or {})
-                          .get("topics", []) if isinstance(t, dict) and (label := label_of(t.get("label", "")))}
-        for label, note in sorted(proposals):  # 名稱正規化後相同的提議：保留排序在前的寫法
-            groups.setdefault(same(label), {"label": label, "note": note, "members": [], "old": False})
+            prompt = make(shown_topics)
+            data = ask("propose", prompt, TOPICS, "topics", batch[0]["id"], again=len(batch) < SPLIT, facts=len(batch))
+            if data is None and len(batch) >= SPLIT and len(prompt) <= cfg["prompt_chars"]:  # 主題多，回覆可能超過 max_tokens
+                parts[:0] = [batch[:len(batch) // 2], batch[len(batch) // 2:]]
+                continue
+            proposals = {(label, " ".join(str(t.get("note", "")).split())) for t in (data or {}).get("topics", []) if isinstance(t, dict) and (label := label_of(t.get("label", ""))) not in ("", OTHER)}
+            for label, note in sorted(proposals):  # 名稱正規化後相同的提議：保留先提出的，同一批中保留排序在前的寫法
+                groups.setdefault(same(label), {"label": label, "note": note, "members": [], "old": False})
 
         # 3. 合併：相似的配對送 LLM 判斷，重複到沒有相似的配對或到達輪數上限
-        with_sources = [g for g in existing if g["members"]]
         lone = sum(len({source(m) for m in g["members"]}) == 1 for g in with_sources)
         reorg = len(with_sources) > 1 and lone / len(with_sources) > cfg["reorg_single_source_ratio"]
         judged, moved = set(), []
         for rnd in range(cfg["merge_rounds"] + 1 if reorg or any(not g["old"] for g in groups.values()) else 0):
             topics = [g for g in groups.values() if g["old"]] + sorted((g for g in groups.values() if not g["old"]), key=lambda g: g["label"])
             use_vec = vec([about(g) for g in topics])
+            named = [set(codes(g["label"])) for g in topics]  # 名稱都有代號而且沒有相同的代號：不同的對象，不必問（stage 9：800 台機台的名稱兩兩相似）
             # ponytail: 兩兩比對，O(主題數²)。重整時 800 個主題約 32 萬對；主題上萬時改成向量索引找近鄰。
             found = sorted((-s, i, j) for i in range(len(topics)) for j in range(i + 1, len(topics))
                            if (reorg or not (topics[i]["old"] and topics[j]["old"]))
-                           and (about(topics[i]), about(topics[j])) not in judged
+                           and (about(topics[i]), about(topics[j])) not in judged and not (named[i] and named[j] and not named[i] & named[j])
                            and (s := score(about(topics[i]), about(topics[j]), use_vec)) >= cfg["merge_similarity" if use_vec else "merge_similarity_ngram"])
             if not found:
                 break
             if rnd == cfg["merge_rounds"]:
                 checks.append(Check("warning", "merge_rounds_reached", "cluster", f"合併 {rnd} 輪後仍有 {len(found)} 對相似的主題沒有判斷"))
                 break
-            busy, pairs = set(), []
-            for _, i, j in found:  # 每輪一個主題最多出現在一對：併後的主題保留原本的名稱與說明，下一輪再和其他主題比
-                if i not in busy and j not in busy:
+            seen, pairs, gone = [0] * len(topics), [], set()
+            for _, i, j in found:  # 相似度高的在前。沒有輪到的配對留到下一輪
+                if seen[i] < NEIGHBOURS and seen[j] < NEIGHBOURS:
                     pairs.append((i, j))
-                    busy |= {i, j}
+                    seen[i], seen[j] = seen[i] + 1, seen[j] + 1
             for chunk in fill(pairs, lambda p: len(about(topics[p[0]])) + len(about(topics[p[1]])) + 10, budget):
                 code = {f"p{k + 1}": p for k, p in enumerate(chunk)}
                 prompt = cfg["merge"]["prompt"].format(topics="", units="", proposals="\n".join(
@@ -229,7 +246,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                            .get("pairs", []) if isinstance(a, dict)}
                 for c, (i, j) in code.items():
                     judged.add((about(topics[i]), about(topics[j])))
-                    if verdict.get(c):  # 沒有回答的配對當成不同
+                    # 沒有回答的配對當成不同。j 已併入別的主題時不再併：甲＝乙、乙＝丙不代表甲＝丙，甲與丙要自己比過
+                    if verdict.get(c) and i not in gone and j not in gone:
+                        gone.add(j)
                         a, b = topics[i], topics[j]
                         a["members"] += [m for m in b["members"] if m not in a["members"]]
                         del groups[same(b["label"])]
@@ -241,6 +260,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
 
         # 4. 歸類：主題依（沿用的在前、新的依名稱）固定排序，每批一次；核對不通過時附上問題重問一次
         topics = [g for g in groups.values() if g["old"]] + sorted((g for g in groups.values() if not g["old"]), key=lambda g: g["label"])
+
+        failed = set()  # 核對兩次都不通過，或提示太長沒有送出：已經各自回報，不再另外問
 
         def assign(batch: list[Record], listed: list[dict]):
             mine = {f"u{i + 1}": r for i, r in enumerate(batch)}
@@ -267,9 +288,14 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 problems += [f"{u} 沒有出現" for u in missing]
                 return {u: t for u, t in got.items() if u not in bad}, bad | set(missing), problems
 
-            data = ask("assign", prompt, ASSIGN, "assign", batch[0]["id"])
+            data = ask("assign", prompt, ASSIGN, "assign", batch[0]["id"], again=len(batch) < SPLIT, facts=len(batch))
             if data is None and len(prompt) > cfg["prompt_chars"]:
+                failed.update(r["id"] for r in batch)
                 return prompt  # 沒有送出：這一批的單元這次不歸群
+            if data is None and len(batch) >= SPLIT:  # 單元多，回覆可能超過 max_tokens
+                assign(batch[:len(batch) // 2], listed)
+                assign(batch[len(batch) // 2:], listed)
+                return prompt
             got, bad, problems = check(data)
             if problems and data is not None:  # data 是 None 時 ask 已經重問過一次
                 again = ask("retry", prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20]), ASSIGN, "assign", batch[0]["id"])
@@ -278,6 +304,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             for u, t in got.items():
                 if t is not None:
                     codes[t]["members"].append(mine[u]["id"])
+            failed.update(mine[u]["id"] for u in bad)
             checks.extend(Check("warning", "unit_not_grouped", mine[u]["id"], "歸類兩次都沒有通過核對") for u in sorted(bad))
             return prompt
 
@@ -303,6 +330,13 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             if sub:
                 assign(sub, [topics[i] for i in sorted(picked_topics)])
 
+        # 5. 還沒有主題的單元（歸類寫 null，或主題只有它一個成員）放進「其他內容」。小文件的全部單元都可能在這裡，不放就沒有任何主題頁
+        has = {m for g in groups.values() if len(set(g["members"])) > 1 for m in g["members"]} | failed
+        left = [r["id"] for r in units if r["id"] not in has]  # 含舊群刪到只剩一個的成員
+        if len(left) > 1:
+            groups = {k: g for k, g in groups.items() if not set(g["members"]) & set(left)}
+            groups[same(OTHER)] = {"label": OTHER, "note": OTHER_NOTE, "members": left, "old": False}
+
     origin = "model" if any(calls.values()) else "program"  # 全部沿用上一次的群時沒有問 model
     out, spread = [], []
     for g in sorted(groups.values(), key=lambda g: g["label"]):
@@ -312,6 +346,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         spread.append(len({source(m) for m in members}))
         out.append(Draft("core/relation@1", {"origin": origin, "kind": "related", "members": members, "label": g["label"], "note": g["note"]},
                          [{"id": m, "rev": by_id[m]["version"]["rev"]} for m in members]))
+    placed = {m for d in out for m in d.payload["members"]}
+    if lost := [r["id"] for r in units if r["id"] not in placed]:  # 由輸出的群計算，同一筆只算一次
+        checks.append(Check("warning", "units_not_grouped", "cluster", f"{len(units)} 筆事實中有 {len(lost)} 筆沒有進到任何主題，不會出現在主題頁。例如 {lost[0]}"))
     if spread:
         checks.append(Check("info", "topic_sources", "cluster", "每個主題的來源數：" + "、".join(
             f"{n} 個來源 {spread.count(n)} 個主題" for n in sorted(set(spread)))))

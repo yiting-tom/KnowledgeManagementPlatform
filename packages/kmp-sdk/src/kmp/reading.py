@@ -26,7 +26,7 @@ SCAN = re.compile(  # 依序試：次方（10^-6）、數字、英數代號。�
 UNIT = re.compile(r"[ \t]*([A-Za-zμΩ°]+)(?![A-Za-z0-9_-])")  # 緊接在數字後的單位。後面接 - 或數字的字是代號，不是單位
 WORD = re.compile(r"[A-Za-zμΩ°]+")
 SCALE = {"萬": 10 ** 4, "万": 10 ** 4, "億": 10 ** 8, "亿": 10 ** 8, "千": 10 ** 3}
-ESTIMATE = re.compile(r"(?:≈|約|约)\s*$")  # 估讀值的標記 [design 7.4]
+ESTIMATE = re.compile(r"(?:≈|(?<![合契條条簽签節节公])[約约]\s*[為为是有在]?)\s*$")  # 估讀值的標記 [design 7.4]。「約為 94」和「約 94」相同，「合約為 94」不是估讀
 UNVERIFIED = "〔未核對〕"  # 圖片描述中沒有核對過的數值 [D150, design 7.4]
 
 
@@ -85,6 +85,7 @@ def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = 
 
     - 整個 token 比對：5 不因 15.3 通過，EX-1 不因 EX-12 通過。
     - 數值正規化後比對：千分位、尾零、科學記號、次方、正負號、中文量級字（萬、億、千）。
+    - 不含數字的代號（ET）可以由來源代號的開頭整段（ET-97）支持。
     - percent：15.3% 等於 0.153。dates：2026-01-05、2026/1/5、2026年1月5日 相同，日期也提供年月日。兩者放寬比對，可以關掉。
     - 單位：同一個數在來源帶了別的單位，而陳述的單位不在來源任何地方時才擋。表格事實的單位常在表頭。
     - 估讀值：來源只以「≈」「約」寫出的數值，陳述也要帶「≈」或「約」[design 7.4]。
@@ -103,6 +104,8 @@ def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = 
     for t in _tokens(claim, percent, dates, False):
         if t["kind"] == "code":
             name = t["text"]
+            if name.isalpha() and any(c.startswith(name.casefold() + "-") for c in codes):
+                continue  # 「ET 機台」出自 ET-97：代號開頭整段的字母。含數字的代號仍要完全相同
             if (any(ch.isdigit() for ch in name) or (len(name) > 1 and name.isupper())) and not t["keys"] & codes:
                 miss.append(name)
             continue

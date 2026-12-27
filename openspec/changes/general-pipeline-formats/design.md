@@ -713,8 +713,8 @@ md 與 txt 的選擇（研究 2.11）：
 | 改動 | 設定 | 預設 | 依據 |
 |---|---|---|---|
 | 擬主題時每來源最多取 N 筆，依頁平均抽。歸類仍處理全部事實 | `propose_per_source` | 200 | 實驗：大表佔擬主題批次的比例從 80% 降到 20%（〔做了實驗〕，只量批次組成）。200 是實驗用的值，沒有品質依據 |
-| 合併重複做，直到沒有相似的配對。每輪把相似的配對送 LLM 判斷 | `merge_similarity` | 0.5 | TopicGPT 的程式碼（MiniLM、cosine 0.5，〔讀了原文〕）。bge-m3 上的合適值沒有量測 |
-| 有 `ctx.embed` 時用主題名稱與說明的 embedding 的 cosine。沒有時用字元 2-gram 的 Jaccard | `merge_similarity_ngram` | 0.5 | 字元 n-gram 能不能代替 embedding 沒有驗證 |
+| 合併重複做，直到沒有相似的配對。每輪把相似的配對送 LLM 判斷 | `merge_similarity` | 0.7（原本 0.5） | 第 9 階段實測：bge-m3 上 0.7 送出全部 15 對同義名稱，0.8 漏 2 對（8.5 節） |
+| 有 `ctx.embed` 時用主題名稱與說明的 embedding 的 cosine。沒有時用字元 2-gram 的 Jaccard | `merge_similarity_ngram` | 0.1（原本 0.5） | 第 9 階段實測：0.5 只送出 15 對同義名稱的 1 對，0.1 送出全部。它分不出同義與相關 |
 | 每次執行，新主題與全部主題（含沿用的舊主題）一起合併。只有一批時也合併 | | | 研究 2.25 |
 | 主題清單超過 `prompt_chars` 時兩層歸類：先為每筆事實挑 top-k 候選主題，再由 LLM 在候選中選 | `assign_candidates` | 20 | Infer–Retrieve–Rank、TopicGPT 的程式碼。k 沒有依據 |
 | 一筆事實維持一個主題 | | | 沒有依據證明多重歸屬較好 |
@@ -726,7 +726,7 @@ md 與 txt 的選擇（研究 2.11）：
 第 7 階段實作時補的決定（design 沒有寫）：
 
 - 合併的判斷是逐對的是非題（`merge.prompt` 改寫，回覆 `{"pairs": [{"pair", "same"}]}`），不是讓 LLM 重寫主題清單。併後保留排序在前的名稱與說明（沿用的舊主題在前），所以舊主題的名稱不變。
-- 每輪一個主題最多出現在一對。併後的主題沿用原本的文字，下一輪只會和跟它相似的主題再比。這樣 A 像 B、B 像 C 時，A 與 C 不會因為串接而併在一起。
+- 每輪一個主題最多出現在一對（第 9 階段改成 5 對，見 8.5 節）。併後的主題沿用原本的文字，下一輪只會和跟它相似的主題再比。這樣 A 像 B、B 像 C 時，A 與 C 不會因為串接而併在一起。
 - 輪數上限 `merge_rounds` 預設 5，沒有依據。到上限仍有相似的配對時記 warning `merge_rounds_reached`。
 - 重整只在有新單元的執行發生。沒有新單元時 Cluster 不呼叫 model，群原樣輸出。
 - 兩層歸類只在有 `ctx.embed` 時做。沒有時照舊送整份清單（使用者決定）。擬主題的「現有主題」清單太長時，也只列和這一批最相近、放得下的主題。
@@ -748,7 +748,7 @@ md 與 txt 的選擇（研究 2.11）：
 
 1. 兩筆事實的來源不同。
 2. 兩筆事實含同一個代號（用 7.1 節的 token 規則取出）。
-3. 把數字遮住後，兩筆的字元 2-gram Jaccard 不低於 `conflict_similarity`（預設 0.6，沒有依據）。
+3. 把數字遮住後，兩筆的字元 2-gram Jaccard 不低於 `conflict_similarity`（預設 0.1，原本 0.6。第 9 階段實測，見 8.5 節）。
 4. 兩筆的數值正規化後不同。
 5. 每個主題最多 `conflict_pairs_max`（預設 50）對。超過時留 info `conflict_pairs_truncated`。
 
@@ -790,6 +790,39 @@ md 與 txt 的選擇（研究 2.11）：
 | OCR 失敗的處理（4.4、9.3） | 單張圖的 4xx 不再擋整份文件 | `tests/test_platform.py` 的 OCR 測試 |
 
 伺服器上的比對：用 sample-01、02、03 重跑，和 `docs/experiments/default-pipeline.md` 的 E5、E6 比較事實數、主題數、被拒收的句子數。
+
+### 8.5 第 9 階段依實測做的改動
+
+量測的方法與數字在 `docs/experiments/general-pipeline-stage9.md`。決策是 D238 到 D241、D244、D245。
+
+Cluster（`core.cluster.topics` 0.5.0）：
+
+- 擬主題的 Prompt 寫明依對象分主題，不依文件種類、時間或數值種類分。一個對象有 3 到 30 個單元時自成一個主題，超過時再依面向分。
+- 後面的批看得到前面各批的提議。多批時 Prompt 說明這一批只是全部單元的一部分。只有一批時（通常是第一份文件），Prompt 說明之後還會加入更多文件，不要把不同的對象併成一個主題（D245）。
+- 合併時每輪一個主題最多和 5 個主題比。名稱的代號不同時不送出。
+- 回覆不是合格的 JSON 時，把這一批切成兩半各問一次（擬主題與歸類）。
+- 歸類後沒有主題的單元放進固定的群「其他內容」。這個群不沿用，也不列給 LLM，下次重新分。最後有事實不在任何主題裡時，記 warning `units_not_grouped`，寫出筆數。
+- 有 `ctx.embed` 而呼叫失敗時，錯誤往上傳，這個單位記為失敗，不改用字元 2-gram（D244）。沒有設定 embedding 服務時照舊用字元 2-gram。
+- `prompt_too_long` 寫出那一批的事實數。
+
+Synthesize（`core.synthesize.topics` 0.4.0）：
+
+- 回覆格式的 `refs` 只能是這一批的代號，清單有長度上限，而且排在 `note` 之前。
+- Prompt 定義 conflict：對象、量、時間、種類都相同，值卻不同。事實沒有寫明時間不同時，不可以自己推測。
+- 程式擋下只靠估讀誤差成立的 conflict（相差不超過 5%）。
+- 回覆被截斷時切成兩半各問一次。
+
+Densify（`core.densify.facts` 0.4.0）：
+
+- 引用了錯的元素、但同一頁有依據的元素時，程式改正引用，留 info `fact_refs_repaired`。
+- 頁上只剩 sheet 名稱時不問 model，也不報 `no_fact`。
+
+Extract：
+
+- `core.extract.ocr` 0.4.0：小圖先放大再送 OCR（`enlarge_to`、`enlarge_max`）。
+- `core.extract.image` 0.2.0：SVG 指定的字型沒有安裝時，改用已安裝的 CJK 字型。
+
+`kmp.reading`：估讀字樣接受「約為」「約是」「約有」「約在」。不含數字的代號（ET）可以由來源代號的開頭整段（ET-97）支持。
 
 ## 9. 平台核心
 

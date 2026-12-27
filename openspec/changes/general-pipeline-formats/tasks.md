@@ -265,19 +265,32 @@
 
 這個階段需要伺服器、真實 model 或 sudo。由協調者與使用者執行。量測結果寫進 `docs/experiments/`，參數的預設值依結果更新。
 
-- [ ] 9.1 安裝 LibreOffice 與 CJK 字型（協調者與使用者，需要 sudo）
+- [x] 9.1 安裝 LibreOffice 與 CJK 字型（協調者與使用者，需要 sudo）
   - 完成：三台伺服器的 `soffice --version` 不低於 24.8.4。`fc-list :lang=zh` 有輸出。`tests/test_office.py` 在伺服器上執行而不是略過
-- [ ] 9.2 確認 `resvg_py` 的安裝
+  - 結果：三台都是 LibreOffice 26.2.7.3 與 Noto Sans CJK，裝在使用者的目錄，沒有用 sudo。伺服器 B 執行測試：219 passed、2 failed（一個缺 pymilvus，一個是對照組）
+- [x] 9.2 確認 `resvg_py` 的安裝
   - 做法：取得符合 x86_64、glibc 2.35 與 2.39、Python 3.10 與 3.12 的 wheel，離線安裝
   - 完成：import 成功並轉出一張合成 SVG。記錄能不能設定自訂的影像解析器。裝不了時記錄原因，確認 LibreOffice 的退路可用
-- [ ] 9.3 確認伺服器 Python 的 expat 版本（design 13）
+  - 結果：三台都用 wheel 離線安裝。SVG 指定的字型沒有安裝時，程式改用已安裝的 CJK 字型（`core.extract.image` 0.2.0）
+- [x] 9.3 確認伺服器 Python 的 expat 版本（design 13）
+  - 結果：expat 是 2.4.7、2.6.1、2.6.1，都低於 2.7.2。所以程式自己拒絕 DTD 有必要
 - [ ] 9.4 LibreOffice 的行為：用合成的含 VBA 的 xls、含外部連結圖片的 ppt、快取值與重算結果不同的 xls、加密的 ppt，確認 macro 不執行、不連線、是否重算、逾時後沒有殘留程序
-- [ ] 9.5 量測頁大小：同一份合成文字切成 400、800、1,600、3,200 估計 token，跑 Densify，量每 1,000 token 的事實數、`no_fact` 數、回覆 token 的 p95。用 gateway 的 token 數校正估計 token。依結果定 `page_target`、`page_max`
-- [ ] 9.6 量測 Cluster 的參數 `propose_per_source`、`merge_similarity`、`merge_similarity_ngram`、`assign_candidates`、`reorg_single_source_ratio`：用第 3 組與第 7 組合成資料，量 BCubed、單一來源主題比例、兩次執行的 ARI
-- [ ] 9.7 量測 Synthesize 的 `conflict_similarity`、`conflict_pairs_max`：用第 4 組，量同批與跨批的 conflict 召回率、誤判次數
+  - 部分完成：快取值會重算（3 次相同）。macro、逾時、外部連結由 `tests/test_office.py` 用 ods 與 ppt 檢查。沒有做：真的 VBA macro 的 xls、真的加密的 ppt。原因：這次沒有製作這兩種合成檔
+- [x] 9.5 量測頁大小：同一份合成文字切成 400、800、1,600、3,200 估計 token，跑 Densify，量每 1,000 token 的事實數、`no_fact` 數、回覆 token 的 p95。用 gateway 的 token 數校正估計 token。依結果定 `page_target`、`page_max`
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 5.1 節。3 份文件，預設值不變。實際 token 約是估計的 1.09 倍，每次呼叫另有約 858 token 的固定提示
+- [x] 9.6 量測 Cluster 的參數 `propose_per_source`、`merge_similarity`、`merge_similarity_ngram`、`assign_candidates`、`reorg_single_source_ratio`：用第 3 組與第 7 組合成資料，量 BCubed、單一來源主題比例、兩次執行的 ARI
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 5 節。`merge_similarity` 改 0.7，`merge_similarity_ngram` 改 0.1，其他不變。ARI 見第 10 節：第 3 組是 1.0，第 1 組與第 2 組不穩定。逐份加入時會變差，見第 7.1 節與 D245。`reorg_single_source_ratio` 沒有觸發，仍沒有依據
+- [x] 9.7 量測 Synthesize 的 `conflict_similarity`、`conflict_pairs_max`：用第 4 組，量同批與跨批的 conflict 召回率、誤判次數
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 3.1、5.1 節。`conflict_similarity` 改 0.1，`conflict_pairs_max` 不變。單項測試跑 3 次，誤判都是 0
 - [ ] 9.8 量測第二層核對（design 13）：對第 8 組的陳述（含方向相反、中文數字、比較錯誤）跑小型核對 model 與 LLM 判斷，量準確度與成本。結果決定下一個 change 是否加第二層
-- [ ] 9.9 量測估讀值規則與〔未核對〕被拒收的事實比例（第 2 組）
-- [ ] 9.10 記錄 vLLM 的 `max_pixels`。量測長擷圖的 `tile_aspect`、`tile_height`、`tile_overlap` 與 OCR 的讀字率
-- [ ] 9.11 量測 `long_text_chars`、`near_duplicate`、百分比等於小數與日期規則的殘餘誤放
-- [ ] 9.12 用 sample-01、02、03 重跑，和 `docs/experiments/default-pipeline.md` 的 E5、E6 比較事實數、主題數、被拒收的句子數。比對 sample-02、03 圖片的新分類（`screen`、`code`）
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 6 節。部分完成：LLM 判斷做完了，專用的小型核對 model 沒有跑。建議下一個 change 加第二層
+- [x] 9.9 量測估讀值規則與〔未核對〕被拒收的事實比例（第 2 組）
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 6 節
+- [x] 9.10 記錄 vLLM 的 `max_pixels`。量測長擷圖的 `tile_aspect`、`tile_height`、`tile_overlap` 與 OCR 的讀字率
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 5.1、9 節。上限 16,777,216 像素。切片的三個值不變
+- [x] 9.11 量測 `long_text_chars`、`near_duplicate`、百分比等於小數與日期規則的殘餘誤放
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 5.1、6 節。`near_duplicate` 0.7 分得開。`long_text_chars` 沒有一個值分得開，不變
+- [x] 9.12 用 sample-01、02、03 重跑，和 `docs/experiments/default-pipeline.md` 的 E5、E6 比較事實數、主題數、被拒收的句子數。比對 sample-02、03 圖片的新分類（`screen`、`code`）
+  - 結果：`docs/experiments/general-pipeline-stage9.md` 第 8 節。`screen`、`code` 只用於單獨上傳的影像檔（design 4.4），所以樣本簡報的分類清單沒有改變，沒有比對
 - [ ] 9.13 驗收：八組合成資料跑完整 pipeline，產生 design 11.1 的全部指標，寫進 `docs/experiments/`
+  - 部分完成：八組都用最後版本（`core.cluster.topics` 0.5.0）跑了，第 8 組用單項測試。大型 g7 與 3,000 列的表，最後版本只跑 1 次，前一版各 3 次。結果在 `docs/experiments/general-pipeline-stage9.md`。design 11.1 的指標中，沒有做的寫在該文件第 10 節

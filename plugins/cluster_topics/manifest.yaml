@@ -1,5 +1,5 @@
 name: core.cluster.topics
-version: 0.2.0
+version: 0.5.0
 stage: cluster
 # 兩種單元都認領，由設定 unit 選一種分群；另一種不用（Cluster 不必交代未用的輸入，A1 3.2）
 input_types: ["core/unit.fact@0", "core/unit.page@0"]

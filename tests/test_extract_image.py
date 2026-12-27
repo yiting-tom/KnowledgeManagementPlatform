@@ -728,6 +728,22 @@ def test_missing_font_is_a_warning(monkeypatch):
 
 
 @needs_resvg
+def test_text_is_drawn_when_the_default_fonts_are_not_installed(monkeypatch):
+    """stage 9 在伺服器實測：沒有 Times New Roman 與 Arial 時，resvg 不畫任何字，裝了 CJK 字型也一樣。
+    這裡把預設字型改成不存在的名稱來模擬。程式要換成有安裝的字型。"""
+    _, module, _ = plugin("extract_image")
+    monkeypatch.setattr(module, "RESVG_OPTIONS", dict.fromkeys(module.FAMILIES, "No Such Font"))
+    rv, word = module._resvg(), ["A"]
+    assert module._fonts_missing(word, rv, {}) == ["A"]
+    if all(module._fonts_missing(word, rv, dict.fromkeys(module.FAMILIES, f)) for f in module.FALLBACK_FONTS):
+        pytest.skip("這個環境沒有清單中的任何字型")
+    result, recs, blobs = svg_run(svg('<text x="10" y="80" font-size="80">A</text><text x="90" y="80" font-size="80" font-family="No Such">A</text>'), module)
+    im = image(recs, blobs).convert("L")
+    assert "svg_font_missing" not in codes(result)
+    assert im.crop((0, 0, 85, 100)).getextrema()[0] < 100 and im.crop((90, 0, 200, 100)).getextrema()[0] < 100
+
+
+@needs_resvg
 def test_blank_svg_is_render_empty():
     result, recs, _ = svg_run(svg('<rect width="10" height="10" fill="none"/>'))
     assert "svg_render_empty" in codes(result) and not of(recs, "picture") and of(recs, "container")

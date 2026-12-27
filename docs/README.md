@@ -192,6 +192,7 @@
 | [rag-conversion.md](experiments/rag-conversion.md) | 統一 Hybrid Search RAG 轉換的實驗紀錄：示範資料的段數與名次（假向量與真實向量）、大的合成成品在記憶體中的轉換、檢索檢查 |
 | [ontology-research.md](experiments/ontology-research.md) | 研究紀錄（文獻，不是量測）：ontology 字典與 annotation 九個事項的成熟做法、來源與查證程度、對提案的建議。建議還沒有逐項決定 |
 | [general-pipeline-research.md](experiments/general-pipeline-research.md) | 研究紀錄（文獻、原始碼與合成資料的本機實驗）：general pipeline 的格式、切頁、編碼、上限、影像、SVG、加密、Cluster、Synthesize、去重、回報、驗收。每題有選項、依據、查證程度與建議。腳本在 `experiments/general-pipeline-lab/` |
+| [general-pipeline-stage9.md](experiments/general-pipeline-stage9.md) | general pipeline 的實驗紀錄：用真實 model 量測八組合成資料、大型資料與獨立驗證資料，修正前後對照，參數量測，限制，給主管的摘要。量測腳本是 `samples/pipeline/bench.py`、`grade.py`、`stage9.py` |
 
 ### archive/
 

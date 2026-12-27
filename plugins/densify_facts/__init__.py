@@ -4,7 +4,9 @@
 - 資料清單（layout: list，general-pipeline-formats design 5.1、5.2）不逐列拆：程式產生一筆表說明（kmp.sheets.describe）。
   平均長度超過 long_text_chars 的文字欄，與鍵欄一起逐列產生事實。頁上只剩 sheet 名稱時不問 model。
 - 其餘內容一頁呼叫一次 model，回覆事實與它引用的元素代號。程式核對：引用的代號存在、事實裡的數字與代號出自引用的元素。
-  不通過的不產出並記 warning；一頁沒有任何事實通過時記 error。頁單元（core.densify.basic）仍在，內容不會因此消失。
+  引用的元素沒有依據時，改引用同一頁有依據、而且文字相近的元素，記 info fact_refs_repaired（stage 9 實測）。
+  不通過的不產出並記 warning；一頁沒有任何事實（含表格的事實）時記 error。頁單元（core.densify.basic）仍在，內容不會因此消失。
+- 頁上除了表格只剩主題（例如 sheet 名稱）時不問 model：主題已是每列事實的開頭。還有其他小標題時照常問。
 - 回覆不是合格的 JSON 時，元素分成兩半，每一半問一次。仍失敗的一半記 error fact_reply_invalid。
 - 每個輸入不是被引用，就是列為略過並附原因；兩者皆非的由框架記 input_unaccounted。
 輸出的格式與核對寫在程式裡，不能由設定改變 [D122]。
@@ -15,13 +17,21 @@ import re
 from kmp import sheets, tables
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
-from kmp.reading import kind, meant, reader, unsupported
+from kmp.reading import grams, kind, meant, reader, unsupported
 
-SCHEMA = {"type": "object", "required": ["facts", "skipped"], "properties": {
-    "facts": {"type": "array", "items": {"type": "object", "required": ["text", "refs"], "properties": {
-        "text": {"type": "string"}, "refs": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}},
-    "skipped": {"type": "array", "items": {"type": "object", "required": ["ref", "reason"], "properties": {
-        "ref": {"type": "string"}, "reason": {"type": "string"}}}}}}
+NEAR = 0.5  # 改引用別的元素時，事實的字元 2-gram 至少有這個比例出現在那個元素裡。只有數字剛好相同的元素不算依據
+
+
+def schema(codes: list[str]) -> dict:
+    """回覆的格式，codes 是這次送出的元素代號。refs 只能是這些代號。清單有長度上限：沒有上限時 model 可能重複列同樣的代號，直到 max_tokens（stage 9 實測）。"""
+    n, ref = len(codes), {"enum": list(codes)}
+    return {"type": "object", "required": ["facts", "skipped"], "properties": {
+        "facts": {"type": "array", "items": {"type": "object", "required": ["text", "refs"], "properties": {
+            "text": {"type": "string"}, "refs": {"type": "array", "items": ref, "minItems": 1, "maxItems": n}}}},
+        "skipped": {"type": "array", "maxItems": n, "items": {"type": "object", "required": ["ref", "reason"], "properties": {
+            "ref": ref, "reason": {"type": "string"}}}}}}
+
+
 FORMAT = """
 只輸出 JSON：{"facts": [{"text": "一句完整的陳述", "refs": ["n1"]}], "skipped": [{"ref": "n2", "reason": "…"}]}
 refs 與 ref 只能使用上面列出的代號。"""
@@ -118,6 +128,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             if kind(e) == "structure" and e["payload"]["kind"] == "emphasis" and "meaning" in e["payload"] and e["payload"].get("cells"):
                 judged.setdefault(e["payload"]["members"][0], []).append(e)
         lists = [n for n in nodes if kind(n) == "table" and n["payload"].get("layout") == "list"]
+        before = len(out)
         for n in lists:
             out += listing(n, lead, topic, cfg, fact, ref)
         for n in nodes:
@@ -145,8 +156,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 listed[f"n{len(listed) + 1}"] = (n, t)
             else:
                 dropped.append(Dropped(n["id"], "沒有可讀的文字（版面關係、頁首頁尾、整頁影像的 OCR）"))
-        if lists and all(n["payload"].get("role") == "title" for n, _ in listed.values()):  # 試算表的頁只有 sheet 名稱
-            dropped += [Dropped(n["id"], "只有 sheet 名稱，表格已由程式處理") for n, _ in listed.values()]
+        tabled = len(out) - before  # 程式由表格產生的事實
+        if tabled and all(n is title for n, _ in listed.values()):  # 頁上只剩主題（sheet 名稱）。其他小標題可能帶內容
+            dropped += [Dropped(n["id"], "只有標題，表格已由程式處理") for n, _ in listed.values()]
             continue
         if not listed:
             continue
@@ -156,7 +168,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         def ask(codes: list[str]) -> tuple[dict | None, int]:
             prompt = cfg["prompt"].format(topic=topic or "（無）", nodes="\n".join(f"{c} [{role(listed[c][0])}] {listed[c][1]}" for c in codes)) + FORMAT
             reply = ctx.model.call(cfg["model"], [{"role": "user", "content": [{"type": "text", "text": prompt}]}], temperature=0, max_tokens=cfg["max_tokens"],
-                                   response_format={"type": "json_schema", "json_schema": {"name": "facts", "schema": SCHEMA}})
+                                   response_format={"type": "json_schema", "json_schema": {"name": "facts", "schema": schema(codes)}})
             return _parse(reply), len(reply)
 
         # 回覆不是合格的 JSON（常見原因是超過 max_tokens 被截斷）：節點分成兩半，每一半問一次。只剩一個節點時不再分。
@@ -173,13 +185,27 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 checks.append(Check("error", "fact_reply_invalid", anchor,
                                     f"{shown}：{len(part)} 個元素的回覆不是合格的 JSON（{size} 字），可能超過 max_tokens（{cfg['max_tokens']}）"))
         # ponytail: 核對不通過的事實直接丟掉，不帶著問題重問；實測丟掉的比例高時再加。
-        good, problems, cited = 0, [], set()
+        good, problems, cited, repaired = 0, [], set(), 0
+        basis = lambda refs: "\n".join([topic, *(listed[c][1] for c in refs)])  # 換行分隔：「…12」接「34…」不變成 1234
+
+        def repoint(body: str, refs: list[str], asked: set[str]) -> list[str] | None:
+            """引用錯了元素（stage 9 實測：全部引用標題行）：同一頁文字最接近、單獨就有依據的元素，沒有時是在原引用之外補一個元素。"""
+            # ponytail: 最多補一個元素。依據分在兩個以上未引用的元素時照舊丟掉
+            want = grams(body)
+            near = lambda r: len(want & grams(basis(r))) / len(want)
+            for options in ([[c] for c in listed if c in asked], [[*refs, c] for c in listed if c in asked and c not in refs]):
+                if found := [r for r in options if near(r) >= NEAR and not unsupported(body, basis(r))]:
+                    return max(found, key=near)
+            return None
         for f, asked in ((f, asked) for data, asked in answers for f in data["facts"]):
             refs = f.get("refs") if isinstance(f, dict) else None
             body = " ".join(str(f.get("text", "")).split()) if isinstance(f, dict) else ""
             if not body or not isinstance(refs, list) or not refs or any(c not in asked for c in refs):
                 problems.append(f"引用不存在的代號或格式不符：{json.dumps(f, ensure_ascii=False)[:60]}")
-            elif bad := unsupported(body, "\n".join([topic, *(listed[c][1] for c in refs)])):  # 換行分隔：「…12」接「34…」不變成 1234
+                continue
+            if (bad := unsupported(body, basis(refs))) and (fix := repoint(body, refs, asked)):
+                refs, bad, repaired = fix, [], repaired + 1
+            if bad:
                 problems.append(f"「{body[:30]}」含引用的元素裡沒有的 {'、'.join(bad[:3])}")
             else:
                 members = [listed[c][0] for c in dict.fromkeys(refs)]
@@ -190,6 +216,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 dropped.append(Dropped(listed[s["ref"]][0]["id"], str(s.get("reason", ""))[:100] or "model 略過"))
         if problems:
             checks.append(Check("warning", "fact_rejected", anchor, f"{shown}：{len(problems)} 筆事實未通過核對；{problems[0]}"))
-        if not good and not invalid:  # 回覆不合格的已經記了 fact_reply_invalid
+        if repaired:
+            checks.append(Check("info", "fact_refs_repaired", anchor, f"{shown}：{repaired} 筆事實引用的元素沒有它的數字或代號，改由程式加上同一頁有依據的元素"))
+        if not good and not invalid and not tabled:  # 回覆不合格的已經記了 fact_reply_invalid。表格已產生事實的頁不算沒有事實
             checks.append(Check("error", "no_fact", anchor, f"{shown}：有內容但沒有任何事實通過核對"))
     return StageResult(outputs=out, checks=checks, dropped=dropped)
