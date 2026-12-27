@@ -743,7 +743,7 @@ if OUT_COMP:
     edge(pg, "D5", ex=0, ey=0.5, nx=0.7, ny=0, pts=[(665, 111)])
     note(f"{pg}-n1", "每個 plugin 一個 asset（D159，待確認）；分割鍵 &lt;project&gt;/&lt;處理單位&gt;；run key 中的輸入指紋由 plan 算出。"
          "同一 run key 只建立一次執行，所以同一份輸入不重跑。", 20, 540, 500, 60)
-    note(f"{pg}-n2", "<b>待定</b>：同一單位以同一指紋連不上滿 3 次記為失敗（host-plugin-services 第 6 節），次數存在 runs 的哪個欄位提案未寫。", 540, 540, 420, 60)
+    note(f"{pg}-n2", "<b>待定</b>：同一單位以同一指紋連不上的次數（host-plugin-services 第 6 節），存在 runs 的哪個欄位提案未寫。單位不改記失敗（D253）。", 540, 540, 420, 60)
     legend_c(pg, 1280, 70)
     page("6 Dagster", 1650, 640)
 

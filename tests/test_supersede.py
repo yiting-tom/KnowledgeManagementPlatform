@@ -23,10 +23,10 @@ sup = lambda r: {"id": r["id"], "rev": r["version"]["rev"]}
 
 @pytest.fixture
 def env(stores, tmp_path, monkeypatch):
-    broken, down, checks = set(), set(), {}  # checks：{plugin: [(level, code)]}，遇到以 ? 開頭的內容時回報
+    broken, down, poison, checks = set(), set(), set(), {}  # poison：內容以 # 開頭的檔讓這些 plugin 的服務當掉。checks：{plugin: [(level, code)]}，遇到以 ? 開頭的內容時回報
 
     def guard(name, inputs):
-        if name in down:
+        if name in down or name in poison and any(r["payload"].get("text", "").startswith("#") for r in inputs):
             raise services.ServiceUnavailable(name, "timeout")
         if name in broken and any(r["payload"].get("text", "").startswith("!") for r in inputs):
             raise RuntimeError("boom")
@@ -92,7 +92,7 @@ def env(stores, tmp_path, monkeypatch):
         snap = pg().execute("select snapshot from control.artifact_versions where name = %s and version = %s", (f"{dp}/a", version)).fetchone()["snapshot"]
         return sorted(t for ln in storage.get_blob(key, snap).splitlines() if (t := json.loads(ln)["payload"]["text"]) != "群")
     state = lambda sid: storage.get(key, sid)["state"]
-    yield SimpleNamespace(dp=dp, key=key, put=put, step=step, drain=drain, text=text, published=published, state=state, broken=broken, down=down, checks=checks, tmp=tmp_path)
+    yield SimpleNamespace(dp=dp, key=key, put=put, step=step, drain=drain, text=text, published=published, state=state, broken=broken, down=down, poison=poison, checks=checks, tmp=tmp_path)
     artifact.drop(f"{dp}/a")
     storage.drop_project(key)
     pg().execute("delete from control.data_projects where name = %s", (dp,))

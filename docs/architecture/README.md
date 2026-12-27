@@ -19,7 +19,7 @@
 
 **圖與本文落後於程式的地方（2026-12-24 照程式記下，圖還沒有改）。** 下列已實作，圖上仍是虛線或沒有畫：
 
-- 服務型 plugin 的註冊、呼叫與健康檢查（`kmp_platform/services.py`，D156、D157）。服務連不上時單位記為 `unavailable`。
+- 服務型 plugin 的註冊、呼叫與健康檢查（`kmp_platform/services.py`，D156、D157）。服務連不上時單位記為 `unavailable`，一直待處理。補完之前，`artifact.publish` 與 `publish_parts` 拒絕發佈受影響的成品（`pipeline.unfinished`，D253）。
 - Dagster 的 assets、sensor 與註冊指令（`packages/kmp-dagster/`，D112–D115）。
 - 經 MCP 取用（`kmp_platform/mcp_server.py`，D179，沒有權限把關，見 G12）。
 - 處理報告的部件（`kmp_platform/report.py`，D231）。

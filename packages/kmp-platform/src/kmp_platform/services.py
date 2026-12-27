@@ -26,7 +26,8 @@ from . import control, pipeline, profile, storage
 from .config import DEFAULTS, pg
 
 MAX_RESPONSE = 64 * 2**20  # ponytail: 平台常數，先定 64 MB；量到實際請求與回應的大小後調整（design 1）
-MAX_UNAVAILABLE = 3  # ponytail: 同一單位、同一指紋連不上滿這個次數記為失敗；有需要再改成註冊時設定（design 6）
+# ponytail: 同一單位、同一指紋連不上滿這個次數後，Dagster 不再自動觸發，要由人重跑。單位仍是待處理，不記為失敗 [D253]。有需要再改成註冊時設定
+AUTO_RETRIES = 3
 CHECK_TIMEOUT = 5  # 秒：GET /manifest（註冊與健康檢查）
 
 
@@ -35,6 +36,13 @@ class ServiceUnavailable(Exception):
     def __init__(self, name: str, reason: str):
         super().__init__(f"{name}：{reason}")
         self.name, self.reason = name, reason
+
+
+class OutagePending(ServiceUnavailable):
+    """還有單位因服務斷線沒有補完，所以不發佈 [D253]。訊息寫出服務、單位數、檔案與補跑的方法。只給資料提供者看。"""
+    def __init__(self, message: str):
+        Exception.__init__(self, message)
+        self.name, self.reason = "", type(self).__name__
 
 
 class ServiceError(Exception):

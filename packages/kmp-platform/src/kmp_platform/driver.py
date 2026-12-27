@@ -35,14 +35,9 @@ class Platform:
         return artifact.release(name, artifact.publish(data_project, name), by=data_project)
 
     def run_pipeline(self, data_project):
-        """M1 以迴圈代替排程：每輪只跑最上游階段中可以執行的，因為它們的輸出會改變其餘的待處理清單。
-        同一輪的項目彼此不相依，同時執行 [D151]。"""
-        failed, stage_of = [], lambda name: pipeline.STAGES.index(pipeline._plugins[name][0]["stage"])
-        while todo := [k for k, state in pipeline.plan(data_project).items() if state == "pending"]:
-            first = min(stage_of(name) for name, _ in todo)
-            done = pipeline.run_units(data_project, [(name, unit) for name, unit in todo if stage_of(name) == first])
-            failed += [f"{r['plugin']}:{r['unit']}" for r in done if r["status"] != "ok"]
-        return {"failed": failed, "conformance": {}}
+        """M1 以迴圈代替排程（見 pipeline.run_rounds）。同一輪的項目彼此不相依，同時執行 [D151]。"""
+        return {"failed": [f"{r['plugin']}:{r['unit']}" for _, done, _ in pipeline.run_rounds(data_project) for r in done if r["status"] != "ok"],
+                "conformance": {}}
 
     set_profile = staticmethod(pipeline.set_profile)
     rollback_profile = staticmethod(pipeline.rollback_profile)

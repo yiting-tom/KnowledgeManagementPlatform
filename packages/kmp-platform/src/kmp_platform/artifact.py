@@ -86,14 +86,26 @@ def _one_version(key: str, records: list[dict]) -> None:
                                        "請先把 pipeline 跑完。有 plugin 失敗時，排除原因後重跑，或還原舊版")
 
 
+def _composed(project: str, key: str, artifact: str, composers: list[str]) -> list[dict]:
+    """發佈要用的 Compose 現行輸出，依 composers 的順序。上游還有服務斷線沒補完的單位時丟出 OutagePending [D253]。
+
+    在同一個資料庫快照內讀紀錄與檢查：檢查的對象就是要發佈的內容，途中有單位完成或斷線都不影響。
+    處理報告列出整個 project 的狀態，所以有它時檢查全部的 plugin。"""
+    with pg().transaction():
+        pg().execute("set transaction isolation level repeatable read")
+        records = [r for c in composers if c != report.COMPOSER for r in storage.records(key, "compose", plugin=c)]
+        pipeline.require_finished(project, None if report.COMPOSER in composers else composers, f"{artifact} 沒有發佈，已發佈的版本不變。")
+    _one_version(key, records)
+    return records
+
+
 def publish(project: str, artifact: str) -> str:
     """<project>/chunks 的一步做完：發佈時就建向量、寫好位置，登記成完成的加工版本 1。沒有內容快照，所以不能再 build。回傳 `<內容版本>-b1`。"""
     if artifact != f"{project}/chunks":
         raise ValueError("M1 只有 chunk set：<資料管理 project>/chunks")
     key = control.data_project(project)["key"]
     # <project>/chunks 即只有一個部件 chunks（core.compose.chunks、無 label）的成品（design 7，Q18）；同階段其他 Compose 的輸出不混進來
-    chunks = _select(storage.records(key, "compose"), {"type": "retrieval", "composer": "core.compose.chunks"})
-    _one_version(key, chunks)
+    chunks = _select(_composed(project, key, artifact, ["core.compose.chunks"]), {"type": "retrieval", "composer": "core.compose.chunks"})
     version = _next_version(project, artifact)
     collection = f"dp_{key}_{hashlib.sha1(f'{artifact}@{version}'.encode()).hexdigest()[:10]}"
     items = [item(project, key, chunk) for chunk in chunks]
@@ -199,9 +211,8 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     if len({(p["composer"], p["type"], p.get("label")) for p in parts}) != len(parts):
         raise ValueError("兩個部件的（composer、型別、label）相同，紀錄分不開")
     key = control.data_project(project)["key"]
-    records = [r for c in dict.fromkeys(p["composer"] for p in parts) for r in storage.records(key, "compose", plugin=c)]  # 只讀用到的 Compose
+    records = _composed(project, key, name, list(dict.fromkeys(p["composer"] for p in parts)))  # 只讀用到的 Compose
     chosen, kind = {p["name"]: _select(records, p) for p in parts}, {p["name"]: p["type"] for p in parts}
-    _one_version(key, [r for rs in chosen.values() for r in rs])
     bad = _bad_refs(kind, {n: [(r["id"], r["payload"]) for r in rs] for n, rs in chosen.items()})
     if bad:
         raise ValueError("部件間引用不存在，整次不發佈：\n" + "\n".join(bad))

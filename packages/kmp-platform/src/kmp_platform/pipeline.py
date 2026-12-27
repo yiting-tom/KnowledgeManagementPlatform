@@ -15,6 +15,7 @@ import json
 import os
 import re
 import threading
+import time
 import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -234,6 +235,32 @@ def _effective(project: str, overrides: dict, name: str) -> tuple[dict, bool]:
     return cfg, enabled
 
 
+def reads(name: str) -> set[str]:
+    """這個 plugin 讀得到哪些 plugin 的輸出：同階段在它之前的，加上 _inputs 交給它的上游階段。"""
+    manifest = _plugins[name][0]
+    out = set(_deps(manifest["stage"])[name])
+    for prev in reversed(STAGES[1:STAGES.index(manifest["stage"])]):
+        here = {n: p[0] for n, p in _plugins.items() if p[0]["stage"] == prev}
+        out |= {n for n, m in here.items() if _matches(m, manifest)}
+        if here and prev not in ("cluster", "synthesize"):
+            break
+    return out
+
+
+def _upstream(names) -> set[str]:
+    """會影響這些 plugin 輸出的全部 plugin，含自己。沒有 type 關係的也算兩種：同階段以 before 排在它之後、它讀上一次輸出的，
+    以及前面階段必要的 plugin（它沒完成時，下游不執行）。"""
+    out, todo = set(), list(names)
+    while todo:
+        if (n := todo.pop()) in out:
+            continue
+        out.add(n)
+        m = _plugins[n][0]
+        todo += reads(n) | {o for o, (om, *_) in _plugins.items() if (om["stage"] == m["stage"] and _matches(om, m))
+                            or (STAGES.index(om["stage"]) < STAGES.index(m["stage"]) and not om.get("optional"))}
+    return out
+
+
 def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     """上游階段的現行輸出，加上同階段其他 plugin 的現行輸出，取這個 plugin 認領的 type。
 
@@ -261,6 +288,78 @@ def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
 def _input_fp(manifest: dict, cfg: dict, inputs: list[dict]) -> str:
     return sha(manifest["name"], manifest["version"], profile.digest(cfg),
                *sorted(f"{r['id']}@{r['version']['rev']}:{r['version']['fingerprint']}" for r in inputs))
+
+
+OUTAGE, RECOVERED = "ServiceUnavailable", "service_recovered"  # check 的代碼
+
+
+def _outage(run: dict | None) -> bool:
+    """上一次執行因服務斷線而沒有完成。之前的規則滿 3 次改記的 failed 也算 [D253]。"""
+    return bool(run) and run["status"] != "ok" and any(c["code"] == OUTAGE for c in run["checks"])
+
+
+def outage_count(run: dict | None, input_fp: str) -> int:
+    """以同一個輸入指紋連續斷線的次數。"""
+    return run["checks"][0].get("count", 0) if _outage(run) and run["input_fp"] == input_fp else 0
+
+
+def unfinished(project: str, composers=None) -> list[dict]:
+    """會影響 composers（None：全部 plugin）的輸出、因服務斷線還沒補完的單位：[{plugin, unit, service}] [D253]。只讀，不切換版本。
+
+    service 為 None：斷線的單位已補跑成功，但這個下游單位還沒用新的輸入重跑。
+    不需要的單位不算：plugin 停用或移除、來源被取代、等待取代舊版的新版、因必要的 plugin 失敗而不會執行的。
+    這個行程沒有載入 composers 時無法判斷上游，所以有效來源的全部斷線紀錄都算。"""
+    key, overrides = control.data_project(project)["key"], _overrides(project)
+    rows = {(r["plugin"], r["unit"]): r for stage in STAGES[1:] for r in storage.runs(key, stage)}
+    fixed = {k: datetime.fromisoformat(c["at"]) for k, r in rows.items() for c in r["checks"] if c["code"] == RECOVERED}
+    # 服務已知不在線時 Dagster 不觸發，所以單位可能還沒有斷線紀錄
+    down = {n for n, p in _plugins.items() if getattr(p[1], "service", None) and (services.status(n) or {}).get("status") == "down"}
+    if not down and not fixed and not any(map(_outage, rows.values())):
+        return []
+    states, held, unit_p = _plan(project, overrides), inactive(key), f"p_{key}"
+    docs = [i for i in _sources(key) if i not in held]
+    if _plugins and set(composers or ()) <= _plugins.keys():
+        names = [n for n in _upstream(_plugins if composers is None else composers) if _effective(project, overrides, n)[1]]
+        keys = [(n, u) for n in names for u in (docs if _plugins[n][0]["unit_of_work"] == "document" else [unit_p])]
+    else:
+        keys = [k for k in rows if k[1] in {*docs, unit_p}]
+    above = cache(lambda n: _upstream([n]) - {n})
+    stuck = {u for (n, u), state in states.items() if state in ("failed", "dead") and not _plugins[n][0].get("optional")}
+    out = []
+    for name, unit in keys:
+        row, state = rows.get((name, unit)), states.get((name, unit))
+        if not (state in ("pending", "wait") or (state is None and unit not in stuck)):  # None：前面的階段還沒完成，所以沒有列入
+            continue
+        if _outage(row) or (state == "pending" and name in down):
+            named = [c["service"] for c in (row or {"checks": []})["checks"] if "service" in c]  # 舊紀錄沒有記服務名稱
+            out.append({"plugin": name, "unit": unit, "service": named[0] if named else name if name in down else f"（{name} 使用的服務）"})
+        elif name in _plugins and any((not row or row["at"] < at) and unit in (u, unit_p) and u not in held and n in above(name)
+                                      for (n, u), at in fixed.items()) and (row or _inputs(key, _plugins[name][0], unit)):  # 沒有輸入的不會執行，也就沒有紀錄
+            out.append({"plugin": name, "unit": unit, "service": None})
+    return out
+
+
+def require_finished(project: str, composers=None, head: str = "pipeline 沒有跑完。") -> None:
+    """unfinished 有單位時丟出 OutagePending。"""
+    if not (left := unfinished(project, composers)):
+        return
+    srcs = _sources(control.data_project(project)["key"])
+
+    def files(units):
+        names = [srcs[u]["payload"]["filename"] if u in srcs else "全部檔案（跨檔的單位）" for u in dict.fromkeys(u for _, u in units)]
+        return "、".join(names[:10]) + (f" 等 {len(names)} 份" if len(names) > 10 else "")
+    lines, by = [head], {}
+    for x in left:
+        by.setdefault(x["service"], []).append((x["plugin"], x["unit"]))
+    for service, units in by.items():
+        what = f"服務 {service} 斷線：{len(units)} 個單位沒有完成" if service else f"斷線的內容已補好，但 {len(units)} 個下游單位還沒重做"
+        lines.append(f"  {what}。plugin：{'、'.join(sorted({p for p, _ in units}))}。檔案：{files(units)}")
+    lines.append("補跑：確認服務恢復後，再執行一次 pipeline（預設 pipeline 是 run.py build，不必帶檔案）。使用 Dagster 時，在介面重新執行這些分割")
+    if len(by) > (None in by):
+        optional = sorted({x["plugin"] for x in left if x["service"] and x["plugin"] in _plugins and _plugins[x["plugin"]][0].get("optional")})
+        lines.append("同一份檔案每次都讓服務失敗時，選一個：用修好的檔取代它、還原它的舊版"
+                     + (f"、在 project 的設定關閉選用的 plugin（{'、'.join(optional)}）" if optional else "") + "。服務型 plugin 也可以移除或更新服務")
+    raise services.OutagePending("\n".join(lines))
 
 
 def obstacles(key: str, sid: str, states: dict[tuple[str, str], str]) -> tuple[list[str], list[str]]:
@@ -341,7 +440,7 @@ def _plan(project: str, overrides: dict | None) -> dict[tuple[str, str], str]:
     key = control.data_project(project)["key"]
     overrides = _overrides(project) if overrides is None else overrides
     docs = [r["id"] for r in storage.records(key, "acquire") if r["state"] == "active"]
-    out, blocked, waiting = {}, set(), False
+    out, blocked, waiting, held = {}, set(), False, inactive(key)
     for stage in STAGES[1:]:
         last = {(r["plugin"], r["unit"]): r for r in storage.runs(key, stage)}
         order, stage_deps = _order(stage), _deps(stage)
@@ -368,15 +467,15 @@ def _plan(project: str, overrides: dict | None) -> dict[tuple[str, str], str]:
                     # ponytail: 輸入變成空的時候不執行，舊輸出會留著。目前只有關閉上游部件時會遇到。
                     # 例外：舊輸出指到被取代的來源時要執行，把它清掉（例如新版沒有表格）[D250]
                     keep = not inputs and (by_doc or not cited(storage.records(key, stage, unit, name)) & inactive(key))
-                    # 服務連不上（unavailable）沒有提交，同樣的輸入仍待處理（host-plugin-services design 6）
-                    if keep or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs) and run["status"] != "unavailable"):
+                    # 服務斷線的單位一直待處理，不論次數 [D253]。輸入變成空的時候也要執行：不呼叫服務，只清掉斷線的紀錄
+                    if not _outage(run) and (keep or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs))):
                         out[name, unit] = "failed" if run and run["status"] != "ok" else "ok"
                     else:
                         out[name, unit] = "pending"
         for (name, unit), state in out.items():
             if _plugins[name][0]["stage"] == stage and state != "ok" and not _plugins[name][0].get("optional"):
                 blocked.add(unit)
-                waiting |= state in ("pending", "wait")
+                waiting |= state in ("pending", "wait") and unit not in held  # project 層讀不到等待中的新版，不必等它 [D253]
     return out
 
 
@@ -443,12 +542,13 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     key = control.data_project(project)["key"]
     manifest, run, defaults = _plugins[name]
     stage, (cfg, _) = manifest["stage"], profile.effective(overrides, manifest, defaults)
+    read_at = storage.clock()  # 在讀輸入之前
     inputs = _inputs(key, manifest, unit)
     by_id = {r["id"]: r for r in inputs}
     input_fp, models, checks = _input_fp(manifest, cfg, inputs), [], []
     prev = storage.records(key, stage, unit, name)
     if not inputs:  # 沒有東西可處理：不呼叫 plugin，清掉之前的輸出
-        return {"status": "ok", "records": [], "input_fp": input_fp, "checks": []}
+        return {"status": "ok", "records": [], "input_fp": input_fp, "checks": [], "read_at": read_at}
 
     used = lambda: getattr(_item, "models", models)  # ctx.map 之內記在該項自己的清單，結束後依項目順序併入
 
@@ -509,20 +609,17 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     try:
         result = run(ctx, inputs, prev, cfg)
         models += getattr(result, "models", [])  # 服務自填、平台不核對（host-plugin-services design 4）
-    except services.ServiceUnavailable as exc:  # 不提交、不動 record；同一指紋連不上滿 MAX_UNAVAILABLE 次才記為失敗
-        if trial:
-            raise
-        last = next((r for r in storage.runs(key, stage) if (r["plugin"], r["unit"]) == (name, unit)), None)
-        n = 1 + ((last["checks"] or [{}])[0].get("count", 0) if last and last["status"] == "unavailable" and last["input_fp"] == input_fp else 0)
-        if n < services.MAX_UNAVAILABLE:
-            storage.mark_run(key, stage, name, unit, input_fp, "unavailable",
-                             [{"level": "error", "code": "ServiceUnavailable", "target": unit, "count": n}])
-            raise
-        return {"status": "failed", "records": prev, "input_fp": input_fp,
-                "checks": [{"level": "error", "code": "ServiceUnavailable", "target": unit, "detail": exc.reason}]}
+    except services.ServiceUnavailable as exc:  # 不提交、不動 record，單位維持待處理，不論幾次 [D253]。次數給人看，也用來停止 Dagster 的自動觸發
+        if not trial:
+            storage.mark_run(key, stage, name, unit, input_fp, "unavailable", [
+                {"level": "error", "code": OUTAGE, "target": unit, "count": 1 + outage_count(storage.run(key, name, unit), input_fp),
+                 "service": exc.name, "detail": str(exc)}], read_at)
+        raise
     except Exception as exc:  # 一個單位失敗不影響其他單位（A1 5.4 第 2 點）；記下輸入指紋，避免同樣的輸入反覆重跑
         code = exc.code if isinstance(exc, services.ServiceError) else type(exc).__name__
-        return {"status": "failed", "records": prev, "input_fp": input_fp,
+        if code == OUTAGE:  # plugin 或服務自己的同名例外：平台不知道是不是斷線。不換名稱時會被當成斷線而一直重跑
+            code = f"plugin_{OUTAGE}"
+        return {"status": "failed", "records": prev, "input_fp": input_fp, "read_at": read_at,
                 "checks": [{"level": "error", "code": code, "target": unit, "detail": str(exc)[:500]}]}
 
     checks += [{"level": c.level, "code": c.code, "target": c.target} | ({"detail": c.detail} if c.detail else {}) for c in result.checks]
@@ -582,7 +679,7 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     if stage != "cluster":  # 交代不變量（A1 3.2）
         checks += [{"level": "warning", "code": "input_unaccounted", "target": i} for i in by_id if i not in used]
     # ponytail: 內容不變量（3.3 數字比對）與「未通過時重試一次」（3.5）尚未實作，M3 與 conformance suite 一起做。
-    return {"status": "ok", "records": records, "input_fp": input_fp, "checks": checks, "input_set": (inputs_fp, ids)}
+    return {"status": "ok", "records": records, "input_fp": input_fp, "checks": checks, "input_set": (inputs_fp, ids), "read_at": read_at}
 
 
 def run_unit(project: str, plugin: str, unit: str, *, refresh: bool = False) -> dict:
@@ -594,9 +691,14 @@ def run_unit(project: str, plugin: str, unit: str, *, refresh: bool = False) -> 
 
 
 def _commit(project: str, plugin: str, unit: str, res: dict) -> dict:
-    stage = _plugins[plugin][0]["stage"]
-    storage.commit(control.data_project(project)["key"], stage, plugin, unit, res["records"], res["input_fp"], res["status"], res["checks"],
-                   res.get("input_set"))
+    key, stage = control.data_project(project)["key"], _plugins[plugin][0]["stage"]
+    last = storage.run(key, plugin, unit)
+    if _outage(last):  # 記下補好的時間：在這之前讀輸入的下游，還沒有這個單位的內容（見 unfinished）[D253]
+        # ponytail: 時間在提交之前取得。下游剛好在這兩者之間讀輸入時會漏判，這段時間是一次提交的長度。要完全避免時，改成比對輸入清單
+        mark = [{"level": "info", "code": RECOVERED, "target": unit, "at": storage.clock().isoformat()}] if res["status"] == "ok" else []
+    else:
+        mark = [c for c in (last["checks"] if last else []) if c["code"] == RECOVERED]  # 重跑時保留原來的時間
+    storage.commit(key, stage, plugin, unit, res["records"], res["input_fp"], res["status"], res["checks"] + mark, res.get("input_set"), res.get("read_at"))
     return {"plugin": plugin, "stage": stage, "unit": unit, "status": res["status"], "outputs": len(res["records"]), "checks": len(res["checks"])}
 
 
@@ -615,7 +717,8 @@ def run_units(project: str, todo: list[tuple[str, str]], *, workers: int | None 
     """同時執行多個（plugin, 處理單位），依 todo 的順序逐一提交；回傳值與逐一呼叫 run_unit 相同 [D151]。
 
     todo 必須彼此不相依：plan() 中同一輪狀態為 pending 的項目。提交順序與逐一執行時相同，所以 record 的
-    產生順序（下游讀到的輸入順序）也相同。框架本身的錯誤（例如儲存連不上）在其餘單位都提交後才丟出，並註明是哪個單位。
+    產生順序（下游讀到的輸入順序）也相同。框架本身的錯誤（例如儲存連不上）與服務斷線在其餘單位都提交後才丟出，並註明是哪個單位。
+    兩種都有時丟出框架的錯誤。例外的 done 是已提交的結果。
     """
     overrides, pool = _overrides(project), _pool(workers or WORKERS)
     futures = [pool.submit(_execute, project, plugin, unit, overrides, False) for plugin, unit in todo]
@@ -625,10 +728,30 @@ def run_units(project: str, todo: list[tuple[str, str]], *, workers: int | None 
             out.append(_commit(project, plugin, unit, future.result()))
         except Exception as exc:
             exc.add_note(f"處理單位：{plugin}:{unit}")
-            error = error or exc
+            error = exc if error is None or isinstance(error, services.ServiceUnavailable) else error
     if error:
+        error.done = out
         raise error
     return out
+
+
+def run_rounds(project: str):
+    """一輪一輪執行到沒有可以執行的單位。每輪只跑最上游階段中可以執行的，因為它們的輸出會改變其餘的待處理清單。每輪 yield（階段, 結果, 秒數）。
+
+    服務斷線的單位這次不再試，其他文件照常處理，免得一份檔案擋住全部。這時不跑 project 層：內容不完整，補跑後還要重做。
+    最後仍有斷線的單位時丟出 OutagePending [D253]。只剩等待中的新版斷線時不丟出，舊版照常發佈 [D250]。"""
+    tried, stage = set(), lambda k: STAGES.index(_plugins[k[0]][0]["stage"])
+    while todo := [k for k, state in plan(project).items() if state == "pending" and k not in tried]:
+        if tried and unfinished(project) and not (todo := [k for k in todo if _plugins[k[0]][0]["unit_of_work"] == "document"]):
+            break
+        first, t = min(map(stage, todo)), time.time()
+        batch = [k for k in todo if stage(k) == first]
+        try:
+            done = run_units(project, batch)
+        except services.ServiceUnavailable as exc:
+            done, tried = exc.done, tried | set(batch)
+        yield STAGES[first], done, time.time() - t
+    require_finished(project)
 
 
 def set_profile(project: str, overrides: dict, *, by: str, _hint: dict | None = None) -> int:
