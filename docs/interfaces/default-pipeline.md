@@ -62,6 +62,26 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 
 合成資料：`samples/gen_formats.py` 產生 design 11.2 的八組資料與已知答案，見 [`samples/README.md`](../../samples/README.md)。
 
+### 1.3 原子事實的核對與重問
+
+`core.densify.facts` 0.5.0 起，表格以外的內容依下列規則處理：
+
+- 每頁重複的版面文字不進事實。條件是同一個位置、同樣的文字在 3 頁以上出現。帶頁碼的不問 model。不帶頁碼的只在第一次出現的頁問。
+- 句首與括號裡的元素代號（`n3`）、自己這一頁的「第 N 頁」由程式去掉。句子的其他部分照舊核對。
+- 核對不通過的事實、沒有交代的元素、被略過的正文，在同一次重問裡補上。每頁最多重問一次。重問的回覆同樣要通過核對。
+- 正文是標題以外、有 8 個詞以上的元素。一個漢字、一個英文單字、一個數字各算一個詞。
+
+重問後仍沒有解決的，記成下列 check：
+
+| 代碼 | 級別 | 內容 | 處理報告 |
+|---|---|---|---|
+| `fact_rejected` | warning | 每一筆被丟掉的事實一個，帶整句與原因 | 不影響狀態 |
+| `fact_content_skipped` | warning | 每一個 model 兩次都略過的正文一個，帶 model 的理由 | 不影響狀態 |
+| `fact_content_lost` | error | 每一個沒有事實也沒有略過的正文一個 | `partial`。新版不會自動取代舊版 |
+| `input_unaccounted` | warning | 沒有交代的短文字（圖上的標籤），由框架記 | 不影響狀態 |
+
+已知的限制：短的正文（「leak rate 超 spec 64%」）遺失時不記 error。元素有一筆事實就算有交代，所以同一個元素少掉的其他事實只有 `fact_rejected`。
+
 ## 2. 三個 plugin
 
 ### 2.1 `core.cluster.topics`（Cluster）
@@ -275,6 +295,7 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | Plugin | 版本 | 提示不變、命中快取 | 重新花費 |
 |---|---|---|---|
 | `core.densify.facts` | 0.2.0 → 0.3.0 | 全部。提示詞沒有改 | 無。引用 OCR 或圖片描述的事實多了 `derived`，id 改變 |
+| `core.densify.facts` | 0.4.0 → 0.5.0 | 無。提示詞改了 | 每頁重問，另加最多一次重問。事實的 id 改變，下游跟著重做 |
 | `core.cluster.topics` | 0.1.0 → 0.2.0 | 沒有新單元時不呼叫 model，群原樣輸出 | id 改變的事實（上一列）是新單元，重問擬主題與歸類。合併的提示是新的格式。來源超過 200 筆新事實時擬主題的批改變 |
 | `core.synthesize.topics` | 0.2.0 → 0.3.0 | 只有一批的群，而且沒有正規化後相同的事實、引用的事實 id 沒變 | 多批的群（依代號排序）、有相同事實的群、成員 id 改變的群。另加跨批配對的呼叫 |
 | `core.compose.knowledge` | 0.1.0 → 0.2.0 | 不呼叫 model | 無 |
