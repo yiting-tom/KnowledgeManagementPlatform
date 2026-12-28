@@ -215,7 +215,7 @@ flowchart LR
 
 回覆的 `mode` 是實際用的模式。平台改用 `keyword` 時，回覆多一個 `mode_reason`，寫出原因。這時結果可能較差。明確指定 `vector` 或 `hybrid` 而不能用時，回傳錯誤。
 
-各模式的量測結果見 [07-measurements.md](07-measurements.md)。查代號或表格裡的數值，而前幾筆沒有答案時，可以用 `keyword` 再查一次。這項預設只用測試驗證過，還沒有用真的 embedding 服務確認。
+各模式的量測結果見 [07-measurements.md](07-measurements.md)。查代號或表格裡的數值，而前幾筆沒有答案時，可以用 `keyword` 再查一次。這項預設已用真的 embedding 服務確認，包含斷線時改用 `keyword`。
 
 下例指定了 `keyword`：
 

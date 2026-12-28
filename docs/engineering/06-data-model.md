@@ -803,7 +803,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `table_header_unclear` | warning | `densify.facts` | 判斷不出表頭，整張表留成一筆事實 |
 | `fact_rejected` | warning | `densify.facts` | 事實沒有通過核對，被丟掉 |
 | `fact_content_skipped` | warning | `densify.facts` | model 重問後仍略過這段內容 |
-| `fact_content_lost` | error | `densify.facts` | 重問後仍沒有對應的事實 |
+| `fact_content_lost` | warning | `densify.facts` | 重問後仍沒有對應的事實，程式用原文補上 |
 | `no_fact` | error | `densify.facts` | 有內容，但沒有任何事實通過核對 |
 | `fact_reply_invalid` | error | `densify.facts` | model 的回覆格式不對 |
 | `fact_refs_repaired` | info | `densify.facts` | 程式補上正確的依據 |
