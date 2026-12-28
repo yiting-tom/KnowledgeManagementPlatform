@@ -1,7 +1,7 @@
 """Extract 圖片描述：依圖片的類型挑提示詞，連同 OCR 文字與上下文交給視覺 model [D117, D119]。
 
 OCR 先讀字，視覺 model 專注在版面與意義。描述與 OCR 是兩筆 record，互不取代；描述漏掉 OCR 讀到的數字或
-英數詞時附上缺漏清單重問一次，仍缺就記 warning，不自動擇一。提示詞與上下文的作法移植自原型 KE 的 vlm.py。
+英數詞時附上缺漏清單重問一次，留下漏掉的加沒有依據的比較少的那一次，仍缺就記 warning [D268]。提示詞與上下文的作法移植自原型 KE 的 vlm.py。
 反方向也核對：描述裡的數值與代碼要在這張圖的 OCR 裡讀得到，或標成估計值（≈）；不符時重問（與上面合併成一次），
 仍不符就保留描述、記 warning figure_number_unsupported，payload 的 unsupported 列出這些數值 [D150]。
 
@@ -62,11 +62,14 @@ def _center(box):
 
 
 def missing_from(ocr_text: str, description: str) -> list[str]:
-    """OCR 讀到、描述裡沒有的數字與英數詞（不分大小寫；百分比只比數字）。"""
+    """OCR 讀到、描述裡沒有的數字與英數詞（不分大小寫；百分比只比數字）。
+
+    英數詞不計空白、連字號、底線與 OCR 常混淆的字：chamberleak 對得上 chamber leak [D268]。數字照原樣比。"""
     # ponytail: 只比數字與英數詞；中文詞要斷詞才比得了，等有需要再加。
-    have = description.lower()
+    have, forms = description.lower(), [_squash(_norm(description, c)) for c in (True, False)]
     tokens = dict.fromkeys(re.findall(r"\d+(?:\.\d+)?%?|[A-Za-z][A-Za-z0-9_\-]+", ocr_text))
-    return [t for t in tokens if t.lower().rstrip("%") not in have]
+    return [t for t in tokens if (t.lower().rstrip("%") not in have if t[0].isdigit() else
+                                  not any(_squash(_norm(t, c)) in form for c, form in zip((True, False), forms)))]
 
 
 _ONE = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"  # 千分位整個算一個數
@@ -95,19 +98,27 @@ def _norm(text: str, confusable: bool = True) -> str:
 OCR_LIKE = str.maketrans("oil", "011")
 
 
+def _squash(text: str) -> str:
+    return re.sub(r"[\s_-]", "", text)
+
+
 def unsupported_numbers(description: str, ocr_text: str) -> list[str]:
     """描述裡沒有標成估計值、又不在 OCR 文字裡的數值與代碼。數值要整個對上（12.5 不算 112.5 或 12.56 的一部分）；代碼不計空白與 - _。"""
     # ponytail: 5 與 05 視為不同；誤擋多了再比數值
     # 轉換前後各比一次：轉換只放寬（LOT-A1O3 對 LOT-A103），但會把黏著的字母弄壞（LGL45 變 1G145），所以原樣也比
     sources = [_norm(ocr_text), _norm(ocr_text, False)]
-    squash = lambda s: re.sub(r"[\s_-]", "", s)
 
     def found(v: str) -> bool:
         v = _norm(v)
         zeros = "0*" if "." in v else r"(?:\.0+)?"  # 5 與 5.0、12.5 與 12.50 是同一個值
-        return any(bool(re.search(rf"(?<!\d)(?<!\d\.){re.escape(v)}{zeros}(?!\.?\d)", src)) if v[0].isdigit() else squash(v) in squash(src)
+        return any(bool(re.search(rf"(?<!\d)(?<!\d\.){re.escape(v)}{zeros}(?!\.?\d)", src)) if v[0].isdigit() else _squash(v) in _squash(src)
                    for src in sources)
     return list(dict.fromkeys(v for v, estimate in numbers(description) if not estimate and not found(v)))
+
+
+def better(again: tuple[list, list], first: tuple[list, list]) -> bool:
+    """重問的描述比第一次好：漏掉的加沒有依據的比較少。一樣多時留第一次，它的提示沒有附清單，多寫圖外內容的機會較小 [D268]。"""
+    return sum(map(len, again)) < sum(map(len, first))
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
@@ -178,14 +189,16 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
 
         # 兩個方向的核對，不符時合併成一次重問 [D150]：OCR 讀到的要寫進描述（補強不取代）；描述裡的數值要在 OCR 裡
         seen = ocr["payload"]["text"] if ocr else ""  # 依據只有這張圖的 OCR，周圍文字不算；低信心值的行也算讀到
-        missing, bad = missing_from(confident, text), unsupported_numbers(text, seen)
+        faults = lambda text: (missing_from(confident, text), unsupported_numbers(text, seen))
+        missing, bad = faults(text)
         if missing or bad:
             again = ask(prompt + (RECHECK.format(missing="、".join(missing[:40])) if missing else "")
                         + (UNSUPPORTED.format(values="、".join(bad[:40])) if bad else "") + AGAIN)
-            text = text if unseen(again) else again
-            if missing_from(confident, text):
+            if not unseen(again) and better(faults(again), (missing, bad)):
+                text, (missing, bad) = again, faults(again)
+            if missing:
                 checks.append(Check("warning", "ocr_not_covered", pic["id"]))
-            if bad := unsupported_numbers(text, seen):  # 不刪字：保留描述，標出沒有依據的數值
+            if bad:  # 不刪字：保留描述，標出沒有依據的數值
                 checks.append(Check("warning", "figure_number_unsupported", pic["id"], "、".join(bad)))
 
         support = [pic] + [n for n in (ocr, typed) if n] + judged

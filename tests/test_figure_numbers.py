@@ -72,6 +72,32 @@ def test_one_retry_for_both_directions():
     assert sorted(c.code for c in result.checks) == ["figure_number_unsupported", "ocr_not_covered"]
 
 
+def test_worse_retry_keeps_the_first_description():
+    """漏掉的加沒有依據的：第二次比較多或一樣多時留第一次，比較少才換 [D268]。check 與 unsupported 說的是留下的那一次。"""
+    ocr = "Yield 92.5%\nAlpha\nBeta"
+    first, worse = "良率 92.5%，Yield，Alpha", "良率 92.5%，數值 77"  # 漏 Beta，第二次漏 3 個字、多 1 個數值
+    result, calls = run(first, worse, ocr=ocr, confidence=0.99)
+    assert len(calls) == 2 and result.outputs[0].payload["text"] == first and "unsupported" not in result.outputs[0].payload
+    assert [c.code for c in result.checks] == ["ocr_not_covered"]
+    result, _ = run(first, "良率 92.5%，Yield，Beta", ocr=ocr, confidence=0.99)  # 一樣多：第一次
+    assert result.outputs[0].payload["text"] == first
+    result, _ = run(first + "，數值 77", "良率 92.5%，Yield，Alpha", ocr=ocr, confidence=0.99)  # 變少：第二次，雖然還漏一個
+    assert result.outputs[0].payload["text"] == first and "unsupported" not in result.outputs[0].payload
+
+
+def test_retry_that_did_not_see_the_picture_never_wins():
+    """第二次看不到圖：漏的字可能比較少（它抄了提示裡的清單），仍留第一次。"""
+    for blind in ("", "無法看到圖片。OCR 讀到 Yield、92.5%、Alpha"):
+        result, calls = run("良率 92.5%", blind, ocr="Yield 92.5%\nAlpha", confidence=0.99)
+        assert len(calls) == 2 and result.outputs[0].payload["text"] == "良率 92.5%"
+
+
+def test_glued_words_are_not_missing():
+    """OCR 把字黏在一起、少了連字號、把 l 讀成 I：不算漏，不重問 [D268]。真的漏掉的字與數字的規則不變。"""
+    assert figure.missing_from("chamberleak UCL-85--- MFG-Shift CI2", "chamber leak；UCL 85；MFG Shift；Cl2") == []
+    assert figure.missing_from("Valve_7 pump 12.5 40%", "valve 8，1 2.5，40") == ["Valve_7", "pump", "12.5"]
+
+
 def test_numbers_extraction():
     assert figure.numbers("1. 第 2 張：Q3 的 12.5nm、45%、1,234 與 ≈10~20") == [
         ("Q3", False), ("12.5", False), ("45", False), ("1,234", False), ("10", True), ("20", True)]
