@@ -769,6 +769,53 @@ def test_reorganize_old_topics_when_most_topics_have_one_source():
     assert not [c for c in ctx2.calls if step(c["prompt"]) == "merge"]
 
 
+MIXED = [uf("v_a", 1, 0, "早班記下腔體漏率 5。"), uf("v_a", 1, 1, "早班記下 O-ring 更換 2 個。")]  # 第一份文件：兩個對象被併成一個主題
+SECOND = [uf("v_b", 1, 0, "腔體漏率上限為 3。"), uf("v_b", 1, 1, "O-ring 更換週期 90 天。")]
+SPLIT = {"腔體漏率": {"v_a/u-1-0", "v_b/u-1-0"}, "O-ring 更換": {"v_a/u-1-1", "v_b/u-1-1"}}
+
+
+@pytest.mark.parametrize("with_embed", [False, True])
+def test_a_single_source_topic_is_regrouped_when_a_similar_unit_arrives(with_embed):
+    """D259：只有一個來源的主題是暫定的。別的來源帶來相近的單元時重新分，舊名稱不列給 model。沒有 ctx.embed 時用字元 2-gram。"""
+    seen, prev = [], [old_group("早班量測紀錄", MIXED)]
+    run = lambda units: cluster(units, prev=prev, answers=scripted([LEAK[0], LEAK[2]]), embed=keyword_embed(seen) if with_embed else None)
+    res, rels, ctx = run(MIXED + SECOND)
+    assert grouping(rels) == SPLIT and valid(res) and bool(seen) == with_embed
+    assert not any("早班量測紀錄" in c["prompt"] for c in ctx.calls)
+    assert [c.detail for c in res.checks if c.code == "provisional_regrouped"] == ["重新分 1 個暫定主題（只有一個來源）的 2 個單元：新單元和它們的成員相近"]
+    assert [c["prompt"] for c in run((MIXED + SECOND)[::-1])[2].calls] == [c["prompt"] for c in ctx.calls]  # 輸入的順序不影響提示
+
+
+def test_a_topic_with_two_sources_is_never_regrouped():
+    old = MIXED + SECOND[:1]
+    res, rels, ctx = cluster(old + SECOND[1:], prev=[old_group("早班量測紀錄", old)], answers=scripted([]), embed=keyword_embed())
+    assert "早班量測紀錄" in grouping(rels) and not any(c.code == "provisional_regrouped" for c in res.checks)
+    assert not any(u["payload"]["text"] in c["prompt"] for c in ctx.calls for u in old)
+
+
+@pytest.mark.parametrize("new", [uf("v_b", 1, 0, "週會固定在星期三舉行。"), uf("v_a", 2, 0, "腔體漏率上限為 3。")])  # 無關的單元，或同一個來源的單元
+@pytest.mark.parametrize("with_embed", [False, True])
+def test_a_single_source_topic_stays_when_nothing_similar_arrives_from_another_source(new, with_embed):
+    embed = (lambda texts: [[0.0, 1.0] if "週會" in t else [1.0, 0.0] for t in texts]) if with_embed else None
+    args = dict(prev=[old_group("早班量測紀錄", MIXED)], answers=scripted([]), embed=embed)
+    res, rels, ctx = cluster(MIXED + [new], **args)
+    assert {u["id"] for u in MIXED} <= grouping(rels)["早班量測紀錄"]
+    assert not any(c.code == "provisional_regrouped" for c in res.checks)
+    off, _, ctx_off = cluster(MIXED + [new], **args, provisional_similarity=1, provisional_similarity_ngram=1)
+    assert [c["prompt"] for c in ctx.calls] == [c["prompt"] for c in ctx_off.calls] and off.outputs == res.outputs
+
+
+def test_without_new_units_a_single_source_topic_is_kept_without_any_call():
+    """「其他內容」的單元每次都再問，但它們不是新單元，不讓暫定的主題重新分。"""
+    def no_embed(texts):
+        raise AssertionError("不需要 embedding")
+    prev = [old_group("早班量測紀錄", MIXED)]
+    res, rels, ctx = cluster(MIXED, prev=prev, embed=no_embed)
+    assert ctx.calls == [] and grouping(rels) == {"早班量測紀錄": {u["id"] for u in MIXED}}
+    res, rels, ctx = cluster(MIXED + SECOND[:1], prev=prev + [old_group(OTHER, SECOND[:1])], answers=scripted([]))
+    assert "早班量測紀錄" in grouping(rels) and not any(c.code == "provisional_regrouped" for c in res.checks)
+
+
 @pytest.mark.parametrize("units", [[], [uf("v_a", 1, 0, "只有一筆。")], [uf("v_a", 1, i, "相同的事實。") for i in range(3)]])
 def test_cluster_edge_cases(units):
     """沒有事實、只有一筆事實、所有事實都相同：不出錯，每一筆都在輸出裡。"""

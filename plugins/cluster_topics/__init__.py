@@ -1,8 +1,14 @@
-"""Cluster 主題分群 [D144, D199, D200, D204, D258]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
+"""Cluster 主題分群 [D144, D199, D200, D204, D258, D259]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
 每個輸入的單元都恰好在一個輸出的群裡。不在任何群裡的單元，下游不會發佈 [D258]。
 
 1. 沿用上一次的群（prev）：id 沒變的單元（id 是內容的雜湊，同一個 id 就是同樣的內容）留在原群，不再問 model。
-2. 其餘的單元（新的、改過的、上次在「其他內容」的）：
+   例外是暫定的群 [D259]：成員只來自一個來源。第一份文件裡一個對象常只有一筆事實，model 會分錯，沿用就不會改正。
+   別的來源的新單元，最相近的暫定成員達到門檻時，那個成員的群不沿用：成員和新單元一起走第 2 步，舊名稱不列進「現有主題」。
+   比的是單元的文字，不是主題名稱：分錯的主題，名稱和新內容不像，成員像。有 ctx.embed 時用 cosine（provisional_similarity），
+   沒有時用字元 2-gram 的 Jaccard（provisional_similarity_ngram）。一個新單元最多讓一個群重新分。
+   每個來源的新單元、每個群的成員各最多比 propose_per_source 筆（和擬主題相同的抽樣）。記 info provisional_regrouped。
+   新單元是上一次的群（含「其他內容」）都沒有的單元。成員來自兩個以上來源的群照舊沿用。
+2. 其餘的單元（新的、改過的、上次在「其他內容」的、暫定的群放出來的）：
    擬主題 → 合併同義的主題 → 歸類（general-pipeline-formats design 8.1）。
    - 擬主題：每個來源最多取 propose_per_source 筆，依頁平均抽，再依序裝成批（每批不超過 batch_chars 字）。大來源不主導主題。
      前面各批的提議和沿用的主題一起列為「現有主題」，所以後面的批沿用同樣的粒度與名稱（stage 9 實測）。
@@ -182,6 +188,28 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     for r in old:
         g = groups.setdefault(same(r["payload"]["label"]), {"label": r["payload"]["label"], "note": r["payload"].get("note", ""), "members": [], "old": True})
         g["members"] += [m for m in r["payload"]["members"] if m in by_id and m not in g["members"]]
+    # 暫定的群：成員只來自一個來源。別的來源的新單元和它的成員相近時不沿用，連名稱也不留，成員和新單元一起重新分 [D259]
+    seen_before = {m for r in prev if r["type"] == "core/relation@1" for m in r["payload"]["members"]}  # 含「其他內容」：重試它的單元不算有新單元
+    fresh = {}
+    for r in units:
+        if r["id"] not in seen_before:
+            fresh.setdefault(place(r)[0], []).append(r)
+    trial = [(k, m) for k, g in groups.items() if len({source(m) for m in g["members"]}) == 1
+             for m in (r["id"] for r in sample(sorted((by_id[m] for m in g["members"]), key=place), cfg["propose_per_source"]))]
+    reopened = set()
+    if fresh and trial:
+        arrived = [r for rs in fresh.values() for r in sample(rs, cfg["propose_per_source"])]
+        use_vec = vec([shown[m] for _, m in trial] + [shown[r["id"]] for r in arrived])
+        floor = cfg["provisional_similarity" if use_vec else "provisional_similarity_ngram"]
+        for r in arrived:
+            # 只看最相近的一個成員：一個新單元最多讓一個群重新分，所以上百個彼此相似的群不會全部重來
+            # ponytail: 逐對比對，O(新單元 × 暫定群的成員)，兩邊都有取樣的上限。成員上萬時改成向量索引
+            best, k = max(((score(shown[r["id"]], shown[m], use_vec), k) for k, m in trial if source(m) != place(r)[0]), default=(0, None))
+            if k and best >= floor:
+                reopened.add(k)
+    if reopened:
+        moving = sum(len(groups.pop(k)["members"]) for k in sorted(reopened))
+        checks.append(Check("info", "provisional_regrouped", "cluster", f"重新分 {len(reopened)} 個暫定主題（只有一個來源）的 {moving} 個單元：新單元和它們的成員相近"))
     kept = {m for g in groups.values() for m in g["members"]}
     new = [r for r in units if r["id"] not in kept]
     shares = {}

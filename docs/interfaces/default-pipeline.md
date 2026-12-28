@@ -101,7 +101,8 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 | 沒有主題的單元 | 放進固定的群「其他內容」。有三種情況：LLM 說都不合適。主題只有它一個成員（含舊群刪到只剩一個）。歸類失敗。這個群不沿用，也不列給 LLM。下次執行時重新分。LLM 或舊群的名稱正規化後和「其他內容」相同時，不當成主題 |
 | 歸類失敗 | 單元核對兩次都不通過，或提示太長沒有送出。單元放進「其他內容」，照樣發佈。每個單元各記一筆 warning `unit_not_grouped`，detail 寫原因。另記一筆 warning `units_not_grouped`，寫出「幾筆事實中有幾筆歸類失敗」。LLM 說都不合適不是失敗，沒有 warning。處理報告在受影響的檔寫出歸類失敗的筆數。檔的狀態不變，也不擋新版取代舊版。Cluster 重跑、歸類成功後就消失 |
 | 整批的 check | `prompt_too_long` 與 `reply_invalid` 的 target 是 `cluster`。它們和個別的檔無關，所以不在處理報告，只在 Cluster 的執行紀錄（`show.py`） |
-| 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次在「其他內容」的單元。例外是重整。沿用的主題不會再拆開，所以文件加入的順序會影響結果。只有一批時（通常是第一份文件），Prompt 說明之後還會加入更多文件（D245）。建議第一次就上傳多份文件 |
+| 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次在「其他內容」的單元。例外是重整與暫定的主題（下一列）。成員來自兩個以上來源的主題不會再拆開，所以文件加入的順序仍可能影響結果。只有一批時（通常是第一份文件），Prompt 說明之後還會加入更多文件（D245）。建議第一次就上傳多份文件 |
+| 暫定的主題 | 成員只來自一個來源的主題是暫定的（D259）。別的來源帶來新單元時，程式為每個新單元找最相近的一個暫定成員。相似度達到門檻時，那個成員的主題不沿用。它的成員和新單元一起重新擬主題、合併、歸類，舊名稱不列給 LLM。有 `ctx.embed` 時比單元文字的 cosine（`provisional_similarity`）。沒有時比字元 2-gram 的 Jaccard（`provisional_similarity_ngram`）。新單元都不相近，或沒有新單元時，照舊沿用。重試「其他內容」的單元不算有新單元 |
 | 群的鍵 | `label`。名稱正規化（NFKC、小寫、去掉空白）後相同的主題視為同一個，保留排序在前的寫法 |
 | `origin` | 這次執行問過 model 時是 `model`。全部沿用上一次的群時是 `program` |
 
@@ -111,6 +112,7 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 - `topic_sources`：每個主題的來源數的分布。
 - `single_source_topics`：單一來源主題的比例。
 - `propose_share`：各來源佔擬主題批次的比例。
+- `provisional_regrouped`：這次重新分的暫定主題數與單元數。沒有重新分時不記。
 
 embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM，所以平台記在 producer 的 model 是 LLM。
 
@@ -267,6 +269,7 @@ check_notes:
 | | `merge_rounds` | 5 | 合併最多幾輪 |
 | | `assign_candidates` | 20 | 兩層歸類的候選數 |
 | | `reorg_single_source_ratio` | 0.5 | 重整的門檻。量測時沒有觸發過，所以仍沒有依據 |
+| | `provisional_similarity`、`provisional_similarity_ngram` | 0.6、0.1 | 重新分暫定主題的門檻：新單元和成員的 embedding cosine、字元 2-gram Jaccard（D259）。依合成資料選定 |
 | | `propose.prompt`、`merge.prompt`、`assign.prompt` | 見 `defaults.yaml` | 可用 `{topics}`、`{units}`、`{proposals}`。`merge.prompt` 的 `{proposals}` 是主題配對 |
 | `core.synthesize.topics` | `model`、`max_tokens`、`batch_chars`、`prompt_chars` | 同上 | |
 | | `series_min` | 5 | 同一種紀錄達到幾筆時由程式彙整。0 是不彙整（D248） |
@@ -324,10 +327,11 @@ check_notes:
 | `core.synthesize.topics` | 0.4.0 → 0.5.0 | 沒有序列的群 | 有序列的群：批的內容改變，summary 另外問一次 |
 | `core.compose.knowledge` | 0.2.0 → 0.3.0 | 不呼叫 model | 無。程式彙整的知識換標題 |
 | `core.cluster.topics` | 0.5.0 → 0.6.0 | 全部。擬主題、合併、歸類的提示沒有改 | 無。之前沒有發佈的單元進到「其他內容」，Synthesize 要綜合這個群。它的說明也換了 |
+| `core.cluster.topics` | 0.6.0 → 0.7.0 | 沒有暫定主題重新分的執行。提示詞沒有改 | 重新分的暫定主題：成員重問擬主題與歸類。名稱、說明或成員改變的主題，Synthesize 重問。第一次比對時，暫定主題的成員與新單元要算 embedding |
 | `core.synthesize.topics` | 0.5.0 → 0.6.0 | 群的 `note` 是空的時候 | 其他的群全部重問一次：提示不再有 `note`（D260） |
 | `core.compose.knowledge` | 0.3.0 → 0.4.0 | 不呼叫 model | 無。`description` 改成 `summary`，主題點的 id 改變 |
 
-- 沿用的群：id 沒變的單元留在原群，名稱不變。例外是重整：沿用的群中單一來源主題超過一半，而且這次有新單元時，相似的舊主題可能合併，被併掉的主題的名稱消失，有 info `topics_reorganized`。
+- 沿用的群：id 沒變的單元留在原群，名稱不變。例外有兩個。第一個是暫定的主題（D259）：只有一個來源、而且別的來源帶來相近的單元時重新分，名稱與說明可能改變，有 info `provisional_regrouped`。第二個是重整：沿用的群中單一來源主題超過一半，而且這次有新單元時，相似的舊主題可能合併，被併掉的主題的名稱消失，有 info `topics_reorganized`。
 - 契約：`core/relation@1` 與 `core/knowledge.insight@0` 的必填欄位不變，`derived` 是選填。部件名 `topics`、`insights`、`evidence` 與主題頁的路徑不變。知識的標題可能多「（含圖片判讀的數字）」或「（含 OCR 讀取的文字）」。
 
 ## 6. 未經審核的標示
