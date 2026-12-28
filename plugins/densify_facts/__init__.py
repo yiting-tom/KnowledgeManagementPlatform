@@ -10,8 +10,10 @@
   句首的元素代號與自己這一頁的頁碼由程式去掉（_clean）。去不掉的當成不通過。
 - 不通過的事實、沒有被引用也沒有略過的元素，附上問題向 model 重問一次。每頁最多一次。重問的回覆同樣要通過核對。
   仍不通過的每一筆記一個 warning fact_rejected，帶整句與原因。
-- 正文是標題以外、有 LOST_WORDS 個詞以上的元素。重問後正文仍沒有被引用也沒有略過時，每個記一個 error fact_content_lost。比較短的只有框架的
-  input_unaccounted。model 略過正文時也重問，仍略過的記 warning fact_content_skipped，帶它的理由。
+- 正文是標題以外、有 LOST_WORDS 個詞以上的元素。重問後正文仍沒有被引用也沒有略過時，程式用它的原文補一筆事實（origin: program），
+  記 warning fact_content_lost [D265]。原文可能缺前後文。比較短的不補，只有框架的 input_unaccounted。
+  model 略過正文時也重問，仍略過的記 warning fact_content_skipped，帶它的理由。
+- 一頁沒有任何 model 事實時記 error no_fact，即使程式補了原文：整頁失敗要有人看。例外：頁上剛好一個正文，而且已補上 [D265]。
 - 頁上除了表格只剩主題（例如 sheet 名稱）時不問 model：主題已是每列事實的開頭。還有其他小標題時照常問。
 - 回覆不是合格的 JSON 時，元素分成兩半，每一半問一次。仍失敗的一半記 error fact_reply_invalid。
 - 每個輸入不是被引用，就是列為略過並附原因；兩者皆非的由框架記 input_unaccounted。
@@ -29,7 +31,7 @@ from kmp.reading import flat, grams, kind, meant, reader, unsupported
 NEAR = 0.5  # 改引用別的元素時，事實的字元 2-gram 至少有這個比例出現在那個元素裡。只有數字剛好相同的元素不算依據
 # 沒有交代的元素至少有這麼多詞才算遺失正文。一個漢字、一個英文單字、一個數字各算一個詞。
 # 依據：sample-02 沒有交代的 40 個元素中，條列的正文都有 10 個詞以上，圖上的標籤與短句（wafer、② Impact zone）都在 7 個以下。
-# ponytail: 只看長度。短的正文（「leak rate 超 spec 64%」）遺失時不記 error。元素有一筆事實就算有交代，同一個元素少掉的其他事實只有 fact_rejected
+# ponytail: 只看長度。短的正文（「leak rate 超 spec 64%」）遺失時不補原文。元素有一筆事實就算有交代，同一個元素少掉的其他事實只有 fact_rejected
 LOST_WORDS = 8
 RUNNING_PAGES = 3  # 至少在這麼多頁的同一個位置重複，才算每頁重複的版面文字
 
@@ -317,9 +319,14 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         if repaired := sum(fix for *_, fix in good):
             checks.append(Check("info", "fact_refs_repaired", anchor, f"{shown}：{repaired} 筆事實引用的元素沒有它的數字或代號，改由程式加上同一頁有依據的元素"))
         excerpt = lambda c: " ".join(listed[c][1].split())[:200]
-        checks += [Check("error", "fact_content_lost", listed[c][0]["id"], f"{shown}：重問後仍沒有事實：{excerpt(c)}") for c in content(left())]
+        lost = content(left())
+        for c in lost:  # 內容不能消失：用原文補一筆 [D265]
+            n, body = listed[c]
+            out.append(fact(lead + " ".join(body.split()), [n], topic, "program", [ref(n)]))
+            checks.append(Check("warning", "fact_content_lost", n["id"], f"{shown}：重問後仍沒有事實，已由程式用原文補上，可能缺前後文：{excerpt(c)}"))
         checks += [Check("warning", "fact_content_skipped", listed[c][0]["id"], f"{shown}：重問後 model 仍略過（{skip[c]}）：{excerpt(c)}")
                    for c in content(doubt) if c in skip]
-        if not good and not invalid and not tabled:  # 回覆不合格的已經記了 fact_reply_invalid。表格已產生事實的頁不算沒有事實
+        only = lost and len(content(listed)) == 1  # 頁上唯一的正文已補上：只有一句話的頁很常見，不算整頁失敗 [D265]
+        if not good and not invalid and not tabled and not only:  # 回覆不合格的已經記了 fact_reply_invalid。表格已產生事實的頁不算沒有事實
             checks.append(Check("error", "no_fact", anchor, f"{shown}：有內容但沒有任何事實通過核對"))
     return StageResult(outputs=out, checks=checks, dropped=dropped)

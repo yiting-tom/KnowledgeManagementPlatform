@@ -784,6 +784,78 @@ def test_default_pipeline_drops_the_replaced_topics_and_insights(stores, monkeyp
         runner.clean(dp)
 
 
+@pytest.mark.parametrize("lost, switched", [
+    (["Particle 集中在 7–9 點鐘方向 edge"], True),                                                       # 頁上只有這一句
+    (["Particle 集中在 7–9 點鐘方向 edge", "良率為 88.5%"], True),                                        # model 只漏掉一句
+    (["Particle 集中在 7–9 點鐘方向 edge", "Tool down time 共 7.5 hr，已更換 O-ring"], False)])           # 整頁失敗：仍要人看
+def test_text_the_model_lost_is_published_and_does_not_block_the_new_version(stores, monkeypatch, tmp_path, lost, switched):
+    """預設 pipeline 的真 plugin（model 是假的）：model 漏掉的正文由程式補上原文，新版取代舊版 [D265]。
+    補上的事實進入主題與知識。同樣的輸入再跑一次、再加入一份文件，都不會多出重複的事實。"""
+    import re
+    from kmp_platform import formats, gateway
+    from .test_extract_text import facts_answer
+    written = {}
+
+    def fake(project, model, messages, *, allowed, cache=True, **options):
+        p = messages[0]["content"][0]["text"]
+        if '"assign"' in p:
+            answer = {"assign": [{"unit": u, "topic": "t1"} for u in re.findall(r"^(u\d+) ", p, re.M)]}
+        elif '"topics"' in p:
+            answer = {"topics": [{"label": "缺陷分析", "note": ""}]}
+        elif '"insights"' in p:
+            answer = {"insights": [{"kind": "point", "statement": t, "refs": [c]} for c, t in re.findall(r"^(f\d+) 〔[^〕]*〕 (.*)$", p, re.M)], "dropped": []}
+        else:  # 兩次都不交代這些正文
+            answer = json.loads(facts_answer(p))
+            answer["facts"] = [f for f in answer["facts"] if "Particle" not in f["text"] and "Tool down" not in f["text"]]
+            if not any(t for t in lost if "良率" in t) and "Particle" in p:
+                answer["facts"] = []
+        return json.dumps(answer, ensure_ascii=False), model
+    real = formats.write
+    monkeypatch.setattr(formats, "write", lambda kind, loc, items, **kw: (written.update({loc: items}), real(kind, loc, items, **kw))[1])
+    monkeypatch.setattr(gateway, "call", fake)
+    monkeypatch.setattr(gateway, "embed_model", lambda: None)
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    dp = uniq("supersede")
+
+    def build(files, **kw):
+        for name, text in files.items():
+            (tmp_path / name).write_text(text, encoding="utf-8")
+        res = runner.build([tmp_path / name for name in files], project=dp, profile={}, **kw)
+        parts = {n: json.dumps(written[p["location"]], ensure_ascii=False) for n, p in artifact.parts(f"{dp}/knowledge", published=True)["parts"].items()}
+        return {r["filename"]: r for r in res["report"] if r["status"] != "skipped_duplicate"}, parts
+
+    def facts():
+        return [r for r in storage.records(control.data_project(dp)["key"], "densify", plugin="core.densify.facts") if lost[0] in r["payload"]["text"]]
+    try:
+        build({"a.md": "# 週報\n\n舊版的漏率為 5 mTorr。\n"})
+        old = runner.sources(dp)[0][0]
+        _, parts = build({"a.md": "# 週報\n\n" + "\n\n".join(lost) + "\n"}, replace=True)
+        new = next(i for i, *_ in runner.sources(dp) if i != old)
+        row = next(r for r in report.build(dp) if r["source"] == new)
+        [filled] = facts()
+        assert (filled["payload"]["origin"], filled["payload"]["text"]) == ("program", f"週報：{lost[0]}")
+        [node] = [r for r in storage.records(control.data_project(dp)["key"], "extract", new) if r["payload"].get("text") == lost[0]]
+        assert [s["id"] for s in filled["lineage"]["support"]] == [node["id"]]
+        checks = [c for r in storage.runs(control.data_project(dp)["key"], "densify") if r["unit"] == new for c in r["checks"]]
+        assert [c["code"] for c in checks if c["target"] == node["id"]] == ["fact_content_lost"]  # 框架不再重複報 input_unaccounted
+        assert row["codes"]["fact_content_lost"] == len([t for t in lost if "良率" not in t])
+        assert row["status"] == ("complete" if switched else "partial") and storage.get(control.data_project(dp)["key"], old)["state"] == ("stale" if switched else "active")
+        assert all((lost[0] in parts[n]) == switched and ("舊版" in parts[n]) != switched for n in ("evidence", "insights", "rag_chunks"))
+        if not switched:
+            assert "no_fact" in row["codes"] and "fact_content_lost" not in "".join(row["errors"])
+            return
+        key = control.data_project(dp)["key"]
+        for again in ({}, {"b.md": "# 月報\n\n管路每 5 個月清洗一次。\n"}):
+            build(again)
+            assert [r["id"] for r in facts()] == [filled["id"]]
+            [rel] = [r for r in storage.records(key, "cluster") if filled["id"] in r["payload"]["members"]]
+            assert rel["payload"]["members"].count(filled["id"]) == 1
+            said = [r for r in storage.records(key, "synthesize") if lost[0] in r["payload"]["statement"]]
+            assert [[s["id"] for s in r["lineage"]["support"]] for r in said] == [[filled["id"]]]
+    finally:
+        runner.clean(dp)
+
+
 @pytest.mark.parametrize("op, mode", [("replace", "summary"), ("remove", "summary"), ("restore", "summary"),
                                       ("replace", "no_summary"), ("replace", "fails")])  # mode：有 summary、只有 point、改版後 Synthesize 失敗
 def test_no_part_keeps_words_of_the_old_file(stores, monkeypatch, tmp_path, op, mode):
