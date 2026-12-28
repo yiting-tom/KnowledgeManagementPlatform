@@ -3,6 +3,7 @@
 - 表格由程式逐列拆：每個資料列一筆，寫成「表頭：值」，空白寫「無」，合併儲存格的值註明同上、同左，位置指到該列。不呼叫 model。
 - 資料清單（layout: list，general-pipeline-formats design 5.1、5.2）不逐列拆：程式產生一筆表說明（kmp.sheets.describe）。
   平均長度超過 long_text_chars 的文字欄，與鍵欄一起逐列產生事實。頁上只剩 sheet 名稱時不問 model。
+- 各頁互不相依，所以用 ctx.map 同時處理（上限是 KMP_WORKERS），結果依頁序合併，和逐頁處理相同 [D270]。
 - 其餘內容一頁呼叫一次 model，回覆事實與它引用的元素代號。程式核對：引用的代號存在、事實裡的數字與代號出自引用的元素。
   引用的元素沒有依據時，改引用同一頁有依據、而且文字相近的元素，記 info fact_refs_repaired（stage 9 實測）。
   一頁沒有任何事實（含表格的事實）時記 error no_fact。頁單元（core.densify.basic）仍在，內容不會因此消失。
@@ -164,7 +165,7 @@ def _parse(answer: str) -> dict | None:
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
-    out, checks, dropped, text, pages = [], [], [], reader(inputs), {}
+    text, pages = reader(inputs), {}
     running = _running(inputs)
     for n in inputs:
         pages.setdefault(n["lineage"]["locators"][0]["page"], []).append(n)
@@ -177,7 +178,9 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         return Draft("core/unit.fact@0", {"origin": origin, "text": tag + body, "topic": topic}
                      | ({"visibility": "retained", "retained_as": kept[0]} if kept else {}) | ({"derived": got} if got else {}), support)
 
-    for page, nodes in sorted(pages.items()):
+    def one(item: tuple[int, list[Record]]) -> tuple[list, list, list]:
+        """拆一頁，回傳這一頁的（outputs, checks, dropped）。不改動共用的狀態（ctx.map 的規定）：text、running 在送出之前已算完，只讀。"""
+        (page, nodes), out, checks, dropped = item, [], [], []
         shown = next((l["label"] for n in nodes if (l := n["lineage"]["locators"][0]).get("label")), f"第 {page} 頁")  # txt、md：第 N 行起
         title = next((n for role in ("title", "heading") for n in nodes if kind(n) == "text" and n["payload"]["role"] == role), None)
         topic = " ".join(title["payload"]["text"].split()) if title else ""
@@ -188,7 +191,6 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             if kind(e) == "structure" and e["payload"]["kind"] == "emphasis" and "meaning" in e["payload"] and e["payload"].get("cells"):
                 judged.setdefault(e["payload"]["members"][0], []).append(e)
         lists = [n for n in nodes if kind(n) == "table" and n["payload"].get("layout") == "list"]
-        before = len(out)
         for n in lists:
             out += listing(n, lead, topic, cfg, fact, ref)
         for n in nodes:
@@ -218,12 +220,12 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 listed[f"n{len(listed) + 1}"] = (n, t)
             else:
                 dropped.append(Dropped(n["id"], "沒有可讀的文字（版面關係、頁首頁尾、整頁影像的 OCR）"))
-        tabled = len(out) - before  # 程式由表格產生的事實
+        tabled = len(out)  # 程式由表格產生的事實
         if tabled and all(n is title for n, _ in listed.values()):  # 頁上只剩主題（sheet 名稱）。其他小標題可能帶內容
             dropped += [Dropped(n["id"], "只有標題，表格已由程式處理") for n, _ in listed.values()]
-            continue
+            return out, checks, dropped
         if not listed:
-            continue
+            return out, checks, dropped
         role = lambda n: n["payload"].get("role") or kind(n)
         anchor = (title or next(iter(listed.values()))[0])["id"]
 
@@ -329,4 +331,11 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         only = lost and len(content(listed)) == 1  # 頁上唯一的正文已補上：只有一句話的頁很常見，不算整頁失敗 [D265]
         if not good and not invalid and not tabled and not only:  # 回覆不合格的已經記了 fact_reply_invalid。表格已產生事實的頁不算沒有事實
             checks.append(Check("error", "no_fact", anchor, f"{shown}：有內容但沒有任何事實通過核對"))
-    return StageResult(outputs=out, checks=checks, dropped=dropped)
+        return out, checks, dropped
+
+    result = StageResult()
+    for out, checks, dropped in ctx.map(one, sorted(pages.items())):  # 各頁互不相依，同時問。結果依頁序合併，和逐頁問相同 [D270]
+        result.outputs += out
+        result.checks += checks
+        result.dropped += dropped
+    return result

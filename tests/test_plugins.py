@@ -738,6 +738,36 @@ def test_facts_rejected_or_missing_are_asked_again_once():
     assert [(c.code, "8 hr" in c.detail, "9 hr" in c.detail) for c in result.checks] == [("fact_rejected", True, False), ("fact_rejected", False, True)]
 
 
+def test_pages_are_asked_at_the_same_time_and_kept_in_page_order():
+    """每一頁都在等別的頁的呼叫送出，後面的頁先回覆。結果和逐頁問相同 [D270]。"""
+    from kmp import tables
+    manifest, module, cfg = plugin("densify_facts")
+    count, nodes = 4, [_node("t", "table", page=5, **tables.finish(2, 1, [{"row": r, "col": 0, "rowspan": 1, "colspan": 1, "text": t} for r, t in enumerate(("值", "7"))], 1))]
+    for p in range(count, 0, -1):
+        nodes += [_node(f"h{p}", "text", page=p, text=f"標題 {p}", role="title"), _node(f"b{p}", "text", page=p, text=f"壓力 {p}0 mTorr", role="body")]
+
+    def reply(prompt):  # 第 2 頁只有不通過的事實，會重問
+        p = int(re.search(r"標題 (\d)", prompt)[1])
+        return json.dumps({"facts": [{"text": f"壓力是 {99 if p == 2 else p * 10} mTorr", "refs": ["n2"]}], "skipped": []}, ensure_ascii=False)
+    want = module.run(make_ctx({}, reply), nodes, [], cfg)
+    gate, last = threading.Barrier(count, timeout=10), {p: threading.Event() for p in range(1, count + 2)}
+    last[count + 1].set()
+
+    def slow(prompt):
+        p = int(re.search(r"標題 (\d)", prompt)[1])
+        if "你上一次的回覆" not in prompt:
+            gate.wait()  # 逐頁問時等不到別的頁
+            last[p + 1].wait(10)
+            last[p].set()
+        return reply(prompt)
+    ctx = make_ctx({}, slow)
+    with ThreadPoolExecutor(count + 1) as pool:
+        ctx.map = lambda fn, items: list(pool.map(fn, items))
+        got = module.run(ctx, nodes, [], cfg)
+    assert got == want and [d.payload["text"] for d in got.outputs] == ["壓力是 10 mTorr", "壓力是 30 mTorr", "壓力是 40 mTorr", "值：7"]
+    assert [c.code for c in got.checks] == ["fact_rejected", "no_fact"]
+
+
 def test_facts_retry_reply_that_is_not_json_keeps_the_first_facts():
     nodes = [_node("a", "text", text="停機 7.5 hr", role="body"), _node("b", "text", text="良率 88.5%", role="body")]
     manifest, module, cfg = plugin("densify_facts")
