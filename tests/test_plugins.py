@@ -1098,6 +1098,8 @@ def _sent(parsed, ocred, nodes):
     """圖片分類與圖片描述送出的每次呼叫（提示詞與選項）的 sha256。gateway 以 messages 與選項當快取的鍵。"""
     pics, rest = [n for n in nodes if kind(n) == "picture"], [n for n in nodes if kind(n) != "picture"]
     manifest, module, cfg = plugin("extract_figure_type")
+    old = cfg["classifier"]["prompt"].replace("這張圖片是{origin}。", "這張圖片出自半導體製造相關的簡報。")  # 只有這一行在 0.6.0 改了 [D269]，其他逐字相同
+    cfg = cfg | {"classifier": cfg["classifier"] | {"prompt": old}}
     ctx = make_ctx(parsed.blobs, ['{"type": "chart"}'])
     types = records(module.run(ctx, pics, [], cfg), manifest, pics)
     calls = ctx.calls
@@ -1113,9 +1115,19 @@ BEFORE_ORIGIN = {"slide": "6da87bdf7e077e514084b62dadf22800a2e4c307b2d042e5d8903
 
 
 def test_prompts_of_slides_and_documents_are_unchanged(parsed, ocred):
-    """加 {origin}、screen、code 之後，簡報與文件的圖片送出的提示詞與改動前逐字相同（general-pipeline-formats 4.5）。"""
+    """加 {origin}、screen、code 之後，簡報與文件的圖片送出的提示詞與改動前逐字相同（general-pipeline-formats 4.5）。分類提示的第一行例外 [D269]。"""
     nodes = ocred.pics + ocred.nodes + [n for n in parsed.nodes if kind(n) == "text"]
     assert {"slide": _sent(parsed, ocred, nodes), "page": _sent(parsed, ocred, _as_document(nodes))} == BEFORE_ORIGIN
+
+
+def test_the_classifier_does_not_name_a_field(parsed, ocred):
+    """分類的提示只寫圖片的來源，不說它屬於哪個領域 [D269]：general pipeline 收所有領域的文件。單獨上傳的影像照舊。"""
+    _, module, cfg = plugin("extract_figure_type")
+    for pics, first in ((ocred.pics, "這張圖片是簡報中的圖片。"), (_as_document(ocred.pics), "這張圖片是文件中的圖片。")):
+        ctx = make_ctx(parsed.blobs, ['{"type": "chart"}'])
+        module.run(ctx, pics, [], cfg)
+        assert {c["prompt"].split("\n")[0] for c in ctx.calls} == {first}
+    assert "半導體" not in str(cfg)
 
 
 def standalone(size=(200, 120), color="white"):

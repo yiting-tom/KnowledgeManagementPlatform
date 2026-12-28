@@ -1,7 +1,9 @@
 """Extract 圖片分類：依設定的類型清單為每張圖片判定一個類型，供圖片描述挑選提示詞。移植自原型 KE 的 image_prompts.yaml。
 
 單獨上傳的影像檔（picture 的 standalone: true）用 classifier.standalone 的提示詞，類型清單多了只有 standalone 說明的類型
-（screen、code）。簡報與文件的圖片照舊：提示詞與清單和加入影像檔之前逐字相同，既有 project 的 gateway 快取仍然命中。
+（screen、code）。簡報與文件的圖片用 classifier.prompt，清單沒有這兩類。
+提示詞不說圖片屬於哪個領域，只寫它的來源。0.5.0 以前寫「出自半導體製造相關的簡報」，所以簡報與文件的圖片升版後各重問一次 [D269]。
+各張圖用 ctx.map 同時送出，上限是 KMP_WORKERS [D266]。
 提示詞的變數 {origin} 依來源填入 ORIGINS 的文字（general-pipeline-formats design 4.4）。
 """
 import base64
@@ -46,7 +48,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             dropped.append(Dropped(pic["id"], f"短邊小於 {cfg['min_side']} px"))
             continue
         alone = p.get("standalone", False)
-        # 簡報與文件只列有 description 的類型，用 classifier.prompt：和加入影像檔之前逐字相同
+        # 簡報與文件只列有 description 的類型，用 classifier.prompt
         say = lambda v: (alone and v.get("standalone")) or v.get("description")
         offered = {k: say(v) for k, v in cfg["types"].items() if say(v)}
         template = cfg["classifier"]["standalone"]["prompt"] if alone else cfg["classifier"]["prompt"]

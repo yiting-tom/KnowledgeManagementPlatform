@@ -11,7 +11,7 @@ classifier:
   # 單獨上傳的影像檔，沒有周圍的文字）。字面上的大括號要寫成 {{ }}。
   # prompt 用於簡報與文件中的圖片，{types} 只列有 description 的類型。
   prompt: |
-    這張圖片出自半導體製造相關的簡報。
+    這張圖片是{origin}。
     請判斷圖片屬於以下哪一類，只回答 JSON {{"type": "類型名稱"}}：
     {types}
   # standalone.prompt 用於單獨上傳的影像檔（core.extract.image）。{types} 列出全部類型，有 standalone 說明的用它

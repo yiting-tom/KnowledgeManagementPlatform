@@ -1,5 +1,5 @@
 name: core.extract.figure_type
-version: 0.4.0
+version: 0.6.0
 stage: extract
 input_types: ["core/node.picture@0"]
 output_types: ["core/node.figure_type@0"]
