@@ -198,15 +198,14 @@ from kmp.plugin import Draft, StageResult
 
 
 def run(ctx, inputs, prev, cfg):
-    """同一個頁標題（原子事實的 topic）的事實是一群。不呼叫 model。"""
+    """同一個頁標題（原子事實的 topic）的事實是一群。沒有頁標題的放進「其他內容」：不在任何群裡的事實不會發佈。不呼叫 model。"""
     groups = {}
     for r in inputs:
-        if r["payload"].get("topic"):
-            groups.setdefault(r["payload"]["topic"], []).append(r)
+        groups.setdefault(r["payload"].get("topic") or "其他內容", []).append(r)
     return StageResult(outputs=[
         Draft("core/relation@1", {"origin": "program", "kind": "related", "members": [r["id"] for r in rs], "label": label,
                                   "note": "同一個頁標題"}, [{"id": r["id"], "rev": r["version"]["rev"]} for r in rs])
-        for label, rs in sorted(groups.items()) if len(rs) > 1])
+        for label, rs in sorted(groups.items())])
 ```
 
 接上的方法：
@@ -221,7 +220,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 
 | 契約 | 內容 |
 |---|---|
-| 群組的形狀 | `core/relation@1`：`kind: related`，`members` 是兩個以上單元的 id，`label` 在 project 內唯一，`note` 一句說明，`origin` 必填。`support` 就是成員 |
+| 群組的形狀 | `core/relation@1`：`kind: related`，`members` 是一個以上單元的 id，`label` 在 project 內唯一，`note` 一句說明，`origin` 必填。`support` 就是成員。每個單元都要在某個群裡，否則不會發佈（D258） |
 | 知識的形狀 | `core/knowledge.insight@0`：`kind` 是 `summary`、`point`、`conflict` 之一，`statement` 一句，`topic` 是群的 `label`，`note` 選填，`origin` 必填。`support` 是引用的單元 |
 | 知識 Compose 的部件 | `core.compose.knowledge` 產生三個部件：`topics`（graph，點的 `key` 是 `label`、`kind` 是 `topic`）、`insights`（retrieval，`part: insights`）、`evidence`（retrieval，`part: evidence`） |
 
@@ -262,7 +261,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 - 已知的限制：
   - 跨批的 conflict 只找含同一個代號、遮住數字後文字相近的配對。沒有代號的矛盾仍可能偵測不到。
   - 各批的句子合計超過 `batch_chars` 時不產生 summary，記 warning `summary_skipped`。
-  - 沒有 `ctx.embed`、而且主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次不歸群。依預設值推估約 600 個主題會到上限。
+  - 沒有 `ctx.embed`、而且主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次放進「其他內容」。依預設值推估約 600 個主題會到上限。
   - 合併最多做 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。
   - 字數不是 token 數。實際的 token 數要看閘道回報（`measure.py` 會記錄）。
 - 實測（2026-12-18，sample-01 到 sample-03）：最長的提示 11,262 字，最多的 prompt token 6,796。每群都只有一批，沒有一次被上限擋下。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。

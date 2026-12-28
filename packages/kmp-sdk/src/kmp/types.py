@@ -91,9 +91,11 @@ SCHEMAS: dict[str, dict] = {
     "core/unit.fact@0": _node(["text"], text={"type": "string", "minLength": 1}, topic=_STR, derived=_DERIVED),
     # ---- Cluster ----
     # 群組 [D144, D199, D200]：一筆多成員的 related 關係。members 是單元的 id（support 即成員），label 是主題名稱，project 內唯一。
-    # same、conflict、supersede 之後用同一個形狀（兩個成員、不需要 label）。origin：model（這次執行問過 model）或 program（沿用上一次的群）
-    "core/relation@1": _node(["kind", "members"], kind={"enum": list(RELATION_KINDS)}, members={"type": "array", "minItems": 2, "items": _STR},
-                             label={"type": "string", "minLength": 1}, note=_STR),
+    # related 可以只有一個成員：core.cluster.topics 的「其他內容」可能只剩一筆，不產出就不會發佈 [D258]。
+    # same、conflict、supersede 之後用同一個形狀（至少兩個成員、不需要 label）。origin：model（這次執行問過 model）或 program（沿用上一次的群）
+    "core/relation@1": _node(["kind", "members"], kind={"enum": list(RELATION_KINDS)}, members={"type": "array", "minItems": 1, "items": _STR},
+                             label={"type": "string", "minLength": 1}, note=_STR) | {"allOf": [
+        {"if": {"properties": {"kind": {"not": {"const": "related"}}}}, "then": {"properties": {"members": {"minItems": 2}}}}]},
     # ---- Synthesize ----
     # 一句知識 [D203]：summary（一群最多一筆）、point、conflict（只標出衝突，不判斷誰對）。topic 是所屬群的 label
     "core/knowledge.insight@0": _node(["kind", "statement", "topic"], kind={"enum": list(INSIGHT_KINDS)},

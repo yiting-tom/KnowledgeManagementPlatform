@@ -1,7 +1,8 @@
-"""Cluster 主題分群 [D144, D199, D200, D204]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
+"""Cluster 主題分群 [D144, D199, D200, D204, D258]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
+每個輸入的單元都恰好在一個輸出的群裡。不在任何群裡的單元，下游不會發佈 [D258]。
 
 1. 沿用上一次的群（prev）：id 沒變的單元（id 是內容的雜湊，同一個 id 就是同樣的內容）留在原群，不再問 model。
-2. 其餘的單元（新的、改過的、上次沒成群的）：
+2. 其餘的單元（新的、改過的、上次在「其他內容」的）：
    擬主題 → 合併同義的主題 → 歸類（general-pipeline-formats design 8.1）。
    - 擬主題：每個來源最多取 propose_per_source 筆，依頁平均抽，再依序裝成批（每批不超過 batch_chars 字）。大來源不主導主題。
      前面各批的提議和沿用的主題一起列為「現有主題」，所以後面的批沿用同樣的粒度與名稱（stage 9 實測）。
@@ -12,10 +13,11 @@
    - 重整：沿用的群中單一來源主題的比例超過 reorg_single_source_ratio 時，舊主題之間也比對並合併，記 info topics_reorganized。
    - 歸類：全部的新單元，每批一次。整份主題清單放不進 prompt_chars 時，有 ctx.embed 就先為每個單元挑 assign_candidates 個候選主題，
      提示只列這一批的候選。沒有 ctx.embed 時照舊送整份清單，超過上限時不送出。
-3. 程式核對歸類：每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次；仍不通過的單元不歸群，記 warning unit_not_grouped。
-   歸類後還沒有主題的單元（model 寫 null，或主題只有它一個成員），放進固定的群「其他內容」。這個群不沿用，下次重新分。只剩一個單元時放不進去。
-   最後有事實不在任何主題裡時，記 warning units_not_grouped，寫出筆數（由輸出的群計算）。
-4. 只有一個成員的群不產出。群的鍵是 label：名稱正規化（NFKC、小寫、空白）後相同的主題視為同一個，保留排序在前的寫法。
+3. 程式核對歸類：每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次；仍不通過的單元是歸類失敗，記 warning unit_not_grouped。
+4. 還沒有主題的單元放進固定的群「其他內容」：model 寫 null、主題只有它一個成員（含舊群刪到只剩一個）、歸類失敗。
+   只有這個群可以只有一個成員，其他的群至少兩個。這個群不沿用，下次重新分。model 或舊群的名稱正規化後和它相同時，不當成主題。
+   有歸類失敗的單元（核對兩次不通過，或提示太長沒有送出）時，另記一筆 warning units_not_grouped，寫出合計的筆數。
+   群的鍵是 label：名稱正規化（NFKC、小寫、空白）後相同的主題視為同一個，保留排序在前的寫法。
 5. 三個 info：topic_sources（每個主題的來源數）、single_source_topics（單一來源主題的比例）、propose_share（各來源佔擬主題批次的比例）。
 
 上下文長度：送出前估計整個提示的字數，超過 prompt_chars 時不送出，記 warning prompt_too_long。單一單元超過 batch_chars 時，
@@ -45,7 +47,7 @@ PART = ("\n上面的單元只是全部 {total} 個單元中的 {n} 個。一個�
         "不要為了湊單元數，把不同的對象併成一個主題。\n")  # 分成多批時才加
 GROW = ("\n之後還會加入更多文件。一個對象在這裡只有一個單元時，之後可能還有它的單元，仍然給它一個主題。"
         "不要為了湊單元數，把不同的對象併成一個主題。\n")  # 只有一批時才加：主題建立後會沿用，第一份文件分錯就不會改（D245，stage 9 實測）
-OTHER, OTHER_NOTE = "其他內容", "還沒有足夠的相關內容成為獨立主題的事實"  # 固定的群：不沿用、不列給 model。下次執行時成員重新分（stage 9 實測）
+OTHER, OTHER_NOTE = "其他內容", "還沒有歸到獨立主題的內容"  # 固定的群：不沿用、不列給 model。下次執行時成員重新分（stage 9 實測）
 FORMAT_TOPICS = '\n只輸出 JSON：{"topics": [{"label": "主題名稱", "note": "一句話說明範圍"}]}。沒有需要的主題時輸出 {"topics": []}。'
 FORMAT_ASSIGN = ('\n只輸出 JSON：{"assign": [{"unit": "u1", "topic": "t1"}]}。上面每個單元代號恰好出現一次；'
                  "topic 只能用上面列出的主題代號，都不合適時寫 null。")
@@ -63,6 +65,11 @@ def label_of(s) -> str:
 def same(label: str) -> str:
     """label 的比對鍵：NFKC、小寫、去掉空白。"""
     return "".join(unicodedata.normalize("NFKC", label).casefold().split())
+
+
+def usable(label) -> bool:
+    """可以當一般主題的名稱：不是空的，正規化後也不是「其他內容」。"""
+    return same(label or "") not in ("", same(OTHER))
 
 
 def place(r: Record) -> tuple:
@@ -169,7 +176,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         return [sorted(range(len(topics)), key=lambda i: (-score(t, about(topics[i]), True), i)) for t in texts]
 
     # 1. 沿用上一次的群：id 還在的成員留在原群
-    old = sorted((r for r in prev if r["type"] == "core/relation@1" and r["payload"].get("label") not in (None, "", OTHER)), key=lambda r: r["payload"]["label"])
+    old = sorted((r for r in prev if r["type"] == "core/relation@1" and usable(r["payload"].get("label"))), key=lambda r: r["payload"]["label"])
     groups: dict[str, dict] = {}  # 比對鍵 -> {label, note, members, old}
     for r in old:
         g = groups.setdefault(same(r["payload"]["label"]), {"label": r["payload"]["label"], "note": r["payload"].get("note", ""), "members": [], "old": True})
@@ -177,6 +184,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     kept = {m for g in groups.values() for m in g["members"]}
     new = [r for r in units if r["id"] not in kept]
     shares = {}
+    failed = set()  # 歸類失敗：核對兩次都不通過，或提示太長沒有送出
 
     if new:
         batches = fill(new, lambda r: len(shown[r["id"]]) + 6, budget)
@@ -211,7 +219,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             if data is None and len(batch) >= SPLIT and len(prompt) <= cfg["prompt_chars"]:  # 主題多，回覆可能超過 max_tokens
                 parts[:0] = [batch[:len(batch) // 2], batch[len(batch) // 2:]]
                 continue
-            proposals = {(label, " ".join(str(t.get("note", "")).split())) for t in (data or {}).get("topics", []) if isinstance(t, dict) and (label := label_of(t.get("label", ""))) not in ("", OTHER)}
+            proposals = {(label, " ".join(str(t.get("note", "")).split())) for t in (data or {}).get("topics", []) if isinstance(t, dict) and usable(label := label_of(t.get("label", "")))}
             for label, note in sorted(proposals):  # 名稱正規化後相同的提議：保留先提出的，同一批中保留排序在前的寫法
                 groups.setdefault(same(label), {"label": label, "note": note, "members": [], "old": False})
 
@@ -261,8 +269,6 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         # 4. 歸類：主題依（沿用的在前、新的依名稱）固定排序，每批一次；核對不通過時附上問題重問一次
         topics = [g for g in groups.values() if g["old"]] + sorted((g for g in groups.values() if not g["old"]), key=lambda g: g["label"])
 
-        failed = set()  # 核對兩次都不通過，或提示太長沒有送出：已經各自回報，不再另外問
-
         def assign(batch: list[Record], listed: list[dict]):
             mine = {f"u{i + 1}": r for i, r in enumerate(batch)}
             codes = {f"t{i + 1}": g for i, g in enumerate(listed)}
@@ -291,7 +297,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             data = ask("assign", prompt, ASSIGN, "assign", batch[0]["id"], again=len(batch) < SPLIT, facts=len(batch))
             if data is None and len(prompt) > cfg["prompt_chars"]:
                 failed.update(r["id"] for r in batch)
-                return prompt  # 沒有送出：這一批的單元這次不歸群
+                return prompt  # 沒有送出
             if data is None and len(batch) >= SPLIT:  # 單元多，回覆可能超過 max_tokens
                 assign(batch[:len(batch) // 2], listed)
                 assign(batch[len(batch) // 2:], listed)
@@ -305,7 +311,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 if t is not None:
                     codes[t]["members"].append(mine[u]["id"])
             failed.update(mine[u]["id"] for u in bad)
-            checks.extend(Check("warning", "unit_not_grouped", mine[u]["id"], "歸類兩次都沒有通過核對") for u in sorted(bad))
+            checks.extend(Check("warning", "unit_not_grouped", mine[u]["id"], "歸類兩次都沒有通過核對，放進「其他內容」") for u in sorted(bad))
             return prompt
 
         whole = lambda batch: cfg["assign"]["prompt"].format(topics="\n".join(f"t{i + 1} {about(g)}" for i, g in enumerate(topics)) or "（無）",
@@ -330,25 +336,21 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             if sub:
                 assign(sub, [topics[i] for i in sorted(picked_topics)])
 
-        # 5. 還沒有主題的單元（歸類寫 null，或主題只有它一個成員）放進「其他內容」。小文件的全部單元都可能在這裡，不放就沒有任何主題頁
-        has = {m for g in groups.values() if len(set(g["members"])) > 1 for m in g["members"]} | failed
-        left = [r["id"] for r in units if r["id"] not in has]  # 含舊群刪到只剩一個的成員
-        if len(left) > 1:
-            groups = {k: g for k, g in groups.items() if not set(g["members"]) & set(left)}
-            groups[same(OTHER)] = {"label": OTHER, "note": OTHER_NOTE, "members": left, "old": False}
+    # 5. 一般主題至少兩個成員。其餘的單元都放進「其他內容」，不在任何群裡的單元不會發佈 [D258]。沒有新單元時也要做：舊群可能刪到只剩一個成員
+    groups = {k: g for k, g in groups.items() if len(set(g["members"])) > 1}
+    has = {m for g in groups.values() for m in g["members"]}
+    if left := [r["id"] for r in units if r["id"] not in has]:
+        groups[same(OTHER)] = {"label": OTHER, "note": OTHER_NOTE, "members": left}
 
     origin = "model" if any(calls.values()) else "program"  # 全部沿用上一次的群時沒有問 model
     out, spread = [], []
     for g in sorted(groups.values(), key=lambda g: g["label"]):
         members = sorted(dict.fromkeys(g["members"]), key=lambda m: place(by_id[m]))
-        if len(members) < 2:  # 只有一個成員的群不產出：那個單元自成一群（A1 5.4）
-            continue
         spread.append(len({source(m) for m in members}))
         out.append(Draft("core/relation@1", {"origin": origin, "kind": "related", "members": members, "label": g["label"], "note": g["note"]},
                          [{"id": m, "rev": by_id[m]["version"]["rev"]} for m in members]))
-    placed = {m for d in out for m in d.payload["members"]}
-    if lost := [r["id"] for r in units if r["id"] not in placed]:  # 由輸出的群計算，同一筆只算一次
-        checks.append(Check("warning", "units_not_grouped", "cluster", f"{len(units)} 筆事實中有 {len(lost)} 筆沒有進到任何主題，不會出現在主題頁。例如 {lost[0]}"))
+    if failed:
+        checks.append(Check("warning", "units_not_grouped", "cluster", f"{len(units)} 筆事實中有 {len(failed)} 筆歸類失敗，沒有真正分類，放在「{OTHER}」。例如 {min(failed)}"))
     if spread:
         checks.append(Check("info", "topic_sources", "cluster", "每個主題的來源數：" + "、".join(
             f"{n} 個來源 {spread.count(n)} 個主題" for n in sorted(set(spread)))))

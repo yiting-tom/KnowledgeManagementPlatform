@@ -1,6 +1,6 @@
 """預設 pipeline 的後半段 [D197]：core.cluster.topics → core.synthesize.topics → core.compose.knowledge → core.compose.okf_any [D197–D204]。
 
-全部用假的 model（make_ctx）。語料是合成的，分群的標準答案已知：關鍵字「漏率」「O-ring」「良率」各是一個主題，其餘的單元不成群。
+全部用假的 model（make_ctx）。語料是合成的，分群的標準答案已知：關鍵字「漏率」「O-ring」「良率」各是一個主題，其餘的單元在「其他內容」。
 假 model 是確定性的替身：依提示裡的關鍵字回答，不看其他內容。
 """
 import re
@@ -91,6 +91,13 @@ def synth(inputs, answers=standin, **cfg):
     return res, records(res, manifest, inputs), ctx
 
 
+OTHER = "其他內容"
+
+
+def grouping(rels):
+    return {r["payload"]["label"]: set(r["payload"]["members"]) for r in rels}
+
+
 def valid(res):
     return all(not list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in res.outputs)
 
@@ -102,9 +109,10 @@ def test_cluster_groups_each_unit_exactly_once_and_matches_gold():
     res, rels, ctx = cluster(units)
     members = [m for r in rels for m in r["payload"]["members"]]
     assert len(members) == len(set(members))  # 每個單元至多一群
-    assert {r["payload"]["label"] for r in rels} == {"腔體漏率", "O-ring 更換", "晶圓良率"}  # 主題都來自擬主題的清單
-    assert all(len(r["payload"]["members"]) >= 2 and [s["id"] for s in r["lineage"]["support"]] == r["payload"]["members"] for r in rels)
-    assert "v_b/u-4f" not in members  # 沒有同伴的單元不成群
+    assert set(members) == {u["id"] for u in units}  # 沒有同伴的單元也在輸出裡
+    sizes = {r["payload"]["label"]: len(r["payload"]["members"]) for r in rels}
+    assert sizes == {"腔體漏率": 2, "O-ring 更換": 2, "晶圓良率": 2, OTHER: 1}  # 主題都來自擬主題的清單。只有「其他內容」可以只有一個成員
+    assert all([s["id"] for s in r["lineage"]["support"]] == r["payload"]["members"] for r in rels)
     score = bcubed(from_relations(rels), gold(units))
     assert score["precision"] == 1.0 and score["recall"] == 1.0, score
     assert valid(res) and all(d.payload["origin"] == "model" for d in res.outputs)
@@ -118,7 +126,7 @@ def test_cluster_reads_pages_when_configured():
     assert {m[-1] for r in rels for m in r["payload"]["members"]} == {"p"}
 
 
-def test_cluster_retries_once_then_leaves_bad_units_ungrouped():
+def test_cluster_retries_once_then_puts_bad_units_in_other():
     units = [fact(*c) for c in CORPUS[:2] + CORPUS[3:5]]
     asked = []
 
@@ -132,12 +140,14 @@ def test_cluster_retries_once_then_leaves_bad_units_ungrouped():
     assert len(retry) == 1 and "u1 出現不只一次" in retry[0]["prompt"] and "t9 不存在" in retry[0]["prompt"]
     assert sum(len(r["payload"]["members"]) for r in rels) == 4
 
-    def broken(prompt):  # 兩次都不合格：不歸群，記 warning
+    def broken(prompt):  # 兩次都不合格：放進「其他內容」，記 warning
         if '"assign"' in prompt:
             return json_dump({"assign": [{"unit": "u1", "topic": "t9"}]})
         return standin(prompt)
     res, rels, _ = cluster(units, answers=broken)
-    assert rels == [] and len([c for c in res.checks if c.code == "unit_not_grouped"]) == 4
+    assert grouping(rels) == {OTHER: {u["id"] for u in units}} and len([c for c in res.checks if c.code == "unit_not_grouped"]) == 4
+    (total,) = [c for c in res.checks if c.code == "units_not_grouped"]
+    assert total.level == "warning" and "4 筆事實中有 4 筆歸類失敗" in total.detail
 
 
 @pytest.mark.parametrize("first", ["none", "single"])  # model 說沒有需要的主題，或每個主題只有一個單元（不輸出）
@@ -159,10 +169,53 @@ def test_cluster_puts_units_without_a_topic_in_other_and_regroups_them_next_time
     assert {r["payload"]["label"]: r["payload"]["members"] for r in rels} == {"咖啡機 CM-21": ["A/u-1f", "B/u-1f"], "倉庫 WH-3": ["A/u-2f", "B/u-2f"]}
 
 
-def test_cluster_reports_a_single_unit_without_a_topic():
+def test_cluster_puts_a_single_leftover_in_other_without_a_warning():
+    """model 說都不合適不是失敗：有發佈，所以沒有 warning。"""
     res, rels, ctx = cluster([fact(*c) for c in CORPUS])
+    assert grouping(rels)[OTHER] == {"v_b/u-4f"} and valid(res)
+    assert not [c for c in res.checks if c.code == "units_not_grouped"]
+
+
+@pytest.mark.parametrize("unit", ["fact", "page"])
+def test_cluster_keeps_the_only_unit_of_a_project(unit):
+    units = [fact("v_a", 1, "週會固定在週三下午舉行。", unit=unit)]
+    res, rels, _ = cluster(units, unit=unit)
+    assert grouping(rels) == {OTHER: {units[0]["id"]}} and valid(res)
+
+
+def test_cluster_puts_a_batch_that_was_never_assigned_in_other():
+    """一整批的歸類沒有合格的回覆：事實仍然發佈，處理結果說明它們沒有真正分類。下一次歸類成功時離開「其他內容」。"""
+    units = [fact(*c) for c in CORPUS[:2] + CORPUS[3:5]]
+    res, rels, _ = cluster(units, answers=lambda p: "壞掉的回覆" if '"assign"' in p else standin(p))
+    assert grouping(rels) == {OTHER: {u["id"] for u in units}} and valid(res)
     assert [c.level for c in res.checks if c.code == "units_not_grouped"] == ["warning"]
-    assert "其他內容" not in {r["payload"]["label"] for r in rels}
+    res, rels, _ = cluster(units, prev=rels)
+    assert {k: len(v) for k, v in grouping(rels).items()} == {"腔體漏率": 2, "O-ring 更換": 2}
+    assert not [c for c in res.checks if c.code == "units_not_grouped"]
+
+
+def test_cluster_moves_the_last_member_of_an_old_group_to_other():
+    """舊群刪到只剩一個成員，而且沒有新的單元：不呼叫 model，那個成員仍在輸出裡。其他的群不變。下次執行時重新分。"""
+    units = [fact(*c) for c in CORPUS[:2] + CORPUS[3:5]]
+    _, rels, _ = cluster(units)
+    before = grouping(rels)
+    left = [u for u in units if u["id"] != "v_b/u-1f"]
+    res, rels, ctx = cluster(left, prev=rels)
+    assert ctx.calls == [] and grouping(rels) == {"O-ring 更換": before["O-ring 更換"], OTHER: {"v_a/u-1f"}}
+    _, rels, _ = cluster(units, prev=rels)
+    assert grouping(rels) == before
+
+
+def test_a_proposed_label_that_equals_other_does_not_replace_members():
+    """model 或舊群的主題名稱正規化後等於「其他內容」：它不能是一般主題，否則「其他內容」會蓋掉它的成員。"""
+    units = [fact(*c) for c in CORPUS]
+    answer = scripted([("其他 內容", "雜項"), ("腔體漏率", "漏率")])
+    _, rels, ctx = cluster(units, answers=answer)
+    assert {m for ms in grouping(rels).values() for m in ms} == {u["id"] for u in units}
+    assert [r["payload"]["label"] for r in rels if "其他" in r["payload"]["label"]] == [OTHER]
+    assert not any("其他 內容" in c["prompt"] for c in ctx.calls)
+    _, rels, _ = cluster(units, prev=[old_group("其他 內容", units[:3])], answers=answer)
+    assert {m for ms in grouping(rels).values() for m in ms} == {u["id"] for u in units}
 
 
 def test_cluster_keeps_old_groups_and_only_asks_about_new_units():
@@ -174,11 +227,12 @@ def test_cluster_keeps_old_groups_and_only_asks_about_new_units():
     after = from_relations(rels2)
     assert stability(before, after) == 1.0  # 舊的單元都留在原群
     asked = "\n".join(c["prompt"] for c in ctx.calls)
-    assert all(u["payload"]["text"] not in asked for u in first if u["id"] in before)  # 沒有再問舊的成員
+    assert all(u["payload"]["text"] not in asked for u in first if before[u["id"]] != OTHER)  # 沒有再問舊的成員
     assert "v_c/u-1f" in after and "v_c/u-2f" in after
     assert {r["payload"]["label"] for r in rels2} == {r["payload"]["label"] for r in rels}  # 名稱沒有變
     # 沒有新的單元：不呼叫 model，群原樣輸出（origin 改為 program）
-    grouped_only = [u for u in later if u["id"] in after]  # 沒有成群的單元每次都再問（可能與新的單元成群）
+    after = {i: label for i, label in after.items() if label != OTHER}
+    grouped_only = [u for u in later if u["id"] in after]  # 「其他內容」的單元每次都再問（可能與新的單元成群）
     res3, rels3, ctx3 = cluster(grouped_only, prev=rels2)
     assert ctx3.calls == [] and from_relations(rels3) == after and {d.payload["origin"] for d in res3.outputs} == {"program"}
 
@@ -193,7 +247,7 @@ def test_cluster_duplicate_labels_merge_deterministically():
         return standin(prompt)
     _, rels, _ = cluster(units, answers=dup)
     labels = [r["payload"]["label"] for r in rels]
-    assert len(labels) == 3 and "晶圓 良率" in labels  # 正規化後相同：保留排序在前的寫法
+    assert len(labels) == 4 and "晶圓 良率" in labels  # 正規化後相同：保留排序在前的寫法。第 4 個是「其他內容」
     _, again, _ = cluster(units, answers=dup)
     assert [r["payload"] for r in again] == [r["payload"] for r in rels]
 
@@ -215,7 +269,7 @@ def test_cluster_reports_topic_list_too_long_instead_of_sending():
                                                                        "note": "很長的說明" * 10, "members": ["x", "y"]}} for i in range(200)]
     res, rels, ctx = cluster(units, prev=many, prompt_chars=8000)
     assert max((len(c["prompt"]) for c in ctx.calls), default=0) <= 8000  # 沒有送出超長的提示
-    assert any(c.code == "prompt_too_long" for c in res.checks) and rels == []
+    assert any(c.code == "prompt_too_long" for c in res.checks) and grouping(rels) == {OTHER: {u["id"] for u in units}}
 
 
 def test_cluster_clips_a_unit_longer_than_the_batch():
@@ -244,7 +298,7 @@ def test_synthesize_cites_facts_and_accounts_for_every_member():
         cited = {s["id"] for i in mine for s in i["lineage"]["support"]}
         assert set(r["payload"]["members"]) <= cited  # 交代
     dropped = {d.input_id for d in res.dropped}
-    assert "v_b/u-4f" in dropped and {r["id"] for r in rels} <= dropped  # 不屬於任何主題的單元、群本身都有交代
+    assert dropped == {r["id"] for r in rels}  # 每個單元都屬於一個群，群本身有交代
     assert len(ctx.calls) == len(rels)  # 每群一次
 
 
@@ -362,13 +416,26 @@ def test_whole_chain_with_fake_model_passes_okf_check():
     units, rels = grouped()
     _, ins, _ = synth(units + rels)
     res, parts = compose(units + rels + ins)
-    assert not [d for d in res.dropped if d.input_id in {u["id"] for u in units} and d.input_id != "v_b/u-4f"]
+    assert not res.dropped
+    assert sorted(p["payload"]["text"] for p in parts if p["payload"].get("part") == "evidence") == sorted(u["payload"]["text"] for u in units)
     conv, files = okf_bundle(parts)
     assert okf.check(files) == [] and not conv["skipped"]
     page = files["topics/topic/腔體漏率.md"]
     assert "| review | none |" in page and "模型綜合，未經審核" in page  # 未經審核的標示到達主題頁
     assert page.count("出處：[^") == 1 + 2 + 1 + 1  # 點的欄位表、兩段依據、一筆重點、一筆摘要都帶來源註腳
     assert "v_a，第 1 頁" in page  # 依據的標題是出處
+
+
+def test_a_project_with_one_fact_is_published():
+    """一筆事實走完 Cluster、Synthesize、Compose、OKF 轉換：主題頁有它的依據、知識與出處。"""
+    units, rels = grouped([fact("v_a", 1, "週會固定在週三下午舉行。")])
+    res, ins, ctx = synth(units + rels)
+    assert len(ctx.calls) == 1 and valid(res) and not [c for c in res.checks if c.level != "info"]
+    res, parts = compose(units + rels + ins)
+    conv, files = okf_bundle(parts)
+    assert not res.dropped and not conv["skipped"] and okf.check(files) == []
+    page = files[f"topics/topic/{OTHER}.md"]
+    assert "## v_a，第 1 頁" in page and "週會固定在週三下午舉行。" in page and "| members | 1 |" in page
 
 
 def test_evidence_stays_when_synthesize_fails():
@@ -617,10 +684,9 @@ def test_assign_without_embed_keeps_the_old_behavior():
     units, prev, fresh = many_topics()
     res, rels, ctx = cluster(units, prev=prev, answers=scripted([]))
     assert any(c.code == "prompt_too_long" for c in res.checks) and max((len(c["prompt"]) for c in ctx.calls), default=0) <= 40000
-    assert not {u["id"] for u in fresh} & {m for r in rels for m in r["payload"]["members"]}
-    grouped = {m for r in rels for m in r["payload"]["members"]}
-    (total,) = [c for c in res.checks if c.code == "units_not_grouped"]  # 合計由輸出的群計算，同一筆事實只算一次
-    assert total.level == "warning" and f"{len(units)} 筆事實中有 {len(units) - len(grouped)} 筆沒有進到任何主題" in total.detail
+    assert grouping(rels)[OTHER] == {u["id"] for u in fresh} and len(rels) == len(prev) + 1  # 沒有送出的批仍然發佈
+    (total,) = [c for c in res.checks if c.code == "units_not_grouped"]  # 同一筆事實只算一次
+    assert total.level == "warning" and f"{len(units)} 筆事實中有 {len(fresh)} 筆歸類失敗" in total.detail
     assert f"影響 {len(fresh)} 筆事實" in next(c.detail for c in res.checks if c.code == "prompt_too_long" and "assign" in c.detail)
 
 
@@ -642,9 +708,9 @@ def test_reorganize_old_topics_when_most_topics_have_one_source():
 
 @pytest.mark.parametrize("units", [[], [uf("v_a", 1, 0, "只有一筆。")], [uf("v_a", 1, i, "相同的事實。") for i in range(3)]])
 def test_cluster_edge_cases(units):
-    """沒有事實、只有一筆事實、所有事實都相同：不出錯，群至少兩個成員。"""
+    """沒有事實、只有一筆事實、所有事實都相同：不出錯，每一筆都在輸出裡。"""
     res, rels, _ = cluster(units, answers=scripted([("相同", "相同的事實")]))
-    assert all(len(r["payload"]["members"]) >= 2 for r in rels) and len(rels) == (1 if len(units) == 3 else 0)
+    assert grouping(rels) == ({"相同" if len(units) == 3 else OTHER: {u["id"] for u in units}} if units else {})
 
 
 # ---- general-pipeline-formats 第 7 階段：Synthesize（design 7.4、8.2）----

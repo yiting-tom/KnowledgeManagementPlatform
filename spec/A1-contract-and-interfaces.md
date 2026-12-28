@@ -18,6 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-28 | 0.14-draft | 第 2 節：`core/relation@1` 的 `related` 可以只有一個成員。`same`、`conflict`、`supersede` 仍至少兩個。已存在的紀錄都仍合格 | D258 |
 | 2026-12-25 | 0.14-draft | 第 6 節的實作現況：加工時另外產生四個平台部件，`okf_`、`rag_` 開頭的部件名保留給平台，向量只建在 `rag_chunks` | D237 |
 | 2026-12-25 | 0.14-draft | 第 6 節與 7.3：版本分兩層，內容版本與加工版本。版本字串改為 `<內容版本>-b<N>`，embedding 不在發佈時做，`released` 指向完成的加工版本 | D235、D236 |
 | 2026-12-24 | 0.14-draft | 文件整理（版本不變）：1.3 的 locator 加選填的 `label`，`lineage.locators` 合併到容器時保留 `kind` 與 `label`。5.2 的 handle 表加 `ctx.embed` | D221、D231 |
@@ -207,7 +208,7 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 **`core/unit.fact@0`** [D139]：一句可以單獨閱讀、只講一件事的陳述。payload 為 `{text, topic, origin}`：`topic` 是它所屬的主題（通常是頁標題）；`origin` 為 `model`（由 model 改寫，程式核對過引用與數字）或 `program`（由程式從表格逐列產生）。依據的 node 是作者保留、但不在畫面上的內容時，沿用 `visibility: retained` 與 `retained_as`。位置不寫在 payload，由 `support` 得出，因此精確到它依據的元素或表格的一列。payload schema 在 `kmp.types`，框架在提交前驗證。
 
-**`core/relation@1`** [D144, D199, D200]：payload 為 `{origin, kind, members, label, note}`。`members` 是兩個以上單元的 id，`support` 即成員。分群用 `kind: related`，一群一筆，`label` 是主題名稱，在 project 內唯一，也是群的鍵。`note` 一句說明範圍。一個單元至多屬於一群。只有一個成員的群不產出（第 5.4 節：自成一群）。`origin` 為 `model`（這次執行問過 model）或 `program`（沿用上一次的群）。`same`、`conflict`、`supersede` 之後用同一個形狀（兩個成員、不需要 `label`）。
+**`core/relation@1`** [D144, D199, D200]：payload 為 `{origin, kind, members, label, note}`。`members` 是單元的 id，`related` 至少一個，其他三種至少兩個 [D258]。`support` 即成員。分群用 `kind: related`，一群一筆，`label` 是主題名稱，在 project 內唯一，也是群的鍵。`note` 一句說明範圍。一個單元至多屬於一群。內建的 `core.cluster.topics` 讓每個單元都在一個群裡：一般的群至少兩個成員，其餘的單元放進「其他內容」，這個群可以只有一個成員 [D258]。`origin` 為 `model`（這次執行問過 model）或 `program`（沿用上一次的群）。`same`、`conflict`、`supersede` 之後用同一個形狀（至少兩個成員、不需要 `label`）。
 
 **`core/knowledge.insight@0`** [D203]：一句知識。payload 為 `{origin, kind, statement, topic, note}`。`kind` 是 `summary`（一群最多一筆）、`point`、`conflict`（不同出處互相矛盾，只標出、不判斷誰對）。`topic` 是所屬群的 `label`。`note` 選填。`support` 只放引用的單元，所以位置只到引用的頁。
 

@@ -62,7 +62,11 @@ def test_shared_type_schemas_accept_examples_and_reject_positions():
     assert errors("core/node.text@0", {"origin": "native", "role": "body", "text": ""})  # 文字不為空
     assert errors("core/node.text@0", {"origin": "native", "role": "note", "text": "x", "visibility": "retained"})  # retained 要說明種類
     assert errors("core/node.structure@0", {"origin": "model", "kind": "relation", "members": ["n-1"]})
-    assert errors("core/relation@1", {"origin": "model", "kind": "related", "members": ["u-1"]})  # 群至少兩個成員
+    assert not errors("core/relation@1", {"origin": "model", "kind": "related", "members": ["u-1"], "label": "其他內容"})  # 主題可以只有一個成員 [D258]
+    assert errors("core/relation@1", {"origin": "model", "kind": "related", "members": []})
+    for kind in ("same", "conflict", "supersede"):  # 兩個東西之間的關係：至少兩個成員
+        assert errors("core/relation@1", {"origin": "model", "kind": kind, "members": ["u-1"]}), kind
+        assert not errors("core/relation@1", {"origin": "model", "kind": kind, "members": ["u-1", "u-2"]}), kind
     assert errors("core/knowledge.insight@0", {"origin": "model", "kind": "trend", "statement": "x", "topic": "t"})  # 趨勢不做
 
 

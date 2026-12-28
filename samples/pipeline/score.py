@@ -5,6 +5,7 @@
     bcubed({"u1": "a", "u2": "a", "u3": None}, {"u1": "x", "u2": "x", "u3": "y"})
 
 pred 與 gold 都是 {單元: 群}。群是 None 的單元自成一群（沒有成群的單元，A1 5.4）。
+「其他內容」和一般的主題一樣算成一群。core.cluster.topics 0.6.0 起，歸類失敗的單元也在裡面 [D258]，之前它們各自一群，所以分數不能直接比。
 實跑時 pred 取自 core/relation@1 的 members 與 label，gold 由人依文件標註。
 """
 
