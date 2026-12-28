@@ -14,7 +14,6 @@ import re
 import socket
 import urllib.error
 import urllib.request
-from datetime import datetime
 from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
@@ -101,10 +100,6 @@ def _http(url: str, body: bytes | None = None, timeout: float = CHECK_TIMEOUT) -
             return resp.status, resp.read(MAX_RESPONSE + 1)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(MAX_RESPONSE + 1)
-
-
-def _now() -> datetime:
-    return datetime.now().astimezone()
 
 
 def _row(name: str) -> dict | None:
@@ -273,7 +268,7 @@ def register_service(url: str, *, project: str, timeout: int = 600, by: str) -> 
     if old and old["url"] != url and (users := [p for p in control.data_projects() if p != project and _enabled_by(p, name)]):
         raise ValueError(f"consent_required：已啟用的 project {users} 同意的是原來的位址")
     row = {"name": name, "url": url, "project": project, "timeout": timeout, "manifest": manifest, "defaults": got["defaults"],
-           "build": got["build"], "status": "up", "up_since": _now(), "by": by}
+           "build": got["build"], "status": "up", "up_since": storage.clock(), "by": by}
     _install(row)  # 與 install_plugin 相同的檢查；不過時 registry 不變
     pg().execute("""insert into control.services (name, url, project, timeout, manifest, defaults, build, status, up_since, by)
                     values (%(name)s, %(url)s, %(project)s, %(timeout)s, %(m)s, %(d)s, %(build)s, %(status)s, %(up_since)s, %(by)s)
@@ -295,7 +290,7 @@ def check_service(name: str) -> str:
     else:
         new = "up"
         row |= {"manifest": got["manifest"], "build": got["build"]}
-    up_since = _now() if new == "up" and row["status"] != "up" else row["up_since"]
+    up_since = storage.clock() if new == "up" and row["status"] != "up" else row["up_since"]
     pg().execute("update control.services set status = %s, up_since = %s, manifest = %s, build = %s where name = %s",
                  (new, up_since, Jsonb(row["manifest"]), row["build"], name))
     if new == "up" and name in pipeline._plugins:

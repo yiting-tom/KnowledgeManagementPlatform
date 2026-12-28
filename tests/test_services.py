@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -355,6 +356,24 @@ def test_outage_behind_a_service_keeps_the_unit_and_the_service(svc, monkeypatch
     finally:
         fake.shutdown()
         fake.server_close()
+
+
+@pytest.mark.parametrize("ahead", [-3600, 3600])
+def test_recovery_is_judged_by_the_database_clock(svc, monkeypatch, ahead):
+    """資料庫的時鐘比本機慢（-）或快（+）一小時：一直在線時要等間隔，斷線後才恢復時立刻觸發 [D256]。"""
+    from kmp_dagster import run_requests
+    project, start, prefix = svc
+    real = storage.clock
+    monkeypatch.setattr(storage, "clock", lambda: real() + timedelta(seconds=ahead))
+    monkeypatch.setenv("KMP_SVC_MODEL_URL", "http://127.0.0.1:9")
+    name = services.register_service(start(ASK), project=project, by="t")
+    pipeline.run_unit(project, "t.a", next(u for (p, u) in pipeline.plan(project) if p == "t.a"))
+    with pytest.raises(services.ServiceUnavailable):
+        pipeline.run_unit(project, name, _unit(project))
+    triggered = lambda: [r for r in run_requests([project])[0] if "extract_b" in str(r.asset_selection)]
+    assert services.check_service(name) == "up" and triggered() == []  # 斷線之前就在線
+    services._set_status(name, "down")
+    assert services.check_service(name) == "up" and len(triggered()) == 1  # 斷線之後才恢復
 
 
 @pytest.mark.parametrize("status, body, state", [(503, {"error": "ServiceUnavailable", "detail": "機密"}, "up"), (503, {"error": "busy"}, "down"), (503, [], "down"),
