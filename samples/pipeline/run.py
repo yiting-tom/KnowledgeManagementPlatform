@@ -53,7 +53,9 @@ KNOWLEDGE = [
 SHEETS = [{"name": "sheets", "type": "rdb", "composer": "core.compose.sheets"},
           {"name": "sheet_cards", "type": "files", "composer": "core.compose.sheets"}]
 REPORT = {"name": "report", "type": "files", "composer": "core.platform.report"}  # 處理報告，發佈時由平台產生（design 9.4）。不轉成 OKF 與檢索段落
-PROFILE = {}  # 要調整的 plugin 設定寫在這裡，見 README
+# 要調整的 plugin 設定寫在這裡，見 README。這裡的 plugin 都要在 PLUGINS 裡。
+# 沒有裝 core.extract.page，所以沒有 plugin 讀整頁影像的 OCR。加裝它時，把 page_images 改回 True [D267]
+PROFILE = {"core.extract.ocr": {"page_images": False}}
 OLD = ("okf-knowledge", "rag-knowledge", "naive-rag")  # 2026-12-25 之前發佈的三份成品，不再更新。只有 clean 用到
 
 

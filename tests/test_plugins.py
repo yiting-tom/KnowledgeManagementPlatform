@@ -1316,6 +1316,21 @@ def test_ocr_skips_the_page_image_of_a_standalone_image(parsed):
     assert [d.payload["target"] for d in result.outputs] == [image["id"]]
 
 
+
+def test_ocr_can_leave_the_page_images_out(parsed):
+    """page_images: false：整頁影像不送 OCR，列為略過並附原因 [D267]。圖片照常。預設是 true，和之前相同。"""
+    _, image = page_inputs(parsed)
+    pics = [n for n in parsed.nodes if kind(n) == "picture"]
+    manifest, module, cfg = plugin("extract_ocr")
+    assert cfg["page_images"] is True
+    Draft202012Validator(manifest["config_schema"]).validate(cfg)
+    before, sent = module.run(make_ctx(parsed.blobs, ocr=lambda i: OCR_LINES), [image, *pics], [], cfg), []
+    result = module.run(make_ctx(parsed.blobs, ocr=lambda i: sent.append(i) or OCR_LINES), [image, *pics], [], cfg | {"page_images": False})
+    assert parsed.blobs[image["payload"]["asset"]] not in sent and len(sent) == 2
+    assert result.outputs == [d for d in before.outputs if d.payload["target"] != image["id"]] and len(before.outputs) == 3
+    assert result.dropped[0].input_id == image["id"] and "page_images" in result.dropped[0].reason and result.dropped[1:] == before.dropped
+
+
 @pytest.mark.parametrize("always", [False, True])
 def test_page_skips_a_standalone_image(always):
     """單獨上傳的影像不做整頁解讀：整張圖已由圖片描述處理。always: true 也一樣。不呼叫 model，留 info page_not_read。"""

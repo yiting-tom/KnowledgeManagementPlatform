@@ -1,5 +1,5 @@
 name: core.extract.ocr
-version: 0.4.0
+version: 0.5.0
 stage: extract
 input_types: ["core/node.picture@0", "core/node.page_image@0"]
 output_types: ["core/node.ocr@0"]
@@ -12,6 +12,7 @@ config_schema:
   properties:
     engine: {type: string}
     min_side: {type: integer, minimum: 1}
+    page_images: {type: boolean}
     enlarge_to: {type: integer, minimum: 1}      # 長邊不到這個像素數的圖，放大到這個大小再送出
     enlarge_max: {type: number, minimum: 1}      # 最多放大幾倍。1 是不放大
     min_confidence: {type: number, minimum: 0, maximum: 1}

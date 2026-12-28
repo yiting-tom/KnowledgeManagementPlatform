@@ -69,8 +69,33 @@ def test_one_knowledge_artifact():
     assert [(p["name"], p["type"]) for p in parts] == [("topics", "graph"), ("insights", "retrieval"), ("evidence", "retrieval"), ("sheets", "rdb"),
                                                        ("sheet_cards", "files"), ("report", "files")]
     assert parts[-1]["composer"] == "core.platform.report" and parts[3]["composer"] == "core.compose.sheets"
-    assert not {"compose_okf_any", "compose_rag_any", "compose_chunks"} & set(runner.PLUGINS) and not runner.PROFILE
+    assert not {"compose_okf_any", "compose_rag_any", "compose_chunks"} & set(runner.PLUGINS)
     assert {"extract_sheet", "compose_sheets"} <= set(runner.PLUGINS)
+
+
+def test_page_images_of_a_pdf_are_not_sent_to_ocr(stores, tmp_path, monkeypatch):
+    """預設的 pipeline 不送 pdf 的整頁 OCR [D267]：沒有 plugin 讀它。掃描頁的文字由 /document 讀出，頁單元的文字和送出時逐字相同。"""
+    import shutil
+    page = {"width": 595.3, "height": 841.9, "ocr": True, "items": [{"ref": "#/texts/0", "label": "text", "bbox": [0.1, 0.1, 0.9, 0.2], "text": "掃描頁的內容 82 °C"},
+                                                                    {"ref": "#/pictures/0", "label": "picture", "bbox": [0.3, 0.3, 0.7, 0.6]}]}
+    sent = []
+    monkeypatch.setattr(gateway, "document", lambda *a, **k: page)
+    monkeypatch.setattr(gateway, "ocr", lambda *a, **k: sent.append(1) or [{"text": "圖中的字", "bbox": [0, 0, 1, 1], "confidence": 0.99}])
+    monkeypatch.setattr(runner, "PLUGINS", ["extract_pdf", "extract_ocr", "densify_basic"])
+    monkeypatch.setattr(runner, "artifacts", lambda project: {})
+    pdf, calls, texts = shutil.copy(SAMPLES / "sample-pdf-01.pdf", tmp_path / "doc.pdf"), {}, {}
+    for name, profile in (("default", runner.PROFILE), ("all", {})):
+        monkeypatch.setattr(pipeline, "_plugins", {})
+        project = uniq("run")
+        try:
+            assert not runner.build([pdf], project=project, profile=profile)["failed"]
+            texts[name] = [r["payload"]["text"] for r in storage.records(control.data_project(project)["key"], "densify")]
+        finally:
+            runner.clean(project)
+        calls[name] = len(sent)
+        sent.clear()
+    assert calls == {"default": 5, "all": 10}  # 5 頁，每頁一張圖
+    assert texts["default"] == texts["all"] and "掃描頁的內容 82 °C" in texts["all"][0] and "圖中的字" in texts["all"][0]
 
 
 def test_clean_drops_the_three_old_artifacts(stores):

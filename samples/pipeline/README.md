@@ -122,12 +122,20 @@ uv run python samples/pipeline/run.py build                              # accep
 
 | Plugin | 呼叫 | 次數 | 不送出的圖片 |
 |---|---|---|---|
-| `core.extract.ocr` | OCR 服務 | 每張不同的圖片 1 次。gateway 以影像的 sha256 快取，同一張圖只算一次 | 短邊小於 16 px（`min_side`）。單獨上傳的影像的整張 `page_image` |
+| `core.extract.ocr` | OCR 服務 | 每張不同的圖片 1 次。gateway 以影像的 sha256 快取，同一張圖只算一次 | 短邊小於 16 px（`min_side`）。整頁影像 `page_image`（`page_images: False`） |
 | `core.extract.figure_type` | 視覺 model | 每張圖片 1 次 | 佔頁面小於 0.3%（`min_area`，單獨上傳的影像不看）。短邊小於 16 px |
 | `core.extract.figure` | 視覺 model | 每張分類過的圖片 1 次。描述漏掉 OCR 的字或多寫了數值時重問 1 次。model 回答看不到圖片時最多再問 2 次 | 同上。類型是 `logo`（裝飾圖、圖示）的不描述 |
 | `core.extract.table_image` | OCR 服務的表格辨識（不是 model） | 類型是 `table` 的圖片 1 次 | 其他類型 |
 
-pdf 的每一頁另有一張 `page_image`，每頁送 OCR 1 次。預設的 pipeline 沒有讀這份結果的 plugin（Densify 不讀整頁影像的 OCR，整頁解讀 `core.extract.page` 不在預設清單）。
+圖片分類與圖片描述同時送出各張圖，上限是 `KMP_WORKERS`（預設 4）。圖片描述和貼圖表格同一輪執行，不等它（D266）。
+
+pdf 的每一頁另有一張 `page_image`，預設的 pipeline 不送它去 OCR（D267）。`run.py` 的 `PROFILE` 把 `core.extract.ocr` 的 `page_images` 設成 `False`。
+
+- 理由：整頁影像的 OCR 只有整頁解讀 `core.extract.page` 讀，它不在預設清單。Densify 不讀它。
+- 掃描的 pdf 不受影響：文字由 `core.extract.pdf` 經 OCR 服務的 `/document` 讀出。
+- 代價：檢視頁（`show.py`）不再列出 pdf 的整頁 OCR。整頁影像的 warning `ocr_low_confidence` 也不再出現。處理報告比對相近的檔時，不再計入整頁 OCR 的文字。
+- 加裝 `core.extract.page` 時，把 `page_images` 改回 `True`。plugin 的預設值是 `true`。
+- 既有的 project 沿用建立時的設定。要套用時執行 `run.py profile`，再執行 `run.py build`。
 
 repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json` 計算。視覺 model 的描述次數取決於分類的結果，表中是不含重問的上限）：
 
@@ -138,14 +146,14 @@ repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json
 | `sample-02-v2.pptx` | 10 | 19 | 19 | 19 | 最多 19 |
 | `sample-03.pptx` | 12 | 13 | 12（2 張相同） | 12（1 張小於 `min_area`） | 最多 12 |
 | `sample-04.pptx` | 6 | 4 | 4 | 3（1 張小於 `min_area`） | 最多 3 |
-| `sample-pdf-01.pdf` | 5 | 1 | 6（5 頁加 1 張圖） | 1 | 最多 1 |
+| `sample-pdf-01.pdf` | 5 | 1 | 1 | 1 | 最多 1 |
 
 `sample-02-v2` 與 `sample-02` 的圖片相同時，gateway 的快取命中，不再呼叫。
 
 關掉的方法：
 
 - 圖片分類、圖片描述、貼圖表格是選用的 plugin。在 `PROFILE` 把它們設成 `enabled: False`，再執行 `run.py profile`。例：`"core.extract.figure": {"enabled": False}`。只關圖片描述時，圖片只留 OCR 的文字。只關圖片分類時，每張圖都用 `other` 的提示詞描述。
-- OCR 不是選用的 plugin，profile 不能關它（設定時回報「不是選用部件」）。理由：OCR 失敗時描述沒有依據，品質會無聲下降。要完全不讀圖片時，從 `PLUGINS` 拿掉 `extract_ocr`、`extract_figure_type`、`extract_figure`、`extract_table_image`。這時影像檔沒有知識。
+- OCR 不是選用的 plugin，profile 不能關它（設定時回報「不是選用部件」）。理由：OCR 失敗時描述沒有依據，品質會無聲下降。要完全不讀圖片時，從 `PLUGINS` 拿掉 `extract_ocr`、`extract_figure_type`、`extract_figure`、`extract_table_image`，也從 `PROFILE` 拿掉 `core.extract.ocr`（沒有安裝的 plugin 不能有設定）。這時影像檔沒有知識。
 - 只想少送小圖時，調高三個 plugin 的 `min_side`，或調高圖片分類與描述的 `min_area`。
 
 沒有設定服務時，`run.py build` 在上傳前停下，印出缺哪一個環境變數、影響哪些檔，結束碼是 1：

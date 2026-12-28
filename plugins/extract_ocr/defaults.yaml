@@ -1,5 +1,6 @@
 engine: rapidocr-3.10.0
 min_side: 16          # 圖片的短邊小於這個值（px）就不送 OCR
+page_images: true     # 整頁影像（pptx 轉圖、pdf 的頁）也送 OCR。只有 core.extract.page（整頁解讀）讀它，沒有裝時設成 false
 min_confidence: 0.8   # 信心值低於這個值的文字行記一筆 warning，送人工確認
 # 小圖放大後再讀字。實測（docs/experiments/general-pipeline-stage9.md@b7acd51）：20 張長條圖中，標籤全部讀到的由 15 張變成 20 張（3 倍）
 enlarge_to: 2000
