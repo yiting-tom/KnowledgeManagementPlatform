@@ -205,7 +205,7 @@ flowchart LR
 - PDF 裡的圖表沒有資料，只能當成圖片判讀。
 - 跨頁的表格每頁一筆，程式不合併。
 - 頁數沒有上限。
-- 引擎名稱和服務不一致時，服務拒絕每一頁。結果是每頁一個 warning，而不是整份失敗。
+- 引擎名稱和服務不一致時，整份文件失敗，錯誤寫明兩邊的名稱。
 
 程式：[plugins/extract_pdf/__init__.py](../../plugins/extract_pdf/__init__.py)。服務的維護見 [05-operate-and-test.md](05-operate-and-test.md) 第 8.1 節。
 

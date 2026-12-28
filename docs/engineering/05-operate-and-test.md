@@ -316,6 +316,14 @@ LLM、OCR 與 embedding 的規則在 `gateway.py`（D247）：
 
 請求標頭 `X-Engine` 和服務的引擎名稱不同時，服務回 400。這可避免平台把舊引擎的結果當成新引擎的結果。
 
+收到 400 時，gateway 用 `GET /` 核對引擎名稱（D263）：
+
+- 不符：plugin 失敗，錯誤寫明兩邊的名稱。`extract_ocr` 與 `extract_pdf` 使文件成為 `failed`。`extract_table_image` 使文件成為 `partial`。修好引擎後，要由人重跑。
+- 相符，或核對不到：當成單張圖或單頁的問題，只略過它。
+- 服務型 plugin 的 `ctx.ocr` 不經過 gateway，所以不核對。
+
+這項核對只用測試驗證過，還沒有用真的 OCR 服務確認。
+
 `/table` 與 `/document` 一次只處理一件工作。大份的 PDF 可能要等幾十秒。只是慢的時候不要重啟。
 
 **檢查：**
@@ -333,7 +341,7 @@ tail ~/kmp-ocr/server.log          # 在主機上執行
 | 行程不存在 | 先複製 `server.log`，再執行 `~/kmp-ocr/start.sh`。重啟會覆寫紀錄 |
 | 行程因 segfault 結束 | 保留 `server.log` 與核心紀錄，再重啟並回報。PDF 函式庫不能同時執行，服務已加鎖 |
 | 主機重開機後沒有服務 | 執行 `~/kmp-ocr/start.sh`。它不會自動啟動 |
-| 回 400，說引擎不符 | 服務與 plugin 的版本不同。讓兩邊一致 |
+| 回 400，說引擎不符 | 服務與 plugin 的版本不同。讓兩邊一致，再重跑失敗的文件 |
 
 恢復後依第 6.2 節補跑。
 
