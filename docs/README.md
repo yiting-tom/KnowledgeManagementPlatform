@@ -1,5 +1,9 @@
 # 文件索引
 
+> **工程師文件已整併成 [`engineering/`](engineering/01-overview.md) 下的 7 份：**
+> [全貌](engineering/01-overview.md)、[general pipeline](engineering/02-general-pipeline.md)、[自己寫 pipeline](engineering/03-write-a-pipeline.md)、[artifact 與 MCP](engineering/04-artifacts-and-mcp.md)、[執行與測試](engineering/05-operate-and-test.md)、[資料模型](engineering/06-data-model.md)、[量測結果](engineering/07-measurements.md)。
+> 內容和下列舊文件不同時，以這 7 份為準。
+
 本目錄放平台的說明文件與圖。設計決策與理由記在根目錄的 `design-notes.html`（決策編號 Dn）。共用契約與介面規範在 `spec/A1-contract-and-interfaces.md`。各項變更的提案在 `openspec/changes/`，已完成的在 `openspec/changes/archive/`。本目錄的文件都以它們為依據，不另立規則。
 
 平台核心的七點寫在根目錄 [`README.md`](../README.md) 開頭。先讀那一段，再依下表選路徑。

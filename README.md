@@ -2,6 +2,8 @@
 
 公司的知識管理平台。各團隊的文件經 pipeline 整理成可追溯的知識，再發佈成**成品**（artifact）。其他團隊的 agent 用 MCP 取用成品。
 
+> **工程師請從 [`docs/engineering/01-overview.md`](docs/engineering/01-overview.md) 開始讀。** 那一組 7 份文件說明系統現在怎麼運作。內容和本頁或其他舊文件不同時，以那一組為準。
+
 ## 平台核心
 
 1. pipeline 提供者用範本寫 pipeline（[`packages/kmp-service`](packages/kmp-service/README.md)）。
