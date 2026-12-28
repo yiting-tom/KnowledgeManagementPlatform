@@ -124,7 +124,7 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 
 其他 MCP 用戶端填同一個指令：`command` 是 `uv`，`args` 是 `run` 之後的全部參數，含 `run`。
 
-MCP server 只走 stdio。向量與混合檢索要在它的環境裡設定 `KMP_EMBED_URL`。錯誤訊息的開頭是 `bad_request:`、`not_found:` 或 `unavailable:`。
+MCP server 只走 stdio。**啟動 MCP server 的環境要設定 `KMP_EMBED_URL`。** 沒有設定時，`search` 一律用關鍵字，回覆的 `mode_reason` 會寫出原因。錯誤訊息的開頭是 `bad_request:`、`not_found:` 或 `unavailable:`。
 
 ## 4. 日常操作
 

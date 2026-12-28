@@ -280,7 +280,7 @@ artifact 有三個容易混淆的版本概念：
 | publish、加工、release 分開 | 已實作 |
 | OKF 轉換、檢索段落、embedding | 已實作 |
 | MCP 的 9 個操作 | 已實作。只走 stdio |
-| 關鍵字、向量、混合三種檢索 | 已實作。向量與混合需要 embedding 服務 |
+| 關鍵字、向量、混合三種檢索 | 已實作。預設用向量。embedding 服務不能用時改用關鍵字 |
 | ontology 字典 artifact 與同義詞展開 | 已實作。展開由 agent 端呼叫 `kmp.dictionary.expand` |
 | 人工校驗的交接、沿用上次的決定 | 未實作（D233、D234） |
 | 內容版本的候選與退回狀態 | 未實作 |

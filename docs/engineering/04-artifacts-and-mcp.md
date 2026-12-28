@@ -141,7 +141,7 @@ flowchart LR
 |---|---|---|
 | `not_found:` | artifact 或 part 不存在，或還沒有 release | 用 `discover` 或 `describe` 查名稱 |
 | `bad_request:` | 參數不合規則 | 依訊息修正。不要原樣重試 |
-| `unavailable:` | embedding 服務連不上 | 改用 `mode="keyword"`，或稍後重試 |
+| `unavailable:` | 指定了 `vector` 或 `hybrid`，但 embedding 服務不能用 | 不給 `mode`，或稍後重試 |
 
 例如：`bad_request: 部件 evidence 沒有建向量，只能用 mode=keyword`。訊息裡的「部件」就是 part，「成品」就是 artifact。
 
@@ -199,7 +199,7 @@ flowchart LR
 | `text` | 是 | 查詢文字 |
 | `part` | 否 | 要查的 `retrieval` part。省略時查 `rag_chunks` |
 | `top_k` | 否 | 回傳幾筆，預設 5，最多 50 |
-| `mode` | 否 | `keyword`（預設）、`vector` 或 `hybrid` |
+| `mode` | 否 | `keyword`、`vector` 或 `hybrid`。通常不用給，平台自己選 |
 
 | `mode` | 做法 | 適合 |
 |---|---|---|
@@ -207,11 +207,21 @@ flowchart LR
 | `vector` | 比較向量的相似度 | 用字和原文不同的問題 |
 | `hybrid` | 兩種結果用 RRF 合併。RRF 依名次計分 | 兩者都有的問題 |
 
-各模式的量測結果見 [07-measurements.md](07-measurements.md)。
+沒有給 `mode` 時，平台這樣選（D264）：
+
+- 要查的 part 都有向量：用 `vector`。
+- 有任何一個 part 沒有向量：用 `keyword`。
+- embedding 服務不能用：改用 `keyword`，不報錯。問句轉向量只試一次，最多等 5 秒。
+
+回覆的 `mode` 是實際用的模式。平台改用 `keyword` 時，回覆多一個 `mode_reason`，寫出原因。這時結果可能較差。明確指定 `vector` 或 `hybrid` 而不能用時，回傳錯誤。
+
+各模式的量測結果見 [07-measurements.md](07-measurements.md)。查代號或表格裡的數值，而前幾筆沒有答案時，可以用 `keyword` 再查一次。這項預設只用測試驗證過，還沒有用真的 embedding 服務確認。
+
+下例指定了 `keyword`：
 
 ```json
-// search(artifact="e2e-1228/knowledge", text="LX-22 對準誤差", top_k=1)
-{"status": "ok", "items": [{
+// search(artifact="e2e-1228/knowledge", text="LX-22 對準誤差", top_k=1, mode="keyword")
+{"status": "ok", "mode": "keyword", "items": [{
   "item_id": "p_b70d32d12d78/rag_chunks-04113a0ab1997b59",
   "content": {
     "text": "〔evidence｜v_c8c6d82b1cd7 第 2 頁〕\n曝光機 LX-22 的數據：項目：對準誤差上限；數值：4.5；單位：nm；說明：超過時停機\n參照 topics：曝光機 LX-22",
@@ -224,6 +234,7 @@ flowchart LR
 注意：
 
 - 每筆帶 `score`。不同 `mode` 的分數不能比較。
+- `vector` 沒有分數門檻。不相關的問題也會有結果，所以 agent 要自己判斷內容是否回答了問題。
 - `search` 不分頁。要更多結果時加大 `top_k`。
 - 省略 `part` 而且 artifact 沒有 `rag_chunks` 時，server 查全部 `retrieval` part。
 - 超過 200 列的表，`rag_chunks` 只有欄位說明。用 `select` 查它的列。
@@ -509,7 +520,7 @@ artifact.release("demo/knowledge", build, by="demo-owner")
 
 **說明。** 沒有轉換的資料與原因記在加工版本的 `notes`。用 `artifact.notes("<名稱>@<版本>")` 讀。太大的段落只少那一段，不會讓加工失敗。
 
-沒有設定 embedding 服務時，`rag_chunks` 沒有向量，只能用 `keyword` 檢索。
+沒有設定 embedding 服務時，`rag_chunks` 沒有向量，`search` 會用 `keyword`。
 
 ### 3.5 release 與退回
 
