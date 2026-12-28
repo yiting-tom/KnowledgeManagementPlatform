@@ -16,7 +16,7 @@
 6. 取用方的 agent 用 MCP 取用成品（D179）。
 7. Grant、發佈把關、取用紀錄之後再做。
 
-現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。2026-12-18 起，統一 Hybrid Search RAG Compose 另把兩者各轉成一份檢索成品（`rag-graphrag`、`rag-aas`，由 `samples/graphrag/rag_any.py` 發佈），共九份。MCP `search` 有三種 mode：`keyword`（預設）、`vector`、`hybrid`。2026-12-25 起，平台加工時為每份成品另外產生 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks` 四個部件，向量只建在 `rag_chunks`（D237）。上面的部件數不含這四個。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
+現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。2026-12-18 起，統一 Hybrid Search RAG Compose 另把兩者各轉成一份檢索成品（`rag-graphrag`、`rag-aas`，由 `samples/graphrag/rag_any.py` 發佈），共九份。MCP `search` 有三種 mode：`keyword`、`vector`、`hybrid`。沒有給 mode 時，要查的部件都有向量就用 `vector`，否則用 `keyword`（D264）。2026-12-25 起，平台加工時為每份成品另外產生 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks` 四個部件，向量只建在 `rag_chunks`（D237）。上面的部件數不含這四個。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
 
 - grant 的簽核與撤銷、發佈把關與審核、取用紀錄、撤回過濾。
 - 快照與同一 project 的成品一起換版、部件的宣告表。

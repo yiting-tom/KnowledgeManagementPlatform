@@ -76,7 +76,7 @@ def indexed(loc, monkeypatch):  # noqa: F811
     parts = {"chunks": {"type": "retrieval", "location": where, "embed_model": rag.FAKE_MODEL}}
     monkeypatch.setattr(mcp_server.registry, "parts", lambda ref: {"name": "t/rag-probe", "version": "1", "project": "t", "parts": parts}
                         if ref == "t/rag-probe" else None)
-    monkeypatch.setattr(gateway, "_post", lambda url, data, headers: rag.fake_post(data))
+    monkeypatch.setattr(gateway, "_post", lambda url, data, headers, timeout=None: rag.fake_post(data))
     monkeypatch.setenv("KMP_EMBED_URL", rag.FAKE_URL)
     return res
 

@@ -137,14 +137,25 @@ v_2a21a8d9ff4a.md     10173 bytes   sample-02（EX-07 CH-B Pressure OOC — RCA 
 
 | mode | 做什麼 | 用在 |
 |---|---|---|
-| `keyword`（預設） | BM25 關鍵字 | 全部 retrieval 部件。不給 `mode` 時照舊 |
+| `keyword` | BM25 關鍵字 | 全部 retrieval 部件 |
 | `vector` | 只用 dense 向量，分數是內積（cosine） | 有建向量的部件 |
 | `hybrid` | BM25 與向量各取 `top_k × 4` 筆，以 RRF 合併 | 有建向量的部件 |
 
-- 問句的向量由 MCP server 呼叫 Embedding 服務取得。它用部件上記的 `embed_model`。服務回報的 model 不同時，回傳錯誤。
+不給 `mode` 時由平台選（D264）：
+
+- 要查的部件都有向量：用 `vector`。
+- 有任何一個部件沒有向量：用 `keyword`。
+- embedding 服務不能用（連不上、逾時、沒有設定 `KMP_EMBED_URL`、model 不同）：用 `keyword` 回答，不報錯。
+
+回覆的 `mode` 是實際用的模式。因為後兩種原因改用 `keyword` 時，回覆多一個 `mode_reason` 寫原因，這時結果可能較差。查代號或表格裡的數值，而前幾筆沒有答案時，可以用 `mode=keyword` 再查一次。
+
+其他規則：
+
+- 問句的向量由 MCP server 呼叫 Embedding 服務取得。它用部件上記的 `embed_model`。明確指定 `vector` 或 `hybrid`，而服務回報的 model 不同時，回傳錯誤。
 - RRF（Reciprocal Rank Fusion）只看兩邊的名次，不看分數。合併用 Milvus 的 `RRFRanker`，與 `access.query` 的混合檢索相同（D127）。
 - 部件沒有向量時，`vector` 與 `hybrid` 回傳 `bad_request: 部件 passages 沒有建向量，只能用 mode=keyword`。
-- Embedding 服務連不上時，回傳 `unavailable: 無法把問句轉成向量…`。
+- 明確指定 `vector` 或 `hybrid`，而 Embedding 服務連不上時，回傳 `unavailable: 無法把問句轉成向量…`。
+- 問句轉成向量只試一次，逾時是 5 秒。這是連線與每次讀取各自的上限，不是總時間，也不含 DNS 查詢。服務斷斷續續回應時會等得更久。
 - `describe` 對有向量的部件多回傳 `embed_model`。代理可以先看它，再決定 `mode`。
 - 三種 mode 的分數尺度不同，不能互相比較。
 
@@ -169,7 +180,7 @@ v_2a21a8d9ff4a.md     10173 bytes   sample-02（EX-07 CH-B Pressure OOC — RCA 
 | 3 | 3.8245 `v_25bc…` 第 2 頁 摘要 | 0.5894 `v_25bc…` 第 9 頁 後續行動 | 0.0320 `v_25bc…` 第 6 頁 監控系統畫面 |
 
 - `naive-rag` 以 `vector` 查，得到與 `hybrid-rag` 的 `vector` 相同的結果。
-- `naive-rag` 不給 `mode`，得到與 `keyword` 相同的結果。
+- `naive-rag` 不給 `mode`，得到與 `keyword` 相同的結果。這是當時的預設。現在的預設見第 5 節（D264）。
 - 讀 `hybrid-rag` 的 `sources` 中的 `v_25bcdd02a30c.md`，得到 1277 字。
 - `graphrag-demo/graphrag` 的 `passages` 發佈時沒有建向量。以 `vector` 查時回傳 `bad_request: 部件 passages 發佈時沒有建向量，只能用 mode=keyword`。
 

@@ -146,7 +146,7 @@ def test_samples_to_mcp(stores, monkeypatch):
 
 
 def _rag(project):
-    """Naive RAG 與 Hybrid Search RAG：三種 mode 經 MCP 都查得到；不給 mode 時與 keyword 相同。"""
+    """Naive RAG 與 Hybrid Search RAG：三種 mode 經 MCP 都查得到；不給 mode 時與 vector 相同（D264）。"""
     naive, hybrid = rag.rag_artifacts(project)
     assert {n: (p["type"], p["embed_model"]) for n, p in artifact.parts(naive)["parts"].items()} == {"chunks": ("retrieval", None)} | {
         n: (t, rag.FAKE_MODEL if n == "rag_chunks" else None) for n, t in artifact.DERIVED.items()}  # 只有 rag_chunks 有向量
@@ -157,7 +157,7 @@ def _rag(project):
     for mode in rag.MODES:
         assert len(res[("search", hybrid, mode)][0]["items"]) == 3, mode
         assert all(i["artifact"]["part"] == "rag_chunks" for i in res[("search", hybrid, mode)][0]["items"]), mode
-    assert res[("search", naive, None)][0]["items"] and res[("search", naive, "vector")][0]["items"]
+    assert res[("search", naive, "vector")][0]["items"] and res[("search", naive, None)] == res[("search", naive, "vector")]
     assert "passages 沒有建向量" in res[("search", f"{project}/graphrag", "vector")][0]["error"]
     assert res[("read", hybrid, None)][0]["items"][0]["content"]["text"].startswith("# ")  # 段落出處的來源檔
 

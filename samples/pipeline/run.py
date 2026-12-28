@@ -277,7 +277,7 @@ async def tour(project: str = PROJECT, show=print) -> list[tuple[str, dict, dict
         if first:
             await call("read", **a, part="okf_bundle", path=first)
             await call("traverse", **a, part="okf_links", start=first[:-3], direction="both")
-        hits = await call("search", **a, text=Path(first).stem if first else "摘要", top_k=3)  # 不給 part：查 rag_chunks
+        hits = await call("search", **a, text=Path(first).stem if first else "摘要", top_k=3)  # 不給 part：查 rag_chunks。不給 mode：有向量時用向量 [D264]
         if ref := next((r for i in hits.get("items", []) for r in i["content"].get("refs", [])), None):
             await call("follow", **a, part=ref["part"], key=ref["key"])
     return steps

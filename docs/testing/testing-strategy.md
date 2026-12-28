@@ -49,7 +49,7 @@
 | `test_table_region.py` | OCR 服務 `/table` 的範圍裁切，只測 `deploy/ocr/server.py` 的 `trim`（D149） | — |
 | `test_template_content.py` | 範本內容只記一次、範本圖片不塗各頁的遮蓋（D154） | — |
 | `test_formats.py` | 四種部件型別在一個位置上的寫入、固定查法、刪除 | 儲存 |
-| `test_rag.py` | MCP `search` 的三種 mode（`keyword`、`vector`、`hybrid`），用假向量 | 儲存 |
+| `test_rag.py` | MCP `search` 的三種 mode（`keyword`、`vector`、`hybrid`）、不給 mode 時的選擇、embedding 不能用時改用關鍵字（D264），用假向量 | 儲存 |
 | `test_graphrag.py` | `core.compose.graphrag`，以及樣本經 pipeline 發佈 GraphRAG、OKF、AAS 三份成品後經 MCP 查 | 後半需要儲存 |
 | `test_okf_aas.py` | `core.compose.okf` 與 `core.compose.aas` | — |
 | `test_okf_any.py`、`test_okf_any_gen.py` | 通用 OKF Compose 與 `kmp.okf`。`_gen` 隨機產生合法的成品，檢查四個保證（D187） | — |

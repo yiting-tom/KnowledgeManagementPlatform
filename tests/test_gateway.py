@@ -197,6 +197,25 @@ def test_queries_do_not_wait_and_say_which_service_is_down(core, remote, monkeyp
     assert not gateway._down
 
 
+def test_only_a_query_limits_the_embedding_wait(core, monkeypatch):  # noqa: F811
+    """給 timeout 時只試一次，也不等服務恢復（D264）。沒有給時（pipeline、發佈）照舊：3 次、每次 600 秒，再等服務恢復。"""
+    project, _ = core
+    tried, slept = [], []
+    monkeypatch.setenv("KMP_EMBED_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(gateway, "RETRY_WAITS", (2, 10))
+    monkeypatch.setattr(gateway, "OUTAGE_WAITS", (20,))
+    monkeypatch.setattr(gateway, "_down", {})
+    monkeypatch.setattr(gateway.time, "sleep", slept.append)
+    monkeypatch.setattr(gateway.urllib.request, "urlopen", lambda req, timeout: tried.append(timeout) or (_ for _ in ()).throw(TimeoutError()))
+    with pytest.raises(services.ServiceUnavailable):
+        gateway.embed(project, "bge-m3", ["甲"], timeout=5)
+    assert (tried, slept) == ([5], []) and not gateway._down
+    tried.clear()
+    with pytest.raises(services.ServiceUnavailable):
+        embed(project, ["甲"])
+    assert (tried, slept) == ([600] * 6, [2, 10, 20, 2, 10])
+
+
 ASK = "cfg = dict(cfg, word=ctx.model.call('m', [{'role': 'user', 'content': cfg.get('word', 'x')}])); ctx.embed and ctx.embed(['甲'])"
 
 
