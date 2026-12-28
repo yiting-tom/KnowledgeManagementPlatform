@@ -2,7 +2,7 @@
 
 - 這份文件回答：內建的 pipeline 每個階段讀什麼、寫什麼、怎麼判斷、失敗時怎麼辦。
 - 給誰讀：要使用、調整或維護內建 pipeline 的工程師。
-- 先讀：[01-overview.md](01-overview.md)。
+- 先讀：[01-overview.md](01-overview.md)。每個 plugin 的細節在 [08-plugins.md](08-plugins.md)。
 
 ## 1. 全貌
 
@@ -150,7 +150,7 @@ A、B、B2 是 repo 裡的合成資料。C 是本文假設的檔，不在 repo �
 2. 來源是 csv，或區塊是 Excel 的 Table 物件：清單。
 3. 有總計列：報表。
 4. 下列條件全部成立：清單。否則：報表。
-   - 表頭剛好一列，而且沒有空的表頭。
+   - 表頭剛好一列，而且沒有空的表頭。左右最外側各兩欄可以是空的。
    - 資料至少 20 列，沒有合併的 cell。
    - 每欄至少 90% 是同一種型別。
 
@@ -178,7 +178,7 @@ flowchart LR
 2. `core.extract.figure_type` 問視覺 model 圖片的類型。例如表格、圖表、流程圖、截圖、商標。
 3. `core.extract.figure` 依類型用不同的提示詞描述圖片。類型是 `logo` 的不描述。
 4. `core.extract.table_image` 把類型是 `table` 的圖片送到 OCR 服務的表格辨識。這一步不用生成式 model。
-5. `core.extract.blocks` 依位置算出元素的關係：流程、儲存格、群組、包含。它不呼叫 model。
+5. `core.extract.blocks` 依位置算出元素的關係：流程、儲存格、群組、包含。它不呼叫 model，而且只對 pptx 有作用。
 
 圖片描述有兩個方向的核對，不符時合併成一次重問：
 
@@ -197,7 +197,7 @@ model 回答「看不到圖片」時最多再問 2 次。仍看不到時記 erro
 | pptx 內嵌的活頁簿 | 程式讀嵌入時顯示的範圍，值取顯示的值 | `native` |
 | 貼成圖片的表格 | OCR 服務的表格辨識 | `ocr` |
 
-規則在 `kmp.tables`。底色只保留有意義的：表頭、黑白灰、隔列變色不記。貼圖表格辨識不到表格時記 `table_not_read`。表格範圍內有 OCR 文字沒進表格時記 `table_ocr_not_covered`。
+規則在 `kmp.tables`。從影像判讀的底色只保留有意義的：表頭、黑白灰、隔列變色不記。pptx 檔案裡寫明的色碼照原樣記下。xlsx 的底色不讀。貼圖表格辨識不到表格時記 `table_not_read`。表格範圍內有 OCR 文字沒進表格時記 `table_ocr_not_covered`。
 
 ### 3.6 預設沒有裝的四個 plugin
 
@@ -220,7 +220,7 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 | 內容 | 工具 | 沒有工具時 |
 |---|---|---|
 | ppt、xls | LibreOffice（`soffice`） | 拒收 `converter_missing` |
-| EMF、WMF 圖片 | LibreOffice | 略過那張圖，warning `unsupported_image` |
+| EMF、WMF 圖片 | LibreOffice | 沒有內容可讀，warning `unsupported_image`。pptx 仍保留原檔，試算表略過那張圖 |
 | svg | Python 套件 `resvg_py`，沒有時用 LibreOffice | 只留 SVG 的文字，warning `svg_render_failed` |
 
 - 轉檔的程式是 `kmp.office`。每次用新的暫時 profile，關掉 macro 與外部連結。LibreOffice 低於 24.8.4 時記 warning `office_outdated`。
@@ -234,8 +234,8 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 
 | 類別 | 代碼 |
 |---|---|
-| 檔案有問題 | `empty_file`、`corrupt_file`、`format_mismatch`、`encrypted`、`strict_ooxml`、`text_encoding_unknown` |
-| 安全上限 | `too_large`（100 MB）、`zip_limits`、`xml_dtd`、`too_many_cells`（1,000,000）、`image_too_large`（89,478,485 像素） |
+| 檔案有問題 | `empty_file`、`corrupt_file`、`format_mismatch`、`encrypted`、`strict_ooxml`、`text_encoding_unknown`、`image_mode_unsupported` |
+| 安全上限 | `too_large`（100 MB，SVG 是 10 MB。PDF 沒有檢查）、`zip_limits`、`xml_dtd`、`too_many_cells`（1,000,000）、`image_too_large`（89,478,485 像素） |
 | 成本上限 | `too_many_pages`（文字 500 頁、TIFF 200 頁）、`too_many_rows`（200,000）、`too_many_cols`（256） |
 | 轉檔 | `converter_missing`、`conversion_timeout`、`conversion_failed` |
 
@@ -283,7 +283,7 @@ Densify 有兩個 plugin，兩種輸出並存：
 例子：
 
 - A 第 4 頁的一列變成「批號：LT-24107；日期：10/09；缺陷數：58；良率：88.5%；處置：重工」。
-- A 第 2 頁的一句變成「EX-07 於 W42 更換 O-ring 後，缺陷數降至 23，良率回到 95.8%」。
+- A 第 2 頁的一句變成「W42 更換 O-ring 後，缺陷數降至 23，良率回到 95.8%」。這一頁沒有寫 EX-07，所以 model 加上 EX-07 時不會通過核對。
 - A 第 3 頁的備忘稿變成「〔備忘稿〕W41 的缺陷數 58 是近一年最高值」。
 
 隱藏的投影片前面加〔隱藏的投影片〕。這兩種事實都帶 `visibility: retained`。
@@ -344,7 +344,7 @@ Densify 有兩個 plugin，兩種輸出並存：
 - 每筆事實恰好在一個主題。沒有合適主題的事實放進固定的主題「其他內容」。
 - 所以每筆 Densify 產生的事實都會發佈，包括分群失敗的事實（D258）。
 
-例子：「O-ring 更換週期」這個主題會收到三種來源的事實。它們是 A 第 9 頁的表格列、B 第 10 頁的「PM cycle 6 → 4 個月」、C 的 6 列更換紀錄。三個檔的格式不同，到這裡都是同一種事實。
+例子：「O-ring 更換週期」這個主題會收到三種來源的事實。它們是 A 第 9 頁的表格列、B 第 10 頁表格中寫「PM cycle 6 → 4 個月」的那一列、C 的 6 列更換紀錄。三個檔的格式不同，到這裡都是同一種事實。
 
 ### 5.2 步驟
 
@@ -365,7 +365,7 @@ flowchart TD
 
 1. **沿用。** id 沒變的事實留在原主題，不問 model。5.4 與 5.5 節的兩種主題例外，它們的事實會重新分。
 2. **擬主題。** 只看新的事實。每個來源最多取 200 筆（`propose_per_source`），依頁平均抽。這個上限避免一張大表主導全部的主題。
-3. **合併。** 程式先挑出相似的配對，再問 model 是不是同一件事。有 embedding 服務時用 cosine，門檻 0.7。沒有時用字元 2-gram 的 Jaccard，門檻 0.1。最多 5 輪。兩個名稱都有代號、代號卻不同時，不送判斷。合併後保留較早的主題名稱與說明。
+3. **合併。** 程式先挑出相似的配對，再問 model 是不是同一件事。有 embedding 服務時用 cosine，門檻 0.7。沒有時用字元 2-gram 的 Jaccard，門檻 0.1。最多 5 輪。兩個名稱都有代號、代號卻不同時，不送判斷。合併後，舊主題的名稱與說明優先。都是新主題時，留下排序在前的名稱。
 4. **重整。** 沿用的主題中，單一來源的主題超過一半，而且有新事實時，舊主題之間也比對。發生時記 info `topics_reorganized`。
 5. **歸類。** 每批事實問一次。主題清單太長時，每筆事實只列 embedding 最相近的 20 個候選。
 6. **核對。** 每筆事實恰好出現一次，主題代號要存在。不通過時重問一次。
@@ -439,7 +439,7 @@ flowchart TD
 例子：C 的 6 列只差在日期與量測值。程式寫成一筆重點：
 
 ```text
-6 筆同一種表格列（表格第 2 至 7 列之間）：日期：〔2026-05-08 至 2026-10-09〕；機台：EX-07；
+6 筆同一種表格列（表格第 2 至 7 列之間）：O-ring 更換：日期：〔2026-05-08 至 2026-10-09〕；機台：EX-07；
 使用月數：〔4.0 至 5.9〕 個月；漏率：〔4.6 至 8.2〕 mTorr。〔 〕內是最小到最大。
 ```
 

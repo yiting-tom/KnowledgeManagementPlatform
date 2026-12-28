@@ -311,7 +311,7 @@ LLM、OCR 與 embedding 的規則在 `gateway.py`（D247）：
 |---|---|---|
 | `POST /ocr` | 讀圖片裡的文字 | `rapidocr-3.10.0` |
 | `POST /table` | 讀圖片裡的表格 | `docling-tableformer-2.155.0-trim1` |
-| `POST /document` | 讀整份 PDF | `docling-2.155.0` |
+| `POST /document` | 讀 PDF。plugin 每次只送一頁 | `docling-2.155.0` |
 | `GET /` | 健康檢查，回傳三個引擎名稱 | |
 
 請求標頭 `X-Engine` 和服務的引擎名稱不同時，服務回 400。這可避免平台把舊引擎的結果當成新引擎的結果。

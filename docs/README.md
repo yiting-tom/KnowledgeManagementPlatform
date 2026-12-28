@@ -2,9 +2,9 @@
 
 > **想了解平台怎麼運作、為什麼這樣設計，看報告 [`report.html`](report.html)。** 下載後用瀏覽器開啟，按 P 切換成投影。
 >
-> **工程師文件已整併成 [`engineering/`](engineering/01-overview.md) 下的 7 份：**
-> [全貌](engineering/01-overview.md)、[general pipeline](engineering/02-general-pipeline.md)、[自己寫 pipeline](engineering/03-write-a-pipeline.md)、[artifact 與 MCP](engineering/04-artifacts-and-mcp.md)、[執行與測試](engineering/05-operate-and-test.md)、[資料模型](engineering/06-data-model.md)、[量測結果](engineering/07-measurements.md)。
-> 內容和下列舊文件不同時，以這 7 份為準。
+> **工程師文件已整併成 [`engineering/`](engineering/01-overview.md) 下的 8 份：**
+> [全貌](engineering/01-overview.md)、[general pipeline](engineering/02-general-pipeline.md)、[自己寫 pipeline](engineering/03-write-a-pipeline.md)、[artifact 與 MCP](engineering/04-artifacts-and-mcp.md)、[執行與測試](engineering/05-operate-and-test.md)、[資料模型](engineering/06-data-model.md)、[量測結果](engineering/07-measurements.md)、[每個 plugin 怎麼運作](engineering/08-plugins.md)。
+> 內容和下列舊文件不同時，以這 8 份為準。
 
 本目錄放平台的說明文件與圖。設計決策與理由記在根目錄的 `design-notes.html`（決策編號 Dn）。共用契約與介面規範在 `spec/A1-contract-and-interfaces.md`。各項變更的提案在 `openspec/changes/`，已完成的在 `openspec/changes/archive/`。本目錄的文件都以它們為依據，不另立規則。
 

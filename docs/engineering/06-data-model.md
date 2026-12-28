@@ -822,7 +822,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `series` | info | `synthesize.topics` | 由程式彙整的同類紀錄數 |
 | `knowledge_outdated` | warning | `compose.knowledge` | 知識引用的紀錄已經不在，沒有發佈。只在執行紀錄，不在處理報告 |
 
-處理報告會把 `unit_not_grouped` 與 `unit_clipped` 列到對應的檔。plugin 用 manifest 的 `check_notes` 指定要列出的代碼與文字。
+處理報告會把 Cluster 指到某個檔的 warning 與 error 列到那個檔，例如 `unit_not_grouped`。說明文字取自 manifest 的 `check_notes`。
 
 ### 10.6 Compose 的代碼
 

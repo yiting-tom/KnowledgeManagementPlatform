@@ -341,6 +341,7 @@ artifact 有三個容易混淆的版本概念：
 | 你要做的事 | 依序讀 |
 |---|---|
 | 在本機跑起來 | [05-operate-and-test.md](05-operate-and-test.md) 第 1 到 3 節 |
+| 想知道某一個 plugin 怎麼運作 | [08-plugins.md](08-plugins.md) |
 | 改 general pipeline 的規則 | [02-general-pipeline.md](02-general-pipeline.md)、[07-measurements.md](07-measurements.md) |
 | 寫自己的 plugin 或服務 | [03-write-a-pipeline.md](03-write-a-pipeline.md)、[`packages/kmp-service/README.md`](../../packages/kmp-service/README.md) |
 | 用 agent 查 artifact，或接校驗平台 | [04-artifacts-and-mcp.md](04-artifacts-and-mcp.md) |
