@@ -1,6 +1,6 @@
 """Synthesize 主題綜合 [D203, D204]：每個群（Cluster 的 relation）綜合成幾句知識，一句一筆 core/knowledge.insight@0。
 
-種類只有三種：summary（這個主題講了什麼，一群最多一筆）、point（一個重點）、conflict（不同出處互相矛盾，只標出、不判斷誰對）。
+種類只有三種：summary（這個主題講了什麼，一群最多一筆）、point（一個重點）、conflict（兩筆以上的事實互相矛盾，只標出、不判斷誰對）。
 support 只放引用的事實，所以每句的出處（lineage.locators）只到它引用的頁。所屬的群以 payload.topic（群的 label）表示；
 relation 本身列為捨棄（交代不變量）。
 
@@ -23,6 +23,9 @@ relation 本身列為捨棄（交代不變量）。
 程式核對每一句：種類合法；引用的代號存在於這一批；陳述與 note 裡的數字與代號出自引用的事實（kmp.reading.unsupported）。
 核對的依據只有引用的事實的文字，不含主題名稱與出處字串；陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。
 conflict 至少引用兩筆、且出處（來源、頁）不同，而且不能只是圖上的估讀值和精確值差一點（ESTIMATE_SLACK）；summary 最多一筆；每筆事實不是被引用就是列入 dropped。
+出處相同的 conflict，引用的每一筆都由程式確認和另一筆互相矛盾（kmp.series.contested）時也通過 [D273]。寫法不同的兩筆、寫明班別或批次的兩筆，程式不確認。
+這種 conflict 在頁面上只有一個註腳。句子沒有寫出每一筆的數值時，程式在 note 附上原文。
+提示仍寫「不同出處」，沒有改：model 本來就會寫出同一頁的矛盾，改提示會讓每個主題重問一次。
 不通過時附上問題重問一次；重問後仍不通過的句子丟棄，記 warning insight_rejected。
 重問的結果以第二次為底 [D262]。第一次通過、第二次沒有再講的句子留著，排在後面（merge）。兩次文字相同的句子合成一句，引用取聯集 [D265]。略過的事實合併兩次的，原因以第二次為準，有句子引用的不算略過。
 回覆兩次都不是合格的 JSON 時記 warning reply_invalid。
@@ -166,23 +169,23 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         where = lambda fs: "〔" + "；".join(dict.fromkeys(f"文件 {src[place(f)[0]]} {on(loc(f))}" for f in fs)) + "〕"  # 有 label 時用 label
         return code, {c: f"{c} {where(fs)} {' '.join(fs[0]['payload']['text'].split())[:budget]}" for c, fs in code.items()}
 
-    def group(code: dict) -> dict:
-        """可以彙整的事實（kmp.series）。表格列由 core.densify.facts 逐列產生，support 的第一筆是表格的 node。"""
+    def items(code: dict) -> list[dict]:
+        """kmp.series 用的事實。表格列由 core.densify.facts 逐列產生，support 的第一筆是表格的 node。"""
         def item(c, fs):
             f, at = fs[0], loc(fs[0])
             rows = re.fullmatch(r"[A-Z]+(\d+):[A-Z]+\1", at.get("range", ""))
             table = f["lineage"]["support"][0]["id"] if f["payload"].get("origin") == "program" and rows and f["lineage"]["support"] else ""
             return {"key": c, "text": f["payload"]["text"], "topic": f["payload"].get("topic", ""), "table": table, "row": int(rows[1]) if table else None,
                     "place": place(f), "estimate": any("chart_estimate" in x["payload"].get("derived", []) for x in fs)}
-        return series.find([item(c, fs) for c, fs in code.items() if type_of(fs[0]) == "fact"], cfg["series_min"])
+        return [item(c, fs) for c, fs in code.items() if type_of(fs[0]) == "fact"]
 
     facts = sorted((units[m] for m in rel["payload"]["members"] if m in units), key=order)
     code, body = build(facts)
-    found = group(code)
+    found = series.find(items(code), cfg["series_min"])
     inside = {c: i for i, s in enumerate(found["series"]) for c in s["keys"]}
     if sum(len(b) + 1 for c, b in body.items() if c not in inside) > budget:  # 多批：依代號排序再切批。只有一批時順序不變，提示和改動前相同
         code, body = build(sorted(facts, key=by_code))
-        found = group(code)
+        found = series.find(items(code), cfg["series_min"])
         inside = {c: i for i, s in enumerate(found["series"]) for c in s["keys"]}
     for c, fs in code.items():
         if len(t := " ".join(fs[0]["payload"]["text"].split())) > budget:
@@ -223,6 +226,15 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         nums = {c: values(text(c)) for c in refs}
         return bool(guess) and all(agree(nums[a], nums[b], ESTIMATE_SLACK if {a, b} & guess else 0) for i, a in enumerate(refs) for b in refs[i + 1:])
 
+    def one_place(refs) -> bool:
+        return len({place(code[r][0]) for r in refs}) < 2
+
+    def unsure(refs) -> str:
+        """出處相同的 conflict 為什麼不能留。程式確認引用的每一筆都和另一筆互相矛盾時是空字串 [D273]。"""
+        sure = series.contested(items(code), refs) if len(refs) > 1 else set()
+        return "" if sure and sure == set(refs) else "conflict 至少要引用兩筆、且出處（來源、頁）不同" + (
+            f"。同一出處只有 {'、'.join(r for r in refs if r in sure)} 互相矛盾，其他事實不要引用" if sure else "")
+
     def check(data, batch, allowed):
         """（通過的句子 [(kind, statement, note, refs)], 不通過的 [(句子, 原因)], 問題, model 列為略過的 {代號: 原因}）"""
         good, bad, cited, skip = [], [], set(), {}
@@ -233,13 +245,15 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
             why = ("種類不在允許的清單" if kind not in allowed else "陳述是空的" if not st else "沒有引用事實" if not refs
                    else f"引用了這一批沒有的代號 {next(r for r in refs if r not in batch)}" if any(r not in batch for r in refs)
                    else "summary 最多一筆" if kind == "summary" and any(k == "summary" for k, *_ in good)
-                   else "conflict 至少要引用兩筆、且出處（來源、頁）不同" if kind == "conflict" and len({place(code[r][0]) for r in refs}) < 2
+                   else no if kind == "conflict" and one_place(refs) and (no := unsure(refs))
                    else "估讀值和精確值接近，不是矛盾。寫成 point" if kind == "conflict" and only_estimates(refs)
                    else f"含引用的事實裡沒有的 {'、'.join(m[:3])}" if (m := miss(f"{st} {note}", refs))
                    else "")
             if why:
                 bad.append((st or json.dumps(x, ensure_ascii=False)[:60], why))
             else:
+                if kind == "conflict" and one_place(refs) and any(not values(text(r)) <= values(f"{st} {note}") for r in refs):
+                    note = f"{note} 原文：{'　'.join(f'「{text(r)}」' for r in refs)}".strip()
                 good.append((kind, st, note, refs))
                 cited |= set(refs)
         for d in (data or {}).get("dropped", []) if isinstance((data or {}).get("dropped"), list) else []:
