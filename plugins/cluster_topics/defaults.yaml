@@ -17,6 +17,10 @@ merge_similarity_ngram: 0.1      # 沒有 ctx.embed 時：字元 2-gram 的 Jacc
 merge_rounds: 5                  # 合併最多幾輪。每輪一個主題最多和 5 個主題比。第 3 組實測 1 輪就停
 assign_candidates: 20            # 主題清單放不進 prompt_chars 時，每個單元的候選主題數（只在有 ctx.embed 時）
 reorg_single_source_ratio: 0.5   # 沿用的群中單一來源主題的比例超過這個值時，舊主題之間也比對並合併
+# 只有一個來源的主題是暫定的（D259）。別的來源的新單元和它的成員相似度達到門檻時，重新分那個主題。0 是有新單元就重新分最相近的主題。
+# 依據（三組合成資料，不同來源的兩筆事實）：同一個對象的 cosine 是 0.63–0.92，不同對象的 95% 在 0.58 以下。代號只差一碼的對象可到 0.85，所以會多重分一些主題。2-gram：0.12–0.57，95% 在 0.06 以下。
+provisional_similarity: 0.6        # 有 ctx.embed 時：embedding cosine 的門檻
+provisional_similarity_ngram: 0.1  # 沒有 ctx.embed 時：字元 2-gram Jaccard 的門檻
 
 propose:
   prompt: |

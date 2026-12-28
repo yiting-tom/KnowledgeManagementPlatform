@@ -1,5 +1,5 @@
 name: core.cluster.topics
-version: 0.6.0
+version: 0.7.0
 stage: cluster
 # 兩種單元都認領，由設定 unit 選一種分群；另一種不用（Cluster 不必交代未用的輸入，A1 3.2）
 input_types: ["core/unit.fact@0", "core/unit.page@0"]
@@ -27,6 +27,8 @@ config_schema:
     merge_rounds: {type: integer, minimum: 0}               # 合併最多幾輪。0：不合併
     assign_candidates: {type: integer, minimum: 1}          # 兩層歸類時每個單元的候選主題數
     reorg_single_source_ratio: {type: number, minimum: 0, maximum: 1}   # 超過時舊主題之間也合併
+    provisional_similarity: {type: number, minimum: 0, maximum: 1}         # 重新分暫定主題的 cosine 門檻（有 ctx.embed 時）
+    provisional_similarity_ngram: {type: number, minimum: 0, maximum: 1}   # 重新分暫定主題的字元 2-gram Jaccard 門檻（沒有 ctx.embed 時）
     propose: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
     merge: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
     assign: {type: object, additionalProperties: false, properties: {prompt: {type: string}}}
