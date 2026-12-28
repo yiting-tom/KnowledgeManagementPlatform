@@ -10,7 +10,7 @@
 取得方式：知識的 derived 含 figure 或 chart_estimate 時，標題另加「（含圖片判讀的數字）」；只含 ocr 時加「（含 OCR 讀取的文字）」。
 description 帶同樣的標示，support 另外列出 summary。
 不發佈過時的內容 [D260]：
-- 不發佈群的 note。Cluster 沿用舊群時 note 原樣沿用，可能寫著已被取代或移除的文件的內容。
+- 不發佈群的 note。程式沒有核對它，它可能寫著已被取代或移除的文件的內容。
 - 知識引用的紀錄不在這次的輸入時，不發佈這句知識，記 warning knowledge_outdated。Synthesize 失敗時，平台留著它上一次的輸出。
 部件名與 part 標籤（topics、insights、evidence）是給換掉 Cluster 或 Synthesize 的人的契約，不由設定改變。
 """

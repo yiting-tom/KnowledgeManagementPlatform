@@ -1,8 +1,14 @@
-"""Cluster 主題分群 [D144, D199, D200, D204, D258, D259]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
+"""Cluster 主題分群 [D144, D199, D200, D204, D258, D259, D260]：由 LLM 把一個 project 的單元分成有名稱的群，一群一筆 core/relation@1（kind: related）。
 每個輸入的單元都恰好在一個輸出的群裡。不在任何群裡的單元，下游不會發佈 [D258]。
 
 1. 沿用上一次的群（prev）：id 沒變的單元（id 是內容的雜湊，同一個 id 就是同樣的內容）留在原群，不再問 model。
-   例外是暫定的群 [D259]：成員只來自一個來源。第一份文件裡一個對象常只有一筆事實，model 會分錯，沿用就不會改正。
+   群失去成員時（上一次的成員不在這次的輸入，例如文件被取代或移除）[D260]：
+   - 不沿用 note：它可能寫著已不存在的內容。提示中只有名稱，之後的執行也不補回。
+   - 名稱含有現有成員沒有的數字或代號（kmp.reading.unsupported）時，不沿用這個群：成員走第 2 步，舊名稱不列進「現有主題」。
+     成員全部消失時，代號改和還沒有群的單元核對：新版文件的單元 id 全部不同，同一個對象仍可以用原來的名稱。數字一律算沒有依據。
+     記 info outdated_label_regrouped。model 組合的名稱（FDC-SPC-MES）也會重新分，但只在失去成員的那一次。
+   - 限制：名稱裡數值與代號以外的舊說法（人名、「由值班長核准」）認不出來。沒有失去成員的群不檢查，名稱與 note 可能提到別的群的舊內容。
+   另一個例外是暫定的群 [D259]：成員只來自一個來源。第一份文件裡一個對象常只有一筆事實，model 會分錯，沿用就不會改正。
    別的來源的新單元，最相近的暫定成員達到門檻時，那個成員的群不沿用：成員和新單元一起走第 2 步，舊名稱不列進「現有主題」。
    比的是單元的文字，不是主題名稱：分錯的主題，名稱和新內容不像，成員像。有 ctx.embed 時用 cosine（provisional_similarity），
    沒有時用字元 2-gram 的 Jaccard（provisional_similarity_ngram）。一個新單元最多讓一個群重新分。
@@ -42,7 +48,7 @@ import unicodedata
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, StageContext, StageResult
-from kmp.reading import codes, similar
+from kmp.reading import codes, similar, unsupported
 
 TOPICS = {"type": "object", "required": ["topics"], "properties": {"topics": {"type": "array", "items": {
     "type": "object", "required": ["label", "note"], "properties": {"label": {"type": "string"}, "note": {"type": "string"}}}}}}
@@ -188,6 +194,16 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     for r in old:
         g = groups.setdefault(same(r["payload"]["label"]), {"label": r["payload"]["label"], "note": r["payload"].get("note", ""), "members": [], "old": True})
         g["members"] += [m for m in r["payload"]["members"] if m in by_id and m not in g["members"]]
+    # 失去成員的群：不沿用 note。名稱含有現有成員沒有的數字或代號時，連群也不沿用 [D260]
+    lost = {same(r["payload"]["label"]) for r in old if any(m not in by_id for m in r["payload"]["members"])}
+    outdated = set()
+    if lost:
+        held = {m for g in groups.values() for m in g["members"]}
+        loose = " ".join(c for r in units if r["id"] not in held for c in codes(r["payload"]["text"]))  # 只有代號：數字在別的事實也常出現
+        for k in lost:
+            groups[k]["note"] = ""
+            if unsupported(groups[k]["label"], "\n".join(by_id[m]["payload"]["text"] for m in groups[k]["members"]) or loose):
+                outdated.add(k)
     # 暫定的群：成員只來自一個來源。別的來源的新單元和它的成員相近時不沿用，連名稱也不留，成員和新單元一起重新分 [D259]
     seen_before = {m for r in prev if r["type"] == "core/relation@1" for m in r["payload"]["members"]}  # 含「其他內容」：重試它的單元不算有新單元
     fresh = {}
@@ -207,7 +223,10 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             best, k = max(((score(shown[r["id"]], shown[m], use_vec), k) for k, m in trial if source(m) != place(r)[0]), default=(0, None))
             if k and best >= floor:
                 reopened.add(k)
-    if reopened:
+    if outdated:
+        moving = sum(len(groups.pop(k)["members"]) for k in outdated)
+        checks.append(Check("info", "outdated_label_regrouped", "cluster", f"{len(outdated)} 個主題失去成員，名稱含有現有成員沒有的數字或代號：不沿用名稱，重新分 {moving} 個單元"))
+    if reopened := reopened - outdated:
         moving = sum(len(groups.pop(k)["members"]) for k in sorted(reopened))
         checks.append(Check("info", "provisional_regrouped", "cluster", f"重新分 {len(reopened)} 個暫定主題（只有一個來源）的 {moving} 個單元：新單元和它們的成員相近"))
     kept = {m for g in groups.values() for m in g["members"]}

@@ -284,8 +284,8 @@ def test_cluster_batches_propose_and_merge_and_stays_within_prompt_limit():
 
 def test_cluster_reports_topic_list_too_long_instead_of_sending():
     units = [fact(*c) for c in CORPUS]
-    many = [{"id": f"r{i}", "type": "core/relation@1", "payload": {"origin": "model", "kind": "related", "label": f"既有主題 {i}",
-                                                                       "note": "很長的說明" * 10, "members": ["x", "y"]}} for i in range(200)]
+    many = [{"id": f"r{i}", "type": "core/relation@1", "payload": {"origin": "model", "kind": "related", "label": f"既有主題{chr(0x4e00 + i)}" + "很長的名稱" * 7,
+                                                                       "note": "", "members": ["x", "y"]}} for i in range(200)]
     res, rels, ctx = cluster(units, prev=many, prompt_chars=8000)
     assert max((len(c["prompt"]) for c in ctx.calls), default=0) <= 8000  # 沒有送出超長的提示
     assert any(c.code == "prompt_too_long" for c in res.checks) and grouping(rels) == {OTHER: {u["id"] for u in units}}
@@ -814,6 +814,87 @@ def test_without_new_units_a_single_source_topic_is_kept_without_any_call():
     assert ctx.calls == [] and grouping(rels) == {"早班量測紀錄": {u["id"] for u in MIXED}}
     res, rels, ctx = cluster(MIXED + SECOND[:1], prev=prev + [old_group(OTHER, SECOND[:1])], answers=scripted([]))
     assert "早班量測紀錄" in grouping(rels) and not any(c.code == "provisional_regrouped" for c in res.checks)
+
+
+# ---- D260：沿用的群失去成員時，名稱與說明不可以留著已不存在的內容 ----
+
+STALE = ("良率 95.8% 追蹤", "良率的門檻 95.8%，由值班長核准")
+
+
+def yields(unit="fact"):
+    """三個來源各一筆。第一筆是之後會被取代或移除的。"""
+    return [uf("v_a", 1, 0, "良率的門檻是 95.8%。", unit=unit), uf("v_b", 1, 0, "良率在 11 月是 93.1%。", unit=unit), uf("v_c", 1, 0, "良率在 12 月是 94.2%。", unit=unit)]
+
+
+def clean_of(old, rels, ctx, res):
+    said = json_dump([[c["prompt"] for c in ctx.calls], [r["payload"] for r in rels], [c.detail for c in res.checks]])
+    return [w for w in old if w in said] == []
+
+
+@pytest.mark.parametrize("unit", ["fact", "page"])
+@pytest.mark.parametrize("added", [[], ["良率的門檻是 96.2%。"], ["良率的門檻是 96.2%。", "良率的目標是 97.5%。"]])  # 移除、取代、同時移除與加入
+def test_a_label_with_a_value_that_is_gone_is_regrouped(unit, added):
+    old = yields(unit)
+    prev = [old_group(STALE[0], old, STALE[1])]
+    units = old[1:] + [uf("v_a2", 1, i, t, unit=unit) for i, t in enumerate(added)]
+    run = lambda prev, units, answers=scripted([("良率", "良率的變化")]): cluster(units, prev=prev, answers=answers, unit=unit)
+
+    def down(prompt):
+        raise ServiceUnavailable("gateway", "timeout")
+    with pytest.raises(ServiceUnavailable):
+        run(prev, units, down)
+    res, rels, ctx = run(prev, units)  # 服務中斷後重跑：prev 沒有變，所以結果和沒有中斷時相同
+    assert grouping(rels) == {"良率": {u["id"] for u in units}} and clean_of(("95.8", "值班長", "追蹤"), rels, ctx, res) and valid(res)
+    assert [c.detail for c in res.checks if c.code == "outdated_label_regrouped"] == ["1 個主題失去成員，名稱含有現有成員沒有的數字或代號：不沿用名稱，重新分 2 個單元"]
+    _, again, ctx = run(rels, units)
+    assert ctx.calls == [] and grouping(again) == grouping(rels)  # 只重新分一次
+    back = old[1:] + [old[0] | {"id": "v_a3/u-1-0"}]  # 還原：同樣的內容，新的 id
+    res, rels, ctx = run(rels, back)
+    assert grouping(rels) == {"良率": {u["id"] for u in back}} and clean_of(("值班長", "追蹤", "96.2"), rels, ctx, res)
+
+
+def test_a_group_that_lost_a_member_keeps_its_name_but_not_its_note():
+    """名稱沒有過時的數值：照舊沿用，不為了說明呼叫 model。之後的提示只有名稱。"""
+    old = yields()
+    res, rels, ctx = cluster(old[1:], prev=[old_group("良率", old, STALE[1])])
+    assert ctx.calls == [] and [(r["payload"]["label"], r["payload"]["note"]) for r in rels] == [("良率", "")] and valid(res)
+    later = old[1:] + [uf("v_d", 1, 0, "良率在 1 月是 95.5%。")]
+    res, rels, ctx = cluster(later, prev=rels, answers=scripted([]))
+    assert grouping(rels) == {"良率": {u["id"] for u in later}} and "\n- 良率：\n" in ctx.calls[0]["prompt"]
+
+
+def test_a_group_that_lost_nothing_is_kept_as_it_is():
+    """沒有失去成員：名稱與說明有成員沒有的數值也原樣沿用，照舊列給 model。別的群失去成員時也一樣。"""
+    old, gone = yields(), [uf("v_x", 1, i, f"濾網紀錄 {i}。") for i in range(3)]
+    prev = [old_group("FDC-SPC-MES 資料流", old, "三個系統的資料流 88.8"), old_group("濾網", gone, "濾網")]
+    res, rels, ctx = cluster(old + gone[1:], prev=prev)
+    assert ctx.calls == [] and [(r["payload"]["label"], r["payload"]["note"]) for r in rels] == [("FDC-SPC-MES 資料流", "三個系統的資料流 88.8"), ("濾網", "")]
+    _, _, ctx = cluster(old + [uf("v_d", 1, 0, "週會在星期三。")], prev=prev[:1], answers=scripted([]))
+    assert "- FDC-SPC-MES 資料流：三個系統的資料流 88.8" in ctx.calls[0]["prompt"]
+
+
+def test_a_composed_name_is_regrouped_only_when_a_member_is_lost():
+    """model 組合的名稱，unsupported 會說沒有依據。失去成員的那一次重新分，model 提出同樣的名稱時，之後不再重新分。"""
+    old = [uf(f"v_{s}", 1, 0, f"{s} 系統的資料流程。") for s in ("FDC", "SPC", "MES")]
+    answer = lambda p: json_dump({"topics": [{"label": "FDC-SPC-MES 資料流", "note": ""}]}) if step(p) == "propose" else json_dump(
+        {"assign": [{"unit": u, "topic": "t1"} for u in re.findall(r"^(u\d+) ", p, re.M)]})
+    prev = [old_group("FDC-SPC-MES 資料流", old)]
+    _, rels, ctx = cluster(old[:2], prev=prev, answers=answer)
+    assert [step(c["prompt"]) for c in ctx.calls] == ["propose", "assign"] and list(grouping(rels)) == ["FDC-SPC-MES 資料流"]
+    for _ in range(2):
+        _, rels, ctx = cluster(old[:2], prev=rels, answers=answer)
+        assert ctx.calls == [] and list(grouping(rels)) == ["FDC-SPC-MES 資料流"]
+
+
+@pytest.mark.parametrize("label, listed", [("EX-07 良率", True), ("EX-07 良率 95.8%", False), ("EX-99 良率", False)])
+def test_a_group_that_lost_every_member(label, listed):
+    """文件換新版時，成員的 id 全部改變。名稱的代號仍在新單元裡時，名稱留給 model 選。數值或消失的代號不留。"""
+    old = [uf("v_a", 1, i, f"{label} 的紀錄 {i}。") for i in range(2)]
+    units = [uf("v_a2", 1, i, f"EX-07 良率 的門檻 {t}。") for i, t in enumerate(("95.8%", "96.2%"))]
+    res, rels, ctx = cluster(units, prev=[old_group(label, old, STALE[1])], answers=scripted([("良率", "")]))
+    assert (f"- {label}：\n" in ctx.calls[0]["prompt"]) == listed and "值班長" not in json_dump([c["prompt"] for c in ctx.calls])
+    assert grouping(rels) == {label if listed else "良率": {u["id"] for u in units}}
+    assert grouping(cluster([], prev=[old_group(label, old)])[1]) == {}
 
 
 @pytest.mark.parametrize("units", [[], [uf("v_a", 1, 0, "只有一筆。")], [uf("v_a", 1, i, "相同的事實。") for i in range(3)]])

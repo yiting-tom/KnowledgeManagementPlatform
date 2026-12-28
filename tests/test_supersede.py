@@ -787,20 +787,21 @@ def test_default_pipeline_drops_the_replaced_topics_and_insights(stores, monkeyp
 @pytest.mark.parametrize("op, mode", [("replace", "summary"), ("remove", "summary"), ("restore", "summary"),
                                       ("replace", "no_summary"), ("replace", "fails")])  # mode：有 summary、只有 point、改版後 Synthesize 失敗
 def test_no_part_keeps_words_of_the_old_file(stores, monkeypatch, tmp_path, op, mode):
-    """預設 pipeline 的真 plugin（model 是假的）：主題的 note 抄了舊文件的數值與說法，而且沿用到新版。
-    取代、移除、還原之後，每個部件的全部文字都沒有它們 [D260]。"""
+    """預設 pipeline 的真 plugin（model 是假的）：主題的名稱與 note 抄了舊文件的數值與說法。
+    取代、移除、還原之後，每個部件的全部文字與送給 model 的提示都沒有它們 [D260]。"""
     import re
     from kmp_platform import formats, gateway
     from .test_extract_text import facts_answer
     old, new, stay = "流量的門檻是 87.65 公升，由值班長核准。\n", "流量的門檻是 91.23 公升，由系統核准。\n", "管路每 5 個月清洗一次。\n\n接頭每 7 個月檢查一次。\n"
-    broken, written = [False], {}
+    broken, written, asked = [False], {}, []
 
     def fake(project, model, messages, *, allowed, cache=True, **options):
         p = messages[0]["content"][0]["text"]
+        asked.append(p)
         if '"assign"' in p:
             answer = {"assign": [{"unit": u, "topic": "t1" if "t1 " in p else None} for u in re.findall(r"^(u\d+) ", p, re.M)]}
-        elif '"topics"' in p:  # 主題在舊文件有效時才建立，所以 note 抄的是它
-            answer = {"topics": [{"label": "冷卻水保養", "note": "流量的門檻 87.65 公升，由值班長核准"}] if "87.65" in p else []}
+        elif '"topics"' in p:  # 提示裡有舊數值時，名稱與 note 都抄它
+            answer = {"topics": [{"label": "流量 87.65 公升追蹤", "note": "流量的門檻 87.65 公升，由值班長核准"} if "87.65" in p else {"label": "冷卻水保養", "note": ""}]}
         elif '"insights"' in p:
             if broken[0]:
                 raise ValueError("boom")
@@ -835,7 +836,8 @@ def test_no_part_keeps_words_of_the_old_file(stores, monkeypatch, tmp_path, op, 
             _, parts = build({"a.md": old, "b.md": stay})
         assert all("87.65" in dump(parts[n]) for n in ("insights", "evidence", "okf_bundle", "rag_chunks"))
         [rel] = storage.records(control.data_project(dp)["key"], "cluster")
-        assert "87.65" in rel["payload"]["note"]
+        assert "87.65" in rel["payload"]["note"] and "87.65" in rel["payload"]["label"] and "87.65" in dump(parts["topics"])
+        asked.clear()
         broken[0] = mode == "fails"
         gone = source("有效")
         if op == "replace":
@@ -846,6 +848,7 @@ def test_no_part_keeps_words_of_the_old_file(stores, monkeypatch, tmp_path, op, 
         assert parts.keys() == {"topics", "insights", "evidence", "sheets", "sheet_cards", "report"} | artifact.DERIVED.keys()
         for name, items in parts.items():
             assert not [w for w in ("87.65", "值班長", gone) if w in dump(items)], name
+        assert any('"topics"' in p for p in asked) and not [w for w in ("87.65", "值班長") if w in dump(asked)]
         [topic] = parts["topics"]
         assert topic["payload"]["props"].get("description") == ("整理冷卻水保養（模型綜合，未經審核）" if mode == "summary" else None)
         assert "7 個月" in dump(parts["evidence"]) and ("91.23" in dump(parts["evidence"])) == (op != "remove")
