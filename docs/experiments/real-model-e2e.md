@@ -1,7 +1,7 @@
 # 真模型端到端測試（2026-12-28）
 
 - 版本：`b816cb3`（本機分支 `integrate`）。平台程式沒有改動。
-- 服務：`aird-35b-200k`（閘道）、`bge-m3`、RapidOCR、docling。
+- 服務：LLM（閘道）、`bge-m3`、RapidOCR、docling。
 - 資料：全部是合成資料。每一批只跑一次。
 - 保留的 project：`e2e-1228`（16 種格式）、`e2e-1228-search`（sample-01、02、03）。
 
