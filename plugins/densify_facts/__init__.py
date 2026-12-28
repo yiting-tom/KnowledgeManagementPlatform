@@ -5,7 +5,13 @@
   平均長度超過 long_text_chars 的文字欄，與鍵欄一起逐列產生事實。頁上只剩 sheet 名稱時不問 model。
 - 其餘內容一頁呼叫一次 model，回覆事實與它引用的元素代號。程式核對：引用的代號存在、事實裡的數字與代號出自引用的元素。
   引用的元素沒有依據時，改引用同一頁有依據、而且文字相近的元素，記 info fact_refs_repaired（stage 9 實測）。
-  不通過的不產出並記 warning；一頁沒有任何事實（含表格的事實）時記 error。頁單元（core.densify.basic）仍在，內容不會因此消失。
+  一頁沒有任何事實（含表格的事實）時記 error no_fact。頁單元（core.densify.basic）仍在，內容不會因此消失。
+- 版面的字不進事實：在三頁以上同一個位置重複的文字，帶頁碼的不問 model，不帶頁碼的只在第一次出現的頁問（_running）。
+  句首的元素代號與自己這一頁的頁碼由程式去掉（_clean）。去不掉的當成不通過。
+- 不通過的事實、沒有被引用也沒有略過的元素，附上問題向 model 重問一次。每頁最多一次。重問的回覆同樣要通過核對。
+  仍不通過的每一筆記一個 warning fact_rejected，帶整句與原因。
+- 正文是標題以外、有 LOST_WORDS 個詞以上的元素。重問後正文仍沒有被引用也沒有略過時，每個記一個 error fact_content_lost。比較短的只有框架的
+  input_unaccounted。model 略過正文時也重問，仍略過的記 warning fact_content_skipped，帶它的理由。
 - 頁上除了表格只剩主題（例如 sheet 名稱）時不問 model：主題已是每列事實的開頭。還有其他小標題時照常問。
 - 回覆不是合格的 JSON 時，元素分成兩半，每一半問一次。仍失敗的一半記 error fact_reply_invalid。
 - 每個輸入不是被引用，就是列為略過並附原因；兩者皆非的由框架記 input_unaccounted。
@@ -13,13 +19,60 @@
 """
 import json
 import re
+import unicodedata
 
 from kmp import sheets, tables
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
-from kmp.reading import grams, kind, meant, reader, unsupported
+from kmp.reading import flat, grams, kind, meant, reader, unsupported
 
 NEAR = 0.5  # 改引用別的元素時，事實的字元 2-gram 至少有這個比例出現在那個元素裡。只有數字剛好相同的元素不算依據
+# 沒有交代的元素至少有這麼多詞才算遺失正文。一個漢字、一個英文單字、一個數字各算一個詞。
+# 依據：sample-02 沒有交代的 40 個元素中，條列的正文都有 10 個詞以上，圖上的標籤與短句（wafer、② Impact zone）都在 7 個以下。
+# ponytail: 只看長度。短的正文（「leak rate 超 spec 64%」）遺失時不記 error。元素有一筆事實就算有交代，同一個元素少掉的其他事實只有 fact_rejected
+LOST_WORDS = 8
+RUNNING_PAGES = 3  # 至少在這麼多頁的同一個位置重複，才算每頁重複的版面文字
+
+
+def _words(text: str) -> int:
+    return len(re.findall(r"[\u3400-\u9fff]|\d+(?:\.\d+)?|[^\W\d\u3400-\u9fff]+", unicodedata.normalize("NFKC", text)))
+
+
+def _running(nodes: list[Record]) -> set[str]:
+    """每頁重複的版面文字（範本以外、作者自己貼的頁首頁尾與頁碼）的 id：遮住自己的頁碼後文字相同、位置相同，在 RUNNING_PAGES 頁以上出現。
+    帶頁碼的每一頁都算。不帶頁碼的第一次出現不算，內容不會因此消失。"""
+    # ponytail: 頁碼要等於實際的頁次，位置要相同（四捨五入到百分之一）。頁碼從別的數起算、或沒有位置的格式認不出來，照舊送給 model。
+    # 「Step 1」「Step 2」「Step 3」剛好在第 1、2、3 頁的同一個位置時，會被當成頁碼而不問（主題除外）。
+    seen = {}
+    for n in nodes:
+        loc = n["lineage"]["locators"][0]
+        if kind(n) == "text" and "region" in loc:
+            masked = re.sub(rf"(?<!\d)0*{loc['page']}(?!\d)", "\0", flat(n["payload"]["text"]))
+            seen.setdefault((masked, *(round(v, 2) for v in loc["region"])), {})[loc["page"]] = n["id"]
+    return {i for (masked, *_), at in seen.items() if len(at) >= RUNNING_PAGES
+            for page, i in at.items() if "\0" in masked or page != min(at)}
+
+
+CODE = r"(?<![A-Za-z0-9_-])n\d+(?![A-Za-z0-9_-])"  # 元素代號。區分大小寫：N2 是原文的字
+
+
+def _clean(body: str, page: int, source: str) -> str:
+    """去掉 model 寫進句子的版面用語：括號裡與句首的元素代號、自己這一頁的頁碼。原文有同樣的字時不動。"""
+    # ponytail: 只處理不影響句意的位置。句子中間的代號（「甲是 n1 的主題」）留著，由 _leaked 擋下後重問
+    many = rf"{CODE}(?:\s*(?:與|和|及|、|,|，)\s*{CODE})*"
+    if _leaked(body, source):
+        body = re.sub(rf"\s*[（(]\s*{many}\s*[)）]", "", body)
+        body = re.sub(rf"^(根據|依據)?\s*{many}\s*(?:所示的?|描述了?|顯示了?|說明了?|指出|記載|的)?\s*[，,：:]?\s*(?=\S)", lambda m: f"{m[1]} " if m[1] else "", body)
+    own = rf"第\s*0*{page}\s*[頁页]"
+    if not re.search(own, source):
+        body = re.sub(rf"^(?:在)?{own}\s*(?:記載|列出|說明|顯示|的)?\s*[，,：:]?\s*(?=\S)", "", body)
+        body = re.sub(rf"\s*在?{own}", "", body)
+    return body.strip()
+
+
+def _leaked(body: str, source: str) -> list[str]:
+    """句子裡的元素代號，原文沒有同樣的字的。"""
+    return [c for c in dict.fromkeys(re.findall(CODE, body)) if not re.search(rf"(?<![A-Za-z0-9_-]){c}(?![A-Za-z0-9_-])", source)]
 
 
 def schema(codes: list[str]) -> dict:
@@ -34,7 +87,11 @@ def schema(codes: list[str]) -> dict:
 
 FORMAT = """
 只輸出 JSON：{"facts": [{"text": "一句完整的陳述", "refs": ["n1"]}], "skipped": [{"ref": "n2", "reason": "…"}]}
-refs 與 ref 只能使用上面列出的代號。"""
+refs 與 ref 只能使用上面列出的代號。代號只寫在 refs 與 ref，不要寫進 text。"""
+RETRY = """
+
+你上一次的回覆有以下問題。這一次只處理這些問題：facts 只放修正後的句子，以及沒有交代的元素的事實。其他事實已經收下，不要再輸出。
+"""
 TAGS = {"hidden_container": "〔隱藏的投影片〕", "notes": "〔備忘稿〕"}  # 作者保留、但不在畫面上的內容 [D129]
 
 
@@ -106,6 +163,7 @@ def _parse(answer: str) -> dict | None:
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
     out, checks, dropped, text, pages = [], [], [], reader(inputs), {}
+    running = _running(inputs)
     for n in inputs:
         pages.setdefault(n["lineage"]["locators"][0]["page"], []).append(n)
     ref = lambda n: {"id": n["id"], "rev": n["version"]["rev"]}
@@ -152,6 +210,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         for n in nodes:
             if kind(n) == "table" or n["id"] in folded:
                 continue
+            elif n["id"] in running and n is not title:
+                dropped.append(Dropped(n["id"], "每頁重複的版面文字"))
             elif t := text(n):
                 listed[f"n{len(listed) + 1}"] = (n, t)
             else:
@@ -165,10 +225,10 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         role = lambda n: n["payload"].get("role") or kind(n)
         anchor = (title or next(iter(listed.values()))[0])["id"]
 
-        def ask(codes: list[str]) -> tuple[dict | None, int]:
-            prompt = cfg["prompt"].format(topic=topic or "（無）", nodes="\n".join(f"{c} [{role(listed[c][0])}] {listed[c][1]}" for c in codes)) + FORMAT
+        def ask(codes: list[str], more: str = "", only: list[str] | None = None) -> tuple[dict | None, int]:
+            prompt = cfg["prompt"].format(topic=topic or "（無）", nodes="\n".join(f"{c} [{role(listed[c][0])}] {listed[c][1]}" for c in codes)) + FORMAT + more
             reply = ctx.model.call(cfg["model"], [{"role": "user", "content": [{"type": "text", "text": prompt}]}], temperature=0, max_tokens=cfg["max_tokens"],
-                                   response_format={"type": "json_schema", "json_schema": {"name": "facts", "schema": schema(codes)}})
+                                   response_format={"type": "json_schema", "json_schema": {"name": "facts", "schema": schema(only or codes)}})
             return _parse(reply), len(reply)
 
         # 回覆不是合格的 JSON（常見原因是超過 max_tokens 被截斷）：節點分成兩半，每一半問一次。只剩一個節點時不再分。
@@ -184,8 +244,6 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 invalid += 1
                 checks.append(Check("error", "fact_reply_invalid", anchor,
                                     f"{shown}：{len(part)} 個元素的回覆不是合格的 JSON（{size} 字），可能超過 max_tokens（{cfg['max_tokens']}）"))
-        # ponytail: 核對不通過的事實直接丟掉，不帶著問題重問；實測丟掉的比例高時再加。
-        good, problems, cited, repaired = 0, [], set(), 0
         basis = lambda refs: "\n".join([topic, *(listed[c][1] for c in refs)])  # 換行分隔：「…12」接「34…」不變成 1234
 
         def repoint(body: str, refs: list[str], asked: set[str]) -> list[str] | None:
@@ -193,31 +251,75 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             # ponytail: 最多補一個元素。依據分在兩個以上未引用的元素時照舊丟掉
             want = grams(body)
             near = lambda r: len(want & grams(basis(r))) / len(want)
-            for options in ([[c] for c in listed if c in asked], [[*refs, c] for c in listed if c in asked and c not in refs]):
+            alone, added = [[c] for c in listed if c in asked], [[*refs, c] for c in listed if c in asked and c not in refs]
+            for options in (added, alone) if near(refs) >= NEAR else (alone, added):  # 原引用的文字相近時它是依據的一部分，留著
                 if found := [r for r in options if near(r) >= NEAR and not unsupported(body, basis(r))]:
                     return max(found, key=near)
             return None
-        for f, asked in ((f, asked) for data, asked in answers for f in data["facts"]):
-            refs = f.get("refs") if isinstance(f, dict) else None
-            body = " ".join(str(f.get("text", "")).split()) if isinstance(f, dict) else ""
-            if not body or not isinstance(refs, list) or not refs or any(c not in asked for c in refs):
-                problems.append(f"引用不存在的代號或格式不符：{json.dumps(f, ensure_ascii=False)[:60]}")
-                continue
-            if (bad := unsupported(body, basis(refs))) and (fix := repoint(body, refs, asked)):
-                refs, bad, repaired = fix, [], repaired + 1
-            if bad:
-                problems.append(f"「{body[:30]}」含引用的元素裡沒有的 {'、'.join(bad[:3])}")
-            else:
-                members = [listed[c][0] for c in dict.fromkeys(refs)]
-                good, cited = good + 1, cited | {n["id"] for n in members}
-                out.append(fact(body, members, topic, "model", [ref(n) for n in members]))
-        for s in (s for data, _ in answers for s in data["skipped"]):
-            if isinstance(s, dict) and s.get("ref") in listed and listed[s["ref"]][0]["id"] not in cited:
-                dropped.append(Dropped(listed[s["ref"]][0]["id"], str(s.get("reason", ""))[:100] or "model 略過"))
-        if problems:
-            checks.append(Check("warning", "fact_rejected", anchor, f"{shown}：{len(problems)} 筆事實未通過核對；{problems[0]}"))
-        if repaired:
+
+        def judge(data: dict, asked: set[str]) -> tuple[list, list, dict]:
+            """（通過的事實 [(句子, 引用, 是否改過引用)], 不通過的 [(句子, 引用, 缺的字, 原因)], 略過的 {代號: 原因}）"""
+            good, bad = [], []
+            for f in data["facts"]:
+                refs = f.get("refs") if isinstance(f, dict) else None
+                body = " ".join(str(f.get("text", "")).split()) if isinstance(f, dict) else ""
+                if not body or not isinstance(refs, list) or not refs or any(c not in asked for c in refs):
+                    bad.append((body or json.dumps(f, ensure_ascii=False)[:200], [], [], "引用不存在的代號或格式不符"))
+                    continue
+                refs = list(dict.fromkeys(refs))
+                body, fix = _clean(body, page, basis(refs)), None
+                if leak := _leaked(body, basis(refs)):
+                    bad.append((body, refs, leak, f"句子寫了元素代號 {'、'.join(leak)}"))
+                elif (miss := unsupported(body, basis(refs))) and not (fix := repoint(body, refs, asked)):
+                    bad.append((body, refs, miss, f"含引用的元素裡沒有的 {'、'.join(miss)}"))
+                else:
+                    good.append((body, fix or refs, bool(fix)))
+            return good, bad, {s["ref"]: str(s.get("reason", ""))[:100] or "model 略過" for s in data.get("skipped", [])
+                               if isinstance(s, dict) and s.get("ref") in asked}
+
+        good, bad, skip, codes = [], [], {}, [c for c in listed if any(c in asked for _, asked in answers)]
+        for data, asked in answers:
+            g, b, s = judge(data, asked)
+            good, bad, skip = good + g, bad + b, skip | s
+        cited = lambda: {c for _, refs, _ in good for c in refs}
+        left = lambda: [c for c in codes if c not in skip and listed[c][0] is not title and c not in cited()]  # 主題已寫在每筆事實
+
+        def content(some) -> list[str]:
+            """some 之中沒有被引用的正文（LOST_WORDS）。標題不算。同一張圖的 OCR 與描述，有一個被引用就算有交代。"""
+            pictures = {listed[c][0]["payload"].get("target") for c in cited()} - {None}
+            return [c for c in some if c not in cited() and _words(listed[c][1]) >= LOST_WORDS and role(listed[c][0]) not in ("title", "heading")
+                    and listed[c][0]["payload"].get("target") not in pictures]
+        doubt = content(skip)  # model 會把備忘稿與操作步驟當成沒有資訊而略過（實測）
+        new = left() + doubt
+        if bad or new:
+            lines = [f"- 「{body}」（{'、'.join(refs) or '沒有合格的引用'}）：{why}" for body, refs, _, why in bad]
+            lines += [f"- 這些元素沒有被任何通過的事實引用，也沒有略過：{'、'.join(left())}"] if left() else []
+            lines += [f"- 這些元素有內容，卻被略過：{'、'.join(doubt)}。請改寫成事實。真的沒有資訊時才再略過"] if doubt else []
+            # 沒有限制時 model 會重寫整頁（實測），所以引用只能是有問題的元素，也只收引用了 new、或改正了某一句的事實
+            about = {*new, *(c for _, refs, *_ in bad for c in refs)}
+            data, _ = ask(codes, RETRY + "\n".join(lines), [c for c in codes if c in about])
+            fixed, again, more = judge(data, set(codes)) if data else ([], [], {})
+            shape = lambda t: grams(re.sub(r"\d+(?:\.\d+)?", "#", t))
+            # t 講了和 b 同一件事：除了 b 缺的字，數字與代號都在，文字相近
+            same = lambda b, t: set(unsupported(b[0], t)) <= set(b[2]) and len(shape(b[0]) & shape(t)) >= NEAR * len(shape(t))
+            fixed = [g for g in fixed if set(g[1]) & set(new) or any(same(b, g[0]) for b in bad)]
+            repeated = {b[0] for b in again}
+            bad = [b for b in bad if b[0] not in repeated and not any(same(b, t) for t, *_ in fixed)] + again
+            have = {flat(t) for t, *_ in good}
+            good += [g for g in fixed if flat(g[0]) not in have]
+            # 事實沒有通過的元素有內容，model 重問時才改成略過的不算
+            skip |= {c: why for c, why in more.items() if not any(c in refs for _, refs, *_ in bad)}
+        for body, refs, _ in good:
+            members = [listed[c][0] for c in refs]
+            out.append(fact(body, members, topic, "model", [ref(n) for n in members]))
+        dropped += [Dropped(listed[c][0]["id"], why) for c, why in skip.items() if c not in cited()]
+        checks += [Check("warning", "fact_rejected", anchor, f"{shown}：「{body}」{why}") for body, _, _, why in bad]
+        if repaired := sum(fix for *_, fix in good):
             checks.append(Check("info", "fact_refs_repaired", anchor, f"{shown}：{repaired} 筆事實引用的元素沒有它的數字或代號，改由程式加上同一頁有依據的元素"))
+        excerpt = lambda c: " ".join(listed[c][1].split())[:200]
+        checks += [Check("error", "fact_content_lost", listed[c][0]["id"], f"{shown}：重問後仍沒有事實：{excerpt(c)}") for c in content(left())]
+        checks += [Check("warning", "fact_content_skipped", listed[c][0]["id"], f"{shown}：重問後 model 仍略過（{skip[c]}）：{excerpt(c)}")
+                   for c in content(doubt) if c in skip]
         if not good and not invalid and not tabled:  # 回覆不合格的已經記了 fact_reply_invalid。表格已產生事實的頁不算沒有事實
             checks.append(Check("error", "no_fact", anchor, f"{shown}：有內容但沒有任何事實通過核對"))
     return StageResult(outputs=out, checks=checks, dropped=dropped)

@@ -266,7 +266,9 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `page_not_read` | info | `extract_page` | 這一頁沒有需要整頁解讀的訊號，未呼叫 model（D152） |
 | `layout_bad_ref` | warning | `extract_page` | 重問後整頁解讀的關係仍引用不存在的元素，已丟掉 |
 | `table_header_unclear` | warning | `densify_facts` | 判斷不出表頭，整張表保留為一筆 |
-| `fact_rejected` | warning | `densify_facts` | 有事實未通過核對，不產出 |
+| `fact_rejected` | warning | `densify_facts` | 重問後仍未通過核對的事實，不產出。一筆一個，detail 是整句與原因 |
+| `fact_content_skipped` | warning | `densify_facts` | 重問後 model 仍略過的正文。target 是元素，detail 帶理由 |
+| `fact_content_lost` | error | `densify_facts` | 重問後仍沒有被引用也沒有略過的正文。target 是元素 |
 | `no_fact` | error | `densify_facts` | 一頁有內容但沒有任何事實通過核對 |
 | `fact_reply_invalid` | error | `densify_facts` | 分成兩半重問後，model 的回覆仍不是合格的 JSON。detail 寫回覆的字數，不寫回覆內容。可能是超過 `max_tokens` |
 

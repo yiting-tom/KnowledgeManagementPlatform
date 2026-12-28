@@ -645,17 +645,114 @@ def test_facts_from_the_model_are_verified():
         ("〔備忘稿〕講者打算先講背景", ["c"])]
     assert [d.payload.get("retained_as") for d in result.outputs] == [None, None, None, "notes"]  # 沿用依據的 node 的 visibility
     assert all(d.payload["origin"] == "model" and not list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
-    warning, repaired = result.checks
-    assert (warning.level, warning.code, warning.target) == ("warning", "fact_rejected", "h") and "第 1 頁：2 筆" in warning.detail and "8" in warning.detail
+    first, second, repaired = result.checks  # 不通過的每一筆一個 check，帶整句與原因
+    assert {(c.level, c.code, c.target) for c in (first, second)} == {("warning", "fact_rejected", "h")}
+    assert first.detail == "第 1 頁：「蝕刻異常：停機 8 hr」含引用的元素裡沒有的 8" and "「蝕刻異常：停機很久」引用不存在的代號" in second.detail
     assert (repaired.level, repaired.code) == ("info", "fact_refs_repaired") and "1 筆" in repaired.detail
     # 每個輸入都有交代：a、c 被引用，h 與 d 有略過的原因；b 沒有被引用也沒有被略過，留給框架記 input_unaccounted
     assert {s["id"] for d in result.outputs for s in d.support} == {"a", "c"} and {d.input_id for d in result.dropped} == {"h", "d"}
 
     result = module.run(make_ctx({}, [reply(fact("停機 8 hr", "n3"))]), nodes, [], cfg)  # 一頁沒有任何事實通過
-    assert not result.outputs and [(c.level, c.code) for c in result.checks] == [("warning", "fact_rejected"), ("error", "no_fact")]
-    ctx = make_ctx({}, [reply(fact("蝕刻異常：停機 7.5 hr", "n3"))])  # 正常的回覆：一頁問一次，讀快取，prompt 與之前相同
-    assert [d.payload["text"] for d in module.run(ctx, nodes, [], cfg).outputs] == ["蝕刻異常：停機 7.5 hr"] and [c["cache"] for c in ctx.calls] == [True]
+    assert not result.outputs and {(c.level, c.code) for c in result.checks} == {("warning", "fact_rejected"), ("error", "fact_content_lost"), ("error", "no_fact")}
+    ctx = make_ctx({}, [reply(fact("蝕刻異常：停機 7.5 hr", "n3", "n2", "n4"), skipped=["n1"])])  # 正常的回覆：一頁問一次，讀快取，prompt 與之前相同
+    assert [d.payload["text"] for d in module.run(ctx, nodes, [], cfg).outputs] == ["〔備忘稿〕蝕刻異常：停機 7.5 hr"] and [c["cache"] for c in ctx.calls] == [True]
     assert ctx.calls[0]["prompt"] == prompt
+
+
+def _ask_facts(nodes, *replies):
+    """（結果, ctx）。replies：[(facts, skipped)]，facts 是 (句子, *代號)，skipped 是代號。"""
+    manifest, module, cfg = plugin("densify_facts")
+    ctx = make_ctx({}, [json.dumps({"facts": [{"text": t, "refs": list(r)} for t, *r in facts],
+                                    "skipped": [{"ref": r, "reason": "沒有資訊"} for r in skipped]}, ensure_ascii=False) for facts, skipped in replies])
+    return module.run(ctx, nodes, [], cfg), ctx
+
+
+@pytest.mark.parametrize("said, kept", [
+    ("n1 描述 Lid 位於進氣口下方", "Lid 位於進氣口下方"), ("根據 n1 的圖，EX-07 的良率為 88.5%", "根據 圖，EX-07 的良率為 88.5%"),
+    ("n1 與 n2 的表格顯示 EX-07 為 NG", "表格顯示 EX-07 為 NG"), ("EX-07 的良率為 88.5%（n1、n2）", "EX-07 的良率為 88.5%"),
+    ("第 8 頁記載 EX-07 的良率為 88.5%", "EX-07 的良率為 88.5%"), ("週報第 8 頁的良率為 88.5%", "週報的良率為 88.5%"),
+    ("進氣是 N2，流量 88.5", "進氣是 N2，流量 88.5"),        # N2 是原文的字，不是元素代號
+    ("批號 n3 的結果見第 9 頁", "批號 n3 的結果見第 9 頁")])   # 原文有 n3 與第 9 頁
+def test_facts_with_element_codes_or_the_page_number_are_kept_without_them(said, kept):
+    nodes = [_node("a", "text", page=8, text="週報：Lid 位於進氣口下方的圖，進氣是 N2，EX-07 的良率為 88.5%", role="body"),
+             _node("b", "text", page=8, text="表格顯示 EX-07 為 NG，批號 n3 的結果見第 9 頁", role="body")]
+    result, ctx = _ask_facts(nodes, ([(said, "n1", "n2")], []))
+    assert [d.payload["text"] for d in result.outputs] == [kept] and len(ctx.calls) == 1 and not result.checks
+
+
+def test_facts_rejected_or_missing_are_asked_again_once():
+    """不通過的事實與沒有交代的元素，在同一次重問裡補上。通過的不變，重問的回覆同樣要核對。"""
+    nodes = [_node("a", "text", text="停機 7.5 hr", role="body"), _node("b", "text", text="良率 88.5%", role="body"),
+             _node("c", "text", text="更換 O-ring 後恢復", role="body")]
+    first = [("停機 8 hr", "n1"), ("良率為 88.5%", "n2")]
+    result, ctx = _ask_facts(nodes, (first, []), ([("停機 7.5 hr", "n1"), ("更換 O-ring 後恢復", "n3"), ("本週良率 88.5%", "n2")], []))
+    again = ctx.calls[1]["prompt"].removeprefix(ctx.calls[0]["prompt"])
+    assert len(ctx.calls) == 2 and "「停機 8 hr」（n1）：含引用的元素裡沒有的 8" in again and "也沒有略過：n1、n3" in again and "良率" not in again
+    assert [d.payload["text"] for d in result.outputs] == ["良率為 88.5%", "停機 7.5 hr", "更換 O-ring 後恢復"] and not result.checks  # 沒有問到的元素不收
+    assert "['n1', 'n3']" in str(ctx.calls[1]["response_format"])
+    # 第二次仍捏造：擋下，不再問第三次
+    result, ctx = _ask_facts(nodes, (first, ["n3"]), ([("停機 9 hr", "n1")], []))
+    assert len(ctx.calls) == 2 and [d.payload["text"] for d in result.outputs] == ["良率為 88.5%"]
+    assert [(c.code, "8 hr" in c.detail, "9 hr" in c.detail) for c in result.checks] == [("fact_rejected", True, False), ("fact_rejected", False, True)]
+
+
+def test_facts_retry_reply_that_is_not_json_keeps_the_first_facts():
+    nodes = [_node("a", "text", text="停機 7.5 hr", role="body"), _node("b", "text", text="良率 88.5%", role="body")]
+    manifest, module, cfg = plugin("densify_facts")
+    ctx = make_ctx({}, ['{"facts": [{"text": "良率為 88.5%", "refs": ["n2"]}], "skipped": []}', '{"facts": [{"te'])
+    assert [d.payload["text"] for d in module.run(ctx, nodes, [], cfg).outputs] == ["良率為 88.5%"] and len(ctx.calls) == 2
+
+
+def test_facts_ask_again_about_content_the_model_skipped():
+    """實測：model 把備忘稿與操作步驟列為略過，內容沒有留下痕跡。正文被略過時一起重問，仍略過的記 warning，帶理由。標題與短的字照舊接受。"""
+    nodes = [_node("h", "text", text="量測機 MT-29 的操作規範與步驟", role="heading"), _node("a", "text", text="1. 開機並等待暖機完成。", role="list_item"),
+             _node("n", "text", text="講者備忘：先講背景", role="note", visibility="retained", retained_as="notes"), _node("w", "text", text="wafer", role="body"),
+             _node("b", "text", text="良率 88.5%", role="body")]
+    kept = [("良率為 88.5%", "n5")]
+    result, ctx = _ask_facts(nodes, (kept, ["n1", "n2", "n3", "n4"]), ([("操作步驟是開機並等待暖機完成", "n2")], ["n3"]))
+    assert len(ctx.calls) == 2 and "卻被略過：n2、n3。" in ctx.calls[1]["prompt"] and [d.support[0]["id"] for d in result.outputs] == ["b", "a"]
+    assert [(c.level, c.code, c.target) for c in result.checks] == [("warning", "fact_content_skipped", "n")] and "沒有資訊" in result.checks[0].detail
+    _, ctx = _ask_facts(nodes, ([*kept, ("暖機", "n2"), ("先講背景", "n3")], ["n1", "n4"]))
+    assert len(ctx.calls) == 1
+
+
+def test_facts_repair_keeps_a_ref_that_is_part_of_the_basis():
+    """實測：「LT-1 #07 的 particle 集中在 7–9 點鐘方向」引用正文，批號在標題。補上標題，不換掉正文。"""
+    nodes = [_node("h", "text", text="缺陷分析 LT-1 #07", role="body"), _node("a", "text", text="particle 集中在 7–9 點鐘方向 edge", role="body"),
+             _node("f", "text", text="LT-1 #07 的缺陷圖：particle 集中在晶圓邊緣，7 點鐘到 9 點鐘方向", role="body")]
+    result, _ = _ask_facts(nodes, ([("LT-1 #07 的 particle 集中在 7–9 點鐘方向 edge", "n2")], ["n1", "n3"]))
+    assert "a" in [s["id"] for s in result.outputs[0].support]
+
+
+def test_facts_lost_content_is_an_error_but_labels_are_not():
+    """重問後仍沒有交代：正文記 error（處理報告是 partial），圖上的零碎標籤不記。同一張圖的 OCR 與描述有一個被引用就算有交代。"""
+    long = "• Tool down time：14:33–22:05，共 7.5 hr"
+    nodes = [_node("a", "text", text="良率 88.5%", role="body"), _node("b", "text", text=long, role="body"),
+             _node("c", "text", text="wafer", role="body"), _node("d", "text", text="② Impact zone", role="body"),
+             _node("o", "ocr", target="pic", target_type="picture", text="Leak rate 8.2 mTorr, spec 5 mTorr, 10 min", lines=[]),
+             _node("f", "figure", target="pic", figure_type="chart", text="圖中的漏率是 8.2 mTorr，超過規格 5 mTorr")]
+    kept = [("良率為 88.5%", "n1"), ("漏率是 8.2 mTorr", "n5")]
+    result, ctx = _ask_facts(nodes, (kept, []))
+    assert len(ctx.calls) == 2 and [(c.level, c.code, c.target) for c in result.checks] == [("error", "fact_content_lost", "b")]
+    assert long in result.checks[0].detail and not result.dropped
+    result, ctx = _ask_facts(nodes, (kept, []), ([], ["n2", "n3", "n4", "n6"]))  # 重問後 model 說明略過：有交代
+    assert not result.checks and {d.input_id for d in result.dropped} == {"b", "c", "d", "f"}
+    result, _ = _ask_facts(nodes, ([*kept, ("Tool down time 共 9 hr", "n2")], ["n3", "n4", "n6"]), ([], ["n2"]))  # 事實沒有通過才改口略過：不算交代
+    assert [c.code for c in result.checks] == ["fact_rejected", "fact_content_lost"]
+
+
+def test_facts_do_not_ask_about_text_repeated_on_every_page():
+    """作者自己貼的頁首：帶頁碼的不問 model，不帶頁碼的只在第一頁問。同樣位置、數字不是頁碼的內容照問。"""
+    at = lambda y: {"region": [0.1, y, 0.9, y + 0.05]}
+    nodes = [n for p in (1, 2, 3) for n in (
+        _node(f"head{p}", "text", p, at(0), text=f"Weekly | W45 | p.{p}", role="body"), _node(f"foot{p}", "text", p, at(0.9), text="內部資料", role="body"),
+        _node(f"body{p}", "text", p, at(0.5), text=f"良率 {90 + p * 2}%", role="body"))]
+    result, ctx = _ask_facts(nodes, ([], ["n1", "n2"]))
+    asked = [re.findall(r"^n\d+ \[body\] (.*)$", c["prompt"], re.M) for c in ctx.calls]
+    assert asked == [["內部資料", "良率 92%"], ["良率 94%"], ["良率 96%"]]
+    assert {"head1", "head2", "head3", "foot2", "foot3"} <= {d.input_id for d in result.dropped}
+    _, ctx = _ask_facts(nodes[:6], ([], ["n1", "n2", "n3"]))  # 只有兩頁：不判斷
+    assert "p.1" in ctx.calls[0]["prompt"]
 
 
 def test_facts_reply_that_is_not_json_is_split_in_half():
@@ -672,8 +769,8 @@ def test_facts_reply_that_is_not_json_is_split_in_half():
         return cut
     ctx = make_ctx({}, answer)
     result = module.run(ctx, nodes, [], cfg)
-    assert len(ctx.calls) == 3 and all(c["cache"] for c in ctx.calls)  # 整頁一次，兩半各一次。不再不讀快取重問
-    assert ["n4 [body]" in c["prompt"] for c in ctx.calls] == [True, False, True] and "n2 [body]" not in ctx.calls[2]["prompt"]
+    assert len(ctx.calls) == 4 and all(c["cache"] for c in ctx.calls)  # 整頁一次，兩半各一次，前一半有不通過的事實，重問一次
+    assert ["n4 [body]" in c["prompt"] for c in ctx.calls] == [True, False, True, False] and "n2 [body]" not in ctx.calls[2]["prompt"]
     assert [d.payload["text"] for d in result.outputs] == ["蝕刻異常：CH_PRESS 達 92 mTorr"]  # 前一半引用了不在這一半的 n3：不通過
     codes = [(c.level, c.code, c.target) for c in result.checks]
     assert ("error", "fact_reply_invalid", "h") in codes and "no_fact" not in [c[1] for c in codes]
@@ -712,7 +809,7 @@ def test_facts_are_not_repointed_to_an_unrelated_element_with_the_same_number():
     manifest, module, cfg = plugin("densify_facts")
     reply = lambda text: json.dumps({"facts": [{"text": text, "refs": ["n1"]}], "skipped": []}, ensure_ascii=False)
     result = module.run(make_ctx({}, [reply("蝕刻機停機時間為 8 小時")]), nodes, [], cfg)
-    assert not result.outputs and [c.code for c in result.checks] == ["fact_rejected", "no_fact"]
+    assert not result.outputs and [c.code for c in result.checks] == ["fact_rejected", "fact_content_lost", "no_fact"]
     nodes += [_node("b", "text", text="蝕刻機停機時間為 8 小時，原因是漏氣。", role="body")]
     result = module.run(make_ctx({}, [reply("蝕刻機停機時間為 8 小時")]), nodes, [], cfg)
     assert [[s["id"] for s in d.support] for d in result.outputs] == [["b"]]
@@ -732,7 +829,7 @@ def test_facts_ask_the_model_when_a_table_page_has_another_heading():
 def test_facts_of_a_sheet_with_a_report_table_and_only_its_name_do_not_ask_the_model():
     """stage 9 實測（第 3 組 topics.xlsx）：報表（layout: report）的列已由程式產生 8 筆事實，頁上只剩 sheet 名稱。
     model 回覆 0 筆，結果記了 error no_fact，但這一頁有 8 筆事實。頁上只剩標題時不問 model。
-    一頁有程式產生的事實時，model 沒有事實通過也不記 no_fact（fact_rejected 仍記）。"""
+    一頁有程式產生的事實時，model 沒有事實通過也不記 no_fact（fact_rejected 與 fact_content_lost 仍記）。"""
     from kmp import tables
     cell = lambda r, c, text: {"row": r, "col": c, "text": text}
     table = _node("t", "table", layout="report", **tables.finish(3, 2, [cell(0, 0, "設備"), cell(0, 1, "數值"), cell(1, 0, "AB-1"),
@@ -745,7 +842,7 @@ def test_facts_of_a_sheet_with_a_report_table_and_only_its_name_do_not_ask_the_m
     assert [d.input_id for d in result.dropped] == ["s"]
     body = _node("b", "text", text="備註：AB-1 於 3 月保養", role="body")
     result = module.run(make_ctx({}, ['{"facts": [{"text": "AB-1 於 4 月保養", "refs": ["n2"]}], "skipped": []}']), [title, table, body], [], cfg)
-    assert len(result.outputs) == 2 and [c.code for c in result.checks] == ["fact_rejected"]
+    assert len(result.outputs) == 2 and [c.code for c in result.checks] == ["fact_rejected", "fact_content_lost"]
 
 
 @pytest.mark.parametrize("claim, passes", [("Lot 12 有 34 片已出貨，A 線 56 片、另 78 片待出貨", True),  # 接縫兩邊的數字各自是依據
@@ -1167,8 +1264,9 @@ def _densified(nodes) -> str:
 
 # 改動前（core.densify.basic 0.5.0、core.densify.facts 0.2.0，第 5 階段之前）pptx 與 pdf 的頁單元、事實與提示詞。
 # 第 9 階段：雜湊不再含回覆的格式，所以值重算一次。用 core.densify.facts 0.3.0 算出的值相同
-BEFORE_LAYOUT = {"slide": "46cb70929ea6e7bd9b0d94c73e3f87a630914b38532d725949982008df92c61f",
-                 "page": "46cb70929ea6e7bd9b0d94c73e3f87a630914b38532d725949982008df92c61f"}
+# core.densify.facts 0.5.0 改了提示詞，所以值再重算一次。用 0.4.0 的程式加上新的提示詞算出的值相同
+BEFORE_LAYOUT = {"slide": "ca91b428740d7ba44a27707dff2efc390df60c66a55cd2db3386313d14e4887c",
+                 "page": "ca91b428740d7ba44a27707dff2efc390df60c66a55cd2db3386313d14e4887c"}
 
 
 def test_densify_of_slides_and_documents_is_unchanged_by_layout(parsed, ocred):
@@ -1279,7 +1377,7 @@ def test_facts_of_a_truncated_list_say_so():
     res, ctx = _facts(recs)
     (desc,) = res.outputs
     assert "只讀前 5 列，原有 8 列" in desc.payload["text"] and "select 的計數與加總只涵蓋前 5 列" in desc.payload["text"]
-    assert len(ctx.calls) == 1  # 頁上的截斷說明是一般文字，照常交給 model
+    assert len(ctx.calls) == 2  # 頁上的截斷說明是一般文字，照常交給 model。假 model 沒有交代它，所以重問一次
 
 
 def test_facts_of_a_report_csv_are_rows_as_before():

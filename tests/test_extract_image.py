@@ -442,7 +442,7 @@ def densify_reads(recs, blobs, read):
     manifest, module, cfg = plugin("densify_facts")
     ctx = make_ctx({}, ['{"facts": [], "skipped": []}'])
     module.run(ctx, ocr, [], cfg)
-    return "\n".join(c["prompt"] for c in ctx.calls)
+    return "\n".join(c["prompt"] for c in ctx.calls if "你上一次的回覆" not in c["prompt"])  # 假 model 沒有交代元素，所以另有一次重問
 
 
 @pytest.mark.parametrize("with_box", [True, False])
