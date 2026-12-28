@@ -18,7 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
-| 2026-12-28 | 0.14-draft | 第 2 節：`core/relation@1` 的 `related` 可以只有一個成員。`same`、`conflict`、`supersede` 仍至少兩個。已存在的紀錄都仍合格 | D258 |
+| 2026-12-28 | 0.14-draft | 第 2 節：`core/relation@1` 的 `related` 可以只有一個成員。`same`、`conflict`、`supersede` 仍至少兩個。已存在的紀錄都仍合格。5.1：manifest 增加選填的 `check_notes` | D258 |
 | 2026-12-25 | 0.14-draft | 第 6 節的實作現況：加工時另外產生四個平台部件，`okf_`、`rag_` 開頭的部件名保留給平台，向量只建在 `rag_chunks` | D237 |
 | 2026-12-25 | 0.14-draft | 第 6 節與 7.3：版本分兩層，內容版本與加工版本。版本字串改為 `<內容版本>-b<N>`，embedding 不在發佈時做，`released` 指向完成的加工版本 | D235、D236 |
 | 2026-12-24 | 0.14-draft | 文件整理（版本不變）：1.3 的 locator 加選填的 `label`，`lineage.locators` 合併到容器時保留 `kind` 與 `label`。5.2 的 handle 表加 `ctx.embed` | D221、D231 |
@@ -298,6 +298,7 @@ config_schema: { … }           # cfg 的 JSON Schema
 optional: false                # 選填。true 才能由 project 的設定關閉 [D122]
 prompt_variables: [context]    # 選填。設定中名為 prompt 的樣板可用的變數；用到其他變數的設定會被拒絕
 before: []                     # 選填。同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
+check_notes: {}                # 選填，Cluster 用。check 代碼 → 一句固定的說明，處理報告會寫出來並發佈 [D258]
 formats: ["pdf"]               # 選填。副檔名清單（小寫、不含點）。有寫時只有 core/source 的檔名副檔名在清單內的文件才交給這個 plugin，其他文件視為沒有輸入；沒寫就不過濾 [D153]
 ```
 

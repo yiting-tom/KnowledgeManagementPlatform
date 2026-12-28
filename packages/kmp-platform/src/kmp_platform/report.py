@@ -10,6 +10,9 @@
 - partial：選用的 plugin 執行不是 ok、有 dead 的單位，或有 error 級的 check。
 - complete：其他。
 等待取代舊版的新版另有一列，附 warning supersede_waiting。被取代的舊版與已移除的來源不列（run.py sources 列得出來）[D254]。
+Cluster 階段的 check 記在整個 project 的執行紀錄。target 是某個來源的 record、級別是 warning 或 error 時，列在那個來源的 notes，
+依 plugin 與代碼合計筆數 [D258]。不改變來源的狀態、check 的數量與新版取代舊版的條件。說明取自 manifest 的 check_notes，不用 check 的 detail，
+因為報告會發佈，而 detail 可能含原文。target 對不到現在有效的內容時不列（例如 target 是 cluster，或來源已移除），它們仍在執行紀錄（show.py）。
 沒有上傳的檔（rejected_format、skipped_duplicate）由上傳的程式（samples/pipeline/run.py）加進報告。
 沒有載入 plugin 時（例如單獨執行 show），不判斷 pending 與 dead，plugin 一律當成非選用。
 """
@@ -37,7 +40,11 @@ def build(project: str) -> list[dict]:
     states = pipeline.plan(project) if pipeline._plugins else {}
     manifest = lambda name: pipeline._plugins[name][0] if name in pipeline._plugins else {}
     runs = [r for stage in pipeline.STAGES[1:] for r in storage.runs(key, stage)]
-    rows, shingles = [], {}
+    rows, shingles, grouped = [], {}, {}  # grouped：（plugin, 級別, 代碼）→ Cluster 的 check 指到的 record
+    for r in runs:
+        for c in r["checks"] if r["stage"] == "cluster" else []:
+            if c["level"] != "info":
+                grouped.setdefault((r["plugin"], c["level"], c["code"]), set()).add(c["target"])
     srcs = {r["id"]: r for r in storage.records(key, "acquire")}
     for src in (r for r in srcs.values() if r["state"] == "active"):
         sid, name = src["id"], src["payload"]["filename"]
@@ -47,6 +54,7 @@ def build(project: str) -> list[dict]:
         checks = [c | {"plugin": r["plugin"]} for r in mine for c in r["checks"]]
         bad = [r for r in mine if r["status"] != "ok"]
         dead = sorted(p for p, s in here.items() if s == "dead")
+        units = storage.records(key, "densify", sid)
         notes = []
         if (not nodes and not any(r["stage"] == "extract" for r in bad)
                 and not any(s in ("pending", "wait") and manifest(p).get("stage") == "extract" for p, s in here.items())):
@@ -65,9 +73,14 @@ def build(project: str) -> list[dict]:
             todo = ("排除後重跑" if hard else f"看過這份報告後可以接受這一版：run.py accept {sid}（pipeline.accept）") + f"。不要這一版時移除它：run.py remove {sid}"
             notes.append({"level": "warning", "code": "supersede_waiting", "detail": f"還沒有取代 {'、'.join(o['id'] for o in old)}，舊版維持有效。"
                           f"原因：{'；'.join(hard + soft)}。{todo}"})
+        ids = {r["id"] for r in nodes + units}
+        for (plugin, level, code), targets in sorted(grouped.items()):
+            if n := len(targets & ids):
+                why = manifest(plugin).get("check_notes", {}).get(code, "分群時有這個問題，意義見 plugin 的說明")
+                notes.append({"level": level, "code": code, "detail": f"這個檔有 {n} 筆內容：{why}（{plugin}）"})
         rows.append({"source": sid, "filename": name, "status": status,
                      "pages": len({loc["page"] for n in nodes for loc in n["lineage"].get("locators", []) if loc["source"] == sid}),
-                     "facts": sum(r["type"] == "core/unit.fact@0" for r in storage.records(key, "densify", sid)),
+                     "facts": sum(r["type"] == "core/unit.fact@0" for r in units),
                      "checks": {lv: sum(c["level"] == lv for c in checks) for lv in LEVELS},
                      "codes": dict(Counter(c["code"] for c in checks)),
                      "errors": [f"{c['plugin']} {c['code']}：{c.get('detail', '')}" for c in checks if c["level"] == "error"],

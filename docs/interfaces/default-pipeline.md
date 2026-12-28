@@ -21,7 +21,7 @@ PPTX／PDF → Extract → Densify ─┬─ core/unit.page@0、core/unit.fact@0
 - 三個 plugin 都是選用的（`optional: true`），處理單位都是 `project`。關掉任何一個，pipeline 照常走完。
 - 預設只發佈一份成品 `<project>/knowledge`（D237）。第一階段的部件是 `topics`、`insights`、`evidence`、`sheets`、`sheet_cards`、`report`。平台加工時從它們做出 OKF 頁與檢索段落。只有 `rag_chunks` 有向量。
 - 2026-12-25 之前的 `okf-knowledge`、`rag-knowledge`、`naive-rag` 不再更新，也不會自動刪除。`run.py clean` 會刪掉它們。
-- 發佈時，平台為 `<project>/knowledge` 附上處理報告（files 部件 `report`，composer `core.platform.report`）。報告列出每個來源的狀態、頁數、事實數與 check。沒有 plugin 認領的來源記 warning `source_unclaimed`（D220、D231）。
+- 發佈時，平台為 `<project>/knowledge` 附上處理報告（files 部件 `report`，composer `core.platform.report`）。報告列出每個來源的狀態、頁數、事實數與 check。Cluster 對某個檔的內容有 warning 或 error 時，那個檔的 `notes` 寫出代碼與筆數（D258）。沒有 plugin 認領的來源記 warning `source_unclaimed`（D220、D231）。
 - 有服務斷線沒補完的單位時，不發佈成品（D253）。`build` 印出哪個服務、幾個單位、哪些檔案。它先處理完其他文件的 document 層，不跑 Cluster 之後的階段。服務恢復後再執行 `build`，不必帶檔案。已發佈的版本不變。使用 Dagster 時，平台自動再試，同一個輸入最多 3 次（D256）。
 - 不要一份檔案時，執行 `run.py remove 來源id`，再執行 `build`。它只停用，不刪除，可以用 `restore` 還原。已發佈與 release 的版本不變（D254）。
 - `run.py build` 發佈成品（內容版本），再從它做出加工版本（含 OKF 頁、檢索段落與向量），不做 release。加工時沒有轉換的資料與原因，在結束時印出。資料提供者執行 `run.py release <成品名> [版本]` 之後，取用方才讀得到（D235、D236）。
@@ -77,9 +77,10 @@ csv 由 `core.extract.sheet` 讀成一頁（`kind: sheet`，`label` 是「sheet�
 | 相似度 | 有 `ctx.embed` 時用「名稱：說明」的 embedding 的 cosine（`merge_similarity`）。沒有時用字元 2-gram 的 Jaccard（`merge_similarity_ngram`）。有 `ctx.embed` 而呼叫失敗時，錯誤往上傳（D244）。服務中斷時，平台先等服務恢復，超過約 5 分鐘時單位維持待處理，補完之前不能發佈（D247、D253）。其他錯誤讓這個單位記為失敗 |
 | 重整 | 沿用的群中單一來源主題的比例超過 `reorg_single_source_ratio` 時，舊主題之間也比對並合併。被併掉的舊主題的單元移到合併後的主題，記 info `topics_reorganized`。只在有新單元的執行發生 |
 | 兩層歸類 | 整份主題清單放不進 `prompt_chars`、而且有 `ctx.embed` 時，每個單元取 cosine 最高的 `assign_candidates` 個主題當候選，提示只列這一批的候選。擬主題的「現有主題」也只列和這一批最相近、放得下的主題。沒有 `ctx.embed` 時照舊送整份清單 |
-| 程式核對 | 每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次。仍不通過的單元是歸類失敗，記 warning `unit_not_grouped`。回覆不是合格的 JSON（常見原因是被截斷）、而且一批有 8 個以上的單元時，切成兩半各問一次 |
+| 程式核對 | 每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次。仍不通過的單元是歸類失敗。回覆不是合格的 JSON（常見原因是被截斷）、而且一批有 8 個以上的單元時，切成兩半各問一次 |
 | 沒有主題的單元 | 放進固定的群「其他內容」。有三種情況：LLM 說都不合適。主題只有它一個成員（含舊群刪到只剩一個）。歸類失敗。這個群不沿用，也不列給 LLM。下次執行時重新分。LLM 或舊群的名稱正規化後和「其他內容」相同時，不當成主題 |
-| 歸類失敗 | 單元核對兩次都不通過，或提示太長沒有送出。單元放進「其他內容」，照樣發佈。另記一筆 warning `units_not_grouped`，寫出「幾筆事實中有幾筆歸類失敗」。LLM 說都不合適不是失敗，沒有 warning。這些 warning 記在 Cluster 的執行紀錄，處理報告只列每個檔自己的 check，所以看不到它們 |
+| 歸類失敗 | 單元核對兩次都不通過，或提示太長沒有送出。單元放進「其他內容」，照樣發佈。每個單元各記一筆 warning `unit_not_grouped`，detail 寫原因。另記一筆 warning `units_not_grouped`，寫出「幾筆事實中有幾筆歸類失敗」。LLM 說都不合適不是失敗，沒有 warning。處理報告在受影響的檔寫出歸類失敗的筆數。檔的狀態不變，也不擋新版取代舊版。Cluster 重跑、歸類成功後就消失 |
+| 整批的 check | `prompt_too_long` 與 `reply_invalid` 的 target 是 `cluster`。它們和個別的檔無關，所以不在處理報告，只在 Cluster 的執行紀錄（`show.py`） |
 | 沿用 `prev` | id 沒變的單元（id 是內容的雜湊）留在原群，不再問 model。只問新的、改過的、上次在「其他內容」的單元。例外是重整。沿用的主題不會再拆開，所以文件加入的順序會影響結果。只有一批時（通常是第一份文件），Prompt 說明之後還會加入更多文件（D245）。建議第一次就上傳多份文件 |
 | 群的鍵 | `label`。名稱正規化（NFKC、小寫、去掉空白）後相同的主題視為同一個，保留排序在前的寫法 |
 | `origin` | 這次執行問過 model 時是 `model`。全部沿用上一次的群時是 `program` |
@@ -189,6 +190,15 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 `support` 就是成員。一個單元至多屬於一群。
 
 知識 Compose 只發佈群的成員。單元不在任何群裡時，取用方查不到它。換掉 Cluster 時，要讓每個單元都在某個群裡。沒有主題的單元可以放進一個固定的群，內建的 Cluster 用「其他內容」（D258）。
+
+Cluster plugin 的 check 要出現在處理報告時，`target` 寫單元的 id，級別用 warning 或 error。平台依單元找到檔，依代碼合計筆數。報告會發佈給取用方，所以不顯示 check 的 `detail`。要說明代碼的意思時，在 manifest 寫 `check_notes`，每個代碼一句固定的文字，不可以含文件的內容：
+
+```yaml
+check_notes:
+  unit_not_grouped: 歸類失敗，還沒有真正分類。內容放在「其他內容」，照樣發佈。下次分群時重新分
+```
+
+沒有寫時，報告只說意義見 plugin 的說明。`target` 不是現在有效的檔的單元時，報告不顯示。
 
 ### 3.2 知識：`core/knowledge.insight@0`
 

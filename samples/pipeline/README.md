@@ -261,7 +261,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 - 已知的限制：
   - 跨批的 conflict 只找含同一個代號、遮住數字後文字相近的配對。沒有代號的矛盾仍可能偵測不到。
   - 各批的句子合計超過 `batch_chars` 時不產生 summary，記 warning `summary_skipped`。
-  - 沒有 `ctx.embed`、而且主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次放進「其他內容」。依預設值推估約 600 個主題會到上限。
+  - 沒有 `ctx.embed`、而且主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次放進「其他內容」，處理報告在它們的檔寫出筆數。依預設值推估約 600 個主題會到上限。
   - 合併最多做 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。
   - 字數不是 token 數。實際的 token 數要看閘道回報（`measure.py` 會記錄）。
 - 實測（2026-12-18，sample-01 到 sample-03）：最長的提示 11,262 字，最多的 prompt token 6,796。每群都只有一批，沒有一次被上限擋下。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。

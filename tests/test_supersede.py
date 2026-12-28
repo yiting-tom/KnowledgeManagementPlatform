@@ -515,6 +515,71 @@ def test_report_part_lists_only_effective_sources(env):
     assert {l["source"] for l in part()[0]["locators"]} == {v2} and v1 not in part()[1]["payload"]["text"]
 
 
+def _cluster_checks(env, make, **manifest):
+    """讓 s.topics 對文字以 ? 開頭的單元多回報 make(單元 id) 的 check。"""
+    old, run, defaults = pipeline._plugins["s.topics"]
+
+    def noisy(ctx, inputs, prev, cfg):
+        res = run(ctx, inputs, prev, cfg)
+        res.checks += [c for r in inputs if r["payload"]["text"].startswith("?") for c in make(r["id"])]
+        return res
+    pipeline._plugins["s.topics"] = (old | {"version": "noisy"} | manifest, noisy, defaults)
+
+
+def _notes(env):
+    return {r["source"]: [n for n in r["notes"] if n["code"] != "near_duplicate_of"] for r in report.build(env.dp)}
+
+
+def test_cluster_warnings_are_listed_on_the_file_they_belong_to(env):
+    """Cluster 對單元回報的 warning 與 error 列在那個檔的 notes：依代碼合計，不含 check 的 detail。檔的狀態與 check 的數量不變。"""
+    a, b, c = env.put("a.txt", "?甲\n?乙\n丙"), env.put("b.txt", "?丁"), env.put("c.txt", "戊")
+    env.drain()
+    before = report.build(env.dp)
+    assert [r["notes"] for r in before] == [[], [], []]
+    _cluster_checks(env, lambda i: [Check("warning", "lost", i, "機密原文"), Check("warning", "lost", i, "同一個單元只算一次"), Check("error", "odd", i, "機密原文"),
+                                    Check("info", "fine", i), Check("warning", "whole", "cluster", "機密原文"), Check("warning", "whole", f"p_{env.key}")],
+                    check_notes={"lost": "還沒有分類"})
+    env.drain()
+    rows = report.build(env.dp)
+    note = lambda level, code, n, why: {"level": level, "code": code, "detail": f"這個檔有 {n} 筆內容：{why}（s.topics）"}
+    unknown = "分群時有這個問題，意義見 plugin 的說明"
+    assert _notes(env) == {a: [note("error", "odd", 2, unknown), note("warning", "lost", 2, "還沒有分類")],
+                           b: [note("error", "odd", 1, unknown), note("warning", "lost", 1, "還沒有分類")], c: []}
+    assert [r | {"notes": []} for r in rows] == before and {r["status"] for r in rows} == {"complete"}  # 其他欄位都不變
+    published = "".join(i["payload"]["text"] for i in report.items(env.dp, env.key))
+    assert "機密原文" not in published and "whole" not in published and "這個檔有 2 筆內容：還沒有分類" in published
+    _bump("s.topics", "fixed")
+    manifest, _, defaults = pipeline._plugins["s.topics"]
+    pipeline._plugins["s.topics"] = (manifest, lambda ctx, inputs, prev, cfg: StageResult(), defaults)  # 重跑成功，沒有 warning
+    env.drain()
+    assert report.build(env.dp) == before
+
+
+def test_cluster_warnings_do_not_block_or_follow_a_replacement(env):
+    """Cluster 的 warning 與 error 不擋新版取代舊版。舊版、等待中的新版與已移除的來源都不顯示別人的 warning。"""
+    v1 = env.put("a.txt", "?甲一")
+    _cluster_checks(env, lambda i: [Check("warning", "lost", i), Check("error", "odd", i)])
+    env.drain()
+    assert [n["code"] for n in _notes(env)[v1]] == ["odd", "lost"]
+    v2 = env.put("a.txt", "甲二", supersedes=v1)
+    seen = []
+    while env.step():
+        states = pipeline.plan(env.dp)
+        if env.state(v1) == "active":
+            assert all("s.topics" not in w for w in sum(pipeline.obstacles(env.key, v2, states), []))
+        seen.append({n["code"] for n in _notes(env)[v2]} - {"supersede_waiting"})
+    assert env.state(v1) == "stale" and not any(seen) and _notes(env) == {v2: []}
+    v3 = env.put("a.txt", "?甲三", supersedes=v2)  # 有 warning 的新版也照樣生效
+    env.drain()
+    assert env.state(v2) == "stale" and [n["code"] for n in _notes(env)[v3]] == ["odd", "lost"] and env.published() == ["?甲三"]
+    other = env.put("b.txt", "乙")
+    env.drain()
+    pipeline.remove(env.dp, v3)
+    assert _notes(env) == {other: []}  # Cluster 還沒重跑時也不顯示
+    env.drain()
+    assert _notes(env) == {other: []}
+
+
 def test_chunk_set_refuses_replaced_content(stores, monkeypatch, tmp_path):
     """<project>/chunks 的一步發佈也檢查。"""
     from .acceptance.helpers import SAMPLES
@@ -625,6 +690,50 @@ def test_run_py_asks_replaces_keeps_and_restores(stores, monkeypatch, tmp_path, 
         assert "這些新版還沒有生效" in out and f"run.py accept {v4}" in out.split("這些新版還沒有生效")[1]
         assert build() == 0
         assert sorted(f for s, f in status() if s == "有效") == ["a.md", "b.md", "b.md"] and "還沒有生效" not in capsys.readouterr().out
+    finally:
+        runner.clean(dp)
+
+
+def test_failed_assignment_shows_in_the_report_and_the_artifact(stores, monkeypatch, tmp_path):
+    """預設 pipeline 的真 plugin（model 是假的）：歸類失敗的事實照樣發佈，報告在它的檔寫出筆數。下次歸類成功時消失。"""
+    import re
+    from kmp_platform import gateway
+    from .test_extract_text import facts_answer
+    bad = [True]
+
+    def fake(project, model, messages, *, allowed, cache=True, **options):
+        p = messages[0]["content"][0]["text"]
+        if '"assign"' in p:
+            units = re.findall(r"^(u\d+) (.*)$", p, re.M)
+            answer = {"assign": [{"unit": u, "topic": "t99" if bad[0] and "公升" in t else "t1"} for u, t in units]}
+        elif '"topics"' in p:
+            answer = {"topics": [{"label": "設備保養", "note": ""}]}
+        elif '"insights"' in p:
+            answer = {"insights": [{"kind": "point", "statement": t, "refs": [c]} for c, t in re.findall(r"^(f\d+) 〔[^〕]*〕 (.*)$", p, re.M)], "dropped": []}
+        else:
+            return facts_answer(p), model
+        return json.dumps(answer, ensure_ascii=False), model
+    monkeypatch.setattr(gateway, "call", fake)
+    monkeypatch.setattr(gateway, "embed_model", lambda: None)
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    monkeypatch.setattr(runner, "artifacts", lambda project: {})
+    dp = uniq("supersede")
+
+    def put(name, text):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        return tmp_path / name
+    try:
+        built = runner.build([put("a.md", "流量低於每分鐘 12 公升時關閉電源。\n\n濾網每 3 個月更換一次。\n"), put("b.md", "管路每 5 個月清洗一次。\n")], project=dp, profile={})
+        rows = {r["filename"]: r for r in built["report"]}
+        [note] = rows["a.md"]["notes"]
+        assert (note["level"], note["code"], rows["a.md"]["status"], rows["b.md"]["notes"]) == ("warning", "unit_not_grouped", "complete", [])
+        assert note["detail"].startswith("這個檔有 1 筆內容：歸類失敗") and "「其他內容」" in note["detail"] and "照樣發佈" in note["detail"]
+        key = control.data_project(dp)["key"]
+        assert note["detail"] in report.items(dp, key)[0]["payload"]["text"]
+        assert any("12 公升" in r["payload"]["text"] for r in storage.records(key, "compose") if r["payload"].get("part") == "evidence")
+        bad[0] = False
+        rows = runner.build([put("c.md", "接頭每 7 個月檢查一次。\n")], project=dp, profile={})["report"]
+        assert len(rows) == 3 and not any(r["notes"] for r in rows)
     finally:
         runner.clean(dp)
 

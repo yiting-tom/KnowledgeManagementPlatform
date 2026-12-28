@@ -24,6 +24,7 @@ class Manifest(TypedDict):  # 5.1
     optional: NotRequired[bool]  # true 才能由 project 的設定關閉
     prompt_variables: NotRequired[list[str]]  # 設定中名為 prompt 的樣板可用的變數
     before: NotRequired[list[str]]  # 同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
+    check_notes: NotRequired[dict[str, str]]  # Cluster 用：check 代碼 → 處理報告的說明。會發佈，只寫固定的文字 [D258]
     formats: NotRequired[list[str]]  # 只處理這些副檔名（小寫）的來源；其他文件對它沒有輸入 [D153]
 
 

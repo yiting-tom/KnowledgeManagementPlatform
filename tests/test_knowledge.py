@@ -94,6 +94,13 @@ def synth(inputs, answers=standin, **cfg):
 OTHER = "其他內容"
 
 
+def failures(res):
+    """歸類失敗的單元 → 原因。一個單元只有一筆。"""
+    found = [(c.target, c.detail) for c in res.checks if c.code == "unit_not_grouped"]
+    assert len(found) == len(dict(found))
+    return dict(found)
+
+
 def grouping(rels):
     return {r["payload"]["label"]: set(r["payload"]["members"]) for r in rels}
 
@@ -148,6 +155,7 @@ def test_cluster_retries_once_then_puts_bad_units_in_other():
     assert grouping(rels) == {OTHER: {u["id"] for u in units}} and len([c for c in res.checks if c.code == "unit_not_grouped"]) == 4
     (total,) = [c for c in res.checks if c.code == "units_not_grouped"]
     assert total.level == "warning" and "4 筆事實中有 4 筆歸類失敗" in total.detail
+    assert sorted(failures(res).values()) == ["重問後主題代號仍不存在"] + ["重問後仍沒有這個單元"] * 3
 
 
 @pytest.mark.parametrize("first", ["none", "single"])  # model 說沒有需要的主題，或每個主題只有一個單元（不輸出）
@@ -189,9 +197,20 @@ def test_cluster_puts_a_batch_that_was_never_assigned_in_other():
     res, rels, _ = cluster(units, answers=lambda p: "壞掉的回覆" if '"assign"' in p else standin(p))
     assert grouping(rels) == {OTHER: {u["id"] for u in units}} and valid(res)
     assert [c.level for c in res.checks if c.code == "units_not_grouped"] == ["warning"]
+    assert failures(res) == {u["id"]: "回覆兩次都不是合格的 JSON" for u in units}
     res, rels, _ = cluster(units, prev=rels)
     assert {k: len(v) for k, v in grouping(rels).items()} == {"腔體漏率": 2, "O-ring 更換": 2}
     assert not [c for c in res.checks if c.code == "units_not_grouped"]
+
+
+@pytest.mark.parametrize("room, reason", [(9999, "重問的回覆不是合格的 JSON"), (0, "重問的提示太長，沒有送出")])
+def test_cluster_tells_why_the_retry_did_not_help(room, reason):
+    units = [fact(*c) for c in CORPUS[:2] + CORPUS[3:5]]
+    short = {"prompt": "現有主題：{topics}\n{units}"}  # 歸類的提示是最長的一個
+    once = lambda p: "壞掉的回覆" if "上一次的回覆有以下問題" in p else json_dump({"assign": [{"unit": "u1", "topic": "t1"}]}) if '"assign"' in p else standin(p)
+    size = max(len(c["prompt"]) for c in cluster(units, propose=short)[2].calls)
+    res, _, _ = cluster(units, answers=once, propose=short, prompt_chars=size + room)
+    assert failures(res) == {u["id"]: reason for u in sorted(units, key=lambda u: u["id"])[1:]}
 
 
 def test_cluster_moves_the_last_member_of_an_old_group_to_other():
@@ -687,6 +706,8 @@ def test_assign_without_embed_keeps_the_old_behavior():
     assert grouping(rels)[OTHER] == {u["id"] for u in fresh} and len(rels) == len(prev) + 1  # 沒有送出的批仍然發佈
     (total,) = [c for c in res.checks if c.code == "units_not_grouped"]  # 同一筆事實只算一次
     assert total.level == "warning" and f"{len(units)} 筆事實中有 {len(fresh)} 筆歸類失敗" in total.detail
+    assert failures(res) == {u["id"]: "提示太長，沒有送出" for u in fresh}
+    assert all(c.target == "cluster" for c in res.checks if c.code == "prompt_too_long")  # 整批的 check 不指到其中一個單元，報告才不會算到錯的檔
     assert f"影響 {len(fresh)} 筆事實" in next(c.detail for c in res.checks if c.code == "prompt_too_long" and "assign" in c.detail)
 
 

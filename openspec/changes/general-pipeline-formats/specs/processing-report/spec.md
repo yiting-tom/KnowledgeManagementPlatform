@@ -21,6 +21,17 @@
 - **WHEN** 兩份 txt 只差一個數字
 - **THEN** 兩份都產生事實，報告有 `near_duplicate_of`
 
+### Requirement: 報告列出 Cluster 對各檔內容的警告
+Cluster 階段的 check 級別是 warning 或 error、而且 target 是某個有效來源的 record 時，報告 SHALL 在那個來源的 `notes` 依 plugin 與代碼列出筆數。說明 SHALL 取自 manifest 的 `check_notes`，SHALL NOT 含 check 的 `detail`。它 SHALL NOT 改變來源的狀態，也 SHALL NOT 擋住新版取代舊版。target 對不到有效的來源時，報告 SHALL NOT 列出它。
+
+#### Scenario: 一個檔有歸類失敗的事實
+- **WHEN** 一個檔有 2 筆事實歸類失敗，另一個檔沒有
+- **THEN** 第一個檔有一筆 warning `unit_not_grouped`，寫出 2 筆，狀態是 `complete`，第二個檔沒有
+
+#### Scenario: 重跑後歸類成功
+- **WHEN** Cluster 重跑，那些事實都歸類成功
+- **THEN** 報告沒有這個 warning
+
 ### Requirement: 處理報告進 artifact
 部件的 composer 是 `core.platform.report` 時，發佈 SHALL 以處理報告產生兩筆 `core/file@0`：`processing-report.md` 與 `processing-report.json`。報告 item 的 classification SHALL 是全部 active 來源中最高的一級。`<project>/okf-knowledge` SHALL 包含 files part `report`。
 

@@ -181,6 +181,13 @@ def test_register_and_run_through_service(svc):
     assert name not in pipeline.profile.current(other)["overrides"] and name not in pipeline._plugins
 
 
+def test_check_notes_are_short_fixed_texts():
+    """check_notes 會發佈在處理報告：只收短的文字 [D258]。"""
+    manifest = {"name": "a", "version": "1", "stage": "cluster", "input_types": [], "output_types": [], "deterministic": True, "models": [], "unit_of_work": "project"}
+    ok = lambda notes: services.MANIFEST.is_valid({"build": "b", "defaults": {}, "manifest": manifest | {"check_notes": notes}})
+    assert ok({}) and ok({"lost": "還沒有分類"}) and not ok({"lost": "長" * 201}) and not ok({"lost": 1}) and not ok("x")
+
+
 def test_registration_is_checked(svc, tmp_path):
     project, start, prefix = svc
     url = start()

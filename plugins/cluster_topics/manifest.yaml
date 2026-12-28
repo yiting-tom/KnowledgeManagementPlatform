@@ -9,6 +9,9 @@ models: ["aird-35b-200k", "aird-35b"]
 unit_of_work: project
 optional: true   # 關閉時 Synthesize 與 core.compose.knowledge 沒有輸入，其他成品照常
 prompt_variables: [topics, units, proposals]
+check_notes:   # 處理報告在受影響的檔寫出的說明 [D258]。會發佈給取用方，只寫固定的文字
+  unit_not_grouped: 歸類失敗，還沒有真正分類。內容放在「其他內容」，照樣發佈。下次分群時重新分
+  unit_clipped: 文字太長，分群時只看開頭的部分。發佈的內容是完整的
 config_schema:
   type: object
   additionalProperties: false

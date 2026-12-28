@@ -13,10 +13,11 @@
    - 重整：沿用的群中單一來源主題的比例超過 reorg_single_source_ratio 時，舊主題之間也比對並合併，記 info topics_reorganized。
    - 歸類：全部的新單元，每批一次。整份主題清單放不進 prompt_chars 時，有 ctx.embed 就先為每個單元挑 assign_candidates 個候選主題，
      提示只列這一批的候選。沒有 ctx.embed 時照舊送整份清單，超過上限時不送出。
-3. 程式核對歸類：每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次；仍不通過的單元是歸類失敗，記 warning unit_not_grouped。
+3. 程式核對歸類：每個單元恰好出現一次、主題代號存在。不通過時附上問題重問一次；仍不通過的單元是歸類失敗。
 4. 還沒有主題的單元放進固定的群「其他內容」：model 寫 null、主題只有它一個成員（含舊群刪到只剩一個）、歸類失敗。
    只有這個群可以只有一個成員，其他的群至少兩個。這個群不沿用，下次重新分。model 或舊群的名稱正規化後和它相同時，不當成主題。
-   有歸類失敗的單元（核對兩次不通過，或提示太長沒有送出）時，另記一筆 warning units_not_grouped，寫出合計的筆數。
+   歸類失敗（核對兩次不通過，或提示太長沒有送出）的每個單元各記一筆 warning unit_not_grouped，寫出原因。處理報告依它列出每個檔的筆數。
+   另記一筆 warning units_not_grouped，寫出合計的筆數。整批的 check（prompt_too_long、reply_invalid）的 target 是 cluster，不指到單元。
    群的鍵是 label：名稱正規化（NFKC、小寫、空白）後相同的主題視為同一個，保留排序在前的寫法。
 5. 三個 info：topic_sources（每個主題的來源數）、single_source_topics（單一來源主題的比例）、propose_share（各來源佔擬主題批次的比例）。
 
@@ -131,7 +132,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         return t[:budget]
     shown = {r["id"]: text(r) for r in units}
 
-    def ask(step: str, prompt: str, schema: dict, key: str, target: str, cache: bool = True, again: bool = True, facts: int = 0) -> dict | None:
+    def ask(step: str, prompt: str, schema: dict, key: str, target: str = "cluster", cache: bool = True, again: bool = True, facts: int = 0) -> dict | None:
         """送出一次；facts 是這一批的事實數，寫進 prompt_too_long。提示超過 prompt_chars 時不送出。回覆不是合格的 JSON 時不帶快取重問一次。again=False：不重問，由呼叫者切半。"""
         if len(prompt) > cfg["prompt_chars"]:
             checks.append(Check("warning", "prompt_too_long", target, f"{step}：提示 {len(prompt)} 字，超過 prompt_chars {cfg['prompt_chars']}，沒有送出" + (f"。影響 {facts} 筆事實" if facts else "")))
@@ -184,7 +185,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
     kept = {m for g in groups.values() for m in g["members"]}
     new = [r for r in units if r["id"] not in kept]
     shares = {}
-    failed = set()  # 歸類失敗：核對兩次都不通過，或提示太長沒有送出
+    failed = {}  # 歸類失敗的單元 → 原因：核對兩次都不通過，或提示太長沒有送出
 
     if new:
         batches = fill(new, lambda r: len(shown[r["id"]]) + 6, budget)
@@ -215,7 +216,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                     lo, hi = (mid, hi) if len(make([existing[i] for i in sorted(best[:mid])])) <= cfg["prompt_chars"] else (lo, mid - 1)
                 shown_topics = [existing[i] for i in sorted(best[:lo])]
             prompt = make(shown_topics)
-            data = ask("propose", prompt, TOPICS, "topics", batch[0]["id"], again=len(batch) < SPLIT, facts=len(batch))
+            data = ask("propose", prompt, TOPICS, "topics", again=len(batch) < SPLIT, facts=len(batch))
             if data is None and len(batch) >= SPLIT and len(prompt) <= cfg["prompt_chars"]:  # 主題多，回覆可能超過 max_tokens
                 parts[:0] = [batch[:len(batch) // 2], batch[len(batch) // 2:]]
                 continue
@@ -276,42 +277,46 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                                                     units=lines(batch), proposals="") + FORMAT_ASSIGN
 
             def check(data):
-                got, bad, problems, seen = {}, set(), [], set()
+                got, bad, problems, seen = {}, {}, [], set()  # bad：單元代號 → 原因，寫進 check，所以不含回覆的文字
                 for a in (data or {}).get("assign", []):
                     u, t = (a.get("unit"), a.get("topic")) if isinstance(a, dict) else (None, None)
                     if u not in mine:
                         problems.append(f"不存在的單元代號 {u}")
                     elif u in seen:
                         problems.append(f"{u} 出現不只一次")
-                        bad.add(u)
+                        bad[u] = "重問後仍出現不只一次"
                     elif t is not None and t not in codes:
                         problems.append(f"{u} 的主題代號 {t} 不存在")
-                        bad.add(u)
+                        bad[u] = "重問後主題代號仍不存在"
                     else:
                         got[u] = t
                     seen.add(u)
                 missing = [u for u in mine if u not in seen]
                 problems += [f"{u} 沒有出現" for u in missing]
-                return {u: t for u, t in got.items() if u not in bad}, bad | set(missing), problems
+                return {u: t for u, t in got.items() if u not in bad}, bad | dict.fromkeys(missing, "重問後仍沒有這個單元"), problems
 
-            data = ask("assign", prompt, ASSIGN, "assign", batch[0]["id"], again=len(batch) < SPLIT, facts=len(batch))
+            data = ask("assign", prompt, ASSIGN, "assign", again=len(batch) < SPLIT, facts=len(batch))
             if data is None and len(prompt) > cfg["prompt_chars"]:
-                failed.update(r["id"] for r in batch)
+                failed.update((r["id"], "提示太長，沒有送出") for r in batch)
                 return prompt  # 沒有送出
             if data is None and len(batch) >= SPLIT:  # 單元多，回覆可能超過 max_tokens
                 assign(batch[:len(batch) // 2], listed)
                 assign(batch[len(batch) // 2:], listed)
                 return prompt
             got, bad, problems = check(data)
+            if data is None:
+                bad = dict.fromkeys(bad, "回覆兩次都不是合格的 JSON")
             if problems and data is not None:  # data 是 None 時 ask 已經重問過一次
-                again = ask("retry", prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20]), ASSIGN, "assign", batch[0]["id"])
+                retry = prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20])
+                again = ask("retry", retry, ASSIGN, "assign")
                 if again is not None:
                     got, bad, problems = check(again)
+                else:
+                    bad = dict.fromkeys(bad, "重問的提示太長，沒有送出" if len(retry) > cfg["prompt_chars"] else "重問的回覆不是合格的 JSON")
             for u, t in got.items():
                 if t is not None:
                     codes[t]["members"].append(mine[u]["id"])
-            failed.update(mine[u]["id"] for u in bad)
-            checks.extend(Check("warning", "unit_not_grouped", mine[u]["id"], "歸類兩次都沒有通過核對，放進「其他內容」") for u in sorted(bad))
+            failed.update((mine[u]["id"], why) for u, why in bad.items())
             return prompt
 
         whole = lambda batch: cfg["assign"]["prompt"].format(topics="\n".join(f"t{i + 1} {about(g)}" for i, g in enumerate(topics)) or "（無）",
@@ -349,7 +354,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         spread.append(len({source(m) for m in members}))
         out.append(Draft("core/relation@1", {"origin": origin, "kind": "related", "members": members, "label": g["label"], "note": g["note"]},
                          [{"id": m, "rev": by_id[m]["version"]["rev"]} for m in members]))
-    if failed:
+    if failed:  # 一個單元一筆，處理報告才對得到檔。原因只用上面幾句固定的短句：一次可能失敗上千筆，每次讀執行紀錄都會讀到它們
+        checks += [Check("warning", "unit_not_grouped", i, failed[i]) for i in sorted(failed)]
         checks.append(Check("warning", "units_not_grouped", "cluster", f"{len(units)} 筆事實中有 {len(failed)} 筆歸類失敗，沒有真正分類，放在「{OTHER}」。例如 {min(failed)}"))
     if spread:
         checks.append(Check("info", "topic_sources", "cluster", "每個主題的來源數：" + "、".join(

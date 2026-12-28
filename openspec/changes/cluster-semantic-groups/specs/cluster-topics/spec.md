@@ -42,4 +42,4 @@ Cluster SHALL 提供一個 plugin，讀一個資料管理 project 的 Densify �
 
 #### Scenario: 主題清單太長
 - **WHEN** 既有的主題多到歸類的提示超過 `prompt_chars`
-- **THEN** 那一批沒有送出，有一筆 `prompt_too_long` 的 warning，那些單元這次在「其他內容」，另有一筆 `units_not_grouped` 寫出歸類失敗的筆數
+- **THEN** 那一批沒有送出，有一筆 `prompt_too_long` 的 warning，那些單元這次在「其他內容」，每個單元有一筆 `unit_not_grouped`，另有一筆 `units_not_grouped` 寫出歸類失敗的筆數

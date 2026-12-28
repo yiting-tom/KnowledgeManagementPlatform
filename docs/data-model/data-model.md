@@ -273,7 +273,7 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 上表沒有列出下列代碼：
 
 - `extract_text`、`extract_image`、`extract_sheet` 與拒收的代碼。它們見 `openspec/changes/general-pipeline-formats/design.md` 第 4 節。
-- 處理報告的代碼。`report.py` 發出 warning `source_unclaimed` 與 info `near_duplicate_of`（D220、D231）。這兩個代碼寫在處理報告裡，不寫在 `runs.checks`。
+- 處理報告的代碼。`report.py` 發出 warning `source_unclaimed` 與 info `near_duplicate_of`（D220、D231）。這兩個代碼寫在處理報告裡，不寫在 `runs.checks`。報告另外把 Cluster 對單元回報的 warning 與 error 列在它的來源，依代碼合計筆數（D258）。
 - Cluster、Synthesize 與 Compose plugin 的代碼。它們在各 plugin 的 `__init__.py`。
 
 ## 8. 機密等級（實作現況；設計已由 D177 改變）

@@ -81,7 +81,8 @@ MANIFEST = Draft202012Validator({"type": "object", "required": ["manifest", "def
                                                 "unit_of_work"], "properties": {
         "name": {"type": "string", "pattern": "^[0-9A-Za-z_.-]+$"}, "version": {"type": "string"},
         "stage": {"enum": ["extract", "densify", "cluster", "synthesize", "compose"]},  # acquire 不行：上傳由平台進行，服務拿不到 ctx.source
-        "input_types": _strs, "output_types": _strs, "models": _strs, "unit_of_work": {"enum": ["document", "project"]}}}}})
+        "input_types": _strs, "output_types": _strs, "models": _strs, "unit_of_work": {"enum": ["document", "project"]},
+        "check_notes": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 200}}}}}})
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
