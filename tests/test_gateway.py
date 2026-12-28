@@ -1,4 +1,4 @@
-"""gateway 的成批 embedding（D246）與服務中斷時的等待、重試（D247）。
+"""gateway 的成批 embedding（D246）、服務中斷時的等待與重試（D247）、OCR 引擎不符（D263）。
 
 需要 deploy/compose.yaml 的儲存，未啟動時略過。模型、OCR、embedding 都是測試行程內的假服務。不呼叫 model。
 """
@@ -10,11 +10,11 @@ from http.server import BaseHTTPRequestHandler
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from kmp_platform import access, agent_runtime, artifact, control, gateway, mcp_server, pipeline, services, storage
+from kmp_platform import access, agent_runtime, artifact, control, gateway, mcp_server, pipeline, report, services, storage
 from kmp_platform.config import pg
 from samples.pipeline import run as runner
 
-from .acceptance.helpers import REPO, uniq
+from .acceptance.helpers import REPO, SAMPLES, uniq
 from .test_platform import _mini, stores  # noqa: F401（stores 是 fixture）
 from .test_release import PARTS, _records, art  # noqa: F401（art 是 fixture）
 from .test_services import _output, _runrow, _serve, age, core  # noqa: F401（core 是 fixture）
@@ -299,3 +299,134 @@ def test_run_py_finishes_after_a_short_outage_and_stops_in_a_long_one(stores, re
     finally:
         artifact.drop(f"{project}/r")
         runner.clean(project)
+
+
+# ---- OCR 引擎不符（D263）----
+
+ENGINES = {"/ocr": ("engine", "rapidocr-3.10.0"), "/table": ("table_engine", "docling-tableformer-2.155.0-trim1"), "/document": ("document_engine", "docling-2.155.0")}
+CALLS = {"/ocr": gateway.ocr, "/table": gateway.table, "/document": gateway.document}
+
+
+@pytest.fixture
+def recognizer(monkeypatch):
+    """假的 OCR 服務。每個 POST 都回 status。GET / 依序用 plan 的結果（DROP、狀態碼），用完後回 info。seen 是收到的請求。"""
+    class Fake:
+        status, plan, seen = 400, [], []
+        info = {field: engine for field, engine in ENGINES.values()}
+
+    class Handler(BaseHTTPRequestHandler):
+        def _reply(self, code, body):
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            Fake.seen.append(("GET", self.path))
+            result = Fake.plan.pop(0) if Fake.plan else OK
+            if result is DROP:
+                self.close_connection = True
+                return
+            self._reply(200 if result is OK else result, Fake.info)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            Fake.seen.append(("POST", self.path))
+            self._reply(Fake.status, {"error": "synthetic"})
+
+        def log_message(self, *args):
+            pass
+    server, url = _serve(Handler)
+    monkeypatch.setenv("KMP_OCR_URL", url)
+    monkeypatch.setattr(gateway, "RETRY_WAITS", (0, 0))
+    monkeypatch.setattr(gateway, "OUTAGE_WAITS", ())
+    monkeypatch.setattr(gateway, "_down", {})
+    yield Fake
+    server.shutdown()
+    server.server_close()
+
+
+def recognize(project, path):
+    engine = ENGINES[path][1]
+    return CALLS[path](project, engine, b"synthetic", "image/png", allowed=[engine])
+
+
+@pytest.mark.parametrize("path", ENGINES)
+def test_wrong_engine_is_not_a_bad_image(core, recognizer, path):  # noqa: F811
+    project, _ = core
+    field, engine = ENGINES[path]
+    with pytest.raises(urllib.error.HTTPError) as exc:  # 引擎相符：是這張圖的問題
+        recognize(project, path)
+    assert exc.value.code == 400 and recognizer.seen == [("POST", path), ("GET", "/")]
+    recognizer.info = recognizer.info | {field: "other-1.0"}  # 只有這個端點的引擎不同
+    with pytest.raises(RuntimeError) as exc:
+        recognize(project, path)
+    assert not isinstance(exc.value, OSError) and all(w in str(exc.value) for w in (path, "other-1.0", engine))
+    for other in ENGINES.keys() - {path}:
+        with pytest.raises(urllib.error.HTTPError):
+            recognize(project, other)
+
+
+def test_engine_check_failures(core, recognizer):  # noqa: F811
+    project, _ = core
+    recognizer.plan = [DROP, 503, DROP]  # GET / 連不上：單位之後重試
+    with pytest.raises(services.ServiceUnavailable):
+        recognize(project, "/ocr")
+    recognizer.plan = [DROP]  # 重試後連上
+    with pytest.raises(urllib.error.HTTPError):
+        recognize(project, "/ocr")
+    recognizer.plan = [404]  # 無法核對：照原樣丟出 POST 的 400，不是 GET 的 404
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        recognize(project, "/ocr")
+    assert exc.value.code == 400
+    for info in (b"<html>", b"\xff\xfe\xfa", ["engine"], {"ok": 1}, {"engine": None}):
+        recognizer.info = info
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            recognize(project, "/ocr")
+        assert exc.value.code == 400, info
+    recognizer.info, recognizer.seen[:] = {"engine": "other-1.0"}, []
+    for status in (413, 415):  # 其他 4xx 不核對
+        recognizer.status = status
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            recognize(project, "/ocr")
+        assert exc.value.code == status
+    assert recognizer.seen == [("POST", "/ocr")] * 2
+
+
+PICTURE = ("import io\n    from PIL import Image\n    buf = io.BytesIO(); Image.new('RGB', (60, 40), 'red').save(buf, 'PNG')\n"
+           "    return StageResult(outputs=[Draft('core/node.picture@0', {'origin': 'native', 'visibility': 'visible', 'media_type': 'image/png', "
+           "'asset': ctx.blob.put(buf.getvalue(), 'image/png')}, [{'id': r['id'], 'rev': r['version']['rev'], "
+           "'locator': {'page': 1, 'kind': 'page', 'region': [0, 0, 1, 1]}}]) for r in inputs])")
+TYPED = ("return StageResult(outputs=[Draft('core/node.figure_type@0', {'origin': 'program', 'visibility': 'visible', 'target': r['id'], "
+         "'figure_type': 'table'}, [{'id': r['id'], 'rev': r['version']['rev']}]) for r in inputs])")
+
+
+@pytest.mark.parametrize("path, plugin, code", [("/ocr", "ocr", "ocr_failed"), ("/table", "table_image", "table_failed"),
+                                                ("/document", "pdf", "pdf_page_not_parsed")])
+def test_wrong_engine_fails_the_unit(core, recognizer, tmp_path, path, plugin, code):  # noqa: F811
+    """真的 plugin 與 pipeline：引擎相符的 400 仍是一張圖的 warning。引擎不符時單位失敗，報告不是 complete。"""
+    project, sid = core
+    name, field = f"core.extract.{plugin}", ENGINES[path][0]
+    pipeline.remove(project, sid)  # 報告只有下面上傳的檔
+    file = SAMPLES / "sample-pdf-01.pdf"
+    if plugin != "pdf":
+        (file := tmp_path / "b.txt").write_text("合成的文字", encoding="utf-8")
+        pipeline.install_plugin(_mini(tmp_path, "t.picture", "extract", ["core/source@1"], ["core/node.picture@0"], PICTURE))
+        pipeline.install_plugin(_mini(tmp_path, "t.type", "extract", ["core/node.picture@0"], ["core/node.figure_type@0"], TYPED))
+    pipeline.install_plugin(REPO / "plugins" / f"extract_{plugin}")
+    unit = pipeline.upload(project, file, classification="C", owner="t")
+    while todo := pipeline.pending(project):
+        pipeline.run_unit(project, *todo[0])
+
+    def result():
+        run, (row,) = _runrow(project, name, unit), report.build(project)
+        return run["status"], row["status"], {c["code"] for c in run["checks"]}
+    status, shown, codes = result()
+    assert (status, shown) == ("ok", "complete") and code in codes
+    recognizer.info = recognizer.info | {field: "other-1.0"}
+    pipeline.run_unit(project, name, unit)
+    status, shown, codes = result()
+    assert (status, codes) == ("failed", {"RuntimeError"}) and shown == ("partial" if plugin == "table_image" else "failed")  # table_image 是選用的
+    detail = _runrow(project, name, unit)["checks"][0]["detail"]
+    assert all(w in detail for w in (path, "other-1.0", ENGINES[path][1]))

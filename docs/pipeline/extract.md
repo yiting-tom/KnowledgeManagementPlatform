@@ -14,15 +14,15 @@ Extract 由十四個 plugin 組成，各自記錄、略過、提交與檢視（D
 |---|---|---|---|---|
 | `core.extract.render`（`extract_render`） | 來源（pptx、ppt） | `page_image` | LibreOffice | |
 | `core.extract.pptx`（`extract_pptx`） | 來源、`page_image`（只用來看表格在畫面上的格線與底色） | `text`、`table`（原生表格與嵌入的活頁簿）、`chart`、`picture`、`container`；階段內部的 `pptx/connector`、`pptx/shape` | LibreOffice（轉 EMF／WMF，以及把 ppt 轉成 pptx） | |
-| `core.extract.pdf`（`extract_pdf`） | 來源（PDF） | `page_image`、`container`（`kind: page`）、`text`、`table`、`picture`；有文字層的頁 `origin: native`，沒有可用文字層的頁改用整頁 OCR（`origin: ocr`）。超過 100 MB 的檔在開檔前拒收 `too_large`，頁數沒有上限（D262） | OCR 服務的 `/document`（docling，一次一頁，不經生成式 model） | |
+| `core.extract.pdf`（`extract_pdf`） | 來源（PDF） | `page_image`、`container`（`kind: page`）、`text`、`table`、`picture`；有文字層的頁 `origin: native`，沒有可用文字層的頁改用整頁 OCR（`origin: ocr`）。超過 100 MB 的檔在開檔前拒收 `too_large`，頁數沒有上限（D262）。引擎不符時單位失敗（D263） | OCR 服務的 `/document`（docling，一次一頁，不經生成式 model） | |
 | `core.extract.image`（`extract_image`） | 來源（png、jpg、jpeg、webp、tif、tiff、svg） | 每張影像或每個 TIFF frame 一頁：`container`（`kind: page`）、`page_image`、`picture`（`standalone: true`）。asset 是去掉 metadata 的 8-bit RGB PNG。長擷圖切成重疊的片，每片一筆 `picture`。`label` 是「影像」或「第 N 個 frame」（general-pipeline-formats design 4.4）。svg 清除後用 `resvg_py` 轉圖，SVG 內的文字輸出成 `text`（design 4.5） | LibreOffice（只在沒有 `resvg_py` 時轉 svg） | |
 | `core.extract.text`（`extract_text`） | 來源（txt、md） | 依標題與估計 token 切頁：`container`（`kind: document`）、`text`、`table`（md 的表格）、`picture`（md 內 `data:` 的圖片）。`page` 是頁首的字元位移，`label` 是「第 N 行起」（design 4.2、4.3、6） | — | |
 | `core.extract.sheet`（`extract_sheet`） | 來源（xlsx、xlsm、xls、csv） | 一個 sheet 一頁：`container`（`kind: sheet`）、`text`、`table`（帶 `layout: list` 或 `report`）、`chart`、`picture`。`label` 是「sheet「名稱」」。隱藏的 sheet、列、欄預設不輸出（design 4.6、4.7、5.4） | LibreOffice（xls 轉 xlsx、EMF 與 WMF 圖片轉 PNG） | |
 | `core.extract.blocks`（`extract_blocks`） | 上面的元素 | `structure`（`origin: program`）：flow、cell、group、contain | — | |
-| `core.extract.ocr`（`extract_ocr`） | `picture`、`page_image` | `ocr`。短邊小於 16 px 的圖、單獨上傳的影像的 `page_image`（`standalone: true`）不送出。單張圖回 4xx 時留 warning `ocr_failed`，其他圖照常 | OCR 服務 | |
+| `core.extract.ocr`（`extract_ocr`） | `picture`、`page_image` | `ocr`。短邊小於 16 px 的圖、單獨上傳的影像的 `page_image`（`standalone: true`）不送出。單張圖回 4xx（429 除外）時留 warning `ocr_failed`，其他圖照常。引擎不符時單位失敗（D263） | OCR 服務 | |
 | `core.extract.figure_type`（`extract_figure_type`） | `picture` | `figure_type` | 視覺 model | ✓ |
 | `core.extract.figure`（`extract_figure`） | `picture`、`ocr`、`figure_type`、`text`、`structure`（已裁決的標示） | `figure`；描述裡的數值與代碼要在該圖片的 OCR 裡讀得到，或由 model 標成估計值（≈），否則重問一次，仍不符就保留描述、記 `figure_number_unsupported` 並在 payload 的 `unsupported` 列出（D150） | 視覺 model | ✓ |
-| `core.extract.table_image`（`extract_table_image`） | `picture`、`figure_type`、`ocr` | `table`（`origin: ocr`）：類型為 `table` 的圖片，一張表一筆。單張圖回 4xx（429 除外）時留 warning `table_failed`，其他圖照常（D262） | OCR 服務的表格辨識（不經 model） | ✓ |
+| `core.extract.table_image`（`extract_table_image`） | `picture`、`figure_type`、`ocr` | `table`（`origin: ocr`）：類型為 `table` 的圖片，一張表一筆。單張圖回 4xx（429 除外）時留 warning `table_failed`，其他圖照常（D262）。引擎不符時單位失敗（D263） | OCR 服務的表格辨識（不經 model） | ✓ |
 | `core.extract.marks`（`extract_marks`） | `page_image`、`text`、`table`、`picture`、`chart`、`pptx/connector`、`pptx/shape` | `structure`（`kind: mark`，`origin: model`）：疊在其他元素上的標記 | 視覺 model（只有找到可能的標記時） | ✓ |
 | `core.extract.highlight`（`extract_highlight`） | `text`、`table`、`structure`（標記） | `structure`（`kind: emphasis`，`origin: model`）：標示的意義 | 只讀文字的 model（有標示的頁一次） | ✓ |
 | `core.extract.page`（`extract_page`） | `page_image` 與以上各種 node | `structure`（`origin: model`）：元素之間的關係；`figure`：頁面上沒有元素對應的內容 | 視覺 model（只有需要時，D152：頁上有圖片或圖表、沒有文字的圖形、沒接上的箭頭、並排的元素、或元素以外的內容；其餘頁留 info `page_not_read`，`always: true` 每頁都解讀。單獨上傳的影像一律跳過） | ✓ |

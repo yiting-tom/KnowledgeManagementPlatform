@@ -55,7 +55,7 @@ _down: dict[str, float] = {}  # 服務名稱 -> 這次中斷第一次失敗的�
 OFFLINE = (TimeoutError, urllib.error.URLError, ConnectionError, http.client.HTTPException)  # 後兩種：送出請求後、讀完回應前斷線
 
 
-def _post(url: str, data: bytes, headers: dict) -> dict:
+def _post(url: str, data: bytes | None, headers: dict) -> dict:
     """暫時性的失敗（逾時、連不上、429、5xx）重試；其餘的錯誤直接丟出。"""
     for wait in (*RETRY_WAITS, None):
         try:
@@ -72,7 +72,7 @@ def _refused(exc: Exception) -> bool:
     return isinstance(exc, urllib.error.HTTPError) and exc.code != 429 and exc.code < 500
 
 
-def _request(service: str, project: str, url: str, data: bytes, headers: dict) -> dict:
+def _request(service: str, project: str, url: str, data: bytes | None, headers: dict) -> dict:
     """送出一個請求。逾時、連不上、429、5xx 在重試與等待後仍失敗時丟出 ServiceUnavailable，處理單位之後重試。其他 4xx 照原樣丟出。"""
     from .services import ServiceUnavailable  # 在函式內 import，避免 pipeline、services、gateway 循環 import
     for wait in (*OUTAGE_WAITS, None):
@@ -157,12 +157,32 @@ def embed(project: str, model: str, texts: list[str]) -> list[list[float]]:
     return [found[t] for t in texts]
 
 
+OCR_ENGINES = {"/ocr": "engine", "/table": "table_engine", "/document": "document_engine"}  # 端點 -> OCR 服務 GET / 的欄位
+
+
+def _served_engine(project: str, path: str) -> str | None:
+    """OCR 服務在這個端點用的引擎。服務拒絕 GET /、回傳的不是 JSON 物件或沒有這個欄位時是 None：無法核對。"""
+    try:
+        info = _request("ocr 引擎", project, env("KMP_OCR_URL").rstrip("/") + "/", None, {})
+    except (urllib.error.HTTPError, ValueError):  # ValueError：不是 JSON
+        return None
+    return info.get(OCR_ENGINES[path]) if isinstance(info, dict) else None
+
+
 def _recognize(path: str, field: str, project: str, engine: str, image: bytes, media_type: str, allowed: list[str], cache: bool):
-    """OCR 服務上的一個端點。引擎與 model 用同一份核准清單，依（引擎、影像內容）快取。"""
+    """OCR 服務上的一個端點。引擎與 model 用同一份核准清單，依（引擎、影像內容）快取。
+
+    服務在引擎不符與單張圖處理失敗時都回 400，plugin 把 4xx 當成這張圖的問題。所以收到 400 時先核對引擎：不符時每張圖都不會成功，
+    丟出 plugin 不會攔下的 RuntimeError，處理單位記為失敗 [D263]。"""
     if engine not in allowed:
         raise PermissionError(f"manifest 未宣告的 OCR 引擎：{engine}")
     def send():
-        return _request("ocr 引擎", project, env("KMP_OCR_URL").rstrip("/") + path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
+        try:
+            return _request("ocr 引擎", project, env("KMP_OCR_URL").rstrip("/") + path, image, {"Content-Type": media_type, "X-Engine": engine})[field]
+        except urllib.error.HTTPError as exc:
+            if exc.code == 400 and (served := _served_engine(project, path)) not in (None, engine):
+                raise RuntimeError(f"OCR 服務 {path} 的引擎是 {served}，plugin 要的是 {engine}。服務與 plugin 要用同一個引擎") from exc
+            raise
     extra = [] if path == "/ocr" else [path]  # 端點也在鍵裡；/ocr 不加，既有的 OCR 快取仍有效
     return _cached(project, engine, [hashlib.sha256(image).hexdigest(), media_type, *extra], cache, send)[0]
 

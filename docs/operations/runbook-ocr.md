@@ -42,7 +42,7 @@
 | `POST /ocr` | body 是影像。RapidOCR 讀字，回傳文字行、範圍（0–1）、信心值 | `rapidocr-3.10.0` | `core.extract.ocr` |
 | `POST /table` | body 是影像。docling 版面模型找表格、TableFormer 判定列欄與合併格、RapidOCR 讀字；OpenCV 取格線與每格底色。範圍吃進表格外的內容時裁掉後再辨識一次；只有一欄的不回傳（D149） | `docling-tableformer-2.155.0-trim1` | `core.extract.table_image` |
 | `POST /document` | body 是單頁 PDF。docling 的 PDF pipeline 依閱讀順序列出元素；讀者看不到的文字標 `visible: false`；沒有看得到的文字層或亂碼多的頁改走整頁 OCR，回傳 `ocr: true`（D153） | `docling-2.155.0` | `core.extract.pdf` |
-| `GET /` | 回傳三個引擎名稱，不做推論 | — | 健康檢查用 |
+| `GET /` | 回傳三個引擎名稱，不做推論 | — | 健康檢查用。gateway 收到 400 時也用它核對引擎（D263） |
 
 引擎名稱由 `server.py` 依安裝的套件版本組出（第 31–33 行）。`/table` 名稱的字尾 `-trim1` 是手動加的：`/table` 的後處理改變時加一，plugin 的 `engine` 與 manifest 的 `models` 要一起改，否則服務回 400（`trim-table-region` design 的 Migration Plan 第 2 點）。
 
@@ -193,7 +193,7 @@ curl http://<OCR_HOST>:8765/
 
 換回之後注意：
 
-- 換回 `bak-before-trim`：`/table` 的引擎名稱變回 `docling-tableformer-2.155.0`，現行 `core.extract.table_image` 送的是 `…-trim1`，服務會回 400。這時每張表格圖片只記 warning `table_failed`，文件仍是 `complete`，所以不容易發現。plugin 要一起換回 0.2.0 之前的版本。
+- 換回 `bak-before-trim`：`/table` 的引擎名稱變回 `docling-tableformer-2.155.0`，現行 `core.extract.table_image` 送的是 `…-trim1`，服務會回 400。gateway 收到 400 時用 `GET /` 核對引擎，不符時 `core.extract.table_image` 的單位記為 `failed`（code 是 `RuntimeError`，detail 寫出兩邊的引擎）。它是選用的 plugin，所以報告的狀態是 `partial`（D263）。plugin 要一起換回 0.2.0 之前的版本。
 - 換回 `bak-before-document`：沒有 `/document`，`core.extract.pdf` 每頁記 `pdf_page_not_parsed`（404）。依 `extract-pdf-docling` Migration Plan，回復時移除這個 plugin。
 - 換回 `bak-before-pdfium-lock`：是會 segfault 的那一版，除非為了重現問題，不應換回。
 - 換回後 repo 的 `deploy/ocr/server.py` 與線上不同，第 3 節的校驗碼比對會不符，要在紀錄中寫明。
@@ -263,13 +263,13 @@ curl http://<OCR_HOST>:8765/
 以下兩項在設計紀錄中標為「待決定」，**待需求方決定**，本文不提出處理方式。
 
 1. **`extract_render` 與 PDF plugin 之間沒有共用的 pdfium 鎖。** `core.extract.render` 也在行程內使用 pdfium，`core.extract.pdf` 的鎖 `PDFIUM` 只在自己的模組內，兩者同時執行時可能同時呼叫 pdfium。這是平台端（plugin 行程）的問題，不在 OCR 服務上。
-2. **整份 PDF 因連線錯誤每頁都失敗時，狀態仍是 ok。** `core.extract.pdf` 把連線錯誤、逾時、服務回錯誤都當成該頁失敗，記 warning `pdf_page_not_parsed`，該頁的 `page_image`、`container` 照常產出；所以服務整個停掉時，PDF 的執行看起來是成功的，只能從 warning 看出。相對地，`core.extract.ocr`、`core.extract.table_image` 在同樣情況下是 `failed`。
+2. **整份 PDF 因連線錯誤每頁都失敗時，狀態仍是 ok。** `core.extract.pdf` 把連線錯誤、逾時、服務回錯誤都當成該頁失敗（引擎不符除外，D263），記 warning `pdf_page_not_parsed`，該頁的 `page_image`、`container` 照常產出；所以服務整個停掉時，PDF 的執行看起來是成功的，只能從 warning 看出。相對地，`core.extract.ocr`、`core.extract.table_image` 在同樣情況下是 `failed`。
 
 其他已知限制（設計紀錄已記載，不是待決事項）：
 
 - 整個服務同時只有一件 docling 工作（`/table`、`/document` 共用一把鎖）；吞吐不夠時改成多行程（`extract-pdf-docling` design）。
 - 服務以 `nohup` 啟動，主機重開機後要手動執行 `~/kmp-ocr/start.sh`（`README.md`）。
-- 引擎名稱不符時服務回 400：換 `/table` 的後處理或升版時，服務與 plugin 必須一起換（`trim-table-region` design）。
+- 引擎名稱不符時服務回 400，平台把整個單位記為 `failed`（D263）。`GET /` 沒有回傳引擎名稱時無法核對，仍當成單張圖的問題。換 `/table` 的後處理或升版時，服務與 plugin 必須一起換（`trim-table-region` design）。
 - 掃描頁慢，100 頁的掃描檔約 10–30 分鐘（`extract-pdf-docling` design）。
 
 ## 未確認

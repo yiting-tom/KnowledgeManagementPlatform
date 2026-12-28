@@ -545,6 +545,9 @@ def _fake(status, reply, hits):
             self.end_headers()
             self.wfile.write(body)
 
+        def do_GET(self):  # gateway 收到 400 時核對引擎：這個假服務不回報引擎名稱 [D263]
+            self.send_error(404)
+
         def log_message(self, *args):
             pass
     return _serve(Fake)
