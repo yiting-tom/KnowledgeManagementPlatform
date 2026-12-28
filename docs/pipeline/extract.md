@@ -99,7 +99,7 @@ uv run python -m tests.conformance.extract_score <label> --rescore --against bas
 Densify 有兩個 plugin，產出並存：`densify_basic` 一頁一筆（`core/unit.page`，不呼叫 model），`densify_facts` 把每一頁拆成一句一件事、可以單獨閱讀的陳述（`core/unit.fact`）。兩者都成為 chunk，`unit` 欄標明是哪一種。
 
 - **表格由程式逐列拆**，不呼叫 model：每個資料列一筆，寫成「表頭：值；…」。多層表頭寫成「上層 / 下層」，空白格寫「無」，合併儲存格的值註明「同上」「同左」。位置指到該列（`support` 的 `within`）。判斷不出表頭的表格整張保留為一筆，記 warning `table_header_unclear`。
-- **其餘內容一頁呼叫一次 model**，回覆事實與它引用的元素。程式核對：引用的代號存在；事實裡的數字、含數字的代號、全大寫的縮寫都出自引用的元素（或頁標題）。不通過的與沒有交代的元素，附上問題重問一次。仍不通過的不產出，每一筆記一個 warning `fact_rejected`。仍沒有交代的正文記 error `fact_content_lost`（規則見 [`default-pipeline.md`](../interfaces/default-pipeline.md) 1.3 節）；一頁沒有任何事實通過記 error `no_fact`。回覆不是合格的 JSON 時（常見原因是超過 `max_tokens` 被截斷），程式把這一頁的元素分成兩半，每一半問一次。成功那一半的事實保留。仍失敗的那一半記 error `fact_reply_invalid`。只有一個元素時不分，直接記。頁單元仍在，內容不會因此消失。
+- **其餘內容一頁呼叫一次 model**，回覆事實與它引用的元素。程式核對：引用的代號存在；事實裡的數字、含數字的代號、全大寫的縮寫都出自引用的元素（或頁標題）。不通過的與沒有交代的元素，附上問題重問一次。仍不通過的不產出，每一筆記一個 warning `fact_rejected`。仍沒有交代的正文由程式用原文補上一筆事實，記 warning `fact_content_lost`（D265，規則見 [`default-pipeline.md`](../interfaces/default-pipeline.md) 1.3 節）。一頁沒有任何 model 事實通過時記 error `no_fact`。頁上唯一的正文已補上時除外。回覆不是合格的 JSON 時（常見原因是超過 `max_tokens` 被截斷），程式把這一頁的元素分成兩半，每一半問一次。成功那一半的事實保留。仍失敗的那一半記 error `fact_reply_invalid`。只有一個元素時不分，直接記。頁單元仍在，內容不會因此消失。
 - **每個輸入都有交代**：被引用，或由 model 列為略過並附原因；兩者皆非的由框架記 `input_unaccounted`。每頁重複的版面文字由程式列為略過。
 - 依據的內容來自備忘稿或隱藏的投影片時，事實沿用 `visibility: retained`，文字前加上〔備忘稿〕或〔隱藏的投影片〕。
 - `densify_facts` 是選用的，關閉後 pipeline 照常走完，artifact 只剩頁單元。提示詞與 model 可由 project 設定；輸出格式與核對不能。
