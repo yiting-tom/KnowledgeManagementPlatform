@@ -227,7 +227,8 @@
 
 - `related` 可以只有一個成員。其他種類至少兩個。
 - `cluster.topics` 把還沒有主題的內容放進固定的主題「其他內容」。
-- 沿用舊主題時，`note` 不會重新檢查。文件被取代或移除後，舊數值可能留在 `note`。它會進入主題的說明，也可能被搜尋到。
+- `note` 只給 `cluster.topics` 自己用。它不發佈，也不送進 `synthesize.topics`。
+- 主題失去成員時，`note` 會清空。文件被取代或移除時就會這樣。
 
 ## 4. 哪些紀錄現在有效
 
@@ -812,11 +813,14 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `unit_not_grouped`、`units_not_grouped` | warning | `cluster.topics` | 歸類失敗的內容與合計。內容放進「其他內容」 |
 | `merge_rounds_reached` | warning | `cluster.topics` | 合併到達輪數上限，仍有相似的主題 |
 | `topics_reorganized` | info | `cluster.topics` | 舊主題也重新比對並合併 |
+| `provisional_regrouped` | info | `cluster.topics` | 只有一個來源的主題，因為別的來源有相近的新事實而重新分 |
+| `outdated_label_regrouped` | info | `cluster.topics` | 主題失去成員，名稱有現有成員沒有的數字或代號，所以重新分 |
 | `topic_sources`、`single_source_topics`、`propose_share` | info | `cluster.topics` | 主題與來源的統計 |
 | `insight_rejected` | warning | `synthesize.topics` | 知識沒有通過核對，被丟掉 |
 | `summary_skipped` | warning | `synthesize.topics` | 內容太長，沒有產生摘要 |
 | `conflict_pairs_truncated` | info | `synthesize.topics` | 衝突的候選配對太多，只問前面的 |
 | `series` | info | `synthesize.topics` | 由程式彙整的同類紀錄數 |
+| `knowledge_outdated` | warning | `compose.knowledge` | 知識引用的紀錄已經不在，沒有發佈。只在執行紀錄，不在處理報告 |
 
 處理報告會把 `unit_not_grouped` 與 `unit_clipped` 列到對應的檔。plugin 用 manifest 的 `check_notes` 指定要列出的代碼與文字。
 
