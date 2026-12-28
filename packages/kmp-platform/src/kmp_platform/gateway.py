@@ -6,7 +6,7 @@ M1 全平台共用一把 key，只記錄 {project, model, cached}。每個 proje
 分開存放 [D107] 屬於 M2。
 
 embedding 成批送出，快取仍是一段文字一筆 [D246]。三種服務中斷時的做法相同 [D247]：先短暫重試，資料管理 project 的呼叫再等服務恢復，
-超過上限時丟出 services.ServiceUnavailable。查詢與 agent 的呼叫只做短暫重試，不等。
+超過上限時丟出 services.ServiceUnavailable。查詢與 agent 的呼叫只做短暫重試，不等。MCP search 的問句只試一次 [D264]。
 """
 import hashlib
 import http.client
@@ -55,11 +55,12 @@ _down: dict[str, float] = {}  # 服務名稱 -> 這次中斷第一次失敗的�
 OFFLINE = (TimeoutError, urllib.error.URLError, ConnectionError, http.client.HTTPException)  # 後兩種：送出請求後、讀完回應前斷線
 
 
-def _post(url: str, data: bytes | None, headers: dict) -> dict:
-    """暫時性的失敗（逾時、連不上、429、5xx）重試；其餘的錯誤直接丟出。"""
-    for wait in (*RETRY_WAITS, None):
+def _post(url: str, data: bytes | None, headers: dict, timeout: float | None = None) -> dict:
+    """暫時性的失敗（逾時、連不上、429、5xx）重試；其餘的錯誤直接丟出。給 timeout（秒）時只試一次。"""
+    # ponytail: urllib 的 timeout 是連線與每次讀取各自的上限，不是總時間，也不含 DNS 查詢。服務斷斷續續回應時會更久。要限制總時間時改在另一個執行緒送出
+    for wait in (*(() if timeout else RETRY_WAITS), None):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=600) as resp:
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=timeout or 600) as resp:
                 return json.load(resp)
         except OFFLINE as exc:
             if wait is None or _refused(exc):
@@ -72,18 +73,19 @@ def _refused(exc: Exception) -> bool:
     return isinstance(exc, urllib.error.HTTPError) and exc.code != 429 and exc.code < 500
 
 
-def _request(service: str, project: str, url: str, data: bytes | None, headers: dict) -> dict:
-    """送出一個請求。逾時、連不上、429、5xx 在重試與等待後仍失敗時丟出 ServiceUnavailable，處理單位之後重試。其他 4xx 照原樣丟出。"""
+def _request(service: str, project: str, url: str, data: bytes | None, headers: dict, timeout: float | None = None) -> dict:
+    """送出一個請求。逾時、連不上、429、5xx 在重試與等待後仍失敗時丟出 ServiceUnavailable，處理單位之後重試。其他 4xx 照原樣丟出。
+    給 timeout（秒）時只試一次，也不等服務恢復。"""
     from .services import ServiceUnavailable  # 在函式內 import，避免 pipeline、services、gateway 循環 import
     for wait in (*OUTAGE_WAITS, None):
         start = time.monotonic()
         try:
-            body = _post(url, data, headers)
+            body = _post(url, data, headers, **({"timeout": timeout} if timeout else {}))
         except OFFLINE as exc:
             if _refused(exc):
                 raise
             # 呼叫方不是資料管理 project（查詢、agent）：有人在等回答，不等服務恢復
-            if wait is None or not control.data_project(project) or time.monotonic() - _down.setdefault(service, start) >= OUTAGE_MAX:
+            if wait is None or timeout or not control.data_project(project) or time.monotonic() - _down.setdefault(service, start) >= OUTAGE_MAX:
                 raise ServiceUnavailable(service, type(exc).__name__) from exc
             print(f"{service} 暫時無法使用（{type(exc).__name__}），{wait} 秒後再試", file=sys.stderr, flush=True)  # stdout 可能是 MCP 的通道
             time.sleep(wait)
@@ -133,9 +135,10 @@ def _batches(texts: list[str]):
         yield batch
 
 
-def embed(project: str, model: str, texts: list[str]) -> list[list[float]]:
+def embed(project: str, model: str, texts: list[str], *, timeout: float | None = None) -> list[list[float]]:
     """文字 -> 正規化的向量，順序和 texts 相同。平台自己呼叫（發佈時建索引、查詢時轉換問句），plugin 經 ctx.embed 呼叫。
 
+    timeout：有人在等回答時給，每批只試一次，逾時是這個秒數 [D264]。沒有給時照平常重試與等待。
     快取與 gateway_log 都是一段文字一筆。只送沒有命中快取的文字，重複的只送一次。每批成功就寫快取：後面的批失敗時，重試不必重送前面的。"""
     dp, count = control.data_project(project), Counter(texts)  # Counter 依第一次出現的順序
     found = {t: hit for t in count if dp and (hit := storage.cache_get(dp["key"], _key(model, t))) is not None}
@@ -143,7 +146,7 @@ def embed(project: str, model: str, texts: list[str]) -> list[list[float]]:
     _log(project, model, True, sum(count[t] for t in found))
     for batch in _batches(todo):
         body = _request("embedding", project, env("KMP_EMBED_URL").rstrip("/") + "/embed", json.dumps({"texts": batch}).encode(),
-                        {"Content-Type": "application/json"})
+                        {"Content-Type": "application/json"}, timeout)
         if body["model"] != model:
             raise RuntimeError(f"embedding 服務的 model 是 {body['model']}，不是 {model}")
         if len(body["vectors"]) != len(batch):

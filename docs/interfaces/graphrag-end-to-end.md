@@ -47,7 +47,7 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
   "args": ["run", "--directory", "<repo 路徑>", "python", "-m", "kmp_platform.mcp_server"]}}}
 ```
 
-儲存不在預設位址時，在同一段設定加 `"env": {"KMP_PG_DSN": "…", "KMP_MILVUS_URI": "…"}`。
+儲存不在預設位址時，在同一段設定加 `"env": {"KMP_PG_DSN": "…", "KMP_MILVUS_URI": "…"}`。`search` 要用向量查時，也要在這裡設定 `KMP_EMBED_URL`。沒有設定時只能用關鍵字查。
 
 工具（請求都以 `artifact`（成品名，加 `@版本` 則鎖定）＋ `part`（部件名）指定；只有一個該型別的部件時 `part` 可省略）：
 
@@ -55,13 +55,13 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 |---|---|---|
 | `discover` | — | `text`、`type`（選填） |
 | `describe` | 全部 | `part`（選填，不給時列出全部部件的形狀） |
-| `search` | retrieval | `text`、`top_k`（1–50）、`mode`（`keyword` 預設、`vector`、`hybrid`）；不給 `part` 時查全部檢索索引部件。`vector`、`hybrid` 只用於有建向量的部件 |
+| `search` | retrieval | `text`、`top_k`（1–50）、`mode`（`keyword`、`vector`、`hybrid`）。不給 `mode` 時，要查的部件都有向量就用 `vector`，否則用 `keyword`（D264，見 [`naive-and-hybrid-rag-artifacts.md`](naive-and-hybrid-rag-artifacts.md) 第 5 節）。不給 `part` 時查 `rag_chunks`，沒有它的舊版本才查全部檢索索引部件。`vector`、`hybrid` 只用於有建向量的部件 |
 | `select` | rdb | `table`、`columns`、`where`、`group_by`、`aggregate`、`order_by`、`limit`、`offset` |
 | `list`、`read` | files | `prefix`、`limit`、`offset`；`path`、`offset` |
 | `match`、`traverse` | graph | `kind`、`props`；`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`（1–5） |
 | `follow` | 全部 | `key`（在 `part` 中依鍵取），或 `item_id` 加 `to`（沿 `part` 中那一筆的 `refs` 走到 `to`） |
 
-不合規的請求回 `isError`，文字以 `bad_request:` 或 `not_found:` 開頭。Embedding 服務連不上時，`search` 的 `vector`、`hybrid` 回 `unavailable:`。
+不合規的請求回 `isError`，文字以 `bad_request:` 或 `not_found:` 開頭。Embedding 服務連不上時，明確指定 `vector`、`hybrid` 的 `search` 回 `unavailable:`。不給 `mode` 時改用關鍵字回答，並以 `mode_reason` 寫原因。
 
 ## 3. 從樣本導出了什麼
 

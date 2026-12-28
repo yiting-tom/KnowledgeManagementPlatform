@@ -46,7 +46,7 @@ def use_fake() -> None:
     from kmp_platform import gateway
     os.environ |= {"KMP_EMBED_URL": FAKE_URL, "KMP_EMBED_MODEL": FAKE_MODEL}
     real = gateway._post
-    gateway._post = lambda url, data, headers: fake_post(data) if url.startswith(FAKE_URL) else real(url, data, headers)
+    gateway._post = lambda url, data, headers, **kw: fake_post(data) if url.startswith(FAKE_URL) else real(url, data, headers, **kw)
 
 
 def rag_artifacts(project: str) -> dict[str, list[dict]]:
@@ -61,7 +61,7 @@ async def tour_rag(project: str = e2e.PROJECT, show=print, fake: bool = False) -
         await call("describe", artifact=hybrid)
         hits = {mode: await call("search", artifact=hybrid, text=QUESTION, top_k=3, mode=mode) for mode in MODES}
         await call("search", artifact=naive, text=QUESTION, top_k=3, mode="vector")
-        await call("search", artifact=naive, text=QUESTION, top_k=3)  # 不給 mode：照舊是關鍵字
+        await call("search", artifact=naive, text=QUESTION, top_k=3)  # 不給 mode：rag_chunks 有向量，所以用向量 [D264]
         source = hits["keyword"]["items"][0]["locators"][0]["source"]
         await call("read", artifact=hybrid, part="sources", path=f"{source}.md")  # 段落出處的來源 id 就是 sources 的檔名
         await call("search", artifact=f"{project}/graphrag", part="passages", text=QUESTION, mode="vector")  # 第一階段的部件沒有向量：錯誤
@@ -76,7 +76,7 @@ def compare(steps, show=print) -> None:
                  f"第一行：{out['items'][0]['content']['text'].splitlines()[0]}")
         if tool != "search":
             continue
-        show(f"\n[{args['artifact']} {args.get('part', 'rag_chunks')} mode={args.get('mode', '（預設）')}]")
+        show(f"\n[{args['artifact']} {args.get('part', 'rag_chunks')} mode={args.get('mode') or '（預設）' + out.get('mode', '')}]")
         if "error" in out:
             show(f"  {out['error']}")
         for n, i in enumerate(out.get("items", []), 1):

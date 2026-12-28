@@ -178,7 +178,7 @@ Time（time）：14:32
 
 ## 5. 取用方怎麼用，怎麼回到原紀錄
 
-1. `search(artifact, text, part="chunks", mode=keyword|vector|hybrid)`。vector 與 hybrid 要做加工版本時有建向量。
+1. `search(artifact, text, part="chunks", mode=keyword|vector|hybrid)`。vector 與 hybrid 要做加工版本時有建向量。不給 mode 時，有向量就用 vector，否則用 keyword（D264）。
 2. 讀命中的 `content.src`。
 3. 依 `src.type` 回到原紀錄。原部件要在同一份成品裡（第 1 節），或在原成品裡：
 

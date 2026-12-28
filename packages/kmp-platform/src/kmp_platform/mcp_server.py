@@ -11,6 +11,7 @@
 
 啟動：uv run python -m kmp_platform.mcp_server
 """
+import sys
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -84,13 +85,16 @@ def describe(artifact: str, part: str | None = None) -> dict[str, Any]:
 
 
 MODES = ("keyword", "vector", "hybrid")
+EMBED_TIMEOUT = 5  # 秒：問句轉成向量只試一次 [D264]。平時約 55 毫秒，pipeline 同時送大批時一個請求最慢量到 6.5 秒，所以忙碌時少數查詢會改用關鍵字
 
 
-@server.tool(description="在檢索索引（retrieval）部件中以文字查。mode：keyword（BM25 關鍵字，預設）、vector（向量）、"
-                         "hybrid（關鍵字與向量以 RRF 合併）。不給 part 時查 rag_chunks，它有其他部件的內容；列數很多的表只有欄位說明，列用 select 查。vector、hybrid 只用於有建向量的部件（describe 會列出"
+@server.tool(description="在檢索索引（retrieval）部件中以文字查。mode：keyword（BM25 關鍵字）、vector（向量）、"
+                         "hybrid（關鍵字與向量以 RRF 合併）。通常不用給 mode：要查的部件都有向量時用 vector。有部件沒有向量，或 embedding 服務不能用時，改用 keyword 回答。"
+                         "回覆的 mode 是實際用的模式。平台改用 keyword 時多一個 mode_reason 寫原因，這時結果可能較差。"
+                         "明確指定 vector 或 hybrid 而不能用時回傳錯誤。查代號或表格裡的數值，而前幾筆沒有答案時，可以用 mode=keyword 再查一次。不給 part 時查 rag_chunks，它有其他部件的內容；列數很多的表只有欄位說明，列用 select 查。vector、hybrid 只用於有建向量的部件（describe 會列出"
                          "embed_model），通常只有 rag_chunks。命中後用 content 的 refs 或 src 回到原項目。不同 mode 的分數不能互相比較。")
-def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mode: str = "keyword") -> dict[str, Any]:
-    if mode not in MODES:
+def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mode: str | None = None) -> dict[str, Any]:
+    if mode is not None and mode not in MODES:
         raise ToolError(f"bad_request: mode 須為 {'、'.join(MODES)}：{mode}")
     found = registry.parts(artifact)
     if not found:
@@ -101,19 +105,26 @@ def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mo
         names = [registry.EMBEDDED]
     else:  # 階段 3b 之前的加工版本
         names = [n for n, p in found["parts"].items() if p["type"] == "retrieval"]
-    vectors = {}  # 同一個 model 的問句向量只算一次
-    if mode != "keyword":
-        if bad := [n for n in names if not found["parts"][n].get("embed_model")]:
-            raise ToolError(f"bad_request: 部件 {'、'.join(bad)} 沒有建向量，只能用 mode=keyword")
-        try:
-            for model in {found["parts"][n]["embed_model"] for n in names}:
-                vectors[model] = gateway.embed("mcp", model, [text])[0]  # 用建向量時的同一個 model；呼叫方不是資料管理 project，不快取
-        except (RuntimeError, OSError, ServiceUnavailable) as exc:
-            raise ToolError(f"unavailable: 無法把問句轉成向量（embedding 服務）：{exc}") from None
+    vectors, reason = {}, None
+    bad = "、".join(n for n in names if not found["parts"][n].get("embed_model"))
+    if bad and mode in ("vector", "hybrid"):
+        raise ToolError(f"bad_request: 部件 {bad} 沒有建向量，只能用 mode=keyword")
+    used = mode or ("keyword" if bad else "vector")  # 沒有給 mode：都有向量時用向量 [D264]
+    if bad and mode is None:
+        reason = f"部件 {bad} 沒有建向量，改用關鍵字查，結果可能較差"
+    if used != "keyword":
+        try:  # 用建向量時的同一個 model，同一個 model 的問句向量只算一次。呼叫方不是資料管理 project，不快取
+            vectors = {m: gateway.embed("mcp", m, [text], timeout=EMBED_TIMEOUT)[0] for m in {found["parts"][n]["embed_model"] for n in names}}
+        except (RuntimeError, OSError, ServiceUnavailable, ValueError, LookupError) as exc:  # 後兩種：網址寫錯、回應的形狀不對。訊息可能含網址，只寫類別
+            why = type(exc).__name__ if isinstance(exc, (ValueError, LookupError)) else exc
+            if mode:
+                raise ToolError(f"unavailable: 無法把問句轉成向量（embedding 服務）：{why}") from None
+            print(f"search 改用關鍵字：embedding 服務不能用（{why}）", file=sys.stderr, flush=True)  # stdout 是 MCP 的通道
+            used, reason = "keyword", "embedding 服務現在不能用，改用關鍵字查，結果可能較差"
     hits = [{**i, "artifact": {"name": found["name"], "version": found["version"], "part": n}}
             for n in names for i in _run(formats.search, found["parts"][n]["location"], text, HIDDEN, top_k,
-                                         vector=vectors.get(found["parts"][n]["embed_model"]), keyword=mode != "vector")["items"]]
-    return {"status": "ok", "items": sorted(hits, key=lambda i: -i["score"])[:top_k]}
+                                         vector=vectors.get(found["parts"][n]["embed_model"]), keyword=used != "vector")["items"]]
+    return {"status": "ok", "mode": used, **({"mode_reason": reason} if reason else {}), "items": sorted(hits, key=lambda i: -i["score"])[:top_k]}
 
 
 @server.tool(description="查表格（rdb）部件的一個表：where [[欄, 運算子, 值]…]（= != < <= > >= in contains is_null）、group_by、"

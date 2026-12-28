@@ -97,7 +97,7 @@ def made(art, monkeypatch):
     dp, name = art
     key, sent = control.data_project(dp)["key"], []
 
-    def post(url, data, headers):
+    def post(url, data, headers, timeout=None):
         texts = json.loads(data)["texts"]
         sent.extend(texts)
         return {"model": os.environ["KMP_EMBED_MODEL"], "vectors": [[1.0, 0.0]] * len(texts)}
@@ -244,7 +244,7 @@ def test_build_adds_okf_and_segments(made):
     for mode in ("keyword", "vector", "hybrid"):  # 不給 part：只查 rag_chunks
         hits = mcp_server.search(name, "第一段", mode=mode)["items"]
         assert hits and {h["artifact"]["part"] for h in hits} == {"rag_chunks"}, mode
-    hit = mcp_server.search(name, "第一段")["items"][0]
+    hit = mcp_server.search(name, "第一段", mode="keyword")["items"][0]  # 假向量都相同，用關鍵字才有名次
     assert hit["content"]["src"]["part"] == "b_first" and "第一段 文字" in hit["content"]["text"]
     (origin,) = mcp_server.follow(name, "rag_chunks", item_id=hit["item_id"], to="b_first")["items"]
     assert origin["artifact"]["part"] == "b_first" and origin["item_id"].endswith("-c1")

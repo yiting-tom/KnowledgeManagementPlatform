@@ -115,7 +115,7 @@ def main() -> None:
             codes = set(re.findall(r"[A-Za-z]+-[\w-]+|\d+(?:[.:/]\d+)*", q["fact"]))
             row = []
             for k, (name, part) in where.items():
-                items = mcp_server.search(name, q["question"], part=part, top_k=TOP)["items"]
+                items = mcp_server.search(name, q["question"], part=part, top_k=TOP, mode="keyword")["items"]
                 pages = [{(l["source"], l["page"]) for l in i["locators"]} for i in items]
                 rank = next((r for r, p in enumerate(pages, 1) if (sources[f"sample-0{n}.pptx"], q["slide"]) in p and len(p) <= 3), None)
                 text = "\n".join(i["content"]["text"] for i in items[:5])
@@ -130,7 +130,7 @@ def main() -> None:
             print(f"| {k} | {at(1)} | {at(3)} | {at(5)} | {at(10)} | {at(TOP)} | {sum(1 / r for r, *_ in rows if r and r <= 10) / len(rows):.3f} | "
                   f"{sum(seen) / len(seen):.3f} | {sum(n for *_, n in rows) / len(rows):.0f} |")
         for k, (name, part) in where.items():  # 清單的一列：值只在 sheets 部件
-            items = mcp_server.search(name, "批號 L01234 的厚度", part=part, top_k=TOP)["items"]
+            items = mcp_server.search(name, "批號 L01234 的厚度", part=part, top_k=TOP, mode="keyword")["items"]
             print(f"查清單的一列，{k}：前 3 筆 {[i['content'].get('key') for i in items[:3]]}，值在第 "
                   f"{next((n for n, i in enumerate(items, 1) if 'L01234' in i['content']['text']), '-')} 名")
     finally:

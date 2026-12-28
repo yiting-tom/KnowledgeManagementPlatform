@@ -232,7 +232,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 |---|---|
 | `list`（`part: okf_bundle`、`prefix: topics/topic`） | 列出全部主題頁 |
 | `read`（`part: okf_bundle`、`path`） | 讀一張主題頁的全文 |
-| `search`（`text`，不給 `part`） | 以文字找檢索段落（`rag_chunks`） |
+| `search`（`text`，不給 `part`） | 以文字找檢索段落（`rag_chunks`）。有向量時用向量，否則用關鍵字。回覆的 `mode` 是實際用的模式（D264） |
 | `traverse`（`part: okf_links`、`start`） | 從一頁沿連結走到相關的頁 |
 | `follow`（段落的 `refs`） | 從命中的段落回到第一階段的項目 |
 | `select`（`part: sheets`、`table`） | 查資料清單的列。`run.py query` 沒有示範這一步 |
