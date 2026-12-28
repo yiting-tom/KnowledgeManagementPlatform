@@ -1,5 +1,5 @@
 name: core.extract.table_image
-version: 0.2.0
+version: 0.3.0
 stage: extract
 input_types: ["core/node.picture@0", "core/node.figure_type@0", "core/node.ocr@0"]
 output_types: ["core/node.table@0"]   # 貼圖的表格由辨識引擎還原，不經生成式 model [D143]

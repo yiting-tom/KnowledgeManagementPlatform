@@ -24,6 +24,7 @@ relation 本身列為捨棄（交代不變量）。
 核對的依據只有引用的事實的文字，不含主題名稱與出處字串；陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。
 conflict 至少引用兩筆、且出處（來源、頁）不同，而且不能只是圖上的估讀值和精確值差一點（ESTIMATE_SLACK）；summary 最多一筆；每筆事實不是被引用就是列入 dropped。
 不通過時附上問題重問一次；重問後仍不通過的句子丟棄，記 warning insight_rejected。
+重問的結果以第二次為底 [D262]。第一次通過、第二次沒有再講的句子留著，排在後面（merge）。略過的事實合併兩次的，原因以第二次為準，有句子引用的不算略過。
 回覆兩次都不是合格的 JSON 時記 warning reply_invalid。
 知識的 derived 是引用事實的 derived 的聯集（design 7.4）。
 輸出的格式、種類與核對寫在程式裡，不能由設定改變 [D122]。
@@ -107,6 +108,24 @@ def agree(a: set, b: set, slack: float) -> bool:
     def near(x, y):
         return bool(x & y) or any(abs(i - j) <= Decimal(str(slack)) * max(abs(i), abs(j)) for i in x for j in y if isinstance(i, Decimal) and isinstance(j, Decimal))
     return all(any(near(x, y) for y in b) for x in a) or all(any(near(x, y) for x in a) for y in b)
+
+
+def merge(first: list[tuple], second: list[tuple]) -> list[tuple]:
+    """重問後的句子 (kind, statement, note, refs)：第二次的全部，加上第一次通過而第二次沒有再講的 [D262]。
+    point：引用的代號都被第二次的 point 引用過，而且數值都在那些 point 裡，才算再講過。conflict：第二次有一句 conflict 引用了它全部的代號。
+    summary：第二次有 summary。"""
+    # ponytail: point 只比代號與數值。引用相同、數值相同、意思不同的句子會當成再講過。升級路徑：另比文字的相似度。
+    said = lambda x: values(x[1]) | values(x[2])
+
+    def again(x):
+        same = [y for y in second if y[0] == x[0]]
+        if x[0] == "summary":
+            return bool(same)
+        if x[0] == "conflict":
+            return any(set(x[3]) <= set(y[3]) for y in same)
+        near = [y for y in same if set(x[3]) & set(y[3])]
+        return set(x[3]) <= {r for y in near for r in y[3]} and said(x) <= {v for y in near for v in said(y)}
+    return second + [x for x in first if not again(x)]
 
 
 def letter(n: int) -> str:
@@ -289,7 +308,10 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         if problems and data is not None:  # data 是 None 時 ask 已經重問過一次
             again = ask("retry", prompt + RETRY + "\n".join(f"- {p}" for p in problems[:20]), insights_schema(batch), "insights", again=False)  # 沒有合格的回覆時保留第一次通過的句子
             if again is not None:
-                good, bad, _, skip = check(again, batch, allowed)
+                more, bad, _, skipped = check(again, batch, allowed)
+                good = merge(good, more)
+                cited = {r for *_, refs in good for r in refs}
+                skip = {c: why for c, why in (skip | skipped).items() if c not in cited}
         accepted += good
         checks += [Check("warning", "insight_rejected", rel["id"], f"{label}：「{s[:40]}」{why}"[:300]) for s, why in bad]
         dropped += [Dropped(f["id"], why) for c, why in skip.items() for f in code[c]]
