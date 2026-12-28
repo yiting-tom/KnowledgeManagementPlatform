@@ -122,6 +122,7 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 | 輸出 | `core/knowledge.insight@0`，一句一筆 |
 | 種類 | `summary`（這個主題講了什麼，一群最多一筆）、`point`（一個重點）、`conflict`（不同出處互相矛盾，只標出、不判斷誰對） |
 | `support` | 只放引用的事實。所屬的群以 `payload.topic` 表示 |
+| 主題的文字 | 提示只有群的 `label`，不含 `note`（D260）。`note` 可能寫著舊文件的說法，核對只看數字與代號，擋不下其他文字 |
 | 程式核對 | 種類合法。引用的代號存在於這一批。陳述與 note 的數字與代號出自引用的事實（`kmp.reading.unsupported`）。依據只有引用的事實的文字，不含主題名稱與出處字串。陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。估讀值的規則也適用：事實寫「≈45%」時，知識要寫「約」或「≈」。conflict 至少引用兩筆，且出處（來源、頁）不同。值只差在圖表的估讀誤差（5% 以內）時不算 conflict。summary 最多一筆。每筆事實不是被引用就是列入 `dropped` |
 | 什麼算 conflict | 對象、量、時間、種類都相同，值卻不同（D239）。實際值與規格不同、不同時間的值不同，都不是 conflict |
 | 截斷 | 回覆不是合格的 JSON、而且一批有 8 筆以上的事實時，切成兩半各問一次。`model_calls` 記錄切了幾次 |
@@ -175,13 +176,21 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
 
 | 部件 | 型別 | 紀錄 |
 |---|---|---|
-| `topics` | graph | 一群一點：`key` 是 `label`，`kind` 是 `topic`，`props` 是 `title`、`description`、`members`（成員數）、`review`（`none`） |
+| `topics` | graph | 一群一點：`key` 是 `label`，`kind` 是 `topic`，`props` 是 `title`、`description`（這個群的 `summary`，沒有時不寫）、`members`（成員數）、`review`（`none`） |
 | `insights` | retrieval（`part: insights`） | 一句知識一段。`refs` 指到該群的點。文字的第一行是「# 摘要（模型綜合，未經審核）」這類標題。`origin` 是 `program` 時寫「程式彙整，未經審核」 |
 | `evidence` | retrieval（`part: evidence`） | 群裡的每個單元一段。`refs` 指到該群的點 |
 
 知識的 `derived` 含 `figure` 或 `chart_estimate` 時，標題另加「（含圖片判讀的數字）」。只含 `ocr` 時加「（含 OCR 讀取的文字）」。
 
+`description` 的規則（D260）：
+
+- 它是同一個群的 `summary`，後面加上和標題相同的標示。這個點的 `support` 另外列出 `summary`。
+- 沒有 `summary` 時不寫 `description`。例如 Synthesize 關閉或失敗、`summary` 沒有通過核對、句子太長。
+- 不發佈群的 `note`。Cluster 沿用舊群時 `note` 原樣沿用，可能寫著已被取代或移除的文件的內容。
+
 `evidence` 讓 Synthesize 失敗或被關閉時，主題頁仍列出依據。
+
+Synthesize 失敗時，平台留著它上一次的知識。知識引用的單元已經不在時，這個 plugin 不發佈那一句，並記 warning `knowledge_outdated`（D260）。
 
 平台加工時把這些部件轉成 OKF 頁與檢索段落，不用設定。規則見 [`generic-okf-compose.md`](generic-okf-compose.md) 與 [`generic-rag-compose.md`](generic-rag-compose.md)。
 
@@ -204,7 +213,7 @@ embedding 一律在同一步的 LLM 呼叫之前取。最後一次呼叫是 LLM�
   "kind": "related",            // same、related、conflict、supersede 之一。分群只用 related
   "members": ["…/u-1a2b", "…/u-3c4d"],   // 單元的 id。related 至少一個，其他三種至少兩個
   "label": "腔體漏率",           // 主題名稱，project 內唯一。也是主題頁的檔名
-  "note": "腔體漏率的量測與異常" }
+  "note": "腔體漏率的量測與異常" }   // 一句範圍說明。只給 Cluster 用，不發佈，也不送進 Synthesize（D260）
 ```
 
 `support` 就是成員。一個單元至多屬於一群。
@@ -231,7 +240,7 @@ check_notes:
   "derived": ["figure", "chart_estimate"] }   // 選填：引用事實的取得方式的聯集
 ```
 
-`support` 是引用的單元。數字與代號要出自它們。
+`support` 是引用的單元。數字與代號要出自它們。`support` 只能指到知識 Compose 讀得到的紀錄（群、`core/unit.fact@0`、`core/unit.page@0`）。指到其他紀錄的知識不發佈（D260）。
 
 `derived` 也出現在事實（`core/unit.fact@0`）上，由 `core.densify.facts` 寫入，值是下列的集合，沒有時不寫這個欄位：
 
@@ -315,6 +324,8 @@ check_notes:
 | `core.synthesize.topics` | 0.4.0 → 0.5.0 | 沒有序列的群 | 有序列的群：批的內容改變，summary 另外問一次 |
 | `core.compose.knowledge` | 0.2.0 → 0.3.0 | 不呼叫 model | 無。程式彙整的知識換標題 |
 | `core.cluster.topics` | 0.5.0 → 0.6.0 | 全部。擬主題、合併、歸類的提示沒有改 | 無。之前沒有發佈的單元進到「其他內容」，Synthesize 要綜合這個群。它的說明也換了 |
+| `core.synthesize.topics` | 0.5.0 → 0.6.0 | 群的 `note` 是空的時候 | 其他的群全部重問一次：提示不再有 `note`（D260） |
+| `core.compose.knowledge` | 0.3.0 → 0.4.0 | 不呼叫 model | 無。`description` 改成 `summary`，主題點的 id 改變 |
 
 - 沿用的群：id 沒變的單元留在原群，名稱不變。例外是重整：沿用的群中單一來源主題超過一半，而且這次有新單元時，相似的舊主題可能合併，被併掉的主題的名稱消失，有 info `topics_reorganized`。
 - 契約：`core/relation@1` 與 `core/knowledge.insight@0` 的必填欄位不變，`derived` 是選填。部件名 `topics`、`insights`、`evidence` 與主題頁的路徑不變。知識的標題可能多「（含圖片判讀的數字）」或「（含 OCR 讀取的文字）」。

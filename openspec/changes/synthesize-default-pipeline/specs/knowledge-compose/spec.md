@@ -11,6 +11,17 @@ Compose SHALL 提供 `core.compose.knowledge`：每個群 SHALL 成為 graph 部
 - **WHEN** 沒有任何知識
 - **THEN** 主題頁仍在，列出群的依據
 
+### Requirement: 主題點不帶過時的內容
+點的 `description` SHALL 是同一個群的 `summary`，並帶未經審核的標示。沒有 `summary` 時 SHALL NOT 寫 `description`。群的 `note` SHALL NOT 出現在任何部件。引用的紀錄不在這次輸入的知識 SHALL NOT 發佈。
+
+#### Scenario: 文件被取代後沿用舊的群
+- **WHEN** 群的 `note` 含有只在舊文件出現的數值，而舊文件已被取代
+- **THEN** 發佈的每個部件都沒有這個數值
+
+#### Scenario: 文件被取代後 Synthesize 失敗
+- **WHEN** 平台留著 Synthesize 上一次的知識，而它引用的單元已經不在
+- **THEN** 這些知識不發佈，主題頁列出現有的依據
+
 ### Requirement: 未經審核的標示
 每個點的 `props` SHALL 帶 `review: none`，每段知識的文字 SHALL 標明「模型綜合，未經審核」。
 

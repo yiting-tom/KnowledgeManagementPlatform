@@ -465,6 +465,48 @@ def test_evidence_stays_when_synthesize_fails():
     assert okf.check(files) == [] and "LT-24107" in page and "模型綜合" not in page
 
 
+def noted_group():
+    """群的 note 是舊文件還在時寫的，裡面的數值與說法已經不在任何事實裡。"""
+    units, rels = grouped()
+    for r in rels:
+        r["payload"]["note"] = "良率門檻 87.65%，由值班長核准"
+    return units, rels
+
+
+def test_topic_description_is_the_summary_and_never_the_note():
+    """description 是同一個群的 summary，帶同樣的標示，出處包含 summary。沒有 summary 時不寫 description [D260]。"""
+    units, rels = noted_group()
+    _, ins, ctx = synth(units + rels)
+    assert not [c for c in ctx.calls if "87.65" in c["prompt"] or "值班長" in c["prompt"]]  # note 不進提示，所以 summary 不會照抄它
+    ins[-1]["payload"]["derived"] = ["figure"]
+    summaries = {i["payload"]["topic"]: i for i in ins if i["payload"]["kind"] == "summary"}
+    assert ins[-1]["payload"]["kind"] == "summary" and len(summaries) == len(rels)
+    _, parts = compose(units + rels + ins)
+    nodes = {p["payload"]["key"]: p for p in parts if p["type"] == "core/graph.node@0"}
+    for topic, i in summaries.items():
+        marks = "（模型綜合，未經審核）" + ("（含圖片判讀的數字）" if i is ins[-1] else "")
+        assert nodes[topic]["payload"]["props"]["description"] == i["payload"]["statement"] + marks
+        assert i["id"] in {s["id"] for s in nodes[topic]["lineage"]["support"]}
+    _, files = okf_bundle(parts)
+    assert okf.check(files) == [] and "87.65" not in json_dump(files) and "值班長" not in json_dump(files)
+    for some in ([], [i for i in ins if i["payload"]["kind"] != "summary"]):  # 沒有知識，或只少了 summary
+        _, parts = compose(units + rels + some)
+        assert "87.65" not in json_dump(parts) and all("description" not in p["payload"]["props"] for p in parts if p["type"] == "core/graph.node@0")
+
+
+def test_knowledge_from_facts_that_are_gone_is_not_published():
+    """Synthesize 失敗時，平台留著它上一次的輸出。引用的事實已經不在的知識不發佈，其他的照常。"""
+    units, rels = grouped()
+    _, ins, _ = synth(units + rels)
+    left = [u for u in units if u["id"] != "v_a/u-1f"]  # 腔體漏率的一筆事實
+    res, parts = compose(left + rels + ins)
+    gone = {i["id"] for i in ins if "v_a/u-1f" in {s["id"] for s in i["lineage"]["support"]}}
+    assert gone and gone == {d.input_id for d in res.dropped} and [c.code for c in res.checks] == ["knowledge_outdated"]
+    text = {p["payload"]["key"]: p["payload"]["props"].get("description") for p in parts if p["type"] == "core/graph.node@0"}
+    assert text["腔體漏率"] is None and text["晶圓良率"]
+    assert sum(p["payload"].get("part") == "insights" for p in parts) == len(ins) - len(gone)
+
+
 def test_chunks_do_not_take_knowledge():
     manifest, module, _ = plugin("compose_chunks")
     assert manifest["input_types"] == ["core/unit.*@0"]

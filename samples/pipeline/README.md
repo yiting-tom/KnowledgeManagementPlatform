@@ -65,7 +65,7 @@ uv run python samples/pipeline/run.py clean
 
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 
-1. 欄位表：`title`、`description`、`members`（成員數）、`review: none`。
+1. 欄位表：`title`、`description`（這個主題的摘要，沒有摘要時不寫）、`members`（成員數）、`review: none`。
 2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。程式寫的彙整標明「程式彙整，未經審核」。
 3. 同一節裡的依據：群裡的每筆原子事實，標題是出處。每段都帶來源註腳。
 
@@ -89,7 +89,7 @@ uv run python samples/pipeline/run.py build                              # accep
 - 有 error 或選用的 plugin 失敗時，先看處理報告。可以接受缺少的內容時，執行 `accept`。不想要這個新版時，執行 `remove`，舊版維持有效，不用重做。
 - 必要的 plugin 失敗、還沒處理完或沒有輸出時，`accept` 會拒絕並說明原因。
 - 切換之後，已 publish 與 release 的版本不變。`build` 會發佈新的版本。你執行 `release` 之後，取用方才讀到新內容。
-- 切換之後 Cluster、Synthesize 或 Compose 失敗，而它的舊輸出仍指到舊版時，`build` 不發佈，並印出原因。
+- 切換之後 Cluster 或 Compose 失敗，而它的舊輸出仍指到舊版時，`build` 不發佈，並印出原因。Synthesize 失敗時照常發佈，但不含引用舊版的知識（D260）。
 - 舊版保留在平台上，可以還原。還原也套用同樣的規則，包含 error 的規則。
 - 一份舊版只能被一個新版取代。還沒處理完就要再改版時，取代最後上傳的那一版。`--replace` 會自動選它。
 - 新版不會自動撤回已 release 的內容。
@@ -220,7 +220,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 
 | 契約 | 內容 |
 |---|---|
-| 群組的形狀 | `core/relation@1`：`kind: related`，`members` 是一個以上單元的 id，`label` 在 project 內唯一，`note` 一句說明，`origin` 必填。`support` 就是成員。每個單元都要在某個群裡，否則不會發佈（D258） |
+| 群組的形狀 | `core/relation@1`：`kind: related`，`members` 是一個以上單元的 id，`label` 在 project 內唯一，`note` 一句說明（不發佈，D260），`origin` 必填。`support` 就是成員。每個單元都要在某個群裡，否則不會發佈（D258） |
 | 知識的形狀 | `core/knowledge.insight@0`：`kind` 是 `summary`、`point`、`conflict` 之一，`statement` 一句，`topic` 是群的 `label`，`note` 選填，`origin` 必填。`support` 是引用的單元 |
 | 知識 Compose 的部件 | `core.compose.knowledge` 產生三個部件：`topics`（graph，點的 `key` 是 `label`、`kind` 是 `topic`）、`insights`（retrieval，`part: insights`）、`evidence`（retrieval，`part: evidence`） |
 

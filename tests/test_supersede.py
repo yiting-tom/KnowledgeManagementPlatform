@@ -782,3 +782,73 @@ def test_default_pipeline_drops_the_replaced_topics_and_insights(stores, monkeyp
         assert "15 公升" in text and "7 個月" in text and "12 公升" not in text and "3 個月" not in text and ids["a.md"] not in text
     finally:
         runner.clean(dp)
+
+
+@pytest.mark.parametrize("op, mode", [("replace", "summary"), ("remove", "summary"), ("restore", "summary"),
+                                      ("replace", "no_summary"), ("replace", "fails")])  # mode：有 summary、只有 point、改版後 Synthesize 失敗
+def test_no_part_keeps_words_of_the_old_file(stores, monkeypatch, tmp_path, op, mode):
+    """預設 pipeline 的真 plugin（model 是假的）：主題的 note 抄了舊文件的數值與說法，而且沿用到新版。
+    取代、移除、還原之後，每個部件的全部文字都沒有它們 [D260]。"""
+    import re
+    from kmp_platform import formats, gateway
+    from .test_extract_text import facts_answer
+    old, new, stay = "流量的門檻是 87.65 公升，由值班長核准。\n", "流量的門檻是 91.23 公升，由系統核准。\n", "管路每 5 個月清洗一次。\n\n接頭每 7 個月檢查一次。\n"
+    broken, written = [False], {}
+
+    def fake(project, model, messages, *, allowed, cache=True, **options):
+        p = messages[0]["content"][0]["text"]
+        if '"assign"' in p:
+            answer = {"assign": [{"unit": u, "topic": "t1" if "t1 " in p else None} for u in re.findall(r"^(u\d+) ", p, re.M)]}
+        elif '"topics"' in p:  # 主題在舊文件有效時才建立，所以 note 抄的是它
+            answer = {"topics": [{"label": "冷卻水保養", "note": "流量的門檻 87.65 公升，由值班長核准"}] if "87.65" in p else []}
+        elif '"insights"' in p:
+            if broken[0]:
+                raise ValueError("boom")
+            facts = re.findall(r"^(f\d+) 〔[^〕]*〕 (.*)$", p, re.M)
+            answer = {"insights": [{"kind": "point", "statement": t, "refs": [c]} for c, t in facts], "dropped": []}
+            if mode != "no_summary":  # summary 照抄提示裡主題的文字，去掉數字，所以程式核對擋不下它
+                topic = re.sub(r"[\d.]+", "", re.search(r"^\s*主題：(.*)$", p, re.M)[1])
+                answer["insights"].append({"kind": "summary", "statement": f"整理{topic}", "refs": [c for c, _ in facts]})
+        else:
+            return facts_answer(p), model
+        return json.dumps(answer, ensure_ascii=False), model
+    real = formats.write
+    monkeypatch.setattr(formats, "write", lambda kind, loc, items, **kw: (written.update({loc: items}), real(kind, loc, items, **kw))[1])
+    monkeypatch.setattr(gateway, "call", fake)
+    monkeypatch.setattr(gateway, "embed_model", lambda: None)
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    dp = uniq("supersede")
+
+    def build(files=None, **kw):
+        for name, text in (files or {}).items():
+            (tmp_path / name).write_text(text, encoding="utf-8")
+        res = runner.build([tmp_path / name for name in files or {}], project=dp, profile={}, **kw)
+        return res, {n: written[p["location"]] for n, p in artifact.parts(f"{dp}/knowledge", published=True)["parts"].items()}
+    dump = lambda x: json.dumps(x, ensure_ascii=False)
+    source = lambda state: next(i for i, s, f, _ in runner.sources(dp) if (s, f) == (state, "a.md"))
+    try:
+        if op == "restore":
+            build({"a.md": new})
+            build({"a.md": old}, replace=True)
+            _, parts = build({"b.md": stay})
+        else:
+            _, parts = build({"a.md": old, "b.md": stay})
+        assert all("87.65" in dump(parts[n]) for n in ("insights", "evidence", "okf_bundle", "rag_chunks"))
+        [rel] = storage.records(control.data_project(dp)["key"], "cluster")
+        assert "87.65" in rel["payload"]["note"]
+        broken[0] = mode == "fails"
+        gone = source("有效")
+        if op == "replace":
+            res, parts = build({"a.md": new}, replace=True)
+        else:
+            pipeline.remove(dp, gone) if op == "remove" else pipeline.restore(dp, source("已被取代"))
+            res, parts = build()
+        assert parts.keys() == {"topics", "insights", "evidence", "sheets", "sheet_cards", "report"} | artifact.DERIVED.keys()
+        for name, items in parts.items():
+            assert not [w for w in ("87.65", "值班長", gone) if w in dump(items)], name
+        [topic] = parts["topics"]
+        assert topic["payload"]["props"].get("description") == ("整理冷卻水保養（模型綜合，未經審核）" if mode == "summary" else None)
+        assert "7 個月" in dump(parts["evidence"]) and ("91.23" in dump(parts["evidence"])) == (op != "remove")
+        assert [f.split(":")[0] for f in res["failed"]] == (["core.synthesize.topics"] if mode == "fails" else [])
+    finally:
+        runner.clean(dp)

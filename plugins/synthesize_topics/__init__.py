@@ -27,6 +27,7 @@ conflict 至少引用兩筆、且出處（來源、頁）不同，而且不能�
 回覆兩次都不是合格的 JSON 時記 warning reply_invalid。
 知識的 derived 是引用事實的 derived 的聯集（design 7.4）。
 輸出的格式、種類與核對寫在程式裡，不能由設定改變 [D122]。
+提示只有主題的名稱，不含群的 note [D260]：沿用的 note 可能寫著已被取代或移除的文件的內容，而核對只看數字與代號，擋不下其他文字。
 """
 import json
 import re
@@ -121,7 +122,6 @@ def by_code(r: Record) -> tuple:
 def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: dict) -> dict:
     """一個群 → {drafts, checks, dropped, calls, sizes}。不改動共用的狀態（ctx.map 的規定）。"""
     label, budget = rel["payload"]["label"], cfg["batch_chars"]
-    topic = label + (f"：{rel['payload']['note']}" if rel["payload"].get("note") else "")
     checks, dropped, calls, sizes, drafts = [], [], {"batch": 0, "summary": 0, "pair": 0, "retry": 0, "split": 0}, [], []
     loc = lambda f: (f["lineage"].get("locators") or [{"page": 0}])[0]
     place = lambda f: (loc(f).get("source", ""), loc(f).get("page", 0))
@@ -249,7 +249,7 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
             checks.append(Check("info", "conflict_pairs_truncated", rel["id"], f"{label}：{len(found)} 對候選，只判斷相似度最高的 {cfg['conflict_pairs_max']} 對"))
         out = []
         for *_, a, b in found[:cfg["conflict_pairs_max"]]:
-            prompt = cfg["conflict"]["prompt"].format(topic=topic, facts=f"{body[a]}\n{body[b]}", kinds="", statements="") + FORMAT_PAIR
+            prompt = cfg["conflict"]["prompt"].format(topic=label, facts=f"{body[a]}\n{body[b]}", kinds="", statements="") + FORMAT_PAIR
 
             def verdict(data):
                 st, note = (" ".join(str((data or {}).get(k, "")).split()) for k in ("statement", "note"))
@@ -277,7 +277,7 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         batch = todo.pop(0)
         allowed = ("point", "conflict") if batches or todo or inside else tuple(KINDS)
         kinds = "\n".join(f"- {k}：{KINDS[k]}" for k in allowed)
-        prompt = cfg["prompt"].format(topic=topic, kinds=kinds, facts="\n".join(body[c] for c in batch), statements="") + FORMAT
+        prompt = cfg["prompt"].format(topic=label, kinds=kinds, facts="\n".join(body[c] for c in batch), statements="") + FORMAT
         data = ask("batch", prompt, insights_schema(batch), "insights", again=len(batch) < SPLIT)
         if data is None and len(batch) >= SPLIT and len(prompt) <= cfg["prompt_chars"]:
             # 事實多的批，回覆可能超過 max_tokens 被截斷。同樣的提示再問一次也一樣，所以切成兩半各問一次（stage 9 實測）
@@ -316,7 +316,7 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         if len(lines) > budget:
             checks.append(Check("warning", "summary_skipped", rel["id"], f"{label}：{len(accepted + made)} 句共 {len(lines)} 字，超過 batch_chars，沒有產生 summary"))
         else:
-            prompt = cfg["summary"]["prompt"].format(topic=topic, statements=lines, kinds="", facts="") + FORMAT_SUMMARY
+            prompt = cfg["summary"]["prompt"].format(topic=label, statements=lines, kinds="", facts="") + FORMAT_SUMMARY
 
             def verdict(data):
                 st = " ".join(str((data or {}).get("summary", "")).split())

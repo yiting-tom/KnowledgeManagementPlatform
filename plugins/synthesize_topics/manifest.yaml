@@ -1,5 +1,5 @@
 name: core.synthesize.topics
-version: 0.5.0
+version: 0.6.0
 stage: synthesize
 # 群（Cluster 的 relation）與它的成員單元。不屬於任何群的單元列為捨棄
 input_types: ["core/relation@1", "core/unit.fact@0", "core/unit.page@0"]
