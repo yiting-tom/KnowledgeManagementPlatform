@@ -268,8 +268,8 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | `table_header_unclear` | warning | `densify_facts` | 判斷不出表頭，整張表保留為一筆 |
 | `fact_rejected` | warning | `densify_facts` | 重問後仍未通過核對的事實，不產出。一筆一個，detail 是整句與原因 |
 | `fact_content_skipped` | warning | `densify_facts` | 重問後 model 仍略過的正文。target 是元素，detail 帶理由 |
-| `fact_content_lost` | error | `densify_facts` | 重問後仍沒有被引用也沒有略過的正文。target 是元素 |
-| `no_fact` | error | `densify_facts` | 一頁有內容但沒有任何事實通過核對 |
+| `fact_content_lost` | warning | `densify_facts` | 重問後仍沒有被引用也沒有略過的正文，程式已用原文補上一筆 `origin: program` 的事實（D265）。target 是元素 |
+| `no_fact` | error | `densify_facts` | 一頁有內容，但沒有任何 model 事實通過核對，也沒有表格的事實。頁上唯一的正文已由程式補上原文時不記（D265） |
 | `fact_reply_invalid` | error | `densify_facts` | 分成兩半重問後，model 的回覆仍不是合格的 JSON。detail 寫回覆的字數，不寫回覆內容。可能是超過 `max_tokens` |
 
 上表沒有列出下列代碼：

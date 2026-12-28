@@ -380,6 +380,37 @@ def test_retry_that_says_everything_again_is_not_duplicated(second):
     assert [st for _, st, _ in ins] == [x["statement"] for x in second]
 
 
+@pytest.mark.parametrize("kind", ["point", "conflict"])
+def test_retry_with_the_same_sentence_and_fewer_refs_is_one_sentence(kind):
+    """第一次引用 [1, 2, 3]，第二次同一句只引用 [3, 1]：留一句，引用是聯集，第二次的順序在前 [D265]。"""
+    st = "EX-07 的漏率上限為 5 mTorr/min 與 8 mTorr/min。"
+    _, ins, skipped = two_replies(([say(kind, ["f1", "f2", "f3"], st), BAD], {"f4": "無關"}), ([say(kind, ["f3", "f1"], st.replace(" ", ""))], {"f2": "重複", "f4": "無關"}))
+    assert ins == [(kind, st.replace(" ", ""), [3, 1, 2])] and skipped == {4: "無關"}
+
+
+DAY = "EX-07 在 {} 更換 O-ring。"
+
+
+@pytest.mark.parametrize("first, second, count", [
+    (DAY.format("2026-10-09"), DAY.format("2026/10/09"), 1), (DAY.format("2026.10.9"), DAY.format("2026-10-09"), 1),
+    (DAY.format("2026-10-09"), "O-ring 已於 2026/10/9 更換。", 1),              # 換句話說，日期的寫法也不同
+    (DAY.format("2026-10-09"), DAY.format("2026/10/08"), 2), (DAY.format("2026-10-19"), DAY.format("2026/10/1"), 2),
+    ("扭力 12 N·m。", "扭力 13 N·m。", 2)])
+def test_merge_compares_dates_in_one_form(first, second, count):
+    """日期只是寫法不同時是同一句，留第二次的寫法。真的不同的日期與數值仍留兩句。傳入的內容不改 [D265]。"""
+    _, module, _ = plugin("synthesize_topics")
+    a, b = [("point", first, "", ["f1"])], [("point", second, "", ["f1"])]
+    out = module.merge(a, b)
+    assert [x[1] for x in out] == [second, first][:count] and (a, b) == ([("point", first, "", ["f1"])], [("point", second, "", ["f1"])])
+
+
+def test_merge_joins_refs_without_changing_its_input():
+    """合成一句時不改傳入的 list。note 不同的不是同一句，照原來的規則判斷 [D265]。"""
+    _, module, _ = plugin("synthesize_topics")
+    a, b = [("point", "漏氣", "", ["f1", "f2"]), ("point", "漏氣", "另一個說明", ["f3"])], [("point", "漏氣", "", ["f1"])]
+    assert module.merge(a, b) == [("point", "漏氣", "", ["f1", "f2"]), a[1]] and b == [("point", "漏氣", "", ["f1"])] and a[0][3] == ["f1", "f2"]
+
+
 def test_retry_with_fewer_values_keeps_the_first_point():
     """第二次引用同一筆事實，但少了扭力的數值：第一次的留著。"""
     second = [LIMIT, say("point", ["f2"], "EX-07 在 11/21 更換 O-ring。")]

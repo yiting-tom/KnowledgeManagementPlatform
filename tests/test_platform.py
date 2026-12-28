@@ -136,7 +136,8 @@ def test_facts_are_published_beside_pages_and_can_be_turned_off(stores, monkeypa
     _run_all(dp)
     key = control.data_project(dp)["key"]
     facts = [r for r in storage.records(key, "densify") if r["type"] == "core/unit.fact@0"]
-    assert facts and all(r["payload"]["origin"] == "model" and r["lineage"]["locators"] and r["version"]["producer"]["model"] for r in facts)
+    assert {r["payload"]["origin"] for r in facts} == {"model", "program"}  # 假 model 每頁只講標題，其餘的正文由程式補上原文 [D265]
+    assert all(r["lineage"]["locators"] and r["version"]["producer"]["model"] for r in facts)
     units = lambda: sorted({r["payload"]["unit"] for r in storage.records(key, "compose") if r["state"] == "active"})
     assert units() == ["fact", "page"]
 

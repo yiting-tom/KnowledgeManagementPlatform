@@ -24,7 +24,7 @@ relation 本身列為捨棄（交代不變量）。
 核對的依據只有引用的事實的文字，不含主題名稱與出處字串；陳述提到引用事實自己的頁或行（「第 7 頁的表格」）時，先去掉這段再核對。
 conflict 至少引用兩筆、且出處（來源、頁）不同，而且不能只是圖上的估讀值和精確值差一點（ESTIMATE_SLACK）；summary 最多一筆；每筆事實不是被引用就是列入 dropped。
 不通過時附上問題重問一次；重問後仍不通過的句子丟棄，記 warning insight_rejected。
-重問的結果以第二次為底 [D262]。第一次通過、第二次沒有再講的句子留著，排在後面（merge）。略過的事實合併兩次的，原因以第二次為準，有句子引用的不算略過。
+重問的結果以第二次為底 [D262]。第一次通過、第二次沒有再講的句子留著，排在後面（merge）。兩次文字相同的句子合成一句，引用取聯集 [D265]。略過的事實合併兩次的，原因以第二次為準，有句子引用的不算略過。
 回覆兩次都不是合格的 JSON 時記 warning reply_invalid。
 知識的 derived 是引用事實的 derived 的聯集（design 7.4）。
 輸出的格式、種類與核對寫在程式裡，不能由設定改變 [D122]。
@@ -38,7 +38,7 @@ from decimal import Decimal
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
 from kmp.okf import place as on
-from kmp.reading import codes, flat, grams, kind as type_of, similar, unsupported, values
+from kmp.reading import DATE, codes, flat, grams, kind as type_of, similar, unsupported, values
 from kmp import series
 
 KINDS = {"summary": "這個主題講了什麼，一句話（最多一筆）",
@@ -113,9 +113,13 @@ def agree(a: set, b: set, slack: float) -> bool:
 def merge(first: list[tuple], second: list[tuple]) -> list[tuple]:
     """重問後的句子 (kind, statement, note, refs)：第二次的全部，加上第一次通過而第二次沒有再講的 [D262]。
     point：引用的代號都被第二次的 point 引用過，而且數值都在那些 point 裡，才算再講過。conflict：第二次有一句 conflict 引用了它全部的代號。
-    summary：第二次有 summary。"""
+    summary：第二次有 summary。
+    同一種類（summary 除外）、陳述與 note 都相同的兩句合成一句：文字用第二次的，引用取聯集 [D265]。兩次都通過了核對，所以聯集不用再核對。
+    日期先統一寫法再比。只用於比較，輸出的文字不改。"""
     # ponytail: point 只比代號與數值。引用相同、數值相同、意思不同的句子會當成再講過。升級路徑：另比文字的相似度。
-    said = lambda x: values(x[1]) | values(x[2])
+    dated = lambda t: DATE.sub(lambda m: "{}-{:0>2}-{:0>2}".format(*m.groups()), unicodedata.normalize("NFKC", t))
+    said = lambda x: values(dated(x[1])) | values(dated(x[2]))
+    same_text = lambda x, y: x[0] == y[0] != "summary" and all(flat(dated(x[i])) == flat(dated(y[i])) for i in (1, 2))
 
     def again(x):
         same = [y for y in second if y[0] == x[0]]
@@ -125,7 +129,13 @@ def merge(first: list[tuple], second: list[tuple]) -> list[tuple]:
             return any(set(x[3]) <= set(y[3]) for y in same)
         near = [y for y in same if set(x[3]) & set(y[3])]
         return set(x[3]) <= {r for y in near for r in y[3]} and said(x) <= {v for y in near for v in said(y)}
-    return second + [x for x in first if not again(x)]
+    out, kept = list(second), []
+    for x in first:
+        if (i := next((i for i, y in enumerate(out) if same_text(x, y)), None)) is not None:
+            out[i] = (*out[i][:3], list(dict.fromkeys([*out[i][3], *x[3]])))
+        elif not again(x):
+            kept.append(x)
+    return out + kept
 
 
 def letter(n: int) -> str:
