@@ -187,7 +187,7 @@ flowchart LR
 
 例子：A 第 6 頁的截圖寫著量測值 92 mTorr。OCR 也讀到 92，所以描述裡的 92 可以用。描述寫成 95 時，程式要求 model 重看。
 
-model 回答「看不到圖片」時最多再問 2 次。仍看不到時記 error `figure_not_seen`。OCR 服務拒絕單張圖（4xx，429 除外）時記 warning `ocr_failed`，其他圖照常。
+model 回答「看不到圖片」時最多再問 2 次。仍看不到時記 error `figure_not_seen`。OCR 服務拒絕單張圖（4xx，429 除外）時，只略過那張圖，其他圖照常。讀字時記 warning `ocr_failed`，辨識表格時記 warning `table_failed`。
 
 ### 3.5 表格的來源與底色
 
@@ -235,7 +235,7 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 | 類別 | 代碼 |
 |---|---|
 | 檔案有問題 | `empty_file`、`corrupt_file`、`format_mismatch`、`encrypted`、`strict_ooxml`、`text_encoding_unknown`、`image_mode_unsupported` |
-| 安全上限 | `too_large`（100 MB，SVG 是 10 MB。PDF 沒有檢查）、`zip_limits`、`xml_dtd`、`too_many_cells`（1,000,000）、`image_too_large`（89,478,485 像素） |
+| 安全上限 | `too_large`（100 MB，SVG 是 10 MB）、`zip_limits`、`xml_dtd`、`too_many_cells`（1,000,000）、`image_too_large`（89,478,485 像素） |
 | 成本上限 | `too_many_pages`（文字 500 頁、TIFF 200 頁）、`too_many_rows`（200,000）、`too_many_cols`（256） |
 | 轉檔 | `converter_missing`、`conversion_timeout`、`conversion_failed` |
 
@@ -430,7 +430,7 @@ flowchart TD
 - `conflict` 至少引用兩筆，而且出處不同。只差在圖表估讀誤差（5%）內的不算。
 - 每筆事實要被引用，或列為略過。
 
-不通過時附上問題重問一次。仍不通過的句子丟掉，記 warning `insight_rejected`。原來的事實仍在依據段落，所以內容不會因此消失。
+不通過時附上問題重問一次。重問後以第二次的回覆為底，再加上第一次已通過、第二次沒有再講到的句子（D262。還沒有用真模型確認）。仍不通過的句子丟掉，記 warning `insight_rejected`。原來的事實仍在依據段落，所以內容不會因此消失。
 
 ### 6.3 同類紀錄由程式彙整
 

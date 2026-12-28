@@ -193,7 +193,7 @@ curl http://<OCR_HOST>:8765/
 
 換回之後注意：
 
-- 換回 `bak-before-trim`：`/table` 的引擎名稱變回 `docling-tableformer-2.155.0`，現行 `core.extract.table_image` 送的是 `…-trim1`，服務會回 400。plugin 要一起換回 0.2.0 之前的版本。
+- 換回 `bak-before-trim`：`/table` 的引擎名稱變回 `docling-tableformer-2.155.0`，現行 `core.extract.table_image` 送的是 `…-trim1`，服務會回 400。這時每張表格圖片只記 warning `table_failed`，文件仍是 `complete`，所以不容易發現。plugin 要一起換回 0.2.0 之前的版本。
 - 換回 `bak-before-document`：沒有 `/document`，`core.extract.pdf` 每頁記 `pdf_page_not_parsed`（404）。依 `extract-pdf-docling` Migration Plan，回復時移除這個 plugin。
 - 換回 `bak-before-pdfium-lock`：是會 segfault 的那一版，除非為了重現問題，不應換回。
 - 換回後 repo 的 `deploy/ocr/server.py` 與線上不同，第 3 節的校驗碼比對會不符，要在紀錄中寫明。

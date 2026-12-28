@@ -799,6 +799,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 
 | 代碼 | 級別 | plugin | 意思 |
 |---|---|---|---|
+| `table_failed` | warning | `extract.table_image` | OCR 服務拒絕這張圖，沒有轉成表格。其他圖照常 |
 | `table_header_unclear` | warning | `densify.facts` | 判斷不出表頭，整張表留成一筆事實 |
 | `fact_rejected` | warning | `densify.facts` | 事實沒有通過核對，被丟掉 |
 | `fact_content_skipped` | warning | `densify.facts` | model 重問後仍略過這段內容 |
