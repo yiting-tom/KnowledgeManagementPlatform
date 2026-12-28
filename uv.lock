@@ -1096,10 +1096,15 @@ version = "0.1.0"
 source = { virtual = "plugins/cluster_topics" }
 dependencies = [
     { name = "kmp-sdk" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+requires-dist = [
+    { name = "kmp-sdk", editable = "packages/kmp-sdk" },
+    { name = "numpy", specifier = ">=1.26" },
+]
 
 [[package]]
 name = "kmp-plugin-compose-aas"
@@ -1476,6 +1481,8 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "openpyxl" },
     { name = "pillow" },
     { name = "pypdfium2" },
@@ -1495,6 +1502,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "numpy", specifier = ">=1.26" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pillow", specifier = ">=10" },
     { name = "pypdfium2", specifier = ">=4" },

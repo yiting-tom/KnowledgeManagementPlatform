@@ -3,9 +3,13 @@
 全部用假的 model（make_ctx）。語料是合成的，分群的標準答案已知：關鍵字「漏率」「O-ring」「良率」各是一個主題，其餘的單元在「其他內容」。
 假 model 是確定性的替身：依提示裡的關鍵字回答，不看其他內容。
 """
+import math
+import operator
+import random
 import re
 from urllib.error import HTTPError, URLError
 
+import numpy as np
 import pytest
 from jsonschema import Draft202012Validator
 
@@ -738,6 +742,46 @@ def test_assign_picks_candidates_first_when_topics_are_too_many():
     where = {m: r["payload"]["label"] for r in rels for m in r["payload"]["members"]}
     assert all(where.get(u["id"]) == re.search(r"主題\d+", u["payload"]["text"])[0] for u in fresh)
     assert step(ctx.calls[-1]["prompt"]) == "assign"
+
+
+def test_parallel_assign_keeps_the_order_of_the_batches():
+    """D261：歸類的各批同時送出，不論哪一批先做完，成員、checks 的順序與內容和逐批送出相同，包含切成兩半、重問與失敗的單元。"""
+    units = [uf(f"v_{i % 3}", 1, i, f"主題{i % 5} 的第 {i:02d} 筆事實。") for i in range(60)]
+    base = scripted([(f"主題{i}", "") for i in range(5)])
+
+    def answer(prompt):  # 只看提示決定回覆。單元多時不是 JSON（切半）；含第 1x 筆的漏掉 u2（重問後仍漏）；含第 2x 筆的一直不是 JSON
+        if step(prompt) != "assign":
+            return base(prompt)
+        if prompt.count("筆事實。") > 7 or re.search(r"第 2\d 筆", prompt):
+            return "壞" * (1 + int(re.search(r"第 (\d\d) 筆", prompt)[1]))  # 每一批的字數不同，check 的文字也不同
+        return re.sub(r'\{"unit": "u2".*?\}, ', "", base(prompt)) if re.search(r"第 1\d 筆", prompt) else base(prompt)
+    manifest, module, defaults = plugin("cluster_topics")
+    seen = []
+    for run_all in (lambda fn, jobs: [fn(j) for j in jobs], lambda fn, jobs: [fn(j) for j in reversed(jobs)][::-1]):  # 後面的批先做完
+        ctx = make_ctx({}, answer)
+        ctx.map = run_all
+        res = module.run(ctx, units, [], defaults | {"batch_chars": 200})
+        seen.append(([(d.payload, d.support) for d in res.outputs], res.checks, sorted((c["prompt"], c["cache"]) for c in ctx.calls)))
+    assert seen[0] == seen[1]
+    assert sum(c.code == "reply_invalid" for c in res.checks) > 1  # 有多筆 check，順序才有意義
+    assert set(failures(res).values()) == {"回覆兩次都不是合格的 JSON", "重問後仍沒有這個單元"}
+
+
+def test_cosines_equal_the_plain_formula_at_the_rounding_boundary():
+    """D261：numpy 的加總順序不同。剛好在第 6 位進位邊界的分數（含門檻 0.7 與 0.6），和逐項相加再取位的公式仍完全相同。"""
+    module, dim = plugin("cluster_topics")[1], 1024
+    rng = random.Random(0)
+    h = module.unit_vector([rng.gauss(0, 1) for _ in range(dim)])
+
+    def spread(c):  # 和 spread(1.0) 的內積是 c 的單位向量。以反射把值散到每一維
+        v = [c, math.sqrt(1 - c * c)] + [0.0] * (dim - 2)
+        d = 2 * sum(x * y for x, y in zip(h, v))
+        return module.unit_vector([x - d * y for x, y in zip(v, h)])
+    a = np.array([spread(1.0)])
+    b = np.array([spread(c) for c in [0.6999995, 0.5999995, 0.7, 1.0, 0.0] + [(rng.randrange(10**6) + 0.5) / 1e6 for _ in range(300)]])
+    plain = [round(sum(map(operator.mul, a[0].tolist(), v)), 6) for v in b.tolist()]
+    assert module.cosines(a, b).tolist() == [plain]
+    assert (np.round(a @ b.T, 6)[0] != plain).any()  # 只換成 numpy 時真的會不同
 
 
 def test_assign_without_embed_keeps_the_old_behavior():
