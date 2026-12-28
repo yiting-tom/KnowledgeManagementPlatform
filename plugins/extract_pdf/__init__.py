@@ -5,6 +5,7 @@
   沒有看得到的文字層的頁由服務以 OCR 讀出（origin: ocr）；文字層裡讀者看不到的字由服務標出，這裡不產出 [D128]。
 - 位置只寫在 locator：頁碼、kind: page、範圍框、閱讀順序、anchor（docling 的 ref，例如 #/texts/12），有框線的表格另帶 grid。
 - 表格與貼圖表格（extract_table_image）同一套處理：kmp.tables.keep_fills、finish。跨頁的表格每頁一筆。
+- 超過 100 MB 的檔在開檔前拒收 too_large，和其他格式相同（kmp.safety.check_size）[D262]。頁數沒有上限。
 - 開不了的檔以固定代碼拒收（design 4.9）：有開啟密碼是 encrypted（pdf_password），不支援的安全處理是 encrypted
   （pdf_security_unsupported），其他是 corrupt_file。只有權限密碼的檔照常處理，留 info pdf_permissions_only。
 """
@@ -64,7 +65,8 @@ def ordered(items: list[dict]) -> list[dict]:
 
 
 def open_pdf(data: bytes):
-    """開檔。函式庫的例外改成只含代碼的 Rejected：訊息不帶函式庫的文字。"""
+    """先檢查大小再開檔。函式庫的例外改成只含代碼的 Rejected：訊息不帶函式庫的文字。"""
+    safety.check_size(data)
     try:
         return pdfium.PdfDocument(data)
     except pdfium.PdfiumError as exc:

@@ -376,7 +376,7 @@ def table_inputs(ocred, lines):
     """一張被分類為表格的圖片（頁面上的位置是第一張圖的），加上它的 OCR 與類型。"""
     pic = copy.deepcopy(ocred.pics[1]) | {"id": "pic-table"}
     read = {"id": "ocr-table", "type": "core/node.ocr@0", "version": {"rev": 1}, "lineage": pic["lineage"],
-            "payload": {"origin": "ocr", "target": pic["id"], "text": "\n".join(l["text"] for l in lines), "lines": lines}}
+            "payload": {"origin": "ocr", "target": pic["id"], "target_type": "picture", "text": "\n".join(l["text"] for l in lines), "lines": lines}}
     typed = {"id": "type-table", "type": "core/node.figure_type@0", "version": {"rev": 1}, "lineage": pic["lineage"],
              "payload": {"origin": "model", "target": pic["id"], "figure_type": "table"}}
     return [pic, read, typed]
@@ -432,6 +432,47 @@ def test_table_image_no_table_and_not_a_table(parsed, ocred):
     called = []
     result = module.run(make_ctx(parsed.blobs, table=lambda image: called.append(1) or []), inputs, [], cfg)
     assert not result.outputs and not result.checks and not called
+
+
+def two_table_images(ocred):
+    """兩張分類為表格的圖片，各有 OCR 與類型。內容不同，所以 asset 也不同。"""
+    first, second = (table_inputs(ocred, [{"text": t, "bbox": [0, 0, 1, 1], "confidence": 0.99}]) for t in ("LT-01", "LT-02"))
+    second = json.loads(json.dumps(second).replace("pic-table", "pic-2").replace("ocr-table", "ocr-2").replace("type-table", "type-2"))
+    first[0]["payload"]["asset"], second[0]["payload"]["asset"] = "assets/t1", "assets/t2"
+    return first, second, {"assets/t1": _png("red").getvalue(), "assets/t2": _png("blue").getvalue()}
+
+
+def test_table_image_rejected_by_the_service_does_not_fail_the_others(ocred):
+    """服務對一張圖回 4xx：只有這張圖沒有表格，留 warning table_failed。它的 OCR 文字與圖片描述仍在 [D262]。"""
+    from urllib.error import HTTPError
+    first, second, blobs = two_table_images(ocred)
+    inputs = first + second
+
+    def table(image):
+        if image == blobs["assets/t1"]:
+            raise HTTPError("http://ocr/table", 422, "Unprocessable", {}, None)
+        return [{"bbox": [0, 0, 1, 1], "rows": 2, "cols": 1, "header_rows": 1, "cells": [_cell(0, 0, "Lot"), _cell(1, 0, "LT-02")]}]
+    manifest, module, cfg = plugin("extract_table_image")
+    result = module.run(make_ctx(blobs, table=table), inputs, [], cfg)
+    assert [d.support[0]["id"] for d in result.outputs] == ["pic-2"]
+    assert [(c.level, c.code, c.target) for c in result.checks] == [("warning", "table_failed", "pic-table")] and "422" in result.checks[0].detail
+    assert {d.input_id for d in result.dropped} == {n["id"] for n in first}
+
+    manifest, module, cfg = plugin("extract_figure")
+    figures = records(module.run(make_ctx(blobs, lambda prompt: "批號 LT-01 的表" if "LT-01" in prompt else "批號 LT-02 的表"), inputs, [], cfg), manifest, inputs)
+    _, densify, cfg = plugin("densify_basic")
+    [page] = densify.run(make_ctx({}), first + figures[:1], [], cfg).outputs
+    assert "圖中文字（OCR）：LT-01" in page.payload["text"] and "批號 LT-01 的表" in page.payload["text"]
+
+
+@pytest.mark.parametrize("error", [lambda: __import__("urllib.error").error.HTTPError("http://ocr/table", 429, "Too Many", {}, None),
+                                   lambda: __import__("urllib.error").error.HTTPError("http://ocr/table", 503, "Unavailable", {}, None),
+                                   lambda: ConnectionError("down")])
+def test_table_image_other_failures_still_stop_the_unit(ocred, error):
+    first, _, blobs = two_table_images(ocred)
+    manifest, module, cfg = plugin("extract_table_image")
+    with pytest.raises(type(error())):
+        module.run(make_ctx(blobs, table=lambda image: (_ for _ in ()).throw(error())), first, [], cfg)
 
 
 def test_figure_no_longer_turns_tables_into_tables(parsed, ocred):

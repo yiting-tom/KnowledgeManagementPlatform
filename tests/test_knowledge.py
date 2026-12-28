@@ -340,6 +340,81 @@ def test_synthesize_rejects_numbers_not_in_cited_facts_after_one_retry():
     assert len([c for c in res.checks if c.code == "insight_rejected"]) == len(rels)
 
 
+RETRIED = "上一次的回覆有以下問題"
+say = lambda kind, refs, statement, note="": {"kind": kind, "statement": statement, "refs": refs, "note": note}
+BAD = say("point", ["f1"], "EX-07 的腔體漏率為 77 mTorr/min。")  # 77 不在事實裡：觸發重問
+
+
+def two_replies(first, second):
+    """第一次與重問各回覆一次。回傳（結果, 句子 [(kind, statement, 事實的頁)], 略過的 {頁: 原因}）。每筆事實的頁就是它的代號。"""
+    units = [fact("v_a", 1, "EX-07 的腔體漏率上限為 5 mTorr/min。"), fact("v_a", 2, "EX-07 在 11/21 更換 O-ring，扭力 12 N·m。"),
+             fact("v_b", 3, "EX-07 的腔體漏率上限為 8 mTorr/min。"), fact("v_b", 4, "週會在週三舉行。")]
+    rel = {"id": "rel", "type": "core/relation@1", "version": {"rev": 1}, "lineage": {"support": [], "locators": []},
+           "payload": {"origin": "model", "kind": "related", "label": "腔體", "note": "", "members": [u["id"] for u in units]}}
+    reply = lambda r: json_dump({"insights": r[0], "dropped": [{"ref": f, "reason": why} for f, why in r[1].items()]}) if isinstance(r, tuple) else r
+    res, ins, ctx = synth(units + [rel], answers=lambda p: reply(second if RETRIED in p else first))
+    assert len(ctx.calls) == 2 and valid(res)
+    page = lambda i: int(i.split("u-")[1][:-1])
+    return (res, [(i["payload"]["kind"], i["payload"]["statement"], [page(s["id"]) for s in i["lineage"]["support"]]) for i in ins],
+            {page(d.input_id): d.reason for d in res.dropped if d.input_id != "rel"})
+
+
+LIMIT, RING = say("point", ["f1"], "EX-07 的漏率上限為 5 mTorr/min。"), say("point", ["f2"], "EX-07 在 11/21 更換 O-ring，扭力 12 N·m。")
+CLASH = say("conflict", ["f1", "f3"], "EX-07 的漏率上限說法不同。", "一方寫 5 mTorr/min，一方寫 8 mTorr/min")
+REST = {"f3": "重複", "f4": "無關"}
+
+
+def test_retry_keeps_points_that_the_second_reply_left_out():
+    """重問只修好一句、漏寫其他句子：第一次通過的 point 留著，排在第二次的句子後面，順序照第一次 [D262]。"""
+    res, ins, skipped = two_replies(([RING, BAD, LIMIT], REST), ([say("point", ["f3"], "漏率上限為 8 mTorr/min。")], {"f4": "無關"}))
+    assert [refs for *_, refs in ins] == [[3], [2], [1]] and skipped == {4: "無關"}
+    assert not [c for c in res.checks if c.code == "insight_rejected"]  # 只報第二次的
+
+
+@pytest.mark.parametrize("second", [
+    [say("point", ["f1"], "漏率上限是 5 mTorr/min（EX-07）。"), say("point", ["f2"], "11/21 換了 O-ring，扭力 12 N·m。")],  # 完整重寫
+    [say("point", ["f1"], "漏率上限是 5 mTorr/min。"), say("point", ["f2"], "11/21 換了 O-ring。"), say("point", ["f2"], "扭力", "12 N·m")]])  # 分成多句
+def test_retry_that_says_everything_again_is_not_duplicated(second):
+    both = say("point", ["f1", "f2"], "EX-07 的上限為 5 mTorr/min，11/21 更換 O-ring，扭力 12 N·m。")
+    _, ins, _ = two_replies(([both, LIMIT, BAD], REST), (second, REST))
+    assert [st for _, st, _ in ins] == [x["statement"] for x in second]
+
+
+def test_retry_with_fewer_values_keeps_the_first_point():
+    """第二次引用同一筆事實，但少了扭力的數值：第一次的留著。"""
+    second = [LIMIT, say("point", ["f2"], "EX-07 在 11/21 更換 O-ring。")]
+    _, ins, _ = two_replies(([RING, BAD], REST), (second, REST))
+    assert [st for _, st, _ in ins] == [x["statement"] for x in second + [RING]]
+
+
+@pytest.mark.parametrize("second, conflicts", [
+    ([LIMIT], 1), ([say("point", ["f1", "f3"], "上限有 5 mTorr/min 與 8 mTorr/min。")], 1),  # 漏寫、改寫成 point
+    ([say("conflict", ["f1", "f3"], "上限不一致：5 mTorr/min 與 8 mTorr/min。")], 1)])  # 換句話說：只留第二次的
+def test_retry_keeps_a_conflict_that_the_second_reply_left_out(second, conflicts):
+    _, ins, _ = two_replies(([CLASH, BAD], {"f2": "無關", "f4": "無關"}), (second, {"f2": "無關", "f4": "無關"}))
+    kept = [] if second[0]["kind"] == "conflict" else [CLASH]
+    assert [st for _, st, _ in ins] == [x["statement"] for x in second + kept] and sum(k == "conflict" for k, *_ in ins) == conflicts
+
+
+@pytest.mark.parametrize("second, expected", [([LIMIT, say("summary", ["f1"], "漏率的上限。")], "漏率的上限。"), ([LIMIT], "設備的紀錄。")])
+def test_retry_leaves_at_most_one_summary(second, expected):
+    _, ins, _ = two_replies(([say("summary", ["f1", "f2"], "設備的紀錄。"), LIMIT, BAD], REST), (second, REST))
+    assert [st for k, st, _ in ins if k == "summary"] == [expected]
+
+
+def test_retry_merges_what_was_skipped():
+    """同一個代號以第二次的原因為準。任一次的句子引用的事實不算略過。"""
+    first = ([LIMIT, BAD], {"f2": "第一次", "f3": "第一次", "f4": "第一次"})
+    _, ins, skipped = two_replies(first, ([RING], {"f1": "第二次", "f3": "第二次"}))  # f1：先引用後略過。f2：先略過後引用
+    assert [refs for *_, refs in ins] == [[2], [1]] and skipped == {3: "第二次", 4: "第一次"}
+
+
+@pytest.mark.parametrize("second", ["壞掉的回覆", ([], {})])
+def test_retry_without_a_usable_reply_keeps_the_first_sentences(second):
+    _, ins, skipped = two_replies(([LIMIT, BAD], REST), second)
+    assert [st for _, st, _ in ins] == [LIMIT["statement"]] and skipped == {3: "重複", 4: "無關"}
+
+
 def test_synthesize_conflict_needs_two_sources():
     units = [fact("v_a", 1, "EX-07 的腔體漏率上限為 5 mTorr/min。"), fact("v_a", 2, "EX-07 的腔體漏率上限為 4 mTorr/min。"),
              fact("v_b", 1, "EX-07 的腔體漏率上限為 8 mTorr/min。")]

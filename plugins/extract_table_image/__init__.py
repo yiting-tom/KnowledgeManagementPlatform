@@ -2,8 +2,11 @@
 
 結構由 TableFormer 判定、文字由 OCR 讀出、格線與底色由服務端從影像取得，不經生成式 model。底色經 kmp.tables.keep_fills，
 與原生表格用同一條規則。核對：圖片的 OCR 文字行中落在表格範圍內的，都要出現在表格裡。
+服務對單張圖回 4xx（429 除外）時只略過這張圖，留 warning table_failed，其他圖照常 [D262]。這張圖的 OCR 與描述由別的 plugin 產出，不受影響。
+連不上、逾時、429、5xx 由 gateway 轉成 ServiceUnavailable 丟出：處理單位之後重試。
 """
 import re
+from urllib.error import HTTPError
 
 from kmp import tables
 from kmp.contract import Record
@@ -25,7 +28,14 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         p, typed = pic["payload"], type_of.get(pic["id"])
         if not typed or typed["payload"]["figure_type"] not in cfg["types"] or not p.get("asset") or p.get("media_type") not in IMAGE_TYPES:
             continue
-        found = ctx.ocr.table(cfg["engine"], ctx.blob.read(p["asset"]), p["media_type"])
+        data = ctx.blob.read(p["asset"])
+        try:
+            found = ctx.ocr.table(cfg["engine"], data, p["media_type"])
+        except HTTPError as exc:
+            if not 400 <= exc.code < 500 or exc.code == 429:
+                raise
+            checks.append(Check("warning", "table_failed", pic["id"], f"OCR 服務拒絕辨識這張圖的表格（HTTP {exc.code}）"))
+            continue
         if not found:  # 圖片的描述與 OCR 仍在；送審
             checks.append(Check("warning", "table_not_read", pic["id"]))
             continue

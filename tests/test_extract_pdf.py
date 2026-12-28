@@ -175,6 +175,20 @@ def test_pdf_open_errors_map_to_fixed_codes(monkeypatch, err_code, code, detail)
     assert (type(info.value).__name__, info.value.detail) == (code, detail) and "library text" not in str(info.value)
 
 
+def test_pdf_over_the_size_limit_is_rejected_before_opening(monkeypatch):
+    """超過 100 MB 的 PDF 在開檔前拒收 too_large，和其他格式相同 [D262]。測試把上限改小，不產生大檔。"""
+    from kmp import safety
+    data = PDF.read_bytes()
+    assert safety.check_size.__defaults__ == (100 * safety.MB,)
+    monkeypatch.setattr(safety.check_size, "__defaults__", (len(data),))
+    assert run_on(data).outputs  # 剛好在上限：照常處理
+    monkeypatch.setattr(safety.check_size, "__defaults__", (len(data) - 1,))
+    monkeypatch.setattr(pdfium, "PdfDocument", lambda *a, **k: pytest.fail("不應該開檔"))
+    with pytest.raises(safety.Rejected) as info:
+        run_on(data)
+    assert type(info.value).__name__ == "too_large" and f"{len(data):,}" in str(info.value)
+
+
 def test_formats_route_documents(stores, tmp_path, monkeypatch):
     """宣告 formats 的 plugin 只處理該格式的文件；沒宣告的照舊處理全部 [D153]。"""
     monkeypatch.setattr(pipeline, "_plugins", {})
