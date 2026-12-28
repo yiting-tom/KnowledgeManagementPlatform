@@ -187,7 +187,7 @@ flowchart LR
 
 例子：A 第 6 頁的截圖寫著量測值 92 mTorr。OCR 也讀到 92，所以描述裡的 92 可以用。描述寫成 95 時，程式要求 model 重看。
 
-model 回答「看不到圖片」時最多再問 2 次。仍看不到時記 error `figure_not_seen`。OCR 服務拒絕單張圖（4xx，429 除外）時，只略過那張圖，其他圖照常。讀字時記 warning `ocr_failed`，辨識表格時記 warning `table_failed`。
+model 回答「看不到圖片」時最多再問 2 次。仍看不到時記 error `figure_not_seen`。OCR 服務拒絕單張圖（4xx，429 除外）時，只略過那張圖，其他圖照常。讀字時記 warning `ocr_failed`，辨識表格時記 warning `table_failed`。服務的引擎名稱和 plugin 不符時不算單張圖的問題，plugin 會失敗，見 [05-operate-and-test.md](05-operate-and-test.md) 第 8.1 節。
 
 ### 3.5 表格的來源與底色
 
