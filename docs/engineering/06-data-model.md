@@ -79,7 +79,15 @@
 |---|---|---|---|---|---|
 | 階段碼 | `n` | `u` | `r` | `k` | `a` |
 
-雜湊取 SHA-256 的前 8 碼，輸入是 `type`、`payload` 與排序後的依據 id。同一次輸出有相同的雜湊時，平台在後面加 `.2`、`.3`。所以內容或依據改變時，id 就會改變。程式是 `pipeline.record_hash`。
+雜湊取 SHA-256 的前 32 碼（128 bit），輸入是 `type`、`payload` 與排序後的依據 id。同一次輸出有內容完全相同的紀錄時，平台在後面加 `.2`、`.3`。所以內容或依據改變時，id 就會改變。程式是 `pipeline.record_hash`。
+
+以前的 id 只取前 8 碼（32 bit）。資料多時，兩筆不同的紀錄可能得到同一個 id。同一個範圍有 30,000 筆時，機率約 10%。D274 之後的規則是：
+
+- 重跑後 `type`、`payload` 與依據都相同時，沿用舊的 8 碼 id。所以同一個 project 可能同時有兩種長度。上表的例子是 8 碼的 id。
+- 8 碼的舊紀錄內容不同時，新內容用 32 碼的 id。平台不改寫舊紀錄。
+- 32 碼的 id 相同而內容不同時，整個單位失敗，記 error `record_id_collision`。現行的輸出留著。輸入或設定改變之前，平台不會自動重跑這個單位。
+
+限制：同一輪平行執行的兩個 plugin 看不到對方還沒提交的紀錄。這時 32 碼的 id 相撞不會報錯。以前因為撞號而遺失的內容，要重跑那個單位才會補回。
 
 ### 2.2 位置
 
@@ -659,6 +667,7 @@ plugin 回報 `error` 不一定使工作失敗。是否失敗看 `runs.status`�
 | `support_not_in_inputs` | warning | 依據指到不在輸入裡的紀錄。平台移除那筆依據 |
 | `empty_support` | error | 輸出沒有任何有效依據。平台丟掉它 |
 | `payload_schema` | error | `payload` 不符合 schema。平台丟掉它 |
+| `record_id_collision` | error | 兩筆內容不同的紀錄得到同一個 id。整個單位失敗，現行的輸出留著（D274） |
 | `origin_mismatch` | error | `origin` 和實際情況不符。平台丟掉它 |
 | `input_unaccounted` | warning | 輸入沒有被引用，也沒有列入捨棄。Cluster 不檢查這項 |
 | `undeclared_output_type` | error | 服務輸出了沒有宣告的型別。平台丟掉它 |
