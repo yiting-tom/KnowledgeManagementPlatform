@@ -471,11 +471,26 @@ select(artifact="my-project/codes", part="mentions", table="mentions", where=[["
 
 | part | 型別 | 內容 | `refs` |
 |---|---|---|---|
-| `entities` | graph | 代號、設定的詞與文件的點。邊是同一行出現（`co_occurs`）、出現在文件（`mentioned_in`） | 指到 `attributes` 與 `sources` |
+| `entities` | graph | 代號、設定的詞與文件的點。邊是同一行或表格的同一列出現（`co_occurs`）、出現在文件（`mentioned_in`） | 指到 `attributes` 與 `sources` |
 | `attributes` | rdb | 頁裡的表格列。表頭相同的併成一張表 | 無 |
 | `communities` | retrieval | 提到兩個以上代號的頁，拼成一段摘要 | 指到 `entities` |
 | `sources` | files | 每份文件一個 Markdown 檔 | 無 |
 | `passages` | retrieval | 內建 `core.compose.chunks` 產生，一頁一段 | 無 |
+
+代號從兩處找：頁文字與表格的列（0.2.0 起，D276）。列數很多的表在頁文字只留前段，所以只看頁文字會漏掉後面的列。
+
+下列上限避免輸出過大。它們是暫定值，還沒有量過對檢索品質的影響：
+
+| 上限 | 值 | 超過時 |
+|---|---|---|
+| 一行或一列用來建邊的代號 | 50 個 | 取前面的，記 warning `graph_pairs_truncated` |
+| 一個點指到的表格列 | 200 列 | 取前面的，記 warning `graph_row_refs_truncated` |
+| 一段摘要的代號 | 30,000 位元組 | 取前面的，記 warning `graph_community_truncated` |
+| 摘要引用的標題與每一行 | 1,000 字 | 結尾加「…」 |
+
+大表會讓圖變大。3,000 列的合成清單，節點由 140 個變成 3,341 個，邊由 301 條變成 10,540 條。平台加工的檢索段落由 233 段變成 3,448 段，每一段都要算向量。做加工版本約 34 秒，不含算向量。算向量的時間還沒有量。
+
+代號的種類由 `defaults.yaml` 的 `kinds` 與 `terms` 決定。預設值是照示範資料寫的，換一批文件時要改。`compose_okf` 與 `compose_aas` 仍只從頁文字找代號。
 
 agent 的查法是：`search` 找到摘要，`follow` 到代號，`traverse` 找相關的代號，再 `follow` 到表格列。
 

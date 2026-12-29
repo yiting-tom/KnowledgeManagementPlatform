@@ -456,7 +456,7 @@ erDiagram
 | 欄位 | 內容 |
 |---|---|
 | `at`、`completed_at` | 開始與完成時間。`completed_at` 是 null 時，表示沒有完成 |
-| `notes` | 沒有轉換的資料與原因 |
+| `notes` | 沒有轉換的資料與原因，以及 graph part 有 0 個節點的警告 |
 
 **`artifact_build_parts`**：加工的每一步。主鍵是 `(name, version, build, part)`。
 

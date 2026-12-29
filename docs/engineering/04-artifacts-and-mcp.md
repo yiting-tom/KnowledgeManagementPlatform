@@ -539,7 +539,7 @@ artifact.release("demo/knowledge", build, by="demo-owner")
 
 **失敗。** 沒完成的加工版本讀不到，也不能 release。再執行一次時，平台用新的編號，並沿用已寫完的步驟。
 
-**說明。** 沒有轉換的資料與原因記在加工版本的 `notes`。用 `artifact.notes("<名稱>@<版本>")` 讀。太大的段落只少那一段，不會讓加工失敗。
+**說明。** 沒有轉換的資料與原因記在加工版本的 `notes`。提供者的 graph part 有 0 個節點時，警告也記在這裡。用 `artifact.notes("<名稱>@<版本>")` 讀。太大的段落只少那一段，不會讓加工失敗。
 
 沒有設定 embedding 服務時，`rag_chunks` 沒有向量，`search` 會用 `keyword`。
 
@@ -587,6 +587,7 @@ artifact 不能就地修改。每次改變都要產生新版本：
 三個儲存之間沒有共同的交易。平台用順序保護取用方：先寫位置，最後才在 PostgreSQL 記下完成。
 
 - `publish_parts` 失敗時會刪掉快照。
+- 提供者的 graph part 有 0 個節點時，`publish_parts` 照常發佈並印出警告（D277）。訊息寫出 part、composer、`label` 與可能的原因。有邊而沒有節點時，仍然拒絕發佈。發佈不在 Dagster 裡，所以 Dagster 看不到這個警告。
 - `build` 失敗時會留下寫到一半的位置。下次加工同一步時，平台先清掉它再寫。
 - 舊版本不會自動清除。清除功能**未實作**。
 
