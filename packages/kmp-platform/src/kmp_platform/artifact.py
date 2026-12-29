@@ -9,6 +9,7 @@ build 另外從快照做出 unified OKF 與檢索段落，放在 DERIVED 的四�
 import hashlib
 import json
 import re
+import warnings
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date
@@ -200,9 +201,19 @@ def _reserved(names) -> None:
         raise ValueError(f"部件名不能用 {'、'.join(RESERVED)} 開頭：{'、'.join(bad)}。這些開頭保留給平台加工時產生的部件（{'、'.join(DERIVED)}）。請改名再發佈")
 
 
+def _empty_graph(part: str, declared: dict, items: list[dict]) -> list[str]:
+    """提供者的圖部件沒有節點時的警告，零或一句 [D277]。只提醒，不擋發佈。有邊而沒有節點時，formats.check 已經拒絕發佈。"""
+    if declared["type"] != "graph" or any(i["type"] == "core/graph.node@0" for i in items):
+        return []
+    label = f"，label 是 {declared['label']}" if declared.get("label") else ""
+    return [f"警告：部件 {part} 的圖是空的，沒有節點。它的 composer 是 {declared['composer']}{label}。"
+            "可能原因：composer 沒有輸入，或部件的 composer 或 label 寫錯"]
+
+
 def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     """存一個內容版本並移動 current [D235]。parts：[{name, type, composer, label?}]。回傳內容版本。
-    只寫一份內容快照，不建位置、不算向量，那是 build 做的。引用或型別的檢查不過時整次拒絕，失敗時不留下快照。"""
+    只寫一份內容快照，不建位置、不算向量，那是 build 做的。引用或型別的檢查不過時整次拒絕，失敗時不留下快照。
+    圖部件沒有節點時照常發佈，並以 warnings.warn 警告。build 把同一句記進 notes [D277]。"""
     names = [p["name"] for p in parts]
     if not name.startswith(f"{project}/") or not names or len(set(names)) != len(names) \
             or not all(re.fullmatch(PART_NAME, n) and p["type"] in formats.TYPES for n, p in zip(names, parts)):
@@ -238,6 +249,8 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     except Exception:
         storage.drop_blob(key, snapshot)
         raise
+    for w in (w for p in parts for w in _empty_graph(p["name"], p, items[p["name"]])):
+        warnings.warn(f"{w}（{name}@{version}）", stacklevel=2)
     return version
 
 
@@ -334,6 +347,7 @@ def build(name: str, version: str | None = None) -> str:
                                 (name, version)).fetchall()
         _reserved(p["part"] for p in declared)
         made, notes = _derive(project, key, name, [p for p in declared if p["composer"] != report.COMPOSER], items)  # 處理報告由平台產生，不轉換
+        notes = [w for p in declared for w in _empty_graph(p["part"], p, items.get(p["part"], []))] + notes
         if bad := _bad_refs(kinds := {p["part"]: p["type"] for p in declared} | DERIVED,
                             {n: [(i["rid"], i["payload"]) for i in (items | made).get(n, [])] for n in kinds}):
             raise ValueError("平台部件的引用不存在，不加工：\n" + "\n".join(bad))
@@ -383,7 +397,7 @@ def parts(ref: str, *, published: bool = False) -> dict | None:
 
 
 def notes(ref: str) -> list[str]:
-    """一個加工版本的說明（見 _derive）：沒有轉換的資料與原因。ref 見 resolve，給資料提供者看，不論有沒有 release 過。之前的加工版本沒有記，為空。"""
+    """一個加工版本的說明（見 _derive）：空的圖部件的警告 [D277]、沒有轉換的資料與原因。ref 見 resolve，給資料提供者看，不論有沒有 release 過。之前的加工版本沒有記，為空。"""
     found = resolve(ref, published=True)
     row = found and pg().execute("select notes from control.artifact_builds where name = %s and version = %s and build = %s",
                                  (found["name"], *_split(found["version"]))).fetchone()

@@ -195,7 +195,7 @@ version = artifact.build('my-project/graphrag')
 artifact.release('my-project/graphrag', version, by='my-project'); print(version)"
 ```
 
-`publish_parts` 只存內容版本。`build` 從它做出加工版本，回傳 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`（D235）。取用方還讀不到。`release` 選擇取用方讀哪個加工版本。release 之前要檢查內容時，用 `artifact.parts('my-project/graphrag', published=True)` 取得最新完成的加工版本與部件位置。要退回舊版時，以舊的版本再呼叫一次 `release`（D236）。
+`publish_parts` 只存內容版本。`build` 從它做出加工版本，回傳 `<內容版本>-b<N>`，例如 `2026-12-25.1-b1`（D235）。取用方還讀不到。`release` 選擇取用方讀哪個加工版本。release 之前要檢查內容時，用 `artifact.parts('my-project/graphrag', published=True)` 取得最新完成的加工版本與部件位置，用 `artifact.notes('my-project/graphrag')` 讀它的說明與警告。圖部件沒有節點時，`publish_parts` 照常發佈並顯示警告（D277）。要退回舊版時，以舊的版本再呼叫一次 `release`（D236）。
 
 有設定 `KMP_EMBED_URL` 時，`build` 為平台的 `rag_chunks` 部件建 dense 向量，並記下 model（D237）。`build` 失敗時再執行一次就好，不用重新發佈，寫完的部件會沿用。MCP `search` 不給 `mode` 時，對有向量的部件用 `vector`，對沒有向量的部件用 `keyword`。`mode=hybrid` 也只用於有向量的部件。查詢時 embedding 服務不能用，平台改用 `keyword` 回答，並在 `mode_reason` 寫原因（D264）。
 

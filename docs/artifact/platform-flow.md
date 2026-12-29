@@ -154,7 +154,7 @@ flowchart LR
 
 兩層版本已實作（階段 3a，D235）：
 
-- `artifact.publish_parts` 產生內容版本。它檢查引用與型別，再把全部項目寫成一份內容快照（JSONL），存在 MinIO 的 `dp-<key>/snapshots/`。它不建位置，不呼叫 embedding 服務。
+- `artifact.publish_parts` 產生內容版本。它檢查引用與型別，再把全部項目寫成一份內容快照（JSONL），存在 MinIO 的 `dp-<key>/snapshots/`。它不建位置，不呼叫 embedding 服務。提供者的圖部件沒有節點時，它照常發佈並顯示警告（D277）。
 - `artifact.build(名稱, 內容版本)` 產生加工版本，回傳 `<內容版本>-b<N>`。它只讀內容快照，不讀 pipeline 的紀錄。
 - 每個部件是一步，平台部件也是。步驟的鍵由輸入、程式版本與 embedding model 算出。平台部件的鍵另加轉換規則的版本。鍵相同而且寫完的步驟，跨加工版本沿用。
 - 沒有步驟改變時，`build` 回傳現有的加工版本。
@@ -187,7 +187,7 @@ flowchart LR
 - `rag_chunks` 的項目以 `refs` 指回第一階段的項目。`okf_links` 與 `okf_catalog` 的項目以 `refs` 指到 `okf_bundle` 的頁。加工時平台檢查這些 `refs`，不成立時加工失敗。
 - 一個平台項目可能來自多筆。它的 `classification` 取最嚴格的值，`review` 取最不可信的值，`retained` 取聯集。它的 lineage 含全部來源，也含只提供標題或欄名的來源。
 - 項目的 id 由內容與來源算出。同樣的輸入得到同樣的 id。
-- 沒有轉換的資料與原因記在 `control.artifact_builds.notes`，用 `artifact.notes(名稱@版本)` 讀。`run.py` 的 `build` 與 `rebuild` 也印出來。
+- 沒有轉換的資料與原因、空的圖部件的警告（D277）記在 `control.artifact_builds.notes`，用 `artifact.notes(名稱@版本)` 讀。`run.py` 的 `build` 與 `rebuild` 也印出來。
 - 內容快照的欄位夠用。階段 3a 的快照可以直接加工。快照裡的 part 用了保留的開頭時，`build` 報錯，要改名再發佈。
 - 階段 3b 之前的加工版本沒有平台 part，照樣讀得到。
 

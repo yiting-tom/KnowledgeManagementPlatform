@@ -540,3 +540,34 @@ def test_migration_backfills_once():
         pg().execute(control.DDL.replace("control", fresh))
         assert _shape(tmp) == _shape(fresh)  # 從舊結構升級與從空的開始，最後的結構相同
     assert not pg().execute("select 1 from pg_namespace where nspname = %s", (tmp,)).fetchone()
+
+
+def test_empty_graph_is_published_with_a_warning(made, recwarn):
+    """提供者的圖部件沒有節點：發佈與加工成功，並有警告。有節點或沒有圖部件時沒有警告 [D277]。"""
+    dp, name, key, _ = made
+    empty = lambda: [str(w.message) for w in recwarn if "圖是空的" in str(w.message)]
+    artifact.publish_parts(dp, name, PARTS)  # 沒有提供者的圖。平台的 okf_links 不檢查
+    assert artifact.build(name) and artifact.notes(name) == [] and empty() == []
+    _graph(key, [("PX-101", "pump:PX-101")])
+    parts = [*PARTS, {"name": "relations", "type": "graph", "composer": "t.g"}]
+    artifact.publish_parts(dp, name, parts)
+    assert artifact.build(name) and artifact.notes(name) == [] and empty() == []
+
+    parts[-1] |= {"label": "typo"}  # label 寫錯：選不到任何紀錄
+    v = artifact.publish_parts(dp, name, parts)
+    b = artifact.release(name, artifact.build(name), by=dp)
+    (note,) = artifact.notes(f"{name}@{b}")
+    assert b == f"{v}-b1" and empty() == [f"{note}（{name}@{v}）"]
+    assert all(w in note for w in ("警告", "部件 relations", "composer 是 t.g", "label 是 typo", "沒有輸入", "寫錯"))
+    assert mcp_server.match(name)["items"] == [] and artifact.build(name) == b and artifact.notes(name) == [note]
+
+
+def test_edges_without_nodes_are_rejected(made):
+    """有邊而沒有節點不是空的圖：整次拒絕，不留下版本 [D277]。"""
+    dp, name, key, _ = made
+    storage.commit(key, "compose", "t.g", "u", [
+        {"id": f"p_{key}/e1", "type": "core/graph.edge@0", "payload": {"from": "a", "to": "b", "kind": "k"}, "state": "active",
+         "acl": {"classification": "C"}, "lineage": {"support": [], "locators": []}, "version": {"rev": 1, "producer": {"plugin": "t.g"}}}], "fp", "ok", [])
+    with pytest.raises(ValueError, match="懸空的邊"):
+        artifact.publish_parts(dp, name, [*PARTS, {"name": "relations", "type": "graph", "composer": "t.g"}])
+    assert artifact.resolve(name, published=True) is None
