@@ -6,9 +6,12 @@
 另有 model 輸出對原文的核對（flat、unsupported），原子事實與標示的裁決共用 [D139, D145]。
 """
 import datetime
+import math
 import re
 import unicodedata
-from decimal import Decimal, localcontext
+from bisect import bisect_left
+from decimal import Decimal, Overflow, localcontext
+from itertools import groupby
 
 from kmp import tables
 
@@ -21,11 +24,16 @@ DATE = re.compile(r"(?<!\d)(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})
 SCAN = re.compile(  # 依序試：次方（10^-6）、數字、英數代號。整個 token 比對，不比子字串
     r"(?P<base>\d+(?:\.\d+)?)\s*\^\s*(?P<exp>[-+]?\d+)"
     r"|(?P<sign>(?<![A-Za-z0-9_.)%\]])[-+])?(?P<num>\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|(?<!\d)\.\d+)"
-    r"(?P<suffix>\s*(?:%|萬|万|億|亿|千))?"
+    r"(?P<suffix>\s*(?:%|千?[萬万億亿]|千))?"
     r"|(?P<code>[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)*)")
 UNIT = re.compile(r"[ \t]*([A-Za-zμΩ°]+)(?![A-Za-z0-9_-])")  # 緊接在數字後的單位。後面接 - 或數字的字是代號，不是單位
 WORD = re.compile(r"[A-Za-zμΩ°]+")
-SCALE = {"萬": 10 ** 4, "万": 10 ** 4, "億": 10 ** 8, "亿": 10 ** 8, "千": 10 ** 3}
+SCALE = {"萬": 10 ** 4, "万": 10 ** 4, "億": 10 ** 8, "亿": 10 ** 8, "千": 10 ** 3, "仟": 10 ** 3, "百": 100, "十": 10}
+# 沒有寫在數字後面的單位 [D283]。只認三種形狀：括號裡，「單位：」或「以…為單位」，自成一行或一格。內容都先經過 NFKC
+UNIT_LABEL = re.compile(r"[(\[【]([^()\[\]【】\n]*)[)\]】]|(?:單位|单位)[\s:*為为是]+([^()\[\]【】,;。]+)|以([^()\[\]【】,;:。]{1,12}?)(?=為單位|为单位|[計计])")
+# 單位開頭的量級（1）與其餘的字（2）。前面是數字、「每」或 / 時是數值或分母（三萬元、每萬人、人/萬人），不是量級
+MAGNITUDE = re.compile(r"(?<![\d〇一二三四五六七八九十百千仟萬万億亿兩两幾几數数每/])(?<!\d )([十百千仟]?[萬万億亿]|[千仟])\s?"
+                       r"([^\s/,;:。、()\[\]【】|*·]{0,8}?)(?:為單位|为单位|[計计])?(?=[\s/,;:。、()\[\]【】|*·]|$)")
 ESTIMATE = re.compile(r"(?:≈|(?<![合契條条簽签節节公])[約约]\s*[為为是有在]?)\s*$")  # 估讀值的標記 [design 7.4]。「約為 94」和「約 94」相同，「合約為 94」不是估讀
 UNVERIFIED = "〔未核對〕"  # 圖片描述中沒有核對過的數值 [D150, design 7.4]
 
@@ -38,14 +46,15 @@ def flat(text: str) -> str:
 def _tokens(text: str, percent: bool, dates: bool, source: bool) -> list[dict]:
     """text 裡的日期、數字與代號，依出現的順序。每個 token 的 keys 是比對用的值：同一個值的不同寫法有相同的 key。
 
-    來源端（source）另外收：量級字的原數（1.2 萬也收 1.2）、日期的年月日（dates 開啟時）。
+    來源端（source）另外收：量級字的原數（1.2 萬也收 1.2）、日期的年月日（dates 開啟時）、適用的帶量級的單位（of，見 _declare）。
     """
     text = unicodedata.normalize("NFKC", text).replace("−", "-")
     out = []
 
-    def add(m, end, keys, unit=None, kind="num"):
+    def add(m, end, keys, unit=None, kind="num", value=None, scale=1):
         before = text[:m.start()].rstrip()
         out.append({"start": m.start(), "text": m[0].strip(), "full": text[m.start():end].strip(), "keys": keys, "unit": unit, "kind": kind,
+                    "end": m.end(), "value": value, "scale": scale, "rest": text[m.end():m.end() + 12].lstrip(" \t").lower(), "of": [],
                     "est": bool(ESTIMATE.search(before[-4:])), "unverified": before.endswith(UNVERIFIED)})
 
     for m in DATE.finditer(text):
@@ -62,6 +71,7 @@ def _tokens(text: str, percent: bool, dates: bool, source: bool) -> list[dict]:
         if m["code"]:
             add(m, m.end(), {m["code"].casefold()}, kind="code")
             continue
+        v, scale = None, 1
         try:
             with localcontext() as c:
                 c.prec = 60
@@ -70,14 +80,124 @@ def _tokens(text: str, percent: bool, dates: bool, source: bool) -> list[dict]:
                 else:
                     v = Decimal(m["num"].replace(",", "")) * (-1 if m["sign"] == "-" else 1)
                 suffix = (m["suffix"] or "").strip()
-                keys = {v * SCALE[suffix]} | ({v} if source else set()) if suffix in SCALE else {v}
+                scale = _scale(suffix.strip("%"))
+                keys = {v * scale} | ({v} if source else set())
                 if percent and suffix == "%":
                     keys.add(v / 100)  # 15.3% 等於 0.153
         except ArithmeticError:  # 超出 Decimal 範圍的次方：只能比寫法
             keys = {m[0]}
         unit = UNIT.match(text, m.end())
-        add(m, unit.end() if unit else m.end(), keys, unit[1].casefold() if unit else None)
-    return sorted(out, key=lambda t: t["start"])
+        add(m, unit.end() if unit else m.end(), keys, unit[1].casefold() if unit else None, value=v, scale=scale)
+    out.sort(key=lambda t: t["start"])
+    if source:
+        _declare(text, out)
+    return out
+
+
+def _scale(magnitude: str) -> int:
+    return math.prod(SCALE[c] for c in magnitude)
+
+
+def _times(value: Decimal, scale: int) -> Decimal:
+    with localcontext() as c:  # 精確度和 _tokens 相同。超出範圍時是無限大，不報錯
+        c.prec, c.traps[Overflow] = 60, False
+        return value * scale
+
+
+def _labels(at: int, cell: str) -> list[tuple]:
+    """cell 裡標示的單位：（起、迄、（倍數、單位的字））。沒有量級的倍數是 1，字是整段內容。at 是 cell 在全文的位置。"""
+    found = [(m.start(), m.end(), m[1] or m[2] or m[3] or "") for m in UNIT_LABEL.finditer(cell)]
+    if not found and MAGNITUDE.fullmatch(cell.strip(" *")):
+        found = [(0, len(cell), cell.strip(" *"))]
+    return [(at + a, at + b, (_scale(m[1]), m[2].lower()) if (m := MAGNITUDE.search(body)) else (1, body.strip().lower())) for a, b, body in found]
+
+
+def _apply(labels) -> list[tuple]:
+    """labels 之中可以用的（倍數、單位）。同一個單位還有別的量級或沒有量級（萬元與元）時分不出是哪一個，不用。"""
+    units = set(labels)
+    return [(n, u) for n, u in units if n > 1 and not any(o != (n, u) and (o[1].endswith(u) if u else o[0] > 1) for o in units)]
+
+
+def _declare(text: str, toks: list[dict]) -> None:
+    """替來源的每個數值找出帶量級的單位，寫進 of [D283]。數值後面有自己的單位（1月、5 kg）時只看它自己的。
+
+    由近到遠：同一格或同一句裡的標示，表格同一欄上方與同一列左方的標示，前面最近的標題，最後是後面的標題（直的軸標題）。
+    標題是後面沒有數值的標示。接在一起的標題一起算。表格裡有任何一欄或一列標了量級時，其他的欄與列不套用表格外的標題。
+    """
+    bare = []
+    for t in toks:
+        if t["kind"] != "num" or t["value"] is None:
+            continue
+        if t["scale"] > 1:
+            t["of"] = [(t["scale"], t["rest"][:1] if t["rest"][:1].isalpha() else "")]
+        elif not t["rest"][:1].isalpha() and not t["rest"].startswith(("°", "‰")) and not t["text"].endswith("%"):
+            bare.append(t)
+    if not bare or not MAGNITUDE.search(text):
+        return
+    # ponytail: 只有文字，看不出元素的界線。圖的 OCR 沒有欄，標題的單位會套用到下一個有標示的標題為止，中間別種數值也算在內
+    starts = [t["start"] for t in bare]
+    scaled = lambda labels: any(n > 1 for n, _ in labels)
+
+    def cut(at: int, line: str, sep: str) -> list[tuple[int, str]]:
+        ends = [m.start() for m in re.finditer(sep, line)]
+        return [(at + a, line[a:b]) for a, b in zip([0, *(e + 1 for e in ends)], [*ends, len(line)])]
+
+    def read(at: int, cell: str) -> tuple[list, list]:
+        """一格或一句的 [(數值, 它的標示)]，以及後面沒有數值的標示。"""
+        labels, pairs, here, last = _labels(at, cell), [], [], at
+        for t in bare[bisect_left(starts, at):bisect_left(starts, at + len(cell))]:
+            if any(a <= t["start"] < b for a, b, _ in labels):
+                continue
+            here = [x for a, _, x in labels if last <= a < t["start"]] or here
+            behind = [l for l in labels if l[0] >= t["end"] and not text[t["end"]:l[0]].strip()]  # 12.4（萬元）
+            labels = [l for l in labels if l not in behind]
+            pairs.append((t, [x for *_, x in behind] or here))
+            last = t["start"]
+        return pairs, [x for a, _, x in labels if a >= last]
+
+    def walk(cells: list[tuple[int, str]], heads: list, used: bool) -> tuple[list, list, bool]:
+        """依序讀 cells：[(第幾格, 數值, 它的標示, 前面的標題)]，以及讀完後的標題、標題是否已經有數值用過。"""
+        out = []
+        for c, cell in enumerate(cells):
+            pairs, title = read(*cell)
+            out += [(c, t, here, heads) for t, here in pairs]
+            used = used or any(not here for _, here in pairs)
+            if title:
+                heads, used = title if used else heads + title, False
+        return out, heads, used
+
+    heads, used, every, late, at, lines = [], False, set(), [], 0, []
+    for line in text.split("\n"):
+        lines.append((at, line))
+        at += len(line) + 1
+    for bars, rows in groupby(lines, key=lambda x: x[1].count("|")):
+        rows = [cut(at, line, r"\|" if bars else r";(?=[^;]*:)") for at, line in rows]
+        if bars and len(rows) > 1:  # 表格
+            labels = [[{x for *_, x in _labels(*cell)} for cell in row] for row in rows]
+            own, above = any(scaled(x) for row in labels for x in row), [set() for _ in rows[0]]
+            for row, marks in zip(rows, labels):
+                for c, t, here, left in walk(row, [], False)[0]:
+                    near = here if scaled(here) else [*here, *left, *above[c]]
+                    t["of"] = _apply(near if own else [*near, *heads])
+                    if not own and not heads:
+                        late.append((t, near))
+                    used = used or not own
+                above = [a | m for a, m in zip(above, marks)]
+            continue
+        for row in rows:
+            alone = len(row) > 1  # 「表頭：值；表頭：值」：這一行的標示只屬於這一行
+            got, after, spent = walk(row if alone else cut(*row[0], "。"), heads, used)
+            for _, t, here, title in got:
+                t["of"] = _apply(here if scaled(here) else [*here, *title])
+                if not scaled(here) and not title:
+                    late.append((t, here))
+            if alone:
+                used = used or bool(got)
+            else:
+                heads, used = after, spent
+                every.update(heads)
+    for t, near in late:
+        t["of"] = _apply([*near, *every])
 
 
 def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = True) -> list[str]:
@@ -88,17 +208,21 @@ def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = 
     - 不含數字的代號（ET）可以由來源代號的開頭整段（ET-97）支持。
     - percent：15.3% 等於 0.153。dates：2026-01-05、2026/1/5、2026年1月5日 相同，日期也提供年月日。兩者放寬比對，可以關掉。
     - 單位：同一個數在來源帶了別的單位，而陳述的單位不在來源任何地方時才擋。表格事實的單位常在表頭。
+    - 單位的量級寫在表頭、軸標題或「單位：萬元」時，也算是那些數值的單位（_declare）。單位的字要相同 [D283]。
+      反過來，來源的單位是萬元，陳述寫成元時擋下。
     - 估讀值：來源只以「≈」「約」寫出的數值，陳述也要帶「≈」或「約」[design 7.4]。
     - 來源中標了「〔未核對〕」的數值不算依據。
     數值對但關係錯的陳述（方向相反、中文數字「三倍」）仍會通過（design 第 13 節）。
     """
-    index, codes = {}, set()
+    index, scaled, codes = {}, {}, set()
     for t in _tokens(source, percent, dates, True):
         if t["kind"] == "code":
             codes |= t["keys"]
         elif not t["unverified"]:
             for k in t["keys"]:
                 index.setdefault(k, []).append(t)
+            for n, unit in t["of"]:
+                scaled.setdefault(_times(t["value"], n), []).append((t, unit))
     words = {w.casefold() for w in WORD.findall(unicodedata.normalize("NFKC", source))}
     miss = []
     for t in _tokens(claim, percent, dates, False):
@@ -109,7 +233,11 @@ def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = 
             if (any(ch.isdigit() for ch in name) or (len(name) > 1 and name.isupper())) and not t["keys"] & codes:
                 miss.append(name)
             continue
-        found = [s for k in t["keys"] for s in index.get(k, [])]
+        said = lambda unit: t["rest"].startswith(unit)
+        found = [s for k in t["keys"] for s in index.get(k, [])  # 同一個數，但丟掉了量級（12.4 萬元寫成 12.4 元）的不算
+                 if not (t["value"] and t["scale"] == 1 and t["value"] == s["value"] and any(u and said(u) for _, u in s["of"]))]
+        if t["value"] is not None and not t["text"].endswith("%"):
+            found += [s for s, u in scaled.get(_times(t["value"], t["scale"]), []) if said(u) or not t["rest"][:1].isalpha()]
         units = {s["unit"] for s in found if s["unit"]}
         if (not found or (not t["est"] and all(s["est"] for s in found))
                 or (t["unit"] and units and t["unit"] not in units and t["unit"] not in words)):
