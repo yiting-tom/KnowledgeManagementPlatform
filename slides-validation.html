@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知識發佈前，人要看什麼</title><style>
+:root{color-scheme:light;--fg:#1d2430;--mute:#566072;--line:#c9c5bc;--acc:#0f6e6e;--soft:#e6f1f0;--red:#a8480f;--warn:#fbeee4}
+*{box-sizing:border-box;margin:0}
+html{font-size:min(1vw,1.7778vh);scroll-snap-type:y mandatory}
+body{background:#fbfaf7;color:var(--fg);font:400 1.9rem/1.5 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+section{height:100vh;scroll-snap-align:start;position:relative;overflow:hidden;padding:5rem 7rem 4rem;display:flex;flex-direction:column}
+h1{font-size:3.6rem;line-height:1.25}
+.body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:2.4rem}
+.pg{position:absolute;right:3rem;bottom:1.6rem;font-size:1.45rem;font-style:normal;color:var(--mute)}
+.two,.three{display:grid;grid-template-columns:1fr 1fr;gap:2.4rem}.three{grid-template-columns:repeat(3,1fr)}
+.flow{display:grid;grid-template-columns:1fr auto auto auto 1fr;gap:1.4rem;align-items:center}.flow strong{white-space:nowrap}.flow i{font-style:normal;font-size:3rem;color:var(--mute)}
+.box{border:.18rem solid var(--line);background:#fff;border-radius:1rem;padding:2rem 2.2rem}
+.box small{display:block;font-size:1.7rem;color:var(--mute);margin-bottom:.6rem}
+.box strong{display:block;font-size:2.4rem;line-height:1.45}
+.ok{border-color:var(--acc);background:var(--soft)}.ok strong{color:var(--acc)}
+.bad{border-color:var(--red);background:var(--warn)}.bad strong{color:var(--red)}
+.three strong{padding-left:1.6rem;text-indent:-1.6rem;margin-top:.8rem}.three strong::before{content:"• "}
+.todo{border-style:dashed;border-color:var(--mute)}
+.box strong.num{font-size:8rem;line-height:1.1}
+.dots{display:flex;gap:.7rem;margin-top:1rem}.dots s{width:2rem;height:2rem;border-radius:50%;border:.18rem solid var(--red)}.dots.on s{background:var(--acc);border-color:var(--acc)}
+.ask{font-size:2.6rem;border:.18rem solid var(--fg);border-radius:4rem;padding:1.1rem 2.6rem;background:#fff;align-self:flex-start}
+.lead{font-size:2.3rem}.foot{font-size:1.9rem;color:var(--mute)}
+blockquote{font-size:2.9rem;font-weight:600;border-left:.6rem solid var(--red);padding:.8rem 2rem}
+mark{background:#f6cfb2;color:inherit;border-radius:.4rem;padding:0 .5rem}mark.g{background:#bfe0dd}
+.tag{display:inline-block;margin-top:1.4rem;border:.16rem dashed var(--red);color:var(--red);border-radius:.6rem;padding:.3rem 1.1rem}.tag.g{border-color:var(--acc);color:var(--acc)}
+ol{list-style:none;padding:0;display:grid;gap:1.8rem;counter-reset:n}
+li{counter-increment:n;display:grid;grid-template-columns:5rem 1fr;align-items:center;border:.18rem solid var(--acc);background:var(--soft);border-radius:1rem;padding:1.3rem 2rem}
+li::before{content:counter(n);grid-row:1/3;font-size:3.4rem;font-weight:700;color:var(--acc)}
+li b{font-size:2.4rem}li span{color:var(--mute)}
+aside{display:none;position:absolute;left:3rem;right:3rem;bottom:1.5rem;background:#fff;border:.15rem solid var(--fg);border-radius:1rem;padding:1.2rem 1.8rem;font-size:1.45rem;z-index:2}
+.notes aside{display:block}
+@media print{@page{size:13.333in 7.5in;margin:0}html{font-size:.13333in}section{height:7.5in;break-after:page}section:last-of-type{break-after:auto}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+.five{display:grid;grid-template-columns:repeat(5,1fr);gap:1.6rem}.five .box{padding:1.8rem 1.4rem}.five span,.sub{display:block;margin-top:1rem;font-size:1.7rem;color:var(--mute)}
+.bar{display:grid;grid-template-columns:15rem 1fr;gap:1.6rem;align-items:center;font-size:2.2rem}.bar b{height:7rem;border-radius:.6rem;display:block}
+.k4 li{padding:1rem 2rem}.k4 ol{gap:1.2rem}
+</style></head><body>
+<!-- 方向鍵換頁，N 顯示講稿 -->
+<section id="s1"><h1>每句都看，三份簡報就要三個多小時</h1><div class="body"><div class="two"><div class="box "><small>三份簡報整理出大約</small><strong class="num">1,170 筆</strong><span class="sub">一筆看 10 秒</span></div><div class="box bad"><small>全部看完</small><strong class="num">3 小時多</strong><span class="sub">看到後面，容易一直按同意</span></div></div><p class="foot">筆數是用合成資料實測。一筆 10 秒是假設。</p></div><em class="pg">1 / 9</em><aside><p>AI 整理好的內容，發佈前要有人看過。最直接的想法，是每一句都看。</p><p>我們拿三份簡報試過，會整理出大約 1,170 筆內容。</p><p>假設一筆看 10 秒，要三個多小時。這還只是三份。</p><p>而且人看到後面會累，會一直按同意。那樣看過，和沒看差不多。</p><p>接下一頁：所以我們建議換一個方法，只看最容易錯的。</p></aside></section>
+<section id="s2"><h1>只看容易錯的，三小時可以變成半小時</h1><div class="body"><div class="bar"><span>每筆都看</span><b style="background:var(--red);width:100%"></b><span>只看容易錯的</span><b style="background:var(--acc);width:13.7%"></b></div><div class="two"><div class="box bad"><small>每筆都看</small><strong>約 1,170 筆，3 小時多</strong></div><div class="box ok"><small>一定看 110 筆，加上抽查 50 筆</small><strong>約 160 筆，不到半小時</strong></div></div><p class="foot">時間用一筆 10 秒推估，還沒請人實際看過。</p></div><em class="pg">2 / 9</em><aside><p>程式先挑出最容易錯的，大約 110 筆，這些一定要看。</p><p>其他的隨機抽 50 筆。</p><p>加起來大約 160 筆，不到半小時。</p><p>這是用一筆 10 秒推估的，還沒有請人實際看過。</p><p>接下一頁：省時間之前，要先說清楚，看過之後我們敢保證什麼。</p></aside></section>
+<section id="s3"><h1>我們保證和原文一致，不保證原文是對的</h1><div class="body"><p class="lead">原文：更換 O-ring 後，良率回到 <mark class="g">95.8%</mark></p><div class="two"><div class="box ok"><small>整理成 95.8%</small><strong>一致，通過</strong></div><div class="box bad"><small>整理成 98.5%</small><strong>不一致，要改</strong></div></div><p class="foot">原文本身寫錯時，校驗不一定看得出來，要回去改原文。</p></div><em class="pg">3 / 9</em><aside><p>例如原文寫「更換 O-ring 後，良率回到 95.8%」。</p><p>整理出來也是 95.8%，校驗就算通過。整理成 98.5%，就要改。</p><p>如果當初寫文件的人就寫錯了，校驗的人不一定看得出來。這種錯要回去改原文。</p><p>先講好這條線，看的人才知道自己要對什麼負責。</p><p>接下一頁：和原文不一致，可以分成幾種情況。</p></aside></section>
+<section id="s4"><h1>錯誤有五種，最難發現的是「漏掉」</h1><div class="body"><div class="five"><div class="box "><small>寫錯</small><strong>95.8<br>變 98.5</strong><span class="sub">和原文不符</span></div><div class="box bad"><small>漏掉</small><strong>原文有<br>結果沒有</strong><span class="sub">結果看不出來</span></div><div class="box "><small>分錯</small><strong>放到別台<br>機台</strong><span class="sub">主題不對</span></div><div class="box "><small>矛盾</small><strong>兩份文件<br>數字不同</strong><span class="sub">要有人決定</span></div><div class="box "><small>過時</small><strong>文件已經<br>換新版</strong><span class="sub">內容沒跟上</span></div></div><p class="foot">要找出漏掉的內容，得拿原文回來對。</p></div><em class="pg">4 / 9</em><aside><p>第一種是寫錯，95.8 變成 98.5。</p><p>第二種是漏掉，原文有這一句，結果沒有。</p><p>第三種是分錯，把別台機台的事放進來。</p><p>第四種是矛盾，兩份文件的數字不同。</p><p>第五種是過時，文件已經換了新版。</p><p>漏掉最麻煩。只看整理結果，不會發現少了一句，要拿原文回來對。</p><p>接下一頁：知道會怎麼錯，就能決定先看哪些。</p></aside></section>
+<section id="s5"><h1>內容分三類：一定看、抽著看、不用再看</h1><div class="body"><div class="three"><div class="box bad"><small>一定看</small><strong>互相矛盾</strong><strong>從圖表估讀的數字</strong><strong>程式有警告</strong></div><div class="box "><small>抽著看</small><strong>其他內容</strong><strong>錯太多就多抽，或整批退回</strong></div><div class="box ok"><small>不用再看</small><strong>以前核准過</strong><strong>內容和依據都沒變</strong></div></div></div><em class="pg">5 / 9</em><aside><p>一定要看的有三種：互相矛盾的、從圖表估讀的數字、程式有警告的。</p><p>其他的抽著看。如果抽到的錯太多，就多抽一些，或整批退回。</p><p>以前核准過，內容和依據都沒有改變的，就不用再看。</p><p>接下一頁：挑好了，接下來是誰來看。</p></aside></section>
+<section id="s6"><h1>懂內容的人判斷對錯，矛盾要有人能拍板</h1><div class="body"><div class="two"><div class="box ok"><small>一般內容：對照原文就能判斷</small><strong>由提供資料的人看</strong></div><div class="box bad"><small>矛盾：一份寫 95.8%，一份寫 93%</small><strong>由有權決定的人拍板</strong></div></div><p class="foot">每個決定都記下：是誰、什麼時候、為什麼。</p></div><em class="pg">6 / 9</em><aside><p>我們建議由提供資料的人看，因為他們最懂內容。</p><p>一般的句子，對照原文就能判斷。</p><p>矛盾不一樣。一份寫 95.8%，另一份寫 93%，對照原文也沒有用，因為兩份原文都這樣寫。</p><p>這時需要一個有權決定的人。每個決定都要記下是誰、什麼時候、為什麼。</p><p>接下一頁：看的人改了一句之後，事情還沒結束。</p></aside></section>
+<section id="s7"><h1>改過和看過的，下次不用重來</h1><div class="body"><div class="three"><div class="box ok"><small>改了一句</small><strong>引用它的重點也跟著改</strong></div><div class="box ok"><small>系統重新整理</small><strong>人改過的內容不會被蓋掉</strong></div><div class="box ok"><small>文件換新版</small><strong>只看有變的，其他沿用決定</strong></div></div><p class="foot">這是我們要做到的目標，還沒全部做好。</p></div><em class="pg">7 / 9</em><aside><p>有人把 98.5% 改回 95.8%。引用這個數字的重點，也要跟著改。</p><p>下次系統重新整理時，不能把人改好的又蓋掉。</p><p>文件換新版時，只看有改變的地方，其他沿用上次的決定。</p><p>做得到這三點，校驗才能長期做下去。</p><p>接下一頁：這些事情，有的已經有了，有的還沒有。</p></aside></section>
+<section id="s8"><h1>自動檢查和出處已經有了，校驗流程還沒接上</h1><div class="body"><div class="three"><div class="box ok"><small>已經有了</small><strong>每句都找得到原文位置</strong><strong>檢查數字，標出矛盾和警告</strong></div><div class="box todo"><small>有草案，還沒做</small><strong>和校驗平台交換資料的格式</strong><strong>舊決定能不能沿用</strong></div><div class="box bad"><small>還沒有設計</small><strong>找出漏掉的內容</strong><strong>改一句，連帶更新重點</strong><strong>抽查的規則</strong></div></div><p class="foot">校驗畫面由校驗團隊做。挑出該看的內容、保存決定，由我們做。</p></div><em class="pg">8 / 9</em><aside><p>已經有的：每一句都找得到原文的位置。程式會檢查數字，也會標出矛盾和警告。</p><p>有草案、還沒做的：和校驗平台交換資料的格式，以及舊決定能不能沿用的規則。</p><p>還沒有設計的：怎麼找出漏掉的內容、改了一句怎麼連帶更新重點、抽查的規則。</p><p>校驗的畫面由校驗團隊做。挑出該看的內容、保存決定，由我們做。</p><p>接下一頁：要往下做，需要大家先決定四件事。</p></aside></section>
+<section id="s9"><h1>今天請大家決定四件事</h1><div class="body k4"><ol><li><b>校驗只保證和原文一致嗎？</b><span>建議：同意</span></li><li><b>沒抽到的內容，能標明「未逐筆確認」後發佈嗎？</b><span>建議：可以。這題決定要花 3 小時還是半小時</span></li><li><b>誰來看，矛盾由誰拍板？</b><span>建議：提供資料的人看，各單位指定一位拍板的人</span></li><li><b>抽查錯多少要退回？</b><span>建議：先用真實文件試看，再依結果決定</span></li></ol></div><em class="pg">9 / 9</em><aside><p>第一，校驗只保證和原文一致，大家同意嗎？我們建議同意。</p><p>第二，沒有抽到的內容，可以標明「未逐筆確認」後發佈嗎？我們建議可以。這一題決定要花三小時還是半小時。</p><p>第三，誰來看，矛盾由誰拍板？我們建議由提供資料的人看，各單位指定一位拍板的人。</p><p>第四，抽查錯多少要退回？我們建議先拿一批真實文件試看，再依結果決定。</p><p>結尾：第二題影響最大，我們從這題開始討論。</p></aside></section>
+<script>addEventListener('keydown',e=>{if(e.key==='n'||e.key==='N'){document.body.classList.toggle('notes');return}
+const d=({ArrowRight:1,ArrowDown:1,' ':1,PageDown:1,ArrowLeft:-1,ArrowUp:-1,PageUp:-1})[e.key];if(!d)return;e.preventDefault();
+scrollTo(0,(Math.round(scrollY/innerHeight)+d)*innerHeight)})</script></body></html>
