@@ -797,6 +797,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `figure_without_ocr` | warning | `extract.figure` | 沒有 OCR 結果可以核對 |
 | `ocr_not_covered` | warning | `extract.figure` | 留下的描述漏掉 OCR 讀到的數字或英數詞 |
 | `figure_number_unsupported` | warning | `extract.figure` | 留下的描述有 OCR 讀不到的數值或代號 |
+| `figure_values_unpaired` | warning | `extract.figure` | 圖表的描述有數值，但沒有寫出屬於哪個名稱。這些值不會配對 |
 | `table_not_read`、`table_ocr_not_covered` | warning | `extract.table_image` | 圖中的表沒有讀出，或漏掉文字 |
 | `mark_unresolved` | warning | `extract.marks` | 找不到標記所指的元素 |
 | `highlight_unresolved` | warning | `extract.highlight` | 強調的意義沒有通過核對 |

@@ -612,6 +612,7 @@ flowchart LR
 | model 一直回答看不到圖片 | `figure_not_seen`（error） | 這張圖沒有描述。這個 error 會擋住新版自動取代舊版 |
 | OCR 讀到的值仍沒有寫進描述 | `ocr_not_covered`（warning） | 描述保留 |
 | 描述的值沒有依據 | `figure_number_unsupported`（warning） | 描述保留，值列在 `unsupported` |
+| 圖表的描述有數值，但重問後仍沒有名稱 | `figure_values_unpaired`（warning） | 描述保留。Densify 不配對這些值（D282） |
 | 這張圖沒有 OCR | `figure_without_ocr`（warning） | 照常描述。描述裡沒標「≈」的值都算沒有依據 |
 
 **主要設定**
@@ -883,7 +884,7 @@ flowchart LR
 
 - 程式補的事實可能缺前後文，例如沒寫是哪一台機台。
 - 核對只看數字與代號。方向寫反、比較寫反的句子可能通過。
-- 圖片描述只列數值、沒有寫出對象時，LLM 會依 OCR 的順序配對，可能配錯。沒有檢查會擋下它。
+- 圖表的描述只列數值、沒有任何名稱時，程式不讓 LLM 看到這些值，只寫一筆事實說明它們沒有對象（D282）。只有一個項目少了名稱時，不會記 warning。類型不是 `chart` 的圖不檢查。
 - 同時問各頁時，少數句子的寫法可能和逐頁問時不同。
 - 少於 8 個詞的內容遺失時，只有框架的 warning `input_unaccounted`。
 - 程式只認最上方的表頭。表頭在左側的表格可能拆錯，或整張留成一筆。
