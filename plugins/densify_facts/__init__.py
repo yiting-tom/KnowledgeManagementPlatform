@@ -20,7 +20,7 @@
 - 每個輸入不是被引用，就是列為略過並附原因；兩者皆非的由框架記 input_unaccounted。
 - 圖表的描述有數值沒有名稱時（core.extract.figure 的 unpaired），model 看不到這些數值：描述去掉那幾行與提到它們的句子，
   同一張圖的 OCR 去掉數字。OCR 依高度排列，和類別的順序不同，model 會依它配對而配錯。依據裡沒有這些數值，寫了也不會通過核對。
-  這些數值由程式寫成一筆事實，由小到大，並說明沒有對應的項目。同一頁別的元素寫了的配對照常使用。
+  這些數值由程式寫成一筆事實，並說明沒有對應的項目，排列的順序也沒有意義。同一頁別的元素寫了的配對照常使用。
 輸出的格式與核對寫在程式裡，不能由設定改變 [D122]。
 """
 import json
@@ -30,7 +30,7 @@ import unicodedata
 from kmp import sheets, tables
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
-from kmp.reading import flat, grams, kind, meant, reader, unsupported, unverified, values
+from kmp.reading import flat, grams, kind, meant, reader, unsupported, unverified
 
 NEAR = 0.5  # 改引用別的元素時，事實的字元 2-gram 至少有這個比例出現在那個元素裡。只有數字剛好相同的元素不算依據
 # 沒有交代的元素至少有這麼多詞才算遺失正文。一個漢字、一個英文單字、一個數字各算一個詞。
@@ -147,10 +147,20 @@ def listing(n: Record, lead: str, topic: str, cfg: dict, fact, ref) -> list[Draf
     return out
 
 
+def _sizes(text: str) -> list[float]:
+    """text 裡每個數值的絕對值，依出現的順序：讀得懂千分位與指數（1.2e3、1.2×10³）。負號不算，OCR 常漏掉它。代號裡的數字不算。"""
+    text = re.sub(r"[−–]", "-", unicodedata.normalize("NFKC", text))
+    return [float(m[1].replace(",", "") + "e" + (m[2] or m[3] or "0")) for m in AMOUNT.finditer(text)]
+
+
+# 前面可以有正負號。緊接在英數或「英數-」後面的是代號（KT-31），不是數值
+AMOUNT = re.compile(r"(?<![A-Za-z0-9_.,])(?<![A-Za-z0-9]-)[-+]?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:[eE]([-+]?\d+)|\s*[x×]\s*10\s*\^?\s*([-+]?\d+))?")
+
+
 def withheld(inputs: list[Record]) -> list[Record]:
     """有 unpaired 的圖表：描述與同一張圖的 OCR 換成不含那些數值的文字。其他 node 不變。"""
     # ponytail: 描述以句號、分號與換行切句，提到這些數值的整句都拿掉，剛好有相同數字的句子也是。原文仍在頁單元
-    loose = {n["payload"]["target"]: values(" ".join(v for g in n["payload"]["unpaired"] for v in g["values"]))
+    loose = {n["payload"]["target"]: {x for g in n["payload"]["unpaired"] for v in g["values"] for x in _sizes(v)}
              for n in inputs if kind(n) == "figure" and n["payload"].get("unpaired")}
 
     def described(p: dict) -> str:
@@ -158,14 +168,15 @@ def withheld(inputs: list[Record]) -> list[Record]:
         for i, line in enumerate(p["text"].split("\n")):
             if i not in gone:
                 out.append(line if line.lstrip().startswith("|") else  # 同一張圖的其他表格有名稱
-                           "".join(s for s in re.split(r"(?<=[。；;！？!?])|(?<=\.\s)", line) if not values(s) & loose[p["target"]]))
+                           "".join(s for s in re.split(r"(?<=[。；;！？!?])|(?<=\.\s)", line) if not loose[p["target"]] & {*_sizes(s)}))
         return "\n".join(out).strip()
 
     def read(line: str, target: str) -> str:
         """去掉值與刻度：以數字開頭的行整行去掉，其他的行去掉那些數值。"""
-        if re.match(r"\W*\d", unicodedata.normalize("NFKC", line)):
+        plain = re.sub(r"[−–]", "-", unicodedata.normalize("NFKC", line))
+        if re.match(r"\W*\d", plain):
             return ""
-        return re.sub(r"(?<![\w-])\d[\d.,]*", "", line).strip() if values(line) & loose[target] else line
+        return AMOUNT.sub("", plain).strip() if loose[target] & {*_sizes(line)} else line
 
     def one(n: Record) -> Record:
         p = n["payload"]
@@ -178,13 +189,19 @@ def withheld(inputs: list[Record]) -> list[Record]:
     return [one(n) for n in inputs] if loose else inputs
 
 
-def unnamed(p: dict) -> list[str]:
-    """沒有名稱的數值，每一組一句。由小到大排列，讀的人才不會以為和項目的順序相同。"""
-    size = lambda v: float((re.search(r"\d+(?:\.\d+)?", unicodedata.normalize("NFKC", v).replace(",", "")) or ["0"])[0])
+def unnamed(p: dict, ocr: str = "") -> list[str]:
+    """沒有名稱的數值，每一組一句。只說有哪些值，不說大小。排列和描述、OCR 的順序都不同，讀的人才不會照順序配對。"""
+    def mixed(vals: list[str]) -> list[str]:
+        """只有兩個值時只有兩種排列，可能和 OCR 的相同，但不會和描述的相同。"""
+        sizes, base = [x for v in vals for x in _sizes(v)[:1]], sorted(vals)
+        order = [x for x in _sizes(ocr) if x in sizes]
+        turns = [t for k in range(len(base)) if (t := base[k:] + base[:k]) != vals]
+        return next((t for t in turns if [x for v in t for x in _sizes(v)[:1]] != order), turns[0] if turns else vals)
+    known = {x for g in p["unpaired"] for v in g["values"] for x in _sizes(v)}
     first = p["text"].split("\n")[0].strip("#* ")
-    title = "" if any(g["lines"][0] == 0 for g in p["unpaired"]) or len(first) > 80 or values(first) & values(" ".join(v for g in p["unpaired"] for v in g["values"])) else first
-    return [("／".join(dict.fromkeys(x for x in (title, g["label"]) if x)) or "圖表") + f"：圖上的值由小到大是 "
-            + unverified("、".join(sorted(g["values"], key=size)), p.get("unsupported", [])) + "。圖片描述沒有寫出每個值屬於哪一個項目" for g in p["unpaired"]]
+    title = "" if any(g["lines"][0] == 0 for g in p["unpaired"]) or len(first) > 80 or known & {*_sizes(first)} else first
+    return [("／".join(dict.fromkeys(x for x in (title, g["label"]) if x)) or "圖表") + f"：圖上的值有 "
+            + unverified("、".join(mixed(g["values"])), p.get("unsupported", [])) + "。圖片描述沒有寫出每個值屬於哪一個項目，這裡的順序也不代表項目的順序" for g in p["unpaired"]]
 
 
 def derived(nodes: list[Record]) -> list[str]:
@@ -209,6 +226,7 @@ def _parse(answer: str) -> dict | None:
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
     loose = {n["id"]: n for n in inputs if kind(n) == "figure" and n["payload"].get("unpaired")}  # 原文
+    read = {n["payload"].get("target"): n["payload"]["text"] for n in inputs if kind(n) == "ocr"} if loose else {}
     inputs = withheld(inputs)
     text, pages = reader(inputs), {}
     running = _running(inputs)
@@ -258,7 +276,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                     out.append(fact(f"{lead}{line}{tail}", [n], topic, "program", [ref(n) | {"within": within}, *(ref(e) for e, _ in here)]))
         for n in nodes:
             if n["id"] in loose:
-                out += [fact(lead + body, [loose[n["id"]]], topic, "program", [ref(n)]) for body in unnamed(loose[n["id"]]["payload"])]
+                out += [fact(lead + body, [loose[n["id"]]], topic, "program", [ref(n)]) for body in unnamed(loose[n["id"]]["payload"], read.get(n["payload"]["target"], ""))]
         for n in nodes:
             if kind(n) == "table" or n["id"] in folded:
                 continue

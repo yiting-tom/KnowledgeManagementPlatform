@@ -129,14 +129,26 @@ def unsupported_numbers(description: str, ocr_text: str) -> list[str]:
 
 RULE = re.compile(r":?-+:?")  # Markdown 表格的分隔列
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d{1,2}[.)、])\s+")
-SERIES = re.compile(rf"(?:≈\s*)?{_ONE}%?(?:\s*[、,，]\s*(?:≈\s*)?{_ONE}%?){{2,}}")  # 句子裡連續三個以上的數值
+_POWER = r"(?:[eE]|\s*[x×]\s*10\s*\^?\s*)([-+]?\d+)"  # 指數：1.2e3、1.2×10^3、1.2×10³（NFKC 後是 103）
+SERIES = re.compile(rf"(?:≈\s*)?[-+−–－]?{_ONE}%?(?:\s*[、,，]\s*(?:≈\s*)?[-+−–－]?{_ONE}%?){{2,}}")  # 句子裡連續三個以上的數值
+
+
+def _plain(text: str) -> str:
+    """NFKC，各種負號（−、–、－）換成 -。"""
+    return re.sub(r"[−–]", "-", unicodedata.normalize("NFKC", text))
+
+
+def _number(cell: str) -> float:
+    """格子的數值，含負號、千分位與指數。只用來看排列與間距。"""
+    m = re.search(rf"([-+]?)\s*({_ONE})(?:{_POWER})?", _plain(cell))
+    return float(f"{m[1]}{m[2].replace(',', '')}e{m[3] or 0}")
 
 
 def _measure(cell: str) -> str | None:
     """格子只有一個數值時，回傳數值以外的字（單位）。含代號、兩個以上的數字或沒有數字時是 None。"""
-    cell = re.sub(r"±\s*[\d.]+|(?<=\d)(?:[eE]|\s*[x×]\s*10\s*\^?\s*)[-+]?\d+", "", unicodedata.normalize("NFKC", cell))
+    cell = re.sub(rf"±\s*[\d.]+|(?<=\d){_POWER}", "", _plain(cell))
     found = [v for v, _ in numbers(cell)]
-    return re.sub(r"[\s*`≈~<>≤≥%+−-]", "", cell.replace(found[0], "", 1)) if len(found) == 1 and found[0][0].isdigit() else None
+    return re.sub(r"[\s*`≈~<>≤≥%+-]", "", cell.replace(found[0], "", 1)) if len(found) == 1 and found[0][0].isdigit() else None
 
 
 def _unit(cells: list[str]) -> str | None:
@@ -178,7 +190,6 @@ def unpaired(text: str, ocr_text: str) -> list[dict]:
     lines, out = text.split("\n"), []
     names = [l.strip() for l in ocr_text.split("\n") if any(c.isalpha() for c in l)]
     said = lambda name, where: _squash(_norm(name)) in _squash(_norm(where))
-    number = lambda v: float(re.search(_ONE, unicodedata.normalize("NFKC", v))[0].replace(",", ""))
     tables = _tables(lines)
     for start, end, head, rows in tables:
         cols = list(zip(*rows))
@@ -190,7 +201,7 @@ def unpaired(text: str, ocr_text: str) -> list[dict]:
             continue
         bare = [r for r in rows if not any(r[c] for c in named) and any(r[c] for c in values)]
         if len(bare) > 1 and not named and len(values) > 1:
-            order = [number(v) for v in cols[values[0]] if v and re.search(r"\d", v)]
+            order = [_number(v) for v in cols[values[0]] if v and re.search(r"\d", v)]
             lost = [n for n in dict.fromkeys(names) if not said(n, text)]
             need = max(len(rows), 3) if order in (sorted(order), sorted(order, reverse=True)) else 2
             if len(lost) < need or len(set(units.values())) > 1:
@@ -214,7 +225,7 @@ def unpaired(text: str, ocr_text: str) -> list[dict]:
         run = []
         for m in SERIES.finditer(line):
             found = re.split(r"\s*[、,，]\s*", m[0])
-            steps = {round(number(b) - number(a), 6) for a, b in zip(found, found[1:])}
+            steps = {round(_number(b) - _number(a), 6) for a, b in zip(found, found[1:])}
             if len(steps) > 1 and sum(said(n, line) for n in names) < len(found):
                 out.append({"label": "", "values": found, "lines": [i, i]})
     return out

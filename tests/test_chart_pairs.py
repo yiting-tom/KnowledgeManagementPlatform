@@ -105,7 +105,7 @@ def test_densify_cannot_pair_values_that_have_no_name():
     assert "Oslo" in sent and "Cairo 最多" in sent and not any(v in sent for v in ("58", "31", "64", "100", "50"))
     texts = [d.payload["text"] for d in result.outputs]
     assert len(texts) == 2 and texts[1] == "Cairo 的雨量最多"
-    assert "31、58、64" in texts[0] and "Rainfall (mm)" in texts[0] and not any(n in texts[0] for n in ("Oslo", "Lima", "Cairo"))
+    assert all(v in texts[0] for v in ("31", "58", "64")) and "Rainfall (mm)" in texts[0] and not any(n in texts[0] for n in ("Oslo", "Lima", "Cairo"))
     assert result.outputs[0].payload["origin"] == "program" and result.outputs[0].payload["derived"] == ["figure"]
     assert not any(list(Draft202012Validator(SCHEMAS[d.type]).iter_errors(d.payload)) for d in result.outputs)
 
@@ -129,5 +129,52 @@ def test_densify_of_a_named_chart_is_unchanged():
 
 def test_densify_of_a_chart_with_nothing_but_loose_values():
     result, prompts = densify([], text="| 量 |\n|---|\n| 5 |\n| 7 |", unpaired=[{"label": "量", "values": ["≈7", "5"], "lines": [0, 3]}], ocr="5\n7")
-    assert not prompts and len(result.outputs) == 1 and "量：" in result.outputs[0].payload["text"] and "5、≈7" in result.outputs[0].payload["text"]
+    assert not prompts and len(result.outputs) == 1 and "量：" in result.outputs[0].payload["text"] and "≈7" in result.outputs[0].payload["text"]
     assert [d.input_id for d in result.dropped] == ["ocr"] and not result.checks
+
+
+def column(*values, name="Change"):
+    return "\n".join([f"| {name} |", "|---|", *(f"| {v} |" for v in values)])
+
+
+@pytest.mark.parametrize("values", [
+    ("5.1", "-8.2", "3.0"), ("5.1", "－8.2", "3.0"), ("5.1", "−8.2", "3.0"), ("5.1", "–8.2", "3.0"),  # 半形、全形、U+2212、en dash
+    ("1.2e3", "9.5e2", "3e1"), ("1.2×10³", "9.5×10²", "3×10⁻¹"), ("-5%", "12%", "-30%"), ("1,200", "950", "-3,000"),
+    ("3", "5", "7"), ("7", "5", "3"), ("5", "5", "7"), ("5", "7")])
+def test_the_fact_of_unnamed_values_does_not_claim_an_order(values):
+    """有負號、指數、千分位時也成立：只說有哪些值。排列和描述、OCR 都不同，讀的人不會照順序配對。"""
+    text = column(*values)
+    groups = figure.unpaired(text, "")
+    assert [g["values"] for g in groups] == [list(values)]
+    seen = sorted(values, reverse=True)
+    result, _ = densify([], text=text, unpaired=groups, ocr="\n".join(seen))
+    body = result.outputs[0].payload["text"]
+    listed = body.split("圖上的值有 ")[1].split("。")[0].split("、")
+    assert sorted(listed) == sorted(values) and listed != list(values) and (listed != seen or len(values) == 2)
+    assert "由小到大" not in body and "這裡的順序也不代表項目的順序" in body
+
+
+@pytest.mark.parametrize("text", [
+    table(["X", "Y"], ["-10", "4"], ["0", "9"], ["10", "6"]), table(["X", "Y"], ["10", "4"], ["0", "9"], ["−10", "6"]),
+    table(["X", "Y"], ["－20", "4"], ["-10", "9"], ["5", "6"]), table(["X", "Y"], ["1e3", "4"], ["2e2", "9"], ["3e1", "6"]),
+    table(["X", "Y"], ["1×10⁻³", "4"], ["1×10⁻²", "9"], ["1×10⁻¹", "6"]), table(["X", "Y"], ["900", "4"], ["1,000", "9"], ["1,100", "6"]),
+    "X 軸刻度 -20、0、20、40。", "刻度 −20、-10、0。"])
+def test_signs_and_exponents_do_not_break_a_numeric_axis(text):
+    """第一欄依序排列就是 X 軸：圖上有兩個名稱沒寫到也不算少了類別欄。"""
+    assert figure.unpaired(text, "Lima\nOslo") == []
+
+
+@pytest.mark.parametrize("text, values", [
+    (table(["", "量"], ["", "-5"], ["", "3"]), ["-5", "3"]), (table(["前", "後"], ["-9", "4"], ["6", "-5"], ["-8", "3"]), ["-9", "6", "-8", "4", "-5", "3"]),
+    ("- -5\n- 3", ["-5", "3"]), ("數值是 -5、9、−4。", ["-5", "9", "−4"])])
+def test_negative_values_without_a_name_are_found(text, values):
+    assert [v for g in figure.unpaired(text, "Lima\nOslo\nCairo") for v in g["values"]] == values
+
+
+def test_densify_hides_a_value_whatever_its_sign_or_notation():
+    """OCR 與描述的寫法不同（漏了負號、換一種負號、和名稱同一行）時也不送出。"""
+    text = column("5.1", "-8.2", "1.2e3") + "\n\n最低約 8.2。最低是 −8.2。最高 1,200。Lima 最低。"
+    groups = [{"label": "Change", "values": ["5.1", "-8.2", "1.2e3"], "lines": [0, 4]}]
+    _, prompts = densify([], text=text, unpaired=groups, ocr="5.1\nLima −8.2\nOslo -8.2 mm\nCairo 1.2e3\nRome 8.2\n－8.2")
+    sent = prompts[0].split("元素：")[1].split("只輸出 JSON")[0]
+    assert all(n in sent for n in ("Lima", "Oslo", "Cairo", "Rome", "Lima 最低")) and not any(v in sent for v in ("8.2", "5.1", "1.2", "1,200", "e3"))

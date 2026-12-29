@@ -153,7 +153,7 @@ repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json
 - 描述有時只列數值，沒有寫出類別的名稱。OCR 的文字依高度排列，和類別的順序不同。Densify 依 OCR 配對時會配錯。
 - `core.extract.figure` 檢查描述的表格。數值沒有名稱時重問一次。有名稱的描述優先留下。
 - 重問後仍沒有名稱時，記 warning `figure_values_unpaired`，payload 的 `unpaired` 列出這些數值。
-- `core.densify.facts` 不把這些數值送給 model，也不送同一張圖的 OCR 讀到的數字。程式把這些數值寫成一筆事實，由小到大排列，並註明沒有對應的項目。
+- `core.densify.facts` 不把這些數值送給 model，也不送同一張圖的 OCR 讀到的數字。程式把這些數值寫成一筆事實，並註明沒有對應的項目，排列的順序也沒有意義。
 - 其他類型的圖不檢查。例如投影片截圖裡的圖表，類型是 `slide_screenshot`。
 - 測試見 `tests/test_chart_pairs.py`。
 
