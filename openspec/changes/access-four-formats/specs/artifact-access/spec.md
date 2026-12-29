@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 四種部件型別的取用操作
-Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供下列操作，以 `request.op` 區分，沒有 `op` 時為 `search`；操作作用在 `request.part` 指定的成品部件上，`op` SHALL 依該部件的型別而定（D178：一個 artifact 由若干部件組成，已確認）：四種型別皆有 `describe` 與 `follow`；`retrieval` 有 `search`（`{text, top_k}`，不變）；`rdb` 有 `select`；`files` 有 `list` 與 `read`；`graph` 有 `match` 與 `traverse`。`op` 與所指定部件的型別不符、`part` 不存在於解析到的版本時 SHALL 回 `bad_request`，`error` SHALL 列出該 artifact 中該型別的部件，並分開標示平台產生的部件；沒有該型別的部件時 SHALL 明說沒有，並列出全部部件與型別（D275，待需求方確認）。`search` 以外的操作 MUST 恰好指定一個 artifact；該 artifact 只有一個該型別的部件時 `part` MAY 省略，否則 MUST 指定；`describe` 的 `part` 選填；`follow` 在 artifact 只有一個部件時才可省略 `part`。`search` 的 `part` 選填，只在恰好指定一個 artifact 時可帶；省略時 SHALL 查所指定 artifact 的全部檢索索引部件，`artifacts` 為空時 SHALL 查呼叫者有 grant 的全部 artifact 中的全部檢索索引部件。Access layer MUST NOT 接受任意 SQL、圖查詢語言或發出儲存服務的網址。（`part` 的規則與 `follow` 為提案，待需求方確認：Q11。）
+Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供下列操作，以 `request.op` 區分，沒有 `op` 時為 `search`；操作作用在 `request.part` 指定的成品部件上，`op` SHALL 依該部件的型別而定（D178：一個 artifact 由若干部件組成，已確認）：四種型別皆有 `describe` 與 `follow`；`retrieval` 有 `search`（`{text, top_k}`，不變）；`rdb` 有 `select`；`files` 有 `list` 與 `read`；`graph` 有 `match` 與 `traverse`。`op` 與所指定部件的型別不符、`part` 不存在於解析到的版本時 SHALL 回 `bad_request`，`error` SHALL 列出該 artifact 中該型別的部件，並分開標示平台產生的部件；沒有該型別的部件時 SHALL 明說沒有，並列出全部部件與型別（D275，需求方 2026-12-29 同意）。`search` 以外的操作 MUST 恰好指定一個 artifact；該 artifact 只有一個該型別的部件時 `part` MAY 省略，否則 MUST 指定；`describe` 的 `part` 選填；`follow` 在 artifact 只有一個部件時才可省略 `part`。`search` 的 `part` 選填，只在恰好指定一個 artifact 時可帶；省略時 SHALL 查所指定 artifact 的全部檢索索引部件，`artifacts` 為空時 SHALL 查呼叫者有 grant 的全部 artifact 中的全部檢索索引部件。Access layer MUST NOT 接受任意 SQL、圖查詢語言或發出儲存服務的網址。（`part` 的規則與 `follow` 為提案，待需求方確認：Q11。）
 
 #### Scenario: 對表格部件送檢索
 - **WHEN** 對一個 artifact 的 `rdb` 部件送 `{"part": "attributes", "text": "良率"}`
@@ -44,7 +44,7 @@ Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供�
 ### Requirement: Graph 的查找與遍歷
 `match` SHALL 依 `kind` 與 `props`（包含比對）回傳節點列。`traverse` SHALL 由 `start` 對到的所有可見節點列出發，依 `direction`、`edge_kinds`、`node_kinds` 沿邊走，`depth` MUST 介於 1 與 5 之間，元素超過 200 個時停止並回 `truncated: true`。遍歷 MUST 只經過可見的節點與邊；一條邊 SHALL 只在它本身可見、且另一端有可見的節點時回傳與延伸。
 
-`traverse` 找不到起點、`match` 的第一頁沒有結果時，SHALL 回 `ok` 與空的 `items`，並 SHALL 另帶文字欄位 `hint` 說明下一步。`traverse` 的 `hint` SHALL 列出最多 5 個相近的可見 key；相近指不分大小寫相同，比對時兩邊都可以去掉第一個冒號以前的字。`start` MUST NOT 當成樣式比對。找到起點時 MUST NOT 帶 `hint`。`hint` MUST 只由可見的節點產生。（D275，待需求方確認。）
+`traverse` 找不到起點、`match` 的第一頁沒有結果時，SHALL 回 `ok` 與空的 `items`，並 SHALL 另帶文字欄位 `hint` 說明下一步。`traverse` 的 `hint` SHALL 列出最多 5 個相近的可見 key；相近指不分大小寫相同，比對時兩邊都可以去掉第一個冒號以前的字。`start` MUST NOT 當成樣式比對。找到起點時 MUST NOT 帶 `hint`。`hint` MUST 只由可見的節點產生。（D275，需求方 2026-12-29 同意。）
 
 #### Scenario: 起點只寫了代號
 - **WHEN** 圖有 key 為 `tool:T-01` 的節點，以 `start: "t-01"` 呼叫 `traverse`
@@ -67,7 +67,7 @@ Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供�
 - **THEN** 回 `bad_request`
 
 ### Requirement: 探索
-`describe` SHALL 回傳一筆合成項目：沒有 `part` 時列出解析到的版本的全部成品部件（名稱、型別）與各部件的形狀，有 `part` 時只含該部件。各型別的形狀：`retrieval` 的筆數與自訂鍵、`rdb` 的表與欄與型別與列數、`files` 的檔案數、`graph` 的節點與邊的種類與數目，每種節點另有一個可見的 key 當例子（`example_key`，D275，待需求方確認）。形狀 MUST 只由呼叫者可見的資料算出。`discover(filter)` SHALL 回傳該調取 project 有 grant 的 artifact 與其他已上 catalog 的 artifact 的名稱、部件清單（名稱與型別）、持有的 project、是否有 grant；未上 catalog 且沒有 grant 的 artifact MUST NOT 出現；`discover` MUST NOT 回傳形狀。（`describe` 逐部件回傳依 D178；`discover` 列出部件名為提案，待需求方確認：Q12。）
+`describe` SHALL 回傳一筆合成項目：沒有 `part` 時列出解析到的版本的全部成品部件（名稱、型別）與各部件的形狀，有 `part` 時只含該部件。各型別的形狀：`retrieval` 的筆數與自訂鍵、`rdb` 的表與欄與型別與列數、`files` 的檔案數、`graph` 的節點與邊的種類與數目，每種節點另有一個可見的 key 當例子（`example_key`，D275，需求方 2026-12-29 同意）。形狀 MUST 只由呼叫者可見的資料算出。`discover(filter)` SHALL 回傳該調取 project 有 grant 的 artifact 與其他已上 catalog 的 artifact 的名稱、部件清單（名稱與型別）、持有的 project、是否有 grant；未上 catalog 且沒有 grant 的 artifact MUST NOT 出現；`discover` MUST NOT 回傳形狀。（`describe` 逐部件回傳依 D178；`discover` 列出部件名為提案，待需求方確認：Q12。）
 
 #### Scenario: 描述一個多部件的 artifact
 - **WHEN** 對一個含 `entities`（`graph`）、`attributes`（`rdb`）、`passages`（`retrieval`）的 artifact 呼叫 `describe`，不帶 `part`

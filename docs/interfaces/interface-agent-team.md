@@ -186,7 +186,7 @@ RDB 的運算子限於 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`contains`�
   "items": [ /* envelope… */ ],
   "next_cursor": "…",      // 選填：還有下一頁
   "truncated": true,       // 選填：traverse 走到元素上限
-  "hint": "…",             // 選填：match、traverse 找不到節點時的下一步（D275，待需求方確認）
+  "hint": "…",             // 選填：match、traverse 找不到節點時的下一步（D275，需求方 2026-12-29 同意）
   "error": "…" }           // 只在 bad_request：哪個名稱或值不合規
 ```
 
