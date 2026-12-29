@@ -174,7 +174,7 @@ flowchart LR
   F --> F2
 ```
 
-1. `core.extract.ocr` 把圖片送到 OCR 服務。小圖先放大，最多 3 倍。
+1. `core.extract.ocr` 把圖片送到 OCR 服務。小圖先放大，最多 3 倍。預設不送 pdf 的整頁影像（D267）。
 2. `core.extract.figure_type` 問視覺 model 圖片的類型。例如表格、圖表、流程圖、截圖、商標。
 3. `core.extract.figure` 依類型用不同的提示詞描述圖片。類型是 `logo` 的不描述。
 4. `core.extract.table_image` 把類型是 `table` 的圖片送到 OCR 服務的表格辨識。這一步不用生成式 model。
@@ -182,8 +182,10 @@ flowchart LR
 
 圖片描述有兩個方向的核對，不符時合併成一次重問：
 
-- OCR 讀到的數字與英數詞，描述要有。重問後仍缺時記 warning `ocr_not_covered`。
+- OCR 讀到的數字與英數詞，描述要有。比對英數詞時不計空白、連字號與底線。重問後仍缺時記 warning `ocr_not_covered`。
 - 描述裡的數值，OCR 要讀得到，或標成估讀值（≈）。重問後仍不符時記 warning `figure_number_unsupported`。描述保留，數值列在 `unsupported`。後面的階段不拿它當依據。
+
+重問後，程式數兩次描述的「漏字加沒有依據的數值」。第二次比較少時才留第二次，否則留第一次（D268）。
 
 例子：A 第 6 頁的截圖寫著量測值 92 mTorr。OCR 也讀到 92，所以描述裡的 92 可以用。描述寫成 95 時，程式要求 model 重看。
 
@@ -214,6 +216,8 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 
 - pptx 的表格讀不到佈景主題帶來的底色，只讀得到檔案裡寫明的色碼。
 - 疊在文字上的圈選、箭頭不會變成內容。
+
+加裝 `core.extract.page` 時，把 `PROFILE` 裡 `core.extract.ocr` 的 `page_images` 改成 `True`。
 
 ### 3.7 外部工具
 
@@ -251,9 +255,9 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 | 貼圖表格（OCR 服務） | 類型是 `table` 時 1 | 其他類型 |
 
 - 單獨上傳的影像不看面積。
-- pdf 每頁另送一次整頁 OCR。預設 pipeline 沒有 plugin 讀這份結果。
+- pdf 的整頁影像不送 OCR（D267）。`run.py` 的 `PROFILE` 把 `core.extract.ocr` 的 `page_images` 設成 `False`，因為只有 `core.extract.page` 讀這份結果。掃描頁的文字由 `core.extract.pdf` 讀出，不受影響。
 - 圖片分類、圖片描述、貼圖表格可以在設定關掉。
-- OCR 不是選用的 plugin，不能用設定關掉。要完全不讀圖片時，從 `PLUGINS` 拿掉四個圖片 plugin。那時影像檔沒有知識。
+- OCR 不是選用的 plugin，不能用設定關掉。要完全不讀圖片時，從 `PLUGINS` 拿掉四個圖片 plugin，也從 `PROFILE` 拿掉 `core.extract.ocr`。那時影像檔沒有知識。
 
 各樣本的呼叫次數見 [samples/pipeline/README.md](../../samples/pipeline/README.md) 的「圖片的成本」。
 
@@ -287,6 +291,8 @@ Densify 有兩個 plugin，兩種輸出並存：
 - A 第 3 頁的備忘稿變成「〔備忘稿〕W41 的缺陷數 58 是近一年最高值」。
 
 隱藏的投影片前面加〔隱藏的投影片〕。這兩種事實都帶 `visibility: retained`。
+
+一份文件的各頁同時問，上限是 `KMP_WORKERS`（D270）。結果依頁序合併。真模型同時回答多頁時，少數句子的寫法可能和逐頁問時不同。
 
 ### 4.3 程式怎麼核對
 
@@ -420,7 +426,7 @@ flowchart TD
 |---|---|---|
 | `summary` | 這個主題講了什麼，最多一筆 | EX-07 的 O-ring 更換週期由 6 個月縮短為 4 個月 |
 | `point` | 一個重點 | 更換前的 O-ring 已使用 5.5 個月 |
-| `conflict` | 不同出處互相矛盾，只標出，不判斷誰對 | 見 6.4 |
+| `conflict` | 兩筆以上的事實互相矛盾，只標出，不判斷誰對 | 見 6.4 |
 
 每筆的 `support` 只放它引用的事實。文字相同的事實先併成一筆，出處列出全部來源。例子：A 與 B 都寫同一句時，重點的出處有兩份文件。
 
@@ -429,7 +435,7 @@ flowchart TD
 - 引用的事實代號要存在於這一批。
 - 句子與說明裡的數字、代號要出自引用的事實。主題名稱與出處字串不算依據。
 - 估讀值的規則和 4.3 節相同。
-- `conflict` 至少引用兩筆，而且出處不同。只差在圖表估讀誤差（5%）內的不算。
+- `conflict` 至少引用兩筆，而且出處（來源與頁）不同。出處相同時，要由程式確認，見 6.4。只差在圖表估讀誤差（5%）內的不算。
 - 每筆事實要被引用，或列為略過。
 
 不通過時附上問題重問一次。重問後以第二次的回覆為底，再加上第一次已通過、第二次沒有再講到的句子（D262）。種類、陳述與 `note` 都相同的兩句合成一句，引用取聯集。比較時先統一日期的寫法（D265）。仍不通過的句子丟掉，記 warning `insight_rejected`。原來的事實仍在依據段落，所以內容不會因此消失。
@@ -470,6 +476,16 @@ flowchart TD
 對象、量、時間、種類都相同，值卻不同，才是衝突（D239）。實際值與規格不同，或不同時間的值不同，都不是衝突。
 
 合成資料 `samples/formats/g4-conflicts` 是給這項功能用的。例如同一台機台同一次的腔體壓力，一份寫 35.0 mTorr，另一份寫 38.5 mTorr。
+
+**同一頁的衝突（D273）。** model 把同一頁的事實寫成 `conflict` 時，程式用 `kmp.series.contested` 確認。引用的每一筆都確認和另一筆互相矛盾，才留下。兩筆要符合下列條件：
+
+- 除了數字，文字相同。標題也相同。
+- 有代號或時間，而且代號與時間都相同。
+- 至少一個數字不同，而且不是四捨五入造成的差。
+- 不是估讀值。不同的數字不是流水號。
+- 不只一個數字不同時，不同的數字裡沒有編號或條件，例如「第 1 班」「在 25 °C」。
+
+程式不能確認時，照舊附上問題重問。句子沒有寫出每一筆的數值時，程式在 `note` 附上事實的原文。
 
 主題太大、要分成多批時，兩筆矛盾的事實可能不在同一批。程式另外找配對：來源不同、有同一個代號、遮住數字後文字相近、數值不同。每對問 model 一次，每個主題最多 50 對。超過時記 info `conflict_pairs_truncated`。
 
@@ -606,6 +622,7 @@ embedding 只在 `build` 做向量時斷線的話，內容版本已經在。執�
 
 ```python
 PROFILE = {
+    "core.extract.ocr": {"page_images": False},       # repo 原有的設定，要留著
     "core.extract.figure": {"enabled": False},        # 關掉選用的 plugin
     "core.synthesize.topics": {"series_min": 10},     # 只改一個值
 }
@@ -636,6 +653,7 @@ PROFILE = {
 | | `hidden`、`comments`、`layout_overrides` | exclude、include、空 | 隱藏內容、註解、清單或報表 |
 | `core.extract.image` | `max_side`、`tile_aspect`、`tile_height`、`tile_overlap` | 8000、3、1.8、0.1 | 縮小與長擷圖切片 |
 | `core.extract.ocr` | `min_side`、`min_confidence`、`enlarge_to`、`enlarge_max` | 16、0.8、2000、3 | 小圖與低信心值 |
+| | `page_images` | `true`。`run.py` 設成 `False` | 整頁影像要不要做 OCR |
 | `core.extract.figure` | `min_area`、`types`、`max_tokens`、`reasoning` | 見 `defaults.yaml` | 每種圖片類型可以有自己的提示詞 |
 | `core.densify.facts` | `sample_rows`、`top_values`、`long_text_chars` | 3、3、30 | 清單的表說明 |
 | `core.cluster.topics` | `unit` | `fact` | `page` 是以頁分群 |
@@ -685,7 +703,11 @@ PROFILE = {
   - 主題在升級到 `core.cluster.topics` 0.8.0 之前就失去事實。它的名稱不會自動更正。
   - 主題沒有失去事實，但名稱提到別的主題的舊數值。
 - **關係寫錯的句子可能通過核對。** 核對只看數字與代號有沒有出現。方向相反（由 95% 降到 93%）、中文數字（兩倍、三倍）、比較寫反都可能放過。
-- **找不到的衝突。** 沒有代號、寫法差很多，或在同一份文件內的矛盾，可能偵測不到。清單裡的列不進事實，也不比對。
+- **找不到的衝突。** 沒有代號或寫法差很多的矛盾，可能偵測不到。清單裡的列不進事實，也不比對。
+- **同一份文件內的衝突。** 程式不另外找，只核對 model 寫出來的。同一頁的矛盾，程式不會確認沒有代號也沒有時間的對象。例如「本季平均良率為 98.5%」與「本季平均良率為 95.8%」。
+- **不是衝突卻被標出。** 同一台車同一天的兩筆紀錄會標成 `conflict`。它們可能是兩趟車，要由人判斷。
+- **長條圖的值可能配錯對象。** 圖片描述有時只列數值，沒有寫出對象。Densify 改依 OCR 的順序配對，所以可能配反。沒有檢查會擋下它。量測見 [07-measurements.md](07-measurements.md) 第 10.6 節。
+- **主題的粗細不穩定。** 同一份事實重跑時，同類的對象有時合成一個主題，有時一個對象一個主題。量測見 [07-measurements.md](07-measurements.md) 第 5.6 節。
 - **短的正文遺失時沒有 error。** 少於 8 個詞的內容只有 warning。同一個元素少掉的另一件事，只有 `fact_rejected`。
 - **被丟掉的事實不在 artifact 裡。** 「每筆事實都會發佈」只包括通過 Densify 核對的事實。
 
