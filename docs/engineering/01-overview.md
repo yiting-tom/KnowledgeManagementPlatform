@@ -119,7 +119,7 @@ ontology 標註屬於這一步，但還沒有實作。ontology 字典本身已�
 
 ### 2.6 第 6 步：agent 用 MCP 查詢
 
-MCP server 有 9 個操作：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。每個操作都只讀 release 過的版本。
+MCP server 有 10 個操作：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`、`trace`。每個操作都只讀 release 過的版本。
 
 操作的參數與範例見 [04-artifacts-and-mcp.md](04-artifacts-and-mcp.md)。
 
@@ -279,7 +279,7 @@ artifact 有三個容易混淆的版本概念：
 | 服務中斷時等待、補跑，並擋住不完整的發佈 | 已實作 |
 | publish、加工、release 分開 | 已實作 |
 | OKF 轉換、檢索段落、embedding | 已實作 |
-| MCP 的 9 個操作 | 已實作。只走 stdio |
+| MCP 的 10 個操作 | 已實作。只走 stdio |
 | 關鍵字、向量、混合三種檢索 | 已實作。預設用向量。embedding 服務不能用時改用關鍵字 |
 | ontology 字典 artifact 與同義詞展開 | 已實作。展開由 agent 端呼叫 `kmp.dictionary.expand` |
 | 人工校驗的交接、沿用上次的決定 | 未實作（D233、D234） |

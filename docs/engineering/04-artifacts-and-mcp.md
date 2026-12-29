@@ -43,7 +43,7 @@ artifact 是平台發佈給 agent 查的一份資料。它的名稱是 `<project
 
 ## 2. 用 MCP 查詢（給取用方）
 
-MCP 是 agent 連接工具的標準介面。平台的 MCP server 有 9 個唯讀操作，程式在 `packages/kmp-platform/src/kmp_platform/mcp_server.py`。
+MCP 是 agent 連接工具的標準介面。平台的 MCP server 有 10 個唯讀操作，程式在 `packages/kmp-platform/src/kmp_platform/mcp_server.py`。
 
 ### 2.1 使用前要知道的事
 
@@ -97,6 +97,7 @@ flowchart LR
 ```
 
 - 不知道答案在哪裡時，先用 `search`。
+- 要知道一筆結果來自哪個檔案時，用 `trace`。
 - 問題是篩選、計數、最大或最小時，用 `select`。`search` 只回傳前幾筆，不能用來計數。
 - 想瀏覽全部主題時，讀 `okf_bundle` 的 `index.md`，再沿連結讀。
 - 想用欄位找頁時，對 `okf_catalog` 的表 `concepts` 用 `select`。它的 `path` 欄就是 `read` 的路徑。
@@ -149,7 +150,7 @@ flowchart LR
 
 一個 artifact 可以同時有四種 meta type 的 part。artifact 的名稱不代表型別。例如 `graphrag-demo/graphrag` 有圖、表格、段落與檔案，圖在 `entities`。所以請看 part 的型別來選操作。
 
-下列 9 節的例子節錄自合成資料。為了縮短，例子只留重點欄位。
+下列 10 節的例子節錄自合成資料。為了縮短，例子只留重點欄位。
 
 ### 2.5 `discover`：找 artifact
 
@@ -408,7 +409,48 @@ flowchart LR
   "key": "v_25bcdd02a30c/p4/r2", …}, …]}
 ```
 
-### 2.14 取用方的義務
+### 2.14 `trace`：查一筆結果的出處
+
+| 參數 | 必填 | 意思 |
+|---|---|---|
+| `artifact` | 是 | 寫結果裡的 `名稱@版本`，才會查同一版 |
+| `item_id` | 是 | 結果裡的 `item_id` |
+| `part` | 否 | 不給時找全部 part |
+| `limit`、`offset` | 否 | `upstream` 的分頁 |
+
+`follow` 走到另一個 part 的內容。`trace` 只回答出處，不回傳內文。
+
+回傳一筆項目，`content` 有這些欄位：
+
+| 欄位 | 意思 |
+|---|---|
+| `type`、`parts` | 項目的型別，以及它在哪些 part |
+| `sources` | 來源編號、檔名與位置。一份來源最多列 20 個位置，`locators_count` 是總數 |
+| `sources_count` | 來源的總數。`sources` 最多列 100 份 |
+| `upstream` | 上游紀錄的 `id` 與 `type` |
+| `total` | 上游紀錄的總數 |
+
+```json
+// trace(artifact="e2e-1228-search/knowledge", item_id="p_3f16f08b106c/rag_chunks-9e166fbfa3a68343", limit=2)
+{"status": "ok", "items": [{"item_id": "p_3f16f08b106c/rag_chunks-9e166fbfa3a68343", "content": {
+  "type": "core/chunk@0", "parts": ["rag_chunks"],
+  "sources": [{"source": "v_94e073d7ad1d", "filename": "sample-01.pptx",
+    "locators": [{"kind": "slide", "page": 4}], "locators_count": 1}], "sources_count": 1,
+  "upstream": [{"id": "p_3f16f08b106c/a-a2355c29", "type": "core/graph.node@0"}, …], "total": 11}, …}],
+ "next_offset": 2}
+```
+
+檔名來自同一版的處理報告（composer 是 `core.platform.report` 的 part）。artifact 沒有處理報告時，結果沒有 `filename`，並多一句 `note`。提供者加上這個 part 並重新 publish、release 後才有檔名。
+
+限制：
+
+- 沒有每一筆上游各自的位置。上游也在同一個 artifact 時，可以對它的 `id` 再呼叫一次 `trace`。
+- 超過上限的位置與來源讀不到，只有總數。
+- 找不到的 `item_id` 與看不到的 `item_id`，訊息相同。
+- 目錄與分組統計沒有 `item_id`。請改用它們的 `based_on` 裡的 id。
+- 文件在 publish 之後換了新版時，`trace` 仍顯示 publish 當時的檔名。
+
+### 2.15 取用方的義務
 
 下列義務是平台團隊提出的內容，歸屬還要由雙方確認。平台現在沒有程式檢查它們。
 
@@ -425,7 +467,7 @@ flowchart LR
 
 平台計畫在日後原樣記錄查詢文字。
 
-### 2.15 還沒決定的事
+### 2.16 還沒決定的事
 
 - 網路介面與身分驗證。協定已定為 MCP（D179），token 還沒有實作。
 - 新取用方的開通流程。
@@ -595,7 +637,7 @@ artifact 不能就地修改。每次改變都要產生新版本：
 
 這是較早的單一 part 做法。`artifact.publish(project, "<project>/chunks")` 一次完成 publish、向量與加工，但仍要 release。它沒有快照，所以不能再加工，也沒有平台加工的 part。MCP 的操作讀不到它。
 
-`access.query` 與 `access.trace` 只服務這種 artifact。它們檢查成員、grant 與 `on_behalf_of`，並寫 `control.audit`。`on_behalf_of` 是實際提問的人。外部不能呼叫它們，只有平台程式與驗收測試使用。
+`access.query` 與 `access.trace` 只服務這種 artifact。`access.trace` 和第 2.14 節的 MCP `trace` 是兩個不同的程式。它們檢查成員、grant 與 `on_behalf_of`，並寫 `control.audit`。`on_behalf_of` 是實際提問的人。外部不能呼叫它們，只有平台程式與驗收測試使用。
 
 | 函式 | 行為 |
 |---|---|
