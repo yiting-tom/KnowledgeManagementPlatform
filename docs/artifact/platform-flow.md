@@ -228,7 +228,7 @@ ontology 管理就是 annotation。平台比對 alias，把結果寫進 part 旁
 | embedding | 在 `artifact.build` 裡面做，不在 publish（已實作）。只對 `rag_chunks` 建向量（D237）。第一階段的 retrieval part 只有關鍵字索引。model 記在加工版本的 part 上（`artifact_build_parts.embed_model`）。換 model 時做新的加工版本，不用重新 publish | 參考換版時自動重跑 |
 | ontology 管理 | 沒有 annotation。字典第 1、2 期只做字典 artifact 與 SDK 的 `expand`，由 Agent 在 query 時展開 | 平台對（artifact 版本，字典版本）做 annotation，寫進 part 旁邊的附表（工作包 3.3） |
 | release | data provider 呼叫 `artifact.release` 移動 `released`，每次移動都記錄。MCP 與 `access.py` 預設讀 `released`，`名稱@版本` 只接受 release 過的版本。指標指向完成的加工版本（D236，已實作）。平台沒有檢查呼叫者是誰 | 撤回時清空指標 |
-| MCP 的 concept 選項 | 沒有。MCP 有 9 個操作：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。這些操作都沒有 concept 參數 | query 操作加 concept 選項（工作包 3.4） |
+| MCP 的 concept 選項 | 沒有。MCP 有 10 個操作：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`、`trace`。這些操作都沒有 concept 參數 | query 操作加 concept 選項（工作包 3.4） |
 | MCP 的 grant 檢查 | 沒有。`mcp_server.py` 寫明只供本機示範、沒有權限把關，只走 stdio | 不在這次的四個工作包裡。release 過濾不等於 grant 檢查 |
 
 ### 4.1 讀程式時發現的其他差異

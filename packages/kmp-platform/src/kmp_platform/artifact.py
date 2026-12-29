@@ -396,6 +396,47 @@ def parts(ref: str, *, published: bool = False) -> dict | None:
             "parts": {r["part"]: {"type": r["type"], "location": r["location"], "embed_model": r["embed_model"]} for r in rows}} if rows else None
 
 
+LOCATORS_MAX, SOURCES_MAX = 20, 100  # trace：一份來源最多列幾個位置、一筆最多列幾份來源。另回總數 [D278]
+
+
+def _filenames(found: dict, hidden) -> dict[str, str] | None:
+    """來源編號 -> 檔名，讀自同一個版本的處理報告。沒有報告部件時為 None。部件名由提供者決定，所以用 composer 找。"""
+    row = pg().execute("select part from control.artifact_part_versions where name = %s and version = %s and composer = %s order by part limit 1",
+                       (found["name"], _split(found["version"])[0], report.COMPOSER)).fetchone()
+    if not row:
+        return None
+    text, total = "", 1
+    while len(text) < total:  # read_file 一次最多回 READ_MAX 字元
+        got = formats.read_file(found["parts"][row["part"]]["location"], "processing-report.json", hidden, len(text))["items"]
+        if not got:  # 報告看不到
+            return {}
+        text, total = text + got[0]["content"]["text"], got[0]["content"]["total"]
+    return {r["source"]: r["filename"] for r in json.loads(text)}
+
+
+def trace(found: dict, names: list[str], rid: str, hidden, limit: int, offset: int) -> dict | None:
+    """一筆項目的出處 [D278]。found：parts() 的結果。names：要找的部件。看不到與不存在時同為 None。
+    只讀已發佈的 lineage 與處理報告，不讀 pipeline 的紀錄 [D109]。分頁套用在上游清單。"""
+    limit, offset = formats._page(limit, offset)
+    at = {n: l for n in names if (l := formats.trace(found["parts"][n]["type"], found["parts"][n]["location"], rid, hidden)) is not None}
+    if not at:
+        return None
+    lineage = next(iter(at.values()))  # 同一筆紀錄可以在幾個部件，lineage 只由紀錄決定，都相同
+    kind = next((r["type"] for r in lineage["records"] if r["id"] == rid), "core/file@0")  # 只有處理報告的 records 是空的
+    upstream = [{"id": r["id"], "type": r["type"]} for r in lineage["records"] if r["id"] != rid and r["id"] not in hidden]
+    places = {}
+    for s in lineage["sources"]:
+        if s["source"] not in hidden:  # 處理報告的 lineage_ids 不含來源，所以這裡要再過濾
+            places.setdefault(s["source"], []).extend([s["locator"]] if s["locator"] else [])  # 依據整份檔案時沒有位置
+    files = _filenames(found, hidden)
+    sources = [{"source": s} | ({"filename": files[s]} if s in (files or {}) else {}) | {"locators": locs[:LOCATORS_MAX], "locators_count": len(locs)}
+               for s, locs in list(places.items())[:SOURCES_MAX]]
+    page = formats._paged(upstream[offset:offset + limit + 1], limit, offset)
+    return {"items": [{"item_id": rid, "content": {"type": kind, "parts": list(at), "sources": sources, "sources_count": len(places),
+                                                   "upstream": page.pop("items"), "total": len(upstream)}}]} | page \
+        | ({"note": "這個版本沒有處理報告，所以沒有檔名。提供者加上報告部件並重新發佈後才有"} if files is None else {})
+
+
 def notes(ref: str) -> list[str]:
     """一個加工版本的說明（見 _derive）：空的圖部件的警告 [D277]、沒有轉換的資料與原因。ref 見 resolve，給資料提供者看，不論有沒有 release 過。之前的加工版本沒有記，為空。"""
     found = resolve(ref, published=True)

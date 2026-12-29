@@ -27,7 +27,7 @@ server = MCPServer("kmp-knowledge", instructions=(  # 每個 agent 每次都會�
     "成品名稱不代表型別：名為 graphrag 的成品也可能有段落、表格、檔案與圖。\n"
     "怎麼選工具：用 discover 找成品，用 describe 看各部件的 type 與形狀，再依 type 選。"
     "graph（關係圖）用 match、traverse。rdb（表格）用 select。files（檔案）用 list、read。retrieval（段落）用 search。"
-    "follow 用於四種型別，沿一筆的 refs 走到另一個部件。\n"
+    "follow 用於四種型別，沿一筆的 refs 走到另一個部件。trace 查一筆來自哪個檔案的哪一頁。\n"
     "平台加工時另外產生：okf_bundle（files，知識頁，從 index.md 讀起）、okf_links（graph，頁之間的連結，不是實體的關係）、"
     "okf_catalog（rdb，頁的目錄）、rag_chunks（retrieval，全文檢索用）。其他部件是提供者的內容，名稱由提供者決定。\n"
     "共用參數：artifact 寫名稱，或寫 名稱@版本 來鎖定版本。不給 part 時，用提供者唯一的該型別部件。提供者沒有時，用平台產生的。"
@@ -207,6 +207,19 @@ def follow(artifact: str, part: str, key: str | None = None, item_id: str | None
     items = [i for k in dict.fromkeys(r["key"] for r in refs if r["part"] == to)
              for i in _run(formats.get, q["type"], q["location"], k, HIDDEN)["items"]]
     return _result(found, to, {"items": items})
+
+
+@server.tool(description=(
+    "查一筆結果的出處：來自哪些檔案（sources）的哪個位置，以及依據哪些上游紀錄（upstream，用 limit、offset 分頁）。只用於查出處，要走到另一個部件時用 follow。"
+    "artifact 寫結果裡的 名稱@版本。不給 part 時找全部部件。上游也發佈在這份成品時，可以對它的 id 再呼叫一次 trace。"
+    '例：trace(artifact="demo-line/upkeep", item_id="<結果的 item_id>")'))
+def trace(artifact: str, item_id: str, part: str | None = None, limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
+    found = _open(artifact, part)[0] if part else _find(artifact)
+    res = _run(registry.trace, found, [part] if part else list(found["parts"]), item_id, HIDDEN, limit, offset)
+    if not res:  # 看不到與不存在，訊息相同
+        raise ToolError("not_found: 沒有這個 item_id。請確認 artifact、版本、part 與結果裡的相同。"
+                        "目錄與分組統計沒有 item_id，請改用它們的 based_on 裡的 id")
+    return _result(found, res["items"][0]["content"]["parts"][0], res)
 
 
 if __name__ == "__main__":

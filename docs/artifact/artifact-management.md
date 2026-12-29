@@ -443,7 +443,7 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 
 所有操作回傳同一個形狀：`{status, items: [...]}`，每筆項目帶 `item_id`、成品名稱與版本、**部件名**（提案）、內容、來源 project、審核狀態、`state`、原文位置；有引用時帶過濾後的 `refs`。聚合結果、目錄、`describe` 不是單一筆資料，以「合成項目」回傳，另帶 `based_on`（參與的資料 id，最多 1000 個）供追溯。
 
-現況：`access.query` 只有 `search` 與 `trace`，只查 `<project>/chunks`。由部件組成的成品經 MCP server 可用上表除了 `trace` 的全部查法（含 `follow`），但沒有權限把關，見第 6 節。查法的形狀仍是提案。
+現況：`access.query` 只有 `search` 與 `trace`，只查 `<project>/chunks`。由部件組成的成品經 MCP server 可用上表的全部查法（含 `follow` 與 `trace`），但沒有權限把關，見第 6 節。查法的形狀仍是提案。
 
 ### 5.2 把關順序
 
@@ -493,10 +493,11 @@ GraphRAG 的典型取用順序：`search`（`communities`）→ `follow`（到 `
 | 檢索索引的發佈（Milvus，每版本一個 collection，關鍵字加選填的語意向量，出處隨版本保存） | **已實作** | `artifact.publish`，只接受 `<project>/chunks` |
 | 由部件組成的成品的發佈 | **已實作（最小版本）** | `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（不過時整次拒絕）、檢查型別、存內容快照。`artifact.build`：每個部件一個位置、沿用沒有改變的部件、記 `control.artifact_build_parts`（D235）。已實跑三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG、通用 OKF Compose 轉出的兩份 OKF 成品（2026-12-17），以及統一 Hybrid Search RAG Compose 轉出的兩份檢索成品（2026-12-18）。有設定 embedding 服務時，`build` 為檢索索引部件另建語意向量，model 記在加工版本的部件上（D127、D235）。部件的 composer 是 `core.platform.report` 時，平台在發佈時寫入處理報告（D231） |
 | 四種型別的寫入與查法 | **已實作（型別層）** | `formats.py`：寫入、檢索、`select`、`list`、`read`、`match`、`traverse`、`describe`、撤回的 `hidden` 過濾、`erase` |
-| 取用經 MCP（D179） | **已實作，沒有把關** | `kmp_platform.mcp_server`（stdio，本機示範）：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`。不檢查 grant、不寫取用紀錄、不做撤回與審核過濾 |
+| 取用經 MCP（D179） | **已實作，沒有把關** | `kmp_platform.mcp_server`（stdio，本機示範）：`discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`、`trace`。不檢查 grant、不寫取用紀錄、不做撤回與審核過濾 |
 | `current` 與 `released` 指標、跟隨與鎖定、release 的紀錄 | **已實作** | `artifact.release`、`artifact.resolve`（D236）。`released` 指向完成的加工版本。取用方只讀得到 release 過的版本。撤回 release 沒有實作 |
 | `search`：成員與 grant 每次即時查、不洩漏未上目錄的成品 | **已實作** | `access.query` |
-| `trace` | **已實作（只限檢索索引）** | 只在檢索索引中找：lineage 存在與 collection 同名的 PostgreSQL schema（D194），D194 之前的 collection 讀 Milvus 的 `meta`；不排除已撤回的資料 |
+| `trace`（MCP） | 已實作，提案待需求方確認 | 在一份成品的全部部件中找。只讀已發佈的 lineage 與處理報告。沒有處理報告的成品沒有檔名（D278） |
+| `access.trace`（舊格式） | **已實作（只限檢索索引）** | 只在檢索索引中找：lineage 存在與 collection 同名的 PostgreSQL schema（D194），D194 之前的 collection 讀 Milvus 的 `meta`；不排除已撤回的資料 |
 | 每次取用寫紀錄、寫不進去即失敗 | **已實作（舊位置、舊欄位）** | 寫 `control.audit`，沒有請求內容、版本、筆數、耗時 |
 | 成品是部件的組合：同型別可多個部件、grant 只到成品、部件間引用且發佈時檢查、不做樣板 | 已確認；部件與引用檢查有最小版本 | D178（2026-12-10）。grant 只到成品：MCP 沒有接上 grant |
 | publish 之後到 release 的平台流程：人工驗證、轉成 unified OKF、embedding 管理、ontology 管理、release | 已確認。publish 與 release 分開、內容版本與加工版本兩層已實作，其餘未實作 | D215（2026-12-23）。2026-12-25 確認了校驗沿用、交接、兩層版本與 release 指標（D233–D236）。見 [platform-flow.md](platform-flow.md) |
@@ -571,7 +572,7 @@ CRUD 的單位是**整份成品**，不是單一部件：
 
 - 誰可以觸發發佈：契約寫「資料管理 project 的明確動作」，程式不檢查呼叫者，排程能否自動發佈也未定（7.10 第 2 點）。
 - 清除舊版由誰執行、舊版保留多久、清除前是否通知鎖定的人：**尚未設計**（4.4）。抹除由誰觸發：撤回操作本身還沒實作（第 8 節第 12 點），**未定**。
-- 表格、檔案目錄、關係圖部件的追溯 `trace`：**尚未設計**（7.10 第 4 點）。
+- 表格、檔案目錄、關係圖部件的追溯 `trace`：MCP 已實作，提案待需求方確認（D278）。撤回過濾沒有接上（7.10 第 4 點）。
 - 只改幾筆、或只換一個部件的增量寫入：**沒有設計**，建議本期不做（7.2）。
 
 ### 10.3 每種型別的部件的差異

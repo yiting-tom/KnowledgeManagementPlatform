@@ -160,7 +160,7 @@
 - 一律經 access layer、只開放固定的操作，不接受任意 SQL 或圖查詢語言。
 - 部件之間可以互相引用（`refs`），發佈時平台檢查引用存在。取用時沿引用走的 `follow` 是【提案，待確認】。
 
-以下各操作的形狀仍是提案。本機示範的 MCP server 已照提案實作 `discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`，與提案的差異是：分頁用 `limit`／`offset`（提案是 cursor），沒有 1 MB 與 10 秒的限制，沒有權限把關。工具與實際的請求、回傳見 [`graphrag-end-to-end.md`](graphrag-end-to-end.md) 第 2、4 節。
+以下各操作的形狀仍是提案。本機示範的 MCP server 已照提案實作 `discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`follow`、`trace`，與提案的差異是：分頁用 `limit`／`offset`（提案是 cursor），沒有 1 MB 與 10 秒的限制，沒有權限把關。工具與實際的請求、回傳見 [`graphrag-end-to-end.md`](graphrag-end-to-end.md) 第 2、4 節。
 
 **入口不變**：仍是 `query(artifacts, request, review=…)`，以 `request.op` 區分操作；沒寫 `op` 時就是現在的檢索。請求以 `part` 指定部件；成品中只有一個該型別的部件時可省略。除檢索外，一次只對一個成品操作。`review` 為 `any`（預設）或 `human-reviewed`（只要人工審核過的）。
 
@@ -168,6 +168,7 @@
 |---|---|---|---|
 | 全部 | `describe` | `part`（選填） | 該成品各部件的形狀：表與欄與型別、檔案數、節點與邊的種類與 key 的例子；只由呼叫者看得到的資料算出 |
 | 全部 | `follow` | `key`，或 `item_id` 加 `to` | 沿一筆的 `refs` 走到另一個部件的項目【提案，Q11】 |
+| 全部 | `trace` | `item_id`、`limit`、`offset` | 這一筆的來源（編號、檔名、位置）與上游紀錄（id、type）。成品沒有處理報告時沒有檔名【提案，D278】 |
 | 檢索索引 | `search`（預設） | `text`、`top_k` | 切塊，與現在相同 |
 | RDB | `select` | `table`、`columns`、`where`（`[[欄, 運算子, 值]…]`，條件之間為 AND）、`group_by`、`aggregate`（`count`、`sum`、`avg`、`min`、`max`）、`order_by`、`limit`、`cursor` | 每列 `{table, values}`；分組時每組一筆 |
 | 檔案系統 | `list` | `prefix`、`limit`、`cursor` | 檔案 `{path, media_type, size}`；子目錄 `{path, kind: "dir", files}` |
@@ -214,7 +215,7 @@ RDB 的運算子限於 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`contains`�
 
 **合成項目**：聚合的一組、子目錄、`describe` 的結果不是單一筆資料，但仍以 envelope 回傳，`item_id` 為 `<artifact>@<version>/a-<雜湊>`；`review` 取最低者，有任一參與者為 `stale` 即為 `stale`；另帶 `based_on`（參與資料的 `item_id`，最多 1000 個）與 `based_on_count`（總數）。對合成項目呼叫 `trace` 回 `not_found`，要追溯時對 `based_on` 中的個別 id 呼叫。
 
-**工具定義**：平台內部曾提案把上述九個操作寫成 MCP Tool 形狀的工具定義（`knowledge.discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`trace`）隨平台的 SDK 交付。本機示範的 MCP server 已有一套工具（含 `follow`，不含 `trace`）。正式版的工具定義由誰維護【未定】（第 7 節第 5 項）。
+**工具定義**：平台內部曾提案把上述九個操作寫成 MCP Tool 形狀的工具定義（`knowledge.discover`、`describe`、`search`、`select`、`list`、`read`、`match`、`traverse`、`trace`）隨平台的 SDK 交付。本機示範的 MCP server 已有一套工具（含 `follow` 與 `trace`）。正式版的工具定義由誰維護【未定】（第 7 節第 5 項）。
 
 ---
 

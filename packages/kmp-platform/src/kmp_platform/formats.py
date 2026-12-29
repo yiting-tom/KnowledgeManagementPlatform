@@ -504,6 +504,18 @@ def refs_of(kind: str, location: str, rid: str, hidden) -> list[dict] | None:
     return r["refs"] if r else None
 
 
+def trace(kind: str, location: str, rid: str, hidden) -> dict | None:
+    """一筆看得到的項目的 lineage，四種型別都能讀 [D278]；看不到與不存在時同為 None。"""
+    _require(kind, location)
+    if kind == "retrieval":
+        return None if refs_of(kind, location, rid, hidden) is None else lineage(location, rid)
+    if kind == "files":
+        return next((f["lineage"] for f in _index(location)[2] if f["rid"] == rid and _visible(f, hidden)), None)
+    shown = f"and i.rid in (select rid from ({_vn(location)}) n union all select rid from ({_ve(location)}) v)" if kind == "graph" else ""  # 一端看不到的邊也看不到
+    r = pg().execute(f'select i.lineage from "{location}".items i where i.rid = %(rid)s and {_VIS} {shown}', {"rid": rid, "hidden": sorted(hidden)}).fetchone()
+    return r["lineage"] if r else None
+
+
 # ---- R：檢索索引 ----
 
 def search(location: str, text: str, hidden, top_k: int = 5, *, vector: list[float] | None = None, keyword: bool = True) -> dict:

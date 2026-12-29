@@ -60,6 +60,19 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 | `list`、`read` | files | `prefix`、`limit`、`offset`；`path`、`offset` |
 | `match`、`traverse` | graph | `kind`、`props`；`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`（1–5） |
 | `follow` | 全部 | `key`（在 `part` 中依鍵取），或 `item_id` 加 `to`（沿 `part` 中那一筆的 `refs` 走到 `to`） |
+| `trace` | 全部 | `item_id`、`limit`、`offset`。不給 `part` 時找全部部件（D278，提案） |
+
+`trace` 用於查出處，`follow` 用於走到同一份成品內的另一個部件。`trace` 的例子（合成資料）：
+
+```json
+{"status": "ok", "items": [{"item_id": "p_x/lot-1",
+  "content": {"type": "core/row@0", "parts": ["attributes"],
+    "sources": [{"source": "v_x", "filename": "手冊.pdf", "locators": [{"page": 3, "kind": "page"}], "locators_count": 1}], "sources_count": 1,
+    "upstream": [{"id": "v_x/u-3", "type": "core/unit.page@0"}], "total": 1},
+  "artifact": {"name": "demo-line/upkeep", "version": "2026-12-29.1-b1", "part": "attributes"}}]}
+```
+
+`total` 是上游的筆數。檔名讀自處理報告。成品沒有報告部件時沒有 `filename`，並多一個 `note` 說明原因。上游也發佈在同一份成品時，可以對它的 id 再呼叫一次 `trace`。
 
 `match` 的第一頁沒有結果、或 `traverse` 找不到起點時，`items` 是空的，並多一個 `hint` 說明下一步（D275）。例如 `start` 只寫代號時，`hint` 列出相近的 key。`describe` 的每種節點有一個 key 的例子 `example_key`。部件的型別不符時，錯誤訊息列出該型別的部件。
 

@@ -103,6 +103,17 @@ Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供�
 - **WHEN** 一筆摘要引用的節點全部依據 `sample-02`，`sample-02` 撤回後以 `search` 取得該摘要
 - **THEN** 該摘要的 `refs` 中沒有指向那個節點鍵的引用，以 `follow` 沿它走回 0 筆
 
+### Requirement: 出處追溯
+MCP 的 `trace(artifact, item_id, part?, limit, offset)` SHALL 在指定成品解析到的版本中找該項目，沒有 `part` 時找全部部件。它 SHALL 回傳項目的 `type`、所在部件、來源（依來源版本分組，含編號、檔名、位置）與上游紀錄（id、type，不含項目自己），分頁套用在上游紀錄。它 MUST 只讀已發佈的 lineage 與同一版本的處理報告（D109）。報告部件 SHALL 以 composer 找，不以部件名找。看不到與不存在的項目，回應 MUST 相同。（D278，提案，待需求方確認。）
+
+#### Scenario: 一列追到檔案與頁
+- **WHEN** 成品有處理報告，取用方以一列的 `item_id` 呼叫 `trace`
+- **THEN** 回傳來源編號、檔名與頁碼，以及上游紀錄的 id 與 type
+
+#### Scenario: 成品沒有處理報告
+- **WHEN** 成品沒有報告部件，取用方呼叫 `trace`
+- **THEN** 回傳來源編號與位置，沒有檔名，並附一句說明
+
 ### Requirement: 合成項目
 聚合的一組、子目錄、`describe` 的結果 SHALL 以合成項目回傳：`item_id` 為 `<artifact>@<version>/a-<雜湊>`（同一版本、同一請求相同）；`classification` 為 `null`；`review` 為參與者的最低者；有參與者為 `stale` 時 `state` 為 `stale`；`locators` 為參與者的合併並去重到（來源, 容器）；`based_on` 列出參與者的 `item_id`，最多 1000 個；`based_on_count` 為參與者總數。`trace` 對合成項目 SHALL 回 `not_found`。
 
