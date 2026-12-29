@@ -41,11 +41,14 @@ header .sp{flex:1}
 .bar i{display:block}.c1{background:var(--ok)}.c2{background:repeating-linear-gradient(45deg,#9db4cc 0 4px,#fff 4px 7px)}.c3{background:#fff}
 .key{display:inline-block;width:14px;height:14px;border:1px solid #7d8794;vertical-align:-2px;margin-right:4px}
 .frozen{background:#fff3d6;border-bottom:1px solid #d8b45a;padding:6px 14px;display:flex;gap:12px;align-items:center}
-main{display:grid;grid-template-columns:minmax(0,61fr) minmax(0,39fr);min-height:0}
+main{display:grid;min-height:0}
 .left{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0;padding:8px 6px 8px 14px;gap:6px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .tabs button{padding:4px 6px}.tabs button[aria-current=true]{background:#dcebfb;border-color:var(--blue);font-weight:600}
-.views{display:flex;gap:8px;min-height:0;min-width:0}
+.views{display:flex;min-height:0;min-width:0}.views.col{flex-direction:column}
+.split{flex:0 0 12px;display:flex;align-items:center;justify-content:center;cursor:col-resize;touch-action:none;user-select:none}.split::before{content:"";width:4px;height:44px;border-radius:2px;background:#a3adb9}
+.split.y{cursor:row-resize}.split.y::before{width:44px;height:4px}.split:hover::before,.split:focus-visible::before{background:var(--blue)}
+.vh{display:flex;align-items:center;gap:6px;min-height:30px}.vh .sp{flex:1}.vh button{padding:0 9px;min-width:30px}
 .view{flex:1 1 0;min-width:0;display:flex;flex-direction:column;min-height:0}
 .scroll{overflow:auto;flex:1;min-height:0;background:#dfe4ea;border:1px solid var(--line)}
 .pg{position:relative;margin:0 auto}
@@ -69,6 +72,7 @@ main{display:grid;grid-template-columns:minmax(0,61fr) minmax(0,39fr);min-height
 .list{overflow:auto;padding:8px 12px 20px;min-height:0}
 .grp{border:1px solid var(--line);border-radius:7px;margin:0 0 7px}
 .tip{border:2px solid var(--warn);border-radius:7px;padding:8px 10px;margin:0 0 9px}.tip.none{border:1px dashed var(--line);font-size:14px}.tb{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.tb button{white-space:nowrap}
+.on-dir{background:#e3effb;border-color:var(--blue);font-weight:700}.dir{display:inline-flex;gap:4px}
 .grp.sel{border-color:var(--cur)}
 .gh{display:flex;width:100%;text-align:left;border:0;background:#f6f8fa;border-radius:7px;gap:8px;padding:6px 9px}
 .gh .nm{flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -108,9 +112,10 @@ function h(tag,at,...kids){const e=document.createElement(tag);for(const k in at
 const MODES={page:"一頁一頁看",item:"一筆一筆看"},SETN={1:"第一組",2:"第二組"};
 const HOW={page:"先看原始頁面，再點頁面上的框，看程式從那一塊產出了什麼。右邊最上面是程式提示，先看那裡。發現有錯就標。整頁看過後按「這頁看完了」。",item:"從第一筆往下看。程式提示的排在最上面。每一筆和左邊的原始頁面比對，按「對」或「有錯」。"};
 /* ---------- 狀態 ---------- */
+let ui={dir:"row",row:.5,col:.5,main:.61},pz=[1,1];   // 版面：左右或上下、分隔線的位置、每一頁的放大倍數
 let past=[],st=null,screen_="start",frozen=false,pick=false,zoom=1,exp=new Set(),help=null,pickMode="page",pickSet="1",storeOk=true;
-function load(){try{const o=JSON.parse(localStorage.getItem(SAVE)||"{}");past=Array.isArray(o.past)?o.past:[];st=o.st&&DATA.sets[o.st.set]&&MODES[o.st.mode]?o.st:null}catch(e){past=[];st=null;storeOk=false}}
-function save(){if(frozen)return;try{localStorage.setItem(SAVE,JSON.stringify({st,past}))}catch(e){storeOk=false}}
+function load(){try{const o=JSON.parse(localStorage.getItem(SAVE)||"{}");past=Array.isArray(o.past)?o.past:[];if(o.ui&&(o.ui.dir==="row"||o.ui.dir==="col"))for(const k of ["row","col","main"]){if(o.ui[k]>=.15&&o.ui[k]<=.85)ui[k]=o.ui[k];ui.dir=o.ui.dir}st=o.st&&DATA.sets[o.st.set]&&MODES[o.st.mode]?o.st:null}catch(e){past=[];st=null;storeOk=false}}
+function save(){if(frozen)return;try{localStorage.setItem(SAVE,JSON.stringify({st,past,ui}))}catch(e){storeOk=false}}
 function wipe(){try{localStorage.removeItem(SAVE)}catch(e){}past=[];st=null}
 const fresh=(mode,set)=>({mode,set,ms:0,per:{},marks:{},why:{},miss:[],done:{},rep:null,seenB:{},opened:{},cur:null,view:0,parts:false,at:new Date().toISOString()});
 const S=()=>DATA.sets[st.set],items=()=>S().items,isPage=()=>st.mode==="page";
@@ -141,7 +146,7 @@ function state(k,b){const B=S().pages.find(p=>p.k===k).blocks[b],m=mine(k,b);if(
 const ICON={out:"●",none:"○",warn:"▲"},SAY={out:"有產出",none:"沒有產出",warn:"有警告"};
 const box=r=>`left:${r[0]*100}%;top:${r[1]*100}%;width:${(r[2]-r[0])*100}%;height:${(r[3]-r[1])*100}%`;
 /* ---------- 動作 ---------- */
-function select(i,scroll=true){st.cur=i;const it=items()[i];const v=viewOf(it);if(v!==st.view){st.view=v;pick=false;exp.clear()}if(!it.cross&&!(isPage()&&hint(i))){exp.add(it.b);seen(it.p,it.b)}if(st.parts)st.opened[i]=1;render(scroll)}
+function select(i,scroll=true){if(i!==st.cur)pz=[1,1];st.cur=i;const it=items()[i];const v=viewOf(it);if(v!==st.view){st.view=v;pick=false;exp.clear()}if(!it.cross&&!(isPage()&&hint(i))){exp.add(it.b);seen(it.p,it.b)}if(st.parts)st.opened[i]=1;render(scroll)}
 function seen(k,b){if(!frozen)st.seenB[k+"#"+b]=1}
 function go(v){st.view=v;st.cur=null;pick=false;exp.clear();const l=top1(items().map((_,i)=>i).filter(i=>inView(items()[i],v)))[0];if(!isPage()||v>=S().pages.length)return select(l);render();const e=$(".list");if(e)e.scrollTop=0}
 function move(d){const l=listIdx();if(!l.length)return;const p=l.indexOf(st.cur);select(l[p<0?(d>0?0:l.length-1):Math.max(0,Math.min(l.length-1,p+d))])}
@@ -206,8 +211,16 @@ function groups(){const P=pageOf(st.view),k=P.k,G=P.blocks.map((b,i)=>i);if(mine
    op&&h("div",{class:"gb"},B.warn.map(w=>h("div",{class:"msg"},"▲ "+w)),B.note&&h("div",{class:"sub"},"備忘稿的原文："+B.note),
     s==="none"&&h("div",{class:"sub"},"程式讀到這一塊，但沒有產出任何內容。"),!m.length&&l.length>0&&h("div",{class:"sub"},"這一塊的字用在別的內容裡：",l.slice(0,6).map(i=>h("div",{},h("a",{href:"#",onclick:e=>{e.preventDefault();select(i)}},items()[i].t)))),
     m.some(hint)&&h("div",{class:"sub"},`有 ${m.filter(hint).length} 筆在最上面的「程式提示」。`),m.filter(i=>!hint(i)).map(row),b>=0&&B.r&&h("p",{style:"margin:6px 0 2px"},h("button",{disabled:frozen,onclick:()=>report(k,b)},"這一塊有東西漏掉了"))))})}
+/* ---------- 可以拖的分隔線 ---------- */
+function splitter(key,y,lo,hi,label,apply){let e;const set=v=>{ui[key]=Math.max(lo,Math.min(hi,v));apply();e.setAttribute("aria-valuenow",Math.round(ui[key]*100));fit()};
+ const at=ev=>{const b=e.parentElement.getBoundingClientRect();set(y?(ev.clientY-b.top)/b.height:(ev.clientX-b.left)/b.width)};
+ e=h("div",{class:"split"+(y?" y":""),role:"separator",tabindex:"0","aria-label":label,"aria-orientation":y?"horizontal":"vertical","aria-valuemin":lo*100,"aria-valuemax":hi*100,"aria-valuenow":Math.round(ui[key]*100),title:label+"。拖動，或按方向鍵。按兩下回到原本的大小。",
+  onpointerdown:ev=>{ev.preventDefault();e.focus();e.setPointerCapture(ev.pointerId)},onpointermove:ev=>{if(e.hasPointerCapture(ev.pointerId))at(ev)},onpointerup:save,
+  ondblclick:()=>{set(key==="main"?.61:.5);save()},onkeydown:ev=>{const d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[ev.key];if(d){ev.preventDefault();ev.stopPropagation();set(ui[key]+d*.03);save()}}});return e}
+const mainCols=()=>`minmax(0,${ui.main}fr) 12px minmax(0,${1-ui.main}fr)`;
+function layViews(){const v=document.querySelectorAll(".views>.view");if(v.length===2){v[0].style.flexGrow=ui[ui.dir];v[1].style.flexGrow=1-ui[ui.dir]}}
 /* ---------- 左邊頁面 ---------- */
-function pageView(k,hl,soft,wide){const D=DATA.pages[k],P=S().pages.find(p=>p.k===k),blocks=isPage()&&!crossView()&&P;
+function pageView(k,hl,soft,wide,n){const D=DATA.pages[k],P=S().pages.find(p=>p.k===k),blocks=isPage()&&!crossView()&&P;
  const pg=h("div",{class:"pg","data-k":k},h("img",{src:D.img,alt:D.name+"的原始頁面",draggable:"false"}));
  if(P)P.repeat.forEach(r=>{if(blocks)pg.append(h("div",{class:"rep",style:box(r),title:"每一頁都有的字"}))});
  if(blocks)P.blocks.map((b,i)=>[b,i]).filter(([b])=>b.r).sort((x,y)=>area(y[0].r)-area(x[0].r)).forEach(([b,i])=>{const s=state(k,i),n=mine(k,i).length;
@@ -215,14 +228,14 @@ function pageView(k,hl,soft,wide){const D=DATA.pages[k],P=S().pages.find(p=>p.k=
  hl.forEach(r=>pg.append(h("div",{class:"hl"+(soft?" soft":""),style:box(r)})));
  st.miss.filter(m=>m.k===k).forEach(m=>{let x=m.x,y=m.y;if(x==null&&m.b!=null&&P){const r=P.blocks[m.b].r;x=(r[0]+r[2])/2;y=(r[1]+r[3])/2}if(x!=null)pg.append(h("div",{class:"pin",style:`left:${x*100}%;top:${y*100}%`},"漏"))});
  if(pick)pg.append(h("div",{class:"pick",title:"點漏掉的地方",onclick:e=>{const b=pg.getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;report(k,hit(k,x,y),x,y)}}));
- return h("div",{class:"view"},wide&&h("div",{class:"sub"},D.name),h("div",{class:"scroll","data-k":k},pg))}
+ return h("div",{class:"view"},wide&&h("div",{class:"vh"},h("span",{class:"sub"},D.name),h("span",{class:"sp"}),["－","＋"].map((s,j)=>h("button",{"aria-label":(j?"放大":"縮小")+D.name,onclick:()=>{pz[n]=Math.max(.4,Math.min(5,pz[n]*(j?1.25:.8)));fit()}},s))),h("div",{class:"scroll","data-k":k},pg))}
 const area=r=>(r[2]-r[0])*(r[3]-r[1]);
 function lefts(){const it=st.cur!=null?items()[st.cur]:null;
- if(it&&it.cross)return it.cross.map(([k,rs])=>pageView(k,rs,false,true));
+ if(it&&it.cross){const v=it.cross.map(([k,rs],n)=>pageView(k,rs,false,true,n)),y=ui.dir==="col";if(v.length===2){v.splice(1,0,splitter(ui.dir,y,.15,.85,"調整兩頁的大小",layViews));v[0].style.flexGrow=ui[ui.dir];v[2].style.flexGrow=1-ui[ui.dir]}return v}
  const k=it?it.p:pageOf(Math.min(st.view,S().pages.length-1)).k;let rs=[],soft=false;
  if(it&&it.b>=0){const B=S().pages.find(p=>p.k===k).blocks;if(it.r)rs=[it.r];else rs=(it.exact?[it.b]:it.bs).map(b=>B[b].r).filter(Boolean);soft=!it.exact}
  return[pageView(k,rs,soft)]}
-function fit(){document.querySelectorAll(".scroll").forEach(s=>{const D=DATA.pages[s.dataset.k],cross=st.cur!=null&&items()[st.cur].cross,w=s.clientWidth-2,ht=s.clientHeight-2,base=cross?w*2.1:Math.min(w,ht*D.w/D.h),full=cross&&zoom>1?w:base*(cross?1:zoom);
+function fit(){document.querySelectorAll(".scroll").forEach((s,n)=>{const D=DATA.pages[s.dataset.k],cross=st.cur!=null&&items()[st.cur].cross,w=s.clientWidth-2,ht=s.clientHeight-2,whole=Math.min(w,ht*D.w/D.h),full=cross?(zoom>1?whole:ui.dir==="col"?w*1.2:w*2.1)*(pz[n]||1):whole*zoom;
   s.firstChild.style.width=Math.floor(full)+"px";const hl=s.querySelector(".hl");if(hl&&(full>w||full*D.h/D.w>ht)){s.scrollLeft=hl.offsetLeft+hl.offsetWidth/2-w/2;if(hl.offsetWidth>w)s.scrollLeft=hl.offsetLeft-12;s.scrollTop=hl.offsetTop+hl.offsetHeight/2-ht/2}})}
 /* ---------- 校驗畫面 ---------- */
 function run(){const c=coverage(),pct=n=>(n/c.total*100)+"%",n=S().pages.length,cross=st.cur!=null&&!!items()[st.cur].cross,here=crossView()?(st.cur!=null&&items()[st.cur].cross||[]).map(x=>x[0]):[pageOf(st.view).k],ms=st.miss.map((m,i)=>[m,i]).filter(([m])=>here.includes(m.k));
@@ -233,18 +246,20 @@ function run(){const c=coverage(),pct=n=>(n/c.total*100)+"%",n=S().pages.length,
     h("span",{},h("span",{class:"key c1"}),`人看過 ${c.human}`),h("span",{},h("span",{class:"key c2"}),`只有程式檢查 ${c.program}`),h("span",{},h("span",{class:"key c3"}),`還沒看 ${c.none}`)),
    h("button",{onclick:about},"說明"),!frozen&&h("button",{onclick:()=>{save();screen_="start";render()}},"先離開"),!frozen&&h("button",{onclick:ask},"結束，看結果")),
   frozen?h("div",{class:"frozen"},"這一輪已經結束。現在只能看，不能改。",h("button",{class:"pri",onclick:()=>{screen_="end";render()}},"回到結果")):h("div",{}),
-  h("main",{},h("div",{class:"left"},
+  h("main",{style:"grid-template-columns:"+mainCols()},h("div",{class:"left"},
    h("div",{class:"tabs"},Array.from({length:n+1},(_,v)=>h("button",{"aria-current":v===st.view,onclick:()=>go(v)},(isPage()&&st.done[viewKey(v)]?"✓":"")+viewName(v)))),
-   h("div",{class:"views"},lefts()),
+   h("div",{class:"views"+(cross&&ui.dir==="col"?" col":"")},lefts()),
    h("div",{class:"foot"},pick?h("b",{style:"color:var(--bad)"},"請在頁面上點漏掉的地方。"):null,pick&&h("button",{onclick:()=>report(here[0],null)},"說不出在哪裡，只記這一頁"),pick&&h("button",{onclick:()=>{pick=false;render()}},"取消"),
     !pick&&h("button",{disabled:frozen,onclick:startPick},"有東西漏掉了"),
     !pick&&h("button",{onclick:zoomer,title:"放大或縮小頁面"},cross?(zoom>1?"放大到來源":"看整頁"):(zoom>1?"縮小":"放大")),
+    !pick&&cross&&h("span",{class:"dir",role:"group","aria-label":"兩頁的排法"},[["row","左右排"],["col","上下排"]].map(([d,s])=>h("button",{class:ui.dir===d?"on-dir":"","aria-pressed":ui.dir===d,onclick:()=>{ui.dir=d;pz=[1,1];render()}},s))),
     !pick&&isPage()&&!crossView()&&["out","none","warn"].map(s=>h("span",{},h("span",{class:"sw "+s}),`${ICON[s]} ${SAY[s]}`)),
     ms.map(([m,i])=>h("span",{class:"miss"},h("b",{},m.b!=null||m.x!=null?"漏（已標位置）":"漏（只記這一頁）"),h("input",{"aria-label":"漏了什麼",placeholder:"漏了什麼？不寫也可以",value:m.note,disabled:frozen,oninput:e=>{m.note=e.target.value;save()}}),!frozen&&h("button",{onclick:()=>{st.miss.splice(i,1);render()}},"刪掉"))))),
+   splitter("main",false,.35,.75,"調整頁面和清單的寬度",()=>{$("main").style.gridTemplateColumns=mainCols()}),
    h("div",{class:"right"},h("div",{class:"list"},isPage()?(crossView()?[h("p",{class:"sub",style:"margin:0 0 6px"},"這些內容用到兩頁以上。兩頁不一致的排在最前面。左邊並排顯示來源頁面。如果程式說的是真的，就不用標。"),listIdx().map(row)]:[hints(),repeatQ(),groups()]):listIdx().map(row)),
     h("div",{class:"act"},isPage()&&!frozen&&h("button",{class:"pri",id:"done",onclick:pageDone},crossView()?"看完了，看結果":"這頁看完了"),left0>0&&!frozen&&h("span",{class:"sub"},`還有 ${left0} 塊沒點開`),
      K("↑↓","換一筆"),!isPage()&&K("1","對"),K("2","有錯"),K("O","展開"),K("M","漏掉"),K("Z","放大"),isPage()&&K("Enter","看完")))))}
-function zoomer(){zoom=zoom>1?1:2;render()}
+function zoomer(){pz=[1,1];zoom=zoom>1?1:2;render()}
 function startPick(){if(frozen)return;pick=true;render()}
 function about(){dlg("怎麼看",[h("ul",{style:"padding-left:20px"},h("li",{},HOW[st.mode]),h("li",{},"「有東西漏掉了」：頁面上有寫，但是程式沒有產出。按下去，再點頁面上漏掉的地方。"),h("li",{},"「展開」：同一筆內容會放進四個部分。檢索是一句話。表格是一列。關係圖是兩個東西的關係。檔案是一段文字。只有其中一部分寫錯，也算有錯。"),h("li",{},"「▲ 程式發現」：程式比對數字後，發現對不上。程式也可能弄錯，請你判斷。")),
   h("p",{},h("b",{},"看過的比例"),"　「人看過」是你標過的內容，"+(isPage()?"或是你點開過那一塊，而且那一頁按過「這頁看完了」。沒點開的不算。":"也就是按過「對」或「有錯」的內容。")+"「只有程式檢查」是程式比對過數字，沒有發現問題，但你還沒看。「還沒看」是程式不能判斷或發現有問題，而且你也還沒看。")])}
