@@ -96,6 +96,11 @@ def test_glued_words_are_not_missing():
     """OCR 把字黏在一起、少了連字號、把 l 讀成 I：不算漏，不重問 [D268]。真的漏掉的字與數字的規則不變。"""
     assert figure.missing_from("chamberleak UCL-85--- MFG-Shift CI2", "chamber leak；UCL 85；MFG Shift；Cl2") == []
     assert figure.missing_from("Valve_7 pump 12.5 40%", "valve 8，1 2.5，40") == ["Valve_7", "pump", "12.5"]
+    # 短的詞不能跨過別的詞對上
+    for word, said in [("PM", "The temp max is high"), ("NG", "open in Gate"), ("SEM", "these maps"), ("RF", "for four")]:
+        assert figure.missing_from(word, said) == [word]
+    assert figure.missing_from("E01 LOT-A1O3 chamber-leak", "e-01；lot a103；chamberleak") == []
+    assert figure.missing_from("SEM20.0kX5.0kVWD 4.1mm", "SEM 20.0kX 5.0kV WD 4.1mm") == []
 
 
 def test_numbers_extraction():

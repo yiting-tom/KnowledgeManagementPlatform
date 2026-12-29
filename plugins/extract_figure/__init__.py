@@ -66,10 +66,15 @@ def missing_from(ocr_text: str, description: str) -> list[str]:
 
     英數詞不計空白、連字號、底線與 OCR 常混淆的字：chamberleak 對得上 chamber leak [D268]。數字照原樣比。"""
     # ponytail: 只比數字與英數詞；中文詞要斷詞才比得了，等有需要再加。
-    have, forms = description.lower(), [_squash(_norm(description, c)) for c in (True, False)]
+    have, forms = description.lower(), [(c, _norm(description, c)) for c in (True, False)]
+
+    def said(word: str) -> bool:
+        """字與字之間可以有空白、- 與 _，前面不能緊接字母，後面不能緊接英數字：PM 對不上 temp max。
+        前面可以是數字：20.0kX5.0kVWD 的 kVWD 對得上 5.0kV WD。"""
+        return word.lower() in have or any(
+            re.search(r"(?<![a-z])" + r"[\s_-]*".join(map(re.escape, _squash(_norm(word, c)))) + r"(?![a-z0-9])", form) for c, form in forms)
     tokens = dict.fromkeys(re.findall(r"\d+(?:\.\d+)?%?|[A-Za-z][A-Za-z0-9_\-]+", ocr_text))
-    return [t for t in tokens if (t.lower().rstrip("%") not in have if t[0].isdigit() else
-                                  not any(_squash(_norm(t, c)) in form for c, form in zip((True, False), forms)))]
+    return [t for t in tokens if (t.lower().rstrip("%") not in have if t[0].isdigit() else not said(t))]
 
 
 _ONE = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"  # 千分位整個算一個數
