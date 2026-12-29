@@ -2,8 +2,7 @@
 
 單獨上傳的影像檔（picture 的 standalone: true）用 classifier.standalone 的提示詞，類型清單多了只有 standalone 說明的類型
 （screen、code）。簡報與文件的圖片用 classifier.prompt，清單沒有這兩類。
-提示詞不說圖片屬於哪個領域，只寫它的來源。0.5.0 以前寫「出自半導體製造相關的簡報」，所以簡報與文件的圖片升版後各重問一次 [D269]。
-各張圖用 ctx.map 同時送出，上限是 KMP_WORKERS [D266]。
+提示詞不說圖片屬於哪個領域，只寫它的來源。0.4.0 以前寫「出自半導體製造相關的簡報」，所以簡報與文件的圖片升版後各重問一次 [D269]。
 提示詞的變數 {origin} 依來源填入 ORIGINS 的文字（general-pipeline-formats design 4.4）。
 """
 import base64

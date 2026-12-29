@@ -210,7 +210,7 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 **`core/relation@1`** [D144, D199, D200]：payload 為 `{origin, kind, members, label, note}`。`members` 是單元的 id，`related` 至少一個，其他三種至少兩個 [D258]。`support` 即成員。分群用 `kind: related`，一群一筆，`label` 是主題名稱，在 project 內唯一，也是群的鍵。`note` 一句說明範圍，只給 Cluster 用，不發佈 [D260]。一個單元至多屬於一群。內建的 `core.cluster.topics` 讓每個單元都在一個群裡：一般的群至少兩個成員，其餘的單元放進「其他內容」，這個群可以只有一個成員 [D258]。`origin` 為 `model`（這次執行問過 model）或 `program`（沿用上一次的群）。`same`、`conflict`、`supersede` 之後用同一個形狀（至少兩個成員、不需要 `label`）。
 
-**`core/knowledge.insight@0`** [D203]：一句知識。payload 為 `{origin, kind, statement, topic, note}`。`kind` 是 `summary`（一群最多一筆）、`point`、`conflict`（不同出處互相矛盾，只標出、不判斷誰對）。`topic` 是所屬群的 `label`。`note` 選填。`support` 只放引用的單元，所以位置只到引用的頁。
+**`core/knowledge.insight@0`** [D203]：一句知識。payload 為 `{origin, kind, statement, topic, note}`。`kind` 是 `summary`（一群最多一筆）、`point`、`conflict`（不同出處互相矛盾，或同一頁裡程式確認互相矛盾 [D273]，只標出、不判斷誰對）。`topic` 是所屬群的 `label`。`note` 選填。`support` 只放引用的單元，所以位置只到引用的頁。
 
 ## 3. 框架層不變量
 

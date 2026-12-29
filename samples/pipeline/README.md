@@ -127,8 +127,6 @@ uv run python samples/pipeline/run.py build                              # accep
 | `core.extract.figure` | 視覺 model | 每張分類過的圖片 1 次。描述漏掉 OCR 的字或多寫了數值時重問 1 次，留下較好的一次。model 回答看不到圖片時最多再問 2 次 | 同上。類型是 `logo`（裝飾圖、圖示）的不描述 |
 | `core.extract.table_image` | OCR 服務的表格辨識（不是 model） | 類型是 `table` 的圖片 1 次 | 其他類型 |
 
-圖片分類與圖片描述同時送出各張圖，上限是 `KMP_WORKERS`（預設 4）。圖片描述和貼圖表格同一輪執行，不等它（D266）。
-
 pdf 的每一頁另有一張 `page_image`，預設的 pipeline 不送它去 OCR（D267）。`run.py` 的 `PROFILE` 把 `core.extract.ocr` 的 `page_images` 設成 `False`。
 
 - 理由：整頁影像的 OCR 只有整頁解讀 `core.extract.page` 讀，它不在預設清單。Densify 不讀它。
