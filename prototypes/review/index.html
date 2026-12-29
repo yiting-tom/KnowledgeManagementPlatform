@@ -68,6 +68,7 @@ main{display:grid;grid-template-columns:minmax(0,61fr) minmax(0,39fr);min-height
 .right{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;min-width:0;border-left:1px solid var(--line);background:#fff}
 .list{overflow:auto;padding:8px 12px 20px;min-height:0}
 .grp{border:1px solid var(--line);border-radius:7px;margin:0 0 7px}
+.tip{border:2px solid var(--warn);border-radius:7px;padding:8px 10px;margin:0 0 9px}.tip.none{border:1px dashed var(--line);font-size:14px}.tb{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.tb button{white-space:nowrap}
 .grp.sel{border-color:var(--cur)}
 .gh{display:flex;width:100%;text-align:left;border:0;background:#f6f8fa;border-radius:7px;gap:8px;padding:6px 9px}
 .gh .nm{flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -105,7 +106,7 @@ const $=s=>document.querySelector(s);
 function h(tag,at,...kids){const e=document.createElement(tag);for(const k in at||{}){let v=at[k];if(k.startsWith("aria-")&&v!=null)v=String(v);if(v==null||v===false)continue;if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="style")e.style.cssText=v;else if(k==="value"||k==="checked")e[k]=v;else e.setAttribute(k,v===true?"":v)}
  e.append(...kids.flat(9).filter(k=>k!=null&&k!==false));return e}
 const MODES={page:"一頁一頁看",item:"一筆一筆看"},SETN={1:"第一組",2:"第二組"};
-const HOW={page:"先看原始頁面，再點頁面上的框，看程式從那一塊產出了什麼。發現有錯就標。整頁看過後按「這頁看完了」。",item:"從第一筆往下看。每一筆和左邊的原始頁面比對，按「對」或「有錯」。"};
+const HOW={page:"先看原始頁面，再點頁面上的框，看程式從那一塊產出了什麼。右邊最上面是程式提示，先看那裡。發現有錯就標。整頁看過後按「這頁看完了」。",item:"從第一筆往下看。程式提示的排在最上面。每一筆和左邊的原始頁面比對，按「對」或「有錯」。"};
 /* ---------- 狀態 ---------- */
 let past=[],st=null,screen_="start",frozen=false,pick=false,zoom=1,exp=new Set(),help=null,pickMode="page",pickSet="1",storeOk=true;
 function load(){try{const o=JSON.parse(localStorage.getItem(SAVE)||"{}");past=Array.isArray(o.past)?o.past:[];st=o.st&&DATA.sets[o.st.set]&&MODES[o.st.mode]?o.st:null}catch(e){past=[];st=null;storeOk=false}}
@@ -117,7 +118,9 @@ const pageOf=v=>S().pages[v];                      // v 等於頁數時是跨頁
 const crossView=()=>st.view>=S().pages.length;
 const inView=(it,v)=>v>=S().pages.length?!!it.cross:it.p===pageOf(v).k;
 const viewOf=it=>it.cross?S().pages.length:S().pages.findIndex(p=>p.k===it.p);
-const listIdx=()=>items().map((it,i)=>i).filter(i=>!isPage()||inView(items()[i],st.view));
+const hint=i=>items()[i].bad.length>0||!!items()[i].conflict;   // 程式提示的，排在最上面
+const top1=l=>[...l.filter(hint),...l.filter(i=>!hint(i))];
+const listIdx=()=>top1(items().map((it,i)=>i).filter(i=>!isPage()||inView(items()[i],st.view)));
 const viewKey=v=>v>=S().pages.length?"cross":pageOf(v).k;
 const viewName=v=>v>=S().pages.length?"跨頁的內容":DATA.pages[pageOf(v).k].name;
 /* ---------- 計時：分頁隱藏時不計 ---------- */
@@ -128,7 +131,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden){const n=pe
 addEventListener("pagehide",save);
 const fmt=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
 /* ---------- 覆蓋率 ---------- */
-function human(i){const it=items()[i];return st.marks[i]!=null||isPage()&&!!st.done[viewKey(viewOf(it))]&&(!!it.cross||!!st.seenB[it.p+"#"+it.b])}
+function human(i){const it=items()[i];return st.marks[i]!=null||isPage()&&!!st.done[viewKey(viewOf(it))]&&(!!it.cross||hint(i)||!!st.seenB[it.p+"#"+it.b])}
 function coverage(){const c={human:0,program:0,none:0,total:items().length};items().forEach((it,i)=>{if(human(i))c.human++;else if(it.ran&&!it.bad.length)c.program++;else c.none++});return c}
 function emptyBlocks(){let n=0,seen=0;S().pages.forEach(p=>p.blocks.forEach((b,i)=>{if(state(p.k,i)==="none"){n++;if(isPage()&&st.done[p.k]||st.miss.some(m=>m.k===p.k&&m.b===i))seen++}}));return{total:n,seen}}
 /* ---------- 區塊 ---------- */
@@ -138,11 +141,11 @@ function state(k,b){const B=S().pages.find(p=>p.k===k).blocks[b],m=mine(k,b);if(
 const ICON={out:"●",none:"○",warn:"▲"},SAY={out:"有產出",none:"沒有產出",warn:"有警告"};
 const box=r=>`left:${r[0]*100}%;top:${r[1]*100}%;width:${(r[2]-r[0])*100}%;height:${(r[3]-r[1])*100}%`;
 /* ---------- 動作 ---------- */
-function select(i,scroll=true){st.cur=i;const it=items()[i];const v=viewOf(it);if(v!==st.view){st.view=v;pick=false;exp.clear()}if(!it.cross){exp.add(it.b);seen(it.p,it.b)}if(st.parts)st.opened[i]=1;render(scroll)}
+function select(i,scroll=true){st.cur=i;const it=items()[i];const v=viewOf(it);if(v!==st.view){st.view=v;pick=false;exp.clear()}if(!it.cross&&!(isPage()&&hint(i))){exp.add(it.b);seen(it.p,it.b)}if(st.parts)st.opened[i]=1;render(scroll)}
 function seen(k,b){if(!frozen)st.seenB[k+"#"+b]=1}
-function go(v){st.view=v;st.cur=null;pick=false;exp.clear();const l=items().findIndex(it=>inView(it,v));if(!isPage()||v>=S().pages.length)return select(l);render();const e=$(".list");if(e)e.scrollTop=0}
+function go(v){st.view=v;st.cur=null;pick=false;exp.clear();const l=top1(items().map((_,i)=>i).filter(i=>inView(items()[i],v)))[0];if(!isPage()||v>=S().pages.length)return select(l);render();const e=$(".list");if(e)e.scrollTop=0}
 function move(d){const l=listIdx();if(!l.length)return;const p=l.indexOf(st.cur);select(l[p<0?(d>0?0:l.length-1):Math.max(0,Math.min(l.length-1,p+d))])}
-function mark(i,v){if(frozen)return;const same=st.marks[i]===v;if(same)delete st.marks[i];else st.marks[i]=v;if(v==="ok"&&!same&&!isPage()){const n=items().findIndex((_,j)=>j>i&&st.marks[j]==null);if(n>=0)return select(n)}select(i,false)}
+function mark(i,v){if(frozen)return;const same=st.marks[i]===v;if(same)delete st.marks[i];else st.marks[i]=v;if(v==="ok"&&!same&&!isPage()){const L=listIdx(),n=L.slice(L.indexOf(i)+1).find(j=>st.marks[j]==null);if(n!=null)return select(n)}select(i,false)}
 function toggleParts(i){if(i!=null&&i!==st.cur){st.parts=true;return select(i)}st.parts=!st.parts;if(st.parts&&st.cur!=null)st.opened[st.cur]=1;render(true)}
 function hit(k,x,y){const p=S().pages.find(p=>p.k===k);if(!p)return null;let best=null,a=9;p.blocks.forEach((b,i)=>{const r=b.r;if(r&&x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]){const s=(r[2]-r[0])*(r[3]-r[1]);if(s<a){a=s;best=i}}});return best}
 function report(k,b,x,y){if(frozen)return;st.miss.push({k,b,x:x==null?null:+x.toFixed(3),y:y==null?null:+y.toFixed(3),note:""});pick=false;render()}
@@ -164,7 +167,7 @@ function start(){
   h("h2",{},"1. 選一種看法"),h("div",{class:"opts"},opt("m","page",pickMode,v=>pickMode=v,MODES.page,HOW.page),opt("m","item",pickMode,v=>pickMode=v,MODES.item,HOW.item)),
   h("h2",{},"2. 選一組頁面"),h("div",{class:"opts"},...["1","2"].map(s=>opt("s",s,pickSet,v=>pickSet=v,SETN[s],`${DATA.sets[s].pages.length} 頁，${DATA.sets[s].items.length} 筆內容。${names(s)}。`))),
   h("p",{class:"sub"},"要比較兩種看法時，請換一種看法，也換一組頁面。同一組看第二次會比較快。"),
-  h("p",{},h("button",{class:"pri",style:"font-size:18px;padding:8px 26px",onclick:()=>{const f=()=>{st=fresh(pickMode,pickSet);frozen=false;screen_="run";zoom=1;exp.clear();if(st.mode==="item")st.cur=0;save();render()};st?dlg("要重新開始嗎？",[h("p",{},"做到一半的那一輪會刪掉。")],"重新開始",f):f()}},"開始計時")),
+  h("p",{},h("button",{class:"pri",style:"font-size:18px;padding:8px 26px",onclick:()=>{const f=()=>{st=fresh(pickMode,pickSet);frozen=false;screen_="run";zoom=1;exp.clear();if(st.mode==="item"){st.cur=listIdx()[0];st.view=viewOf(items()[st.cur])}save();render()};st?dlg("要重新開始嗎？",[h("p",{},"做到一半的那一輪會刪掉。")],"重新開始",f):f()}},"開始計時")),
   past.length>0&&[h("h2",{},"做過的紀錄"),h("table",{class:"res"},h("tr",{},["看法","頁面","時間",""].map(t=>h("th",{},t))),past.map((p,n)=>h("tr",{},h("td",{},MODES[p.mode]),h("td",{},SETN[p.set]),h("td",{},fmt(p.ms)),h("td",{},h("button",{onclick:()=>openResult(n)},"看結果"))))),h("p",{},h("button",{onclick:()=>dlg("要清除全部紀錄嗎？",[h("p",{},"所有進度與結果都會刪掉。")],"全部清除",()=>{wipe();render()})},"清除全部紀錄"))]);
 }
 /* ---------- 一筆的四個部分 ---------- */
@@ -192,13 +195,17 @@ function row(i){const it=items()[i],cur=i===st.cur,m=st.marks[i],open=cur&&st.pa
 function repeatQ(){if(!S().repeat.length||crossView()||!pageOf(st.view).repeat.length||st.rep&&!frozen&&st.repAt!==st.view||st.rep==null&&frozen)return null;
  return h("div",{class:"box",style:"margin:0 0 8px;padding:8px 12px"},h("b",{},"每一頁都有的字，只問這一次"),h("ul",{style:"margin:4px 0;padding-left:20px"},S().repeat.map(t=>h("li",{},t))),h("div",{},"程式沒有為這些字產出內容。這樣可以嗎？ ",
   h("button",{class:st.rep==="ok"?"on-ok":"",disabled:frozen,onclick:()=>{st.rep="ok";st.repAt=st.view;render()}},"可以")," ",h("button",{class:st.rep==="bad"?"on-bad":"",disabled:frozen,onclick:()=>{st.rep="bad";st.repAt=st.view;render()}},"應該要有")))}
+function hints(){const P=pageOf(st.view),k=P.k,B=P.blocks.map((b,i)=>i).filter(i=>P.blocks[i].warn.length),I=listIdx().filter(hint);
+ if(!B.length&&!I.length)return h("div",{class:"tip none"},"這頁沒有程式提示。沒有提示不代表都對，還是要看。");
+ return h("section",{class:"tip"},h("b",{},`▲ 程式提示，先看這裡（${B.length+I.length}）`),I.map(row),
+  B.map(b=>h("div",{class:"tb"},h("div",{},h("b",{},P.blocks[b].name),P.blocks[b].warn.map(w=>h("div",{class:"msg"},"▲ "+w))),h("button",{onclick:()=>{st.sel=b;exp.add(b);seen(k,b);st.cur=null;render();const g=$(`.grp[data-b="${b}"]`);if(g)g.scrollIntoView({block:"start"})}},"看這一塊"))))}
 function groups(){const P=pageOf(st.view),k=P.k,G=P.blocks.map((b,i)=>i);if(mine(k,-1).length)G.push(-1);
  return G.map(b=>{const B=b<0?{name:"整頁（沒有記位置的內容）",warn:[]}:P.blocks[b],m=mine(k,b),l=b<0?[]:linked(k,b),s=b<0?"out":state(k,b),op=exp.has(b),bad=m.filter(i=>st.marks[i]==="bad").length;
   return h("section",{class:"grp"+(op&&st.sel===b?" sel":""),"data-b":b},h("button",{class:"gh","aria-expanded":op,onclick:()=>{if(op)exp.delete(b);else{exp.add(b);st.sel=b;seen(k,b)}render()}},
    h("span",{class:"st "+s},ICON[s]+" "+SAY[s]),h("span",{class:"nm"},B.name),h("span",{class:"st"},(bad?`有錯 ${bad}／`:"")+(m.length?m.length+" 筆":l.length?"寫在別塊":"")+(op?" ▾":" ▸"))),
    op&&h("div",{class:"gb"},B.warn.map(w=>h("div",{class:"msg"},"▲ "+w)),B.note&&h("div",{class:"sub"},"備忘稿的原文："+B.note),
     s==="none"&&h("div",{class:"sub"},"程式讀到這一塊，但沒有產出任何內容。"),!m.length&&l.length>0&&h("div",{class:"sub"},"這一塊的字用在別的內容裡：",l.slice(0,6).map(i=>h("div",{},h("a",{href:"#",onclick:e=>{e.preventDefault();select(i)}},items()[i].t)))),
-    m.map(row),b>=0&&B.r&&h("p",{style:"margin:6px 0 2px"},h("button",{disabled:frozen,onclick:()=>report(k,b)},"這一塊有東西漏掉了"))))})}
+    m.some(hint)&&h("div",{class:"sub"},`有 ${m.filter(hint).length} 筆在最上面的「程式提示」。`),m.filter(i=>!hint(i)).map(row),b>=0&&B.r&&h("p",{style:"margin:6px 0 2px"},h("button",{disabled:frozen,onclick:()=>report(k,b)},"這一塊有東西漏掉了"))))})}
 /* ---------- 左邊頁面 ---------- */
 function pageView(k,hl,soft,wide){const D=DATA.pages[k],P=S().pages.find(p=>p.k===k),blocks=isPage()&&!crossView()&&P;
  const pg=h("div",{class:"pg","data-k":k},h("img",{src:D.img,alt:D.name+"的原始頁面",draggable:"false"}));
@@ -234,7 +241,7 @@ function run(){const c=coverage(),pct=n=>(n/c.total*100)+"%",n=S().pages.length,
     !pick&&h("button",{onclick:zoomer,title:"放大或縮小頁面"},cross?(zoom>1?"放大到來源":"看整頁"):(zoom>1?"縮小":"放大")),
     !pick&&isPage()&&!crossView()&&["out","none","warn"].map(s=>h("span",{},h("span",{class:"sw "+s}),`${ICON[s]} ${SAY[s]}`)),
     ms.map(([m,i])=>h("span",{class:"miss"},h("b",{},m.b!=null||m.x!=null?"漏（已標位置）":"漏（只記這一頁）"),h("input",{"aria-label":"漏了什麼",placeholder:"漏了什麼？不寫也可以",value:m.note,disabled:frozen,oninput:e=>{m.note=e.target.value;save()}}),!frozen&&h("button",{onclick:()=>{st.miss.splice(i,1);render()}},"刪掉"))))),
-   h("div",{class:"right"},h("div",{class:"list"},isPage()?(crossView()?[h("p",{class:"sub",style:"margin:0 0 6px"},"這些內容用到兩頁以上。兩頁不一致的排在最前面。左邊並排顯示來源頁面。如果程式說的是真的，就不用標。"),listIdx().map(row)]:[repeatQ(),groups()]):listIdx().map(row)),
+   h("div",{class:"right"},h("div",{class:"list"},isPage()?(crossView()?[h("p",{class:"sub",style:"margin:0 0 6px"},"這些內容用到兩頁以上。兩頁不一致的排在最前面。左邊並排顯示來源頁面。如果程式說的是真的，就不用標。"),listIdx().map(row)]:[hints(),repeatQ(),groups()]):listIdx().map(row)),
     h("div",{class:"act"},isPage()&&!frozen&&h("button",{class:"pri",id:"done",onclick:pageDone},crossView()?"看完了，看結果":"這頁看完了"),left0>0&&!frozen&&h("span",{class:"sub"},`還有 ${left0} 塊沒點開`),
      K("↑↓","換一筆"),!isPage()&&K("1","對"),K("2","有錯"),K("O","展開"),K("M","漏掉"),K("Z","放大"),isPage()&&K("Enter","看完")))))}
 function zoomer(){zoom=zoom>1?1:2;render()}
