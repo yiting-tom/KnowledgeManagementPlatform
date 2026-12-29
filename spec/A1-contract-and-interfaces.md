@@ -553,7 +553,7 @@ report(item_id: str, kind: str, note: str) -> ReportId
 
 ### 8.4 移交給取用方的義務
 
-原本由本平台的 agent template 與邊界代理保證的義務（11 項），D173 之後本平台沒有強制點。義務表已併入 [docs/interfaces/interface-agent-team.md](../docs/interfaces/interface-agent-team.md) 第 6 節。是否要求對方團隊承擔，待需求方與對方團隊確認（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」）。
+原本由本平台的 agent template 與邊界代理保證的義務（11 項），D173 之後本平台沒有強制點。義務表已併入 [docs/interfaces/interface-agent-team.md](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/interfaces/interface-agent-team.md) 第 6 節。是否要求對方團隊承擔，待需求方與對方團隊確認（`design-notes.html` 第 12 節「Agent 劃出範圍的後果」）。
 
 ---
 
@@ -590,7 +590,7 @@ Stable 的項目在 M0 之後變更，須附 migration。Envelope 的 `artifact`
 
 ### 10.2–10.10 各版的修正
 
-0.3-draft 到 0.10-draft 的修正紀錄已移到 [docs/archive/A1-review-history.md](../docs/archive/A1-review-history.md)。這些修正都已寫進本文的條文。
+0.3-draft 到 0.10-draft 的修正紀錄已移到 [docs/archive/A1-review-history.md](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/archive/A1-review-history.md)。這些修正都已寫進本文的條文。
 
 ## 11. 與驗收測試的對應
 

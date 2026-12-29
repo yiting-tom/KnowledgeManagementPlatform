@@ -5,7 +5,7 @@
 | 狀態 | 草案 v0（2026-12-25）。做法已由需求方同意。欄位待校驗團隊確認。**還沒實作** |
 | 讀者 | 校驗平台的開發者、平台開發者 |
 | 決策 | `design-notes.html` D233（沿用規則）、D234（分工與交接） |
-| 相關 | [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
+| 相關 | [`../engineering/04-artifacts-and-mcp.md`](../engineering/04-artifacts-and-mcp.md) |
 
 ## 1. 分工
 

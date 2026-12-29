@@ -1,5 +1,5 @@
 """Naive RAG 與 Hybrid Search RAG：同一個問題用 keyword、vector、hybrid 三種 mode 經 MCP 查詢，印出結果比較。
-說明見 docs/interfaces/naive-and-hybrid-rag-artifacts.md。
+說明見 docs/engineering/04-artifacts-and-mcp.md。
 
     uv run python samples/graphrag/rag.py           # 內建 plugin 路徑：在 graphrag-demo 補發佈 naive-rag、hybrid-rag（已發佈就不動），再比較
     uv run python samples/graphrag/rag.py service   # 服務 + Dagster 路徑：跑 e2e_service（會清掉並重建 graphrag-svc-demo），再比較

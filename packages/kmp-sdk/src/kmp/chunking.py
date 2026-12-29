@@ -1,7 +1,7 @@
 """讀部件的紀錄，切成檢索段落。只看部件型別、不看內容。只用標準函式庫。
 
 統一 Hybrid Search RAG Compose（core.compose.rag_any）與平台的加工（kmp_platform.artifact.build，D237）都用它。
-說明見 docs/interfaces/generic-rag-compose.md。決策見 design-notes D205–D211。
+說明見 docs/engineering/04-artifacts-and-mcp.md。決策見 design-notes D205–D211。
 
 - 共用的讀取：`TYPES`（部件型別 → 紀錄型別）、`select`（與 publish_parts 相同的選法）、`TITLE` 與 `title`（標題欄位順序）。
 - 段落規則：`chunk(records, conv)`。一段是 {key, text, src, support}：text 是一行脈絡標頭加內文，

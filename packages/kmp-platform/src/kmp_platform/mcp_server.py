@@ -1,4 +1,4 @@
-"""四種部件型別的取用，包成 MCP 工具（stdio）。GraphRAG 端到端示範用：docs/interfaces/graphrag-end-to-end.md。
+"""四種部件型別的取用，包成 MCP 工具（stdio）。GraphRAG 端到端示範用：docs/engineering/04-artifacts-and-mcp.md。
 
 **只供本機示範，沒有權限把關**：grant、取用紀錄、review 過濾、撤回過濾都沒有接上，能啟動這個行程的人讀得到所有已 release 的
 部件成品。所以只走 stdio（由 MCP 客戶端以子行程啟動），不開網路埠；不要改成 HTTP 對外提供。

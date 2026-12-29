@@ -1,6 +1,6 @@
 # general-pipeline-lab
 
-這個目錄放 `../general-pipeline-research.md` 的實驗腳本。資料全部由腳本合成。腳本不呼叫 model。
+這個目錄放 [`general-pipeline-research.md`](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/general-pipeline-research.md)（舊版） 的實驗腳本。資料全部由腳本合成。腳本不呼叫 model。
 
 ## 執行方式
 

@@ -1,4 +1,4 @@
-"""重複量測 samples/formats 的一組合成資料，並量測參數（docs/experiments/general-pipeline-stage9.md）。
+"""重複量測 samples/formats 的一組合成資料，並量測參數（docs/experiments/general-pipeline-stage9.md@b7acd51）。
 
     KMP_PROJECT=formats-g3 uv run python samples/pipeline/bench.py runs samples/formats/g3-topics 標籤 3
         # 同一組跑 3 次完整的 build。--plugins 目錄：改用別的版本的 plugin（修正前後的對照）

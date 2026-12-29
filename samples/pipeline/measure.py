@@ -1,5 +1,5 @@
 """量測預設 pipeline 的一次 build：事實數、群、知識、被丟棄的陳述、model 呼叫與提示字數、各階段時間、OKF 的檔數與頁數。
-結果印出並寫到 out/pipeline-<標籤>.json（out/ 不進版本控制）。實驗紀錄見 docs/experiments/default-pipeline.md。
+結果印出並寫到 out/pipeline-<標籤>.json（out/ 不進版本控制）。實驗紀錄見 docs/experiments/default-pipeline.md@b7acd51。
 
     set -a; . ~/.config/kmp/gateway.env; set +a
     uv run python samples/pipeline/measure.py first samples/sample-01.pptx samples/sample-02.pptx

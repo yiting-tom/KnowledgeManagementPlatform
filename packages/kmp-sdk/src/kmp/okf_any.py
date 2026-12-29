@@ -1,6 +1,6 @@
 """統一 OKF 的轉換規則：讀部件的紀錄，只看部件型別、不看內容，排成 OKF 的頁與索引。只用標準函式庫。
 通用 OKF Compose（core.compose.okf_any）與平台的加工（kmp_platform.artifact.build，D237）都用它。
-說明見 docs/interfaces/generic-okf-compose.md。決策見 design-notes D181–D193。
+說明見 docs/engineering/04-artifacts-and-mcp.md。決策見 design-notes D181–D193。
 
 | 來源部件 | 轉換 |
 |---|---|

@@ -1,5 +1,5 @@
 """端到端示範：樣本 → pipeline → GraphRAG、OKF、AAS 三個 Compose，加上通用 OKF Compose → 發佈七份成品 → 經 MCP 查詢。
-說明見 docs/interfaces/graphrag-end-to-end.md、okf-and-aas-artifacts.md、naive-and-hybrid-rag-artifacts.md、generic-okf-compose.md。
+說明見 docs/engineering/04-artifacts-and-mcp.md。
 Naive RAG 與 Hybrid Search RAG 兩份成品的三種查法比較在 rag.py。
 
 與本目錄其他檔案不同，這支要平台套件與 deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus），不呼叫生成 model。
@@ -45,12 +45,12 @@ AAS_PARTS = [  # 見 plugins/compose_aas
     {"name": "documents", "type": "files", "composer": "core.compose.aas"},
     {"name": "descriptions", "type": "retrieval", "composer": "core.compose.aas", "label": "descriptions"},
 ]
-# 通用 OKF Compose 的設定：一筆是「一份來源成品的部件 → 一份 OKF 成品」[D184]。見 docs/interfaces/generic-okf-compose.md
+# 通用 OKF Compose 的設定：一筆是「一份來源成品的部件 → 一份 OKF 成品」[D184]。見 docs/engineering/04-artifacts-and-mcp.md
 CONVERSIONS = [{"label": "graphrag", "sources": PARTS}, {"label": "aas", "sources": AAS_PARTS}]
 
 
 # 統一 Hybrid Search RAG Compose 的設定：sources 與 CONVERSIONS 相同。graphrag 的 sources 檔與 passages 內容重複，示範用 skip [D210]。
-# 見 docs/interfaces/generic-rag-compose.md 與 rag_any.py
+# 見 docs/engineering/04-artifacts-and-mcp.md 與 rag_any.py
 RAG_CONVERSIONS = [{"label": "graphrag", "sources": PARTS, "skip": ["sources"]}, {"label": "aas", "sources": AAS_PARTS}]
 
 
@@ -67,7 +67,7 @@ def okf_any_parts(label: str) -> list[dict]:
             for n, t in (("bundle", "files"), ("links", "graph"), ("search", "retrieval"), ("catalog", "rdb"))]
 
 
-# Naive RAG 與 Hybrid Search RAG：沿用既有 Compose 的輸出，不另寫 plugin。見 docs/interfaces/naive-and-hybrid-rag-artifacts.md
+# Naive RAG 與 Hybrid Search RAG：沿用既有 Compose 的輸出，不另寫 plugin。見 docs/engineering/04-artifacts-and-mcp.md
 NAIVE_PARTS = [{"name": "chunks", "type": "retrieval", "composer": "core.compose.chunks"}]  # 每頁一段；只用向量查
 HYBRID_PARTS = NAIVE_PARTS + [{"name": "sources", "type": "files", "composer": "core.compose.graphrag"}]  # 加上每份來源文件一個檔
 

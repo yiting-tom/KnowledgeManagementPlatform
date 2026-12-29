@@ -4,7 +4,7 @@
 - attributes（表格）：「機台清單」表格逐列拆出的事實，變成表 tools 的列。
 - communities（檢索索引，帶 part 標籤）：關係圖上連在一起的一群，拼一段規則式摘要（不呼叫 model）。
 
-只用標準函式庫，單獨可跑。依據的規則多數是提案（part、refs、key 三個保留鍵），見 docs/interfaces/compose-guide-graphrag.md。
+只用標準函式庫，單獨可跑。依據的規則多數是提案（part、refs、key 三個保留鍵），見 docs/engineering/03-write-a-pipeline.md。
 """
 import re
 

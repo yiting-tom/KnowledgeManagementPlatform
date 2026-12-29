@@ -1,5 +1,5 @@
 """通用 OKF Compose：讀同一個 project 中其他 Compose 的紀錄，只看部件型別、不看內容，排成一份 OKF 成品的部件紀錄。
-說明見 docs/interfaces/generic-okf-compose.md。決策見 design-notes D181–D193。轉換規則在 SDK 的 kmp.okf_any，平台加工時用同一份 [D237]。
+說明見 docs/engineering/04-artifacts-and-mcp.md。決策見 design-notes D181–D193。轉換規則在 SDK 的 kmp.okf_any，平台加工時用同一份 [D237]。
 
 設定 `conversions` 每一筆：一份來源成品的部件（與 publish_parts 的 parts 同形）→ 一份 OKF 成品。輸出紀錄的 payload.part 是該筆的 label。
 """

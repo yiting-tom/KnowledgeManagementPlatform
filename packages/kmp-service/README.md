@@ -1,6 +1,6 @@
 # kmp-service：plugin 服務範本
 
-把一個 plugin 目錄啟動成 HTTP 服務，讓平台的 Dagster 呼叫。設計見 `openspec/changes/host-plugin-services/`。完整的上手步驟見 [`docs/interfaces/pipeline-provider-quickstart.md`](../../docs/interfaces/pipeline-provider-quickstart.md)。
+把一個 plugin 目錄啟動成 HTTP 服務，讓平台的 Dagster 呼叫。設計見 `openspec/changes/host-plugin-services/`。完整的上手步驟見 [`docs/engineering/03-write-a-pipeline.md`](../../docs/engineering/03-write-a-pipeline.md)。
 
 ## pipeline 提供者要寫的東西
 

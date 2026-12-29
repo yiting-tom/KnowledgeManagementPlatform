@@ -1,4 +1,4 @@
-"""stage 9 的單項量測（docs/experiments/general-pipeline-stage9.md）。資料都由程式合成，種子固定。結果加在 out/bench/<項目>.jsonl。
+"""stage 9 的單項量測（docs/experiments/general-pipeline-stage9.md@b7acd51）。資料都由程式合成，種子固定。結果加在 out/bench/<項目>.jsonl。
 
     KMP_PROJECT=formats-measure uv run python samples/pipeline/stage9.py pages 3    # 文字頁大小：每個大小 3 份不同種子的文件
     KMP_PROJECT=formats-measure uv run python samples/pipeline/stage9.py judge 3    # 第二層核對：model 判斷第 8 組的每一句，3 次

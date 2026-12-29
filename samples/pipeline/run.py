@@ -1,6 +1,6 @@
 """預設 pipeline：PPT／PPTX／PDF／XLS／XLSX／XLSM／CSV／TXT／MD／影像（PNG、JPEG、WebP、TIFF、SVG）→ Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose。
 發佈成一份 <project>/knowledge。平台加工時把它轉成 OKF 頁（okf_bundle、okf_links、okf_catalog）與檢索段落（rag_chunks）[D237]。
-說明見 samples/pipeline/README.md 與 docs/interfaces/default-pipeline.md。
+說明見 samples/pipeline/README.md 與 docs/engineering/02-general-pipeline.md。
 
 需要平台套件、deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus）與模型閘道（KMP_GATEWAY_URL、KMP_GATEWAY_KEY）。
 pdf、影像檔（含 svg）、ppt、含圖片的 pptx 與 md 另需 OCR 服務（KMP_OCR_URL）。build 開始前檢查，沒有設定時說明缺哪一個、影響哪些檔，不上傳。

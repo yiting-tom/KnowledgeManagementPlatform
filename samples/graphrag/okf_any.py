@@ -1,5 +1,5 @@
 """示範：把已建好的 graphrag-demo 的 GraphRAG 與 AAS 兩份成品，經通用 OKF Compose 各轉成一份 OKF 成品，再經 MCP 讀。
-說明見 docs/interfaces/generic-okf-compose.md。要先跑過 `uv run python samples/graphrag/e2e.py build`。
+說明見 docs/engineering/04-artifacts-and-mcp.md。要先跑過 `uv run python samples/graphrag/e2e.py build`。
 
     uv run python samples/graphrag/okf_any.py
 

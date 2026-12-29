@@ -315,7 +315,7 @@
 - g3 由 1 次變成 3 次。次數太少，分不出是隨機還是變差。
 - 沒看過的三組，剩下的 13 次都有名稱相似的對象併在一起。其中 3 次也混了名稱不相似的對象。
 - 主題名稱較常改變。Synthesize 因此重問的成本沒有量。
-- 完整紀錄在 [incremental-topics.md](../experiments/incremental-topics.md)。
+- 完整紀錄在 [incremental-topics.md](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/incremental-topics.md)（舊版）。
 
 ### 5.3 參數
 三個值依量測改過。其他值測不出差異，所以沒有改。

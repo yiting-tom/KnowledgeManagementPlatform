@@ -1,5 +1,5 @@
 """第 1 到 7 組合成資料（samples/formats，design 11.2）的評分：讀一個 project 的紀錄，對照該組的 expected.json。
-只讀資料，不呼叫 model。結果印成 JSON。量測方法與結果見 docs/experiments/general-pipeline-stage9.md。
+只讀資料，不呼叫 model。結果印成 JSON。量測方法與結果見 docs/experiments/general-pipeline-stage9.md@b7acd51。
 
     KMP_PROJECT=formats-g3 uv run python samples/pipeline/grade.py samples/formats/g3-topics
 

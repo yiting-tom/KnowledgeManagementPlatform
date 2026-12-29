@@ -10,7 +10,7 @@ max_tokens: 6000
 # model 的上下文約 200k token；中文一字約一個 token，40,000 字加上回覆的 max_tokens 仍遠低於上限。
 batch_chars: 12000
 prompt_chars: 40000
-# 下面的值依 stage 9 的量測選定（docs/experiments/general-pipeline-stage9.md）。資料是合成的，真實文件上可能要再調整。
+# 下面的值依 stage 9 的量測選定（docs/experiments/general-pipeline-stage9.md@b7acd51）。資料是合成的，真實文件上可能要再調整。
 propose_per_source: 200          # 擬主題時每個來源最多取幾筆。200 是研究 batches.py 用的值：大表佔擬主題批次的比例從 80% 降到約 25%
 merge_similarity: 0.7            # 有 ctx.embed 時：主題名稱與說明的 embedding cosine 達到這個值才送 LLM 判斷。bge-m3 實測：0.7 送出 15 對同義名稱的 15 對，0.8 漏 2 對
 merge_similarity_ngram: 0.1      # 沒有 ctx.embed 時：字元 2-gram 的 Jaccard 門檻。實測：0.5 只送出 15 對同義名稱的 1 對，0.1 才送出全部。它分不出同義與相關，由 LLM 判斷

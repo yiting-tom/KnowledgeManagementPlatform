@@ -22,9 +22,9 @@
 - 快照與同一 project 的成品一起換版、部件的宣告表。
 - 服務的身分驗證。
 
-向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。`rag-graphrag`、`rag-aas` 也用 bge-m3 發佈過一次（2026-12-18，[`docs/experiments/rag-conversion.md`](docs/experiments/rag-conversion.md) R5）。
+向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。`rag-graphrag`、`rag-aas` 也用 bge-m3 發佈過一次（2026-12-18，[`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)）。
 
-預設 pipeline（`samples/pipeline/`）：2026-12-18 用真實模型跑過 3 份合成 PPTX，見 [`docs/experiments/default-pipeline.md`](docs/experiments/default-pipeline.md) E5、E6。PDF 沒有跑。16 種副檔名的支援（`openspec/changes/general-pipeline-formats/`）已實作，只用假的 model 測過。真的 model 還沒跑，伺服器上的安裝與量測（第 9 階段）還沒做。決策見 `design-notes.html` D220–D232。
+預設 pipeline（`samples/pipeline/`）支援 16 種格式，已用真實模型與合成資料量測。結果見 [`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)。
 
 範圍：agent 由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由 grant 決定（D177）。內建 plugin 在平台行程內執行，不以隔離為設計目標，由平台團隊審核（D176）。其他團隊的 plugin 各自架服務（D156）。
 
@@ -34,16 +34,16 @@
 
 | 你是 | 依序讀 |
 |---|---|
-| pipeline 提供者 | 1. 本頁「平台核心」 2. [`slides-pipeline.html`](slides-pipeline.html)（可選，10 分鐘看全貌） 3. [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md) 4. [`packages/kmp-service/README.md`](packages/kmp-service/README.md) 5. [`docs/interfaces/plugin-service-onboarding.md`](docs/interfaces/plugin-service-onboarding.md) 6. [`docs/interfaces/default-pipeline.md`](docs/interfaces/default-pipeline.md)（可直接使用的預設 pipeline） 7. [`docs/interfaces/compose-guide-graphrag.md`](docs/interfaces/compose-guide-graphrag.md) 8. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)、[`docs/interfaces/okf-and-aas-artifacts.md`](docs/interfaces/okf-and-aas-artifacts.md)、[`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md) 9. [`docs/interfaces/generic-okf-compose.md`](docs/interfaces/generic-okf-compose.md)（把自己的成品多轉一份 OKF） |
-| 取用方 | 1. 本頁「平台核心」 2. [`docs/interfaces/interface-agent-team.md`](docs/interfaces/interface-agent-team.md) 3. [`docs/interfaces/graphrag-end-to-end.md`](docs/interfaces/graphrag-end-to-end.md)（怎麼接 MCP 客戶端） 4. [`docs/interfaces/naive-and-hybrid-rag-artifacts.md`](docs/interfaces/naive-and-hybrid-rag-artifacts.md)（`search` 的三種 mode） 5. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 第 10 節（每種型別能怎麼查） |
-| 平台開發者 | 1. 本頁 2. [`slides-developer.html`](slides-developer.html)（pipeline 怎麼開發、資料實際怎麼存） 3. [`design-notes.html`](design-notes.html)：先看名詞對照與決策索引 4. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 5. [`docs/architecture/README.md`](docs/architecture/README.md)，再開 [`explorer.html`](docs/architecture/explorer.html) 6. [`docs/data-model/data-model.md`](docs/data-model/data-model.md) 7. [`docs/artifact/artifact-management.md`](docs/artifact/artifact-management.md) 8. `openspec/changes/` 中進行中的變更 |
-| 主管 | [`slides-pipeline.html`](slides-pipeline.html)、[`slides-extract.html`](slides-extract.html)、[`slides-artifact.html`](slides-artifact.html)、[`slides-okf-conversion.html`](slides-okf-conversion.html)（任何成品怎麼轉成統一的 OKF）、[`slides-ontology.html`](slides-ontology.html)（ontology 功能：接在 publish 之後的 ontology 管理，設計提案） |
+| pipeline 提供者 | 1. [系統全貌](docs/engineering/01-overview.md) 2. [自己寫 pipeline](docs/engineering/03-write-a-pipeline.md) 3. [服務範本](packages/kmp-service/README.md)。只想用現成的 pipeline 時，讀 [general pipeline](docs/engineering/02-general-pipeline.md) |
+| 取用方 | [artifact 與 MCP](docs/engineering/04-artifacts-and-mcp.md) 第 2 章 |
+| 平台開發者 | 1. [系統全貌](docs/engineering/01-overview.md)，再依它的說明讀其他 7 份 2. [`design-notes.html`](design-notes.html)：設計決策與理由 3. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 4. `openspec/changes/` 中進行中的變更 |
+| 主管 | [`docs/report.html`](docs/report.html) |
 
 全部文件的索引見 [`docs/README.md`](docs/README.md)。
 
 ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條表做成字典 artifact，Agent 讀字典把 alias 加進 query。示範的 rdb 路徑與 retrieval 路徑都實跑過（2026-12-23）。retrieval 路徑用了字典後回傳整份資料，原因未查。用法與限制見 [`docs/interfaces/ontology-dictionary.md`](docs/interfaces/ontology-dictionary.md)。成熟做法的研究見 [`docs/experiments/ontology-research.md`](docs/experiments/ontology-research.md)，這些是建議，還沒有逐項決定。
 
-新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層、加工時轉成 OKF 頁與檢索段落**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/artifact/platform-flow.md`](docs/artifact/platform-flow.md) 與 `design-notes.html` D215–D219。
+新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層、加工時轉成 OKF 頁與檢索段落**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/engineering/04-artifacts-and-mcp.md`](docs/engineering/04-artifacts-and-mcp.md) 與 `design-notes.html` D215–D219。
 
 ## 目錄結構
 
@@ -94,7 +94,7 @@ KMP_DRIVER=<module>:<factory> uv run pytest tests/acceptance -m m1   # 對真實
 | `m2` | 2 無 grant 取不到、3 儲存不混放、7 model 呼叫全經 gateway、8 agent 邊界 |
 | `m3` | 4 撤回立即生效、5 審核不被重跑覆蓋、6 版本鎖定、9 換 plugin 不改框架 |
 
-命中率門檻、逐題結果、重複執行與為真實系統寫 driver，見 [`docs/testing/testing-strategy.md`](docs/testing/testing-strategy.md) 2.3。
+命中率門檻、逐題結果、重複執行與為真實系統寫 driver，見 [`docs/engineering/05-operate-and-test.md`](docs/engineering/05-operate-and-test.md)。
 
 ## 執行平台（M1）
 
@@ -114,12 +114,12 @@ docker compose -f deploy/compose.yaml down -v    # 清除，含資料
 - 頁面轉圖、ppt 與 xls 轉檔需要本機有 LibreOffice（`soffice`，D230）。
 - 每個資料管理 project 有自己的 PostgreSQL schema（`dp_<key>`）、MinIO bucket（`dp-<key>`）；`<project>/chunks` 每個版本有自己的 Milvus collection，由部件組成的成品每個部件版本有自己的位置。測試每次建立新的 project，不會自動清除。
 - 檢視各階段的產物與執行狀況：`uv run python -m kmp_platform.show [project] [-s 階段] [-p 頁] [--plugin 名稱] [--full]`。唯讀，讀得到所有 project，屬於管理者的工具。加 `--html 檔案` 匯出成單一 HTML 檔：頁面影像疊上各元素的位置，旁邊列出各階段的產物、出處與檢查結果。
-- Pipeline 沒有「從頭跑到尾」的流程：`pipeline.pending()` 列出上游已變化的（plugin, 處理單位），`pipeline.run_unit()` 執行一個。M1 由 driver 以迴圈呼叫。Dagster 也呼叫它（D112–D115），接法見 [`docs/interfaces/pipeline-provider-quickstart.md`](docs/interfaces/pipeline-provider-quickstart.md)。
+- Pipeline 沒有「從頭跑到尾」的流程：`pipeline.pending()` 列出上游已變化的（plugin, 處理單位），`pipeline.run_unit()` 執行一個。M1 由 driver 以迴圈呼叫。Dagster 也呼叫它（D112–D115），接法見 [`docs/engineering/03-write-a-pipeline.md`](docs/engineering/03-write-a-pipeline.md)。
 
 ## 更多
 
-- Extract 的 plugin、跨格式共用的輸出、標記與表格、原子事實、profile：[`docs/pipeline/extract.md`](docs/pipeline/extract.md)。
+- Extract 的 plugin、跨格式共用的輸出、標記與表格、原子事實、profile：[`docs/engineering/08-plugins.md`](docs/engineering/08-plugins.md)。
 - OCR 與 embedding 服務的部署：[`docs/operations/runbook-ocr.md`](docs/operations/runbook-ocr.md) 第 7 節。
 - 開發環境的儲存問題（Milvus 重啟時 panic、睡眠後容器時鐘落後）的原因與處理：[`docs/operations/runbook-dev-storage.md`](docs/operations/runbook-dev-storage.md)。
-- 測試的分層、樣本、基準與數字：[`docs/testing/testing-strategy.md`](docs/testing/testing-strategy.md)。
+- 測試的分層、樣本、基準與數字：[`docs/engineering/05-operate-and-test.md`](docs/engineering/05-operate-and-test.md)。
 - 既有的 agent 程式（`agents/qa`、`agent_runtime`）依需求方決定先保留不動，當作 access layer 的測試取用方。

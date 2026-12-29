@@ -1,5 +1,5 @@
 """示範：把已建好的 graphrag-demo 的 GraphRAG 與 AAS 兩份成品，經統一 Hybrid Search RAG Compose 各轉成一份檢索成品，再經 MCP 查。
-說明見 docs/interfaces/generic-rag-compose.md。要先跑過 `uv run python samples/graphrag/e2e.py build`。
+說明見 docs/engineering/04-artifacts-and-mcp.md。要先跑過 `uv run python samples/graphrag/e2e.py build`。
 
     uv run python samples/graphrag/rag_any.py --fake   # 用假向量（fake-bigram-64），不連 embedding 服務
     uv run python samples/graphrag/rag_any.py          # 要設定 KMP_EMBED_URL：發佈時建真實向量

@@ -1,5 +1,5 @@
 """統一 Hybrid Search RAG Compose：讀同一個 project 中其他 Compose 的紀錄，只看部件型別、不看內容，切成檢索段落。
-說明見 docs/interfaces/generic-rag-compose.md。決策見 design-notes D205–D211。段落規則在 SDK 的 kmp.chunking。
+說明見 docs/engineering/04-artifacts-and-mcp.md。決策見 design-notes D205–D211。段落規則在 SDK 的 kmp.chunking。
 
 設定 `conversions` 每一筆：一份來源成品的部件（與 core.compose.okf_any 的 sources 相同）→ 一批 `core/chunk@0`。
 每段的 payload：text（一行脈絡標頭加內文）、key（穩定的段落鍵）、part（該筆的 label）、src（回指原紀錄）。

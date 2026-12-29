@@ -1,5 +1,5 @@
 """檢索比較 [D237]：同一批知識，「之前」（OKF 的 search 與 rag-knowledge 的 chunks）與「之後」（平台部件 rag_chunks）的命中名次。
-只量關鍵字模式。結果記在 docs/experiments/rag-conversion.md R6、R7。
+只量關鍵字模式。結果記在 docs/experiments/rag-conversion.md@b7acd51 R6、R7。
 
     uv run python samples/pipeline/compare_search.py             # 需要三個儲存服務。不呼叫 model，約一分鐘
     uv run python samples/pipeline/compare_search.py --no-list   # 不放資料清單：只看規則，不看清單的干擾

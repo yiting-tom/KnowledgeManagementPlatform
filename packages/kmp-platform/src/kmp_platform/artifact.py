@@ -181,7 +181,7 @@ def versions(name: str) -> list[dict]:
 DERIVED = {"okf_bundle": "files", "okf_links": "graph", "okf_catalog": "rdb", "rag_chunks": "retrieval"}
 RESERVED = ("okf_", "rag_")  # 部件名的這些開頭保留給平台
 EMBEDDED = "rag_chunks"  # 只對這個部件建向量。第一階段的 retrieval 部件只有關鍵字索引
-ROWS_MAX = 200  # 超過這個列數的表不逐列切段，只切一段欄位說明；列用 select 查。量測見 docs/experiments/rag-conversion.md R6
+ROWS_MAX = 200  # 超過這個列數的表不逐列切段，只切一段欄位說明；列用 select 查。量測見 docs/experiments/rag-conversion.md@b7acd51 R6
 
 
 def _key(kind: str, payload: dict) -> str | None:

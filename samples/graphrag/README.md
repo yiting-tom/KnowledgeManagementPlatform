@@ -1,6 +1,6 @@
 # GraphRAG 成品的範例
 
-本目錄有兩組東西。教學 [`docs/interfaces/compose-guide-graphrag.md`](../../docs/interfaces/compose-guide-graphrag.md) 以第一組為例。
+本目錄有兩組東西。教學 [`docs/engineering/03-write-a-pipeline.md`](../../docs/engineering/03-write-a-pipeline.md) 以第一組為例。
 
 ## 平台實跑的版本
 
@@ -8,15 +8,15 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `e2e.py` | 內建 plugin 版：真樣本 → pipeline → 三個 Compose 加通用 OKF Compose → 發佈七份成品 → 經 MCP 查詢。說明見 [`graphrag-end-to-end.md`](../../docs/interfaces/graphrag-end-to-end.md) |
-| `e2e_service.py` | 服務版：三個 Compose 以範本架成服務 → 註冊 → Dagster → 發佈 → MCP。說明見 [`pipeline-provider-quickstart.md`](../../docs/interfaces/pipeline-provider-quickstart.md) |
-| `okf_any.py` | 在 `e2e.py` 建好的 `graphrag-demo` 上跑通用 OKF Compose，發佈 `okf-graphrag`、`okf-aas`，印出頁數與檢查結果。說明見 [`generic-okf-compose.md`](../../docs/interfaces/generic-okf-compose.md) |
-| `rag.py` | Naive RAG 與 Hybrid Search RAG：在 `graphrag-demo` 補發佈 `naive-rag`、`hybrid-rag`，再用 `keyword`、`vector`、`hybrid` 三種 mode 經 MCP 查同一個問題。`service` 改走服務加 Dagster 的路徑。`--fake` 用假向量。說明見 [`naive-and-hybrid-rag-artifacts.md`](../../docs/interfaces/naive-and-hybrid-rag-artifacts.md) |
-| `rag_any.py` | 在 `e2e.py` 建好的 `graphrag-demo` 上跑統一 Hybrid Search RAG Compose，發佈 `rag-graphrag`、`rag-aas`（段落部件 `chunks` 加原樣附上的來源部件），印出段數、三種 mode 的名次，並用段落的 `src` 回到原紀錄。`--fake` 用假向量。說明見 [`generic-rag-compose.md`](../../docs/interfaces/generic-rag-compose.md) |
-| `okf_bench.py` | 量測：大的合成成品經通用 OKF Compose 轉換與發佈的時間、記憶體、資料庫大小。結果記在 [`okf-conversion.md`](../../docs/experiments/okf-conversion.md) |
+| `e2e.py` | 內建 plugin 版：真樣本 → pipeline → 三個 Compose 加通用 OKF Compose → 發佈七份成品 → 經 MCP 查詢。說明見 [`docs/engineering/04-artifacts-and-mcp.md`](../../docs/engineering/04-artifacts-and-mcp.md) |
+| `e2e_service.py` | 服務版：三個 Compose 以範本架成服務 → 註冊 → Dagster → 發佈 → MCP。說明見 [`docs/engineering/03-write-a-pipeline.md`](../../docs/engineering/03-write-a-pipeline.md) |
+| `okf_any.py` | 在 `e2e.py` 建好的 `graphrag-demo` 上跑通用 OKF Compose，發佈 `okf-graphrag`、`okf-aas`，印出頁數與檢查結果。說明見 [`docs/engineering/04-artifacts-and-mcp.md`](../../docs/engineering/04-artifacts-and-mcp.md) |
+| `rag.py` | Naive RAG 與 Hybrid Search RAG：在 `graphrag-demo` 補發佈 `naive-rag`、`hybrid-rag`，再用 `keyword`、`vector`、`hybrid` 三種 mode 經 MCP 查同一個問題。`service` 改走服務加 Dagster 的路徑。`--fake` 用假向量。說明見 [`docs/engineering/04-artifacts-and-mcp.md`](../../docs/engineering/04-artifacts-and-mcp.md) |
+| `rag_any.py` | 在 `e2e.py` 建好的 `graphrag-demo` 上跑統一 Hybrid Search RAG Compose，發佈 `rag-graphrag`、`rag-aas`（段落部件 `chunks` 加原樣附上的來源部件），印出段數、三種 mode 的名次，並用段落的 `src` 回到原紀錄。`--fake` 用假向量。說明見 [`docs/engineering/04-artifacts-and-mcp.md`](../../docs/engineering/04-artifacts-and-mcp.md) |
+| `okf_bench.py` | 量測：大的合成成品經通用 OKF Compose 轉換與發佈的時間、記憶體、資料庫大小。結果記在 [`okf-conversion.md`（舊版）](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/okf-conversion.md) |
 | `service/`、`service_okf/`、`service_aas/` | 三個服務的目錄：各有自己的 `manifest.yaml`，程式連到 `plugins/` 的同一份 |
 
-這六支要平台套件與 `deploy/compose.yaml` 起的 PostgreSQL、MinIO、Milvus，不呼叫任何 model。`rag.py`、`rag_any.py` 不加 `--fake` 時呼叫 Embedding 服務建向量。2026-12-18 用 bge-m3 跑過一次，名次見 [`rag-conversion.md`](../../docs/experiments/rag-conversion.md) R5。
+這六支要平台套件與 `deploy/compose.yaml` 起的 PostgreSQL、MinIO、Milvus，不呼叫任何 model。`rag.py`、`rag_any.py` 不加 `--fake` 時呼叫 Embedding 服務建向量。2026-12-18 用 bge-m3 跑過一次，名次見 [`rag-conversion.md`（舊版）](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/rag-conversion.md) R5。
 
 ## 本機檢查器的例子（虛構資料）
 
@@ -44,4 +44,4 @@ python3 samples/graphrag/test_graphrag_sample.py
 
 ## 與平台的關係
 
-平台端做到哪裡、還缺什麼，見 [`docs/artifact/artifact-management.md`](../../docs/artifact/artifact-management.md) 第 6 節。
+平台端做到哪裡、還缺什麼，見 [`docs/engineering/04-artifacts-and-mcp.md`](../../docs/engineering/04-artifacts-and-mcp.md)。

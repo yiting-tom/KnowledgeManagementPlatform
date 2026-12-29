@@ -9,7 +9,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 <project>/knowledge → 平台加工 → 另加 okf_bundle、okf_links、okf_catalog（OKF 頁）與 rag_chunks（檢索段落）
 ```
 
-契約、設定與限制的完整說明見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。程式彙整見 D248、D249。
+契約、設定與限制的完整說明見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。程式彙整見 D248、D249。
 
 ## 檔案
 
@@ -21,7 +21,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
 | `grade.py` | 對照 `samples/formats/` 每一組的 `expected.json` 評分。只讀資料，不呼叫 model |
 | `bench.py` | 同一組重複執行 N 次（`runs`），或只重跑 Cluster、Synthesize 量參數（`sweep`）。避開快取。結果寫到 `out/bench/`。它會刪掉整個 project，所以 `KMP_PROJECT` 要以 `formats-` 開頭 |
-| `stage9.py` | 單項量測：文字頁大小、第二層核對、同義的主題名稱、跨批的 conflict、長擷圖切片、數字核對放過的錯誤。結果見 [`docs/experiments/general-pipeline-stage9.md`](../../docs/experiments/general-pipeline-stage9.md) |
+| `stage9.py` | 單項量測：文字頁大小、第二層核對、同義的主題名稱、跨批的 conflict、長擷圖切片、數字核對放過的錯誤。結果見 [`general-pipeline-stage9.md`（舊版）](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/general-pipeline-stage9.md) |
 
 ## 跑一次
 
@@ -39,7 +39,7 @@ uv run python samples/pipeline/run.py clean
 
 - Project 名稱預設 `pipeline-demo`。用環境變數 `KMP_PROJECT` 換。
 - 換成自己的文件時，只要換掉 `build` 後面的路徑。
-- 實跑紀錄（2026-12-18，真實模型）：sample-01、sample-02 約 6 分鐘，9 群、131 筆知識。加入 sample-03 約 3 分鐘，18 群。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。
+- 實跑紀錄（2026-12-18，真實模型）：sample-01、sample-02 約 6 分鐘，9 群、131 筆知識。加入 sample-03 約 3 分鐘，18 群。見 [`default-pipeline.md`（舊版）](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/default-pipeline.md) E5、E6。
 - `build` 只上傳已裝的 Extract plugin 宣告的 16 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、png、jpg、jpeg、webp、tif、tiff、svg。
 - 外部工具：ppt、xls、xlsx 內的 EMF 與 WMF 圖片要 LibreOffice（`soffice`）。svg 用 Python 套件 `resvg_py` 轉圖，沒有時用 LibreOffice。沒有工具時：
 
@@ -50,7 +50,7 @@ uv run python samples/pipeline/run.py clean
   | svg | 只有文字，warning `svg_render_failed` |
   | pptx | `core.extract.render` 拒收 `converter_missing`，`core.extract.pptx` 照常讀 |
 
-  在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 1.2 節。
+  在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。
 - `build` 發佈每份成品（內容版本），再從它做出加工版本。OKF 頁、檢索段落與向量在加工時做。沒有轉換的資料與原因在結束時印出。加工失敗時，例如 embedding 服務不在線，內容版本還在。排除原因後執行 `run.py rebuild`，它只重做加工，不重新發佈。換 embedding model 後也執行它（D235）。
 - LLM、OCR、embedding 服務短暫中斷時，`build` 與 `rebuild` 自動等待，並在 stderr 印出「暫時無法使用，幾秒後再試」。約 5 分鐘內恢復時不用動手。超過時 `build` 不發佈，以結束碼 1 結束（D247、D253）。它印出哪個服務、幾個單位、哪些檔案。已完成的單位已提交。服務恢復後再執行一次 `build`（不必帶檔案），就會補跑。不論斷線幾次，單位都不會記為失敗。
 - 同一份檔案每次都讓服務當掉時，它會一直擋住發佈。請選一個：
@@ -214,9 +214,9 @@ def run(ctx, inputs, prev, cfg):
 2. `PROFILE` 加 `"core.cluster.topics": {"enabled": False}`。
 3. 執行 `run.py profile`，再執行 `run.py build`。
 
-Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進平台行程時，用 `packages/kmp-service` 的範本寫同樣的 `run`，註冊到平台（[`docs/interfaces/pipeline-provider-quickstart.md`](../../docs/interfaces/pipeline-provider-quickstart.md)）。服務型 plugin 只在註冊它的 project 預設啟用（D158）。
+Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進平台行程時，用 `packages/kmp-service` 的範本寫同樣的 `run`，註冊到平台（[`docs/engineering/03-write-a-pipeline.md`](../../docs/engineering/03-write-a-pipeline.md)）。服務型 plugin 只在註冊它的 project 預設啟用（D158）。
 
-換一段時必須遵守三份契約。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 第 3 節。
+換一段時必須遵守三份契約。細節見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。
 
 | 契約 | 內容 |
 |---|---|
@@ -237,7 +237,7 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 | `follow`（段落的 `refs`） | 從命中的段落回到第一階段的項目 |
 | `select`（`part: sheets`、`table`） | 查資料清單的列。`run.py query` 沒有示範這一步 |
 
-接 MCP 客戶端的方式見 [`docs/interfaces/graphrag-end-to-end.md`](../../docs/interfaces/graphrag-end-to-end.md)。
+接 MCP 客戶端的方式見 [`docs/engineering/04-artifacts-and-mcp.md`](../../docs/engineering/04-artifacts-and-mcp.md)。
 
 ## 上下文長度
 
@@ -256,12 +256,12 @@ Synthesize 與知識 Compose 照常讀它的輸出。要架成服務、不放進
 - 依據：預設 model 的上下文約 200k token。中文一字約一個 token（推估，沒有量過）。40,000 字加上回覆的 `max_tokens` 仍遠低於上限。`batch_chars` 沿用原型 KE 的 12,000 字。
 - 單一單元超過 `batch_chars` 時，送出的文字截到 `batch_chars`，記 warning `unit_clipped`。它的 support 不變。
 - 大的群：Synthesize 把事實依固定順序（加入的時間、來源、頁、id）依序裝成批。一群要分成多批時，先依事實裡的第一個代號排序。每批各自產生 point 與 conflict，各自核對，引用只能指向該批。程式另找落在不同批的候選配對，逐對問 model。summary 由各批的句子產生，support 是那些句子引用的事實的聯集。
-- 同一種紀錄或表格列達到 `series_min`（預設 5）筆時，程式寫成一筆 point，不送 LLM。0 是不彙整。規則與限制見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 2.2 節的「程式彙整」。
-- 加入新文件時，只有一批的群把新的事實排在最後。多批的群把有代號的新事實插在同一個代號的位置，插入點之後的批重問。前面的批提示不變，命中快取。細節見 [`docs/interfaces/default-pipeline.md`](../../docs/interfaces/default-pipeline.md) 第 5 節。
+- 同一種紀錄或表格列達到 `series_min`（預設 5）筆時，程式寫成一筆 point，不送 LLM。0 是不彙整。規則與限制見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)的「程式彙整」。
+- 加入新文件時，只有一批的群把新的事實排在最後。多批的群把有代號的新事實插在同一個代號的位置，插入點之後的批重問。前面的批提示不變，命中快取。細節見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。
 - 已知的限制：
   - 跨批的 conflict 只找含同一個代號、遮住數字後文字相近的配對。沒有代號的矛盾仍可能偵測不到。
   - 各批的句子合計超過 `batch_chars` 時不產生 summary，記 warning `summary_skipped`。
   - 沒有 `ctx.embed`、而且主題多到歸類的提示超過 `prompt_chars` 時，那一批不送出，那些單元這次放進「其他內容」，處理報告在它們的檔寫出筆數。依預設值推估約 600 個主題會到上限。
   - 合併最多做 `merge_rounds` 輪，到上限時記 warning `merge_rounds_reached`。
   - 字數不是 token 數。實際的 token 數要看閘道回報（`measure.py` 會記錄）。
-- 實測（2026-12-18，sample-01 到 sample-03）：最長的提示 11,262 字，最多的 prompt token 6,796。每群都只有一批，沒有一次被上限擋下。見 [`docs/experiments/default-pipeline.md`](../../docs/experiments/default-pipeline.md) E5、E6。
+- 實測（2026-12-18，sample-01 到 sample-03）：最長的提示 11,262 字，最多的 prompt token 6,796。每群都只有一批，沒有一次被上限擋下。見 [`default-pipeline.md`（舊版）](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/default-pipeline.md) E5、E6。

@@ -1,4 +1,4 @@
-"""量測：大的合成成品經通用 OKF Compose 在平台上的轉換與發佈。結果記在 docs/experiments/okf-conversion.md。
+"""量測：大的合成成品經通用 OKF Compose 在平台上的轉換與發佈。結果記在 docs/experiments/okf-conversion.md@b7acd51。
 
     uv run python samples/graphrag/okf_bench.py [small|big|large] [--mcp N] [--dump 檔名]
 

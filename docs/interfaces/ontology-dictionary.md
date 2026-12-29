@@ -8,7 +8,7 @@
 | 測試 | `tests/test_dictionary.py`（不需儲存服務） |
 | 示範 | `samples/dictionary/demo.py`，合成資料在 `samples/dictionary/terms.py` |
 | 決策 | `design-notes.html` D212–D214、D215。設計提案：`slides-ontology.html`（2026-12-23 依 D215 更新）。變更：`openspec/changes/ontology-dictionary/` |
-| 之後的方向 | 平台在 publish 之後做 ontology 管理（annotation）。這部分還沒實作，見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md) |
+| 之後的方向 | 平台在 publish 之後做 ontology 管理（annotation）。這部分還沒實作，見 [`platform-flow.md`](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/artifact/platform-flow.md)（舊版） |
 
 ## 0. 名詞
 
@@ -347,7 +347,7 @@ query 是 `select` 的 `contains`（子字串比對）。保養紀錄共 8 筆�
 
 ## 9. 還沒做的事
 
-- annotation：平台比對 alias，把結果寫進 part 旁邊的附表。這是新方向的 ontology 管理，見 [`../artifact/platform-flow.md`](../artifact/platform-flow.md)。
+- annotation：平台比對 alias，把結果寫進 part 旁邊的附表。這是新方向的 ontology 管理，見 [`platform-flow.md`](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/artifact/platform-flow.md)（舊版）。
 - MCP 的 concept 選項：query 帶 concept，回應列出展開的 concept 與 alias。
 - 設定：每個 project 用哪份字典、用哪個版本。
 - 字典的 grant 與受限的字典。

@@ -12,7 +12,7 @@
 | `sample-03.pptx` | 12 頁，pptx 的陷阱樣本。第 1–6 頁：原生結構與畫面不一致的情況（畫布外、隱藏、裁切、旋轉、遮蓋、母片、背景、圖片填滿、EMF、備忘稿、合併儲存格、散佈圖、SmartArt）。第 7–8 頁：疊在其他元素上的標記（圈、底線、框、色塊、箭頭、小貼圖的勾）與方格勾選（文字裡的方格、另外畫的方格、儲存格裡的方格）。第 9–11 頁：嵌入的活頁簿、表格的截圖、套用樣式的表格（佈景主題色）、31 列 × 10 欄有空白格的大表格。第 12 頁：標示的意義（紅底的格與表格下方的圖例、沒有說明的螢光標示、純裝飾的配色，D145）。`expected.json` 逐項列出必須出現與不得出現的文字、預期的檢查結果，以及預期的標記、表格與標示（`marks`、`tables`、`highlights`） | `python3 gen_sample03.py` |
 | `sample-04.pptx` | 6 頁，範本內容的樣本（D154）：母片上的標誌、機密標示、文件編號、背景圖；版面配置上的裝飾與部門標示；投影片上的頁尾、日期、頁碼版位（有的頁有填、有的沒有）；一頁自己的背景圖、一頁蓋住母片標誌、一頁隱藏背景圖形。`expected.json` 的 `template` 列出每筆範本內容應出現在哪幾頁 | `python3 gen_sample04.py` |
 | `sample-pdf-01.pdf`、`sample-pdf-01-scan.pdf` | 5 頁的 PDF（D153）：標題與內文、陷阱（白色字、被圖片蓋住的字）、兩層清單、註腳、雙欄版面、內嵌圖片與圖說、有合併儲存格的表格、跨頁且無框線的表格、頁首頁尾、中英混排。掃描版是每頁以 150 dpi 轉成影像再包成 PDF，沒有文字層。`sample-pdf-01.expected.json` 兩版共用 | `uv run python samples/gen_pdf01.py`（需要 LibreOffice、Pillow、pypdfium2；重新產生時內容相同、位元組不同） |
-| `graphrag/` | 不是給 pipeline 的測試檔：GraphRAG 成品的 Compose 範例（虛構的上游事實、Compose、本機檢查器），配合 `docs/interfaces/compose-guide-graphrag.md`。只用標準函式庫，見該目錄的 `README.md` | 手寫 |
+| `graphrag/` | 不是給 pipeline 的測試檔：GraphRAG 成品的 Compose 範例（虛構的上游事實、Compose、本機檢查器），配合 `docs/engineering/03-write-a-pipeline.md`。只用標準函式庫，見該目錄的 `README.md` | 手寫 |
 | `pipeline/` | 不是測試檔：可直接使用的預設 pipeline（`run.py`）與量測、評分腳本，見該目錄的 `README.md` | 手寫 |
 | `dictionary/` | 不是測試檔：ontology 字典的示範。`terms.py` 產生合成的詞條表（45 個 concept）與保養紀錄，`demo.py` 建字典 artifact 並經 MCP 比較用與不用字典。說明見 `docs/interfaces/ontology-dictionary.md` | `uv run python samples/dictionary/demo.py build` |
 | `table-shots/` | 13 張表格截圖（`*.png`），表格周圍有導覽列、工具列、篩選列、標題、註腳、側欄、第二張表等表格以外的內容，用來量表格辨識框出的範圍（D149）。每張圖的答案在同名的 `.json`（表格的範圍與各列內容） | `python3 gen_table_shots.py` |
@@ -32,7 +32,7 @@ pipeline 讀 16 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt�
 - svg：Python 套件 `resvg_py` 轉圖，沒有時用 LibreOffice。兩者都沒有時只輸出文字，warning `svg_render_failed`。
 - pptx 的轉圖（`core.extract.render`）：LibreOffice。
 
-pdf、影像檔、ppt、含圖片的 pptx 與 md 另需 OCR 服務。用 `KMP_NO_TOOLS=1` 在有工具的機器上重現沒有工具的情況。細節見 `docs/interfaces/default-pipeline.md` 1.2 節。
+pdf、影像檔、ppt、含圖片的 pptx 與 md 另需 OCR 服務。用 `KMP_NO_TOOLS=1` 在有工具的機器上重現沒有工具的情況。細節見 `docs/engineering/02-general-pipeline.md`。
 
 ## 與驗收測試的對應
 
