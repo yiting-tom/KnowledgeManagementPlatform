@@ -54,7 +54,7 @@
 | `core.extract.figure` | 0.8.0 | 0.9.0 | 0.10.2 | D268，之後 D282 |
 | `core.extract.figure_type` | 0.4.0 | 0.5.0 | 0.5.0 | D269 |
 | `core.densify.facts` | 0.6.0 | 0.7.0 | 0.9.0 | D270，之後 D282、D283 |
-| `core.synthesize.topics` | 0.8.0 | 0.9.0 | 0.9.0 | D273 |
+| `core.synthesize.topics` | 0.8.0 | 0.9.0 | 0.10.0 | D273，之後 D283 |
 
 `core.extract.figure` 0.9.1 在量測之後修正一個漏報：「PM」會對上「temp max」。用存下的 1,289 筆描述比對，兩版的漏字清單全部相同。
 
