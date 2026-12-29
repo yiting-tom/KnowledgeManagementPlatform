@@ -184,7 +184,7 @@ def unpaired(text: str, ocr_text: str) -> list[dict]:
     - 每一欄都是數值：平常第一欄是 X 軸（折線圖、散布圖、直方圖），不算。圖上還有名稱沒有寫進描述時才算少了類別欄：
       第一欄依序排列時，沒寫到的名稱要和列數一樣多（至少三個）。沒有依序排列時，兩個就算。第一欄的單位和其他欄不同時是 X 軸。
     - 沒有表格時，看連續只有數值的行，以及句子裡連續三個以上的數值。等距的當成刻度，同一行有一樣多的名稱時不算。
-    只有一個數值時不算：沒有別的項目可以配錯。"""
+    整張圖只有一個數值時不算：沒有別的項目可以配錯。表格裡只剩一個數值的列仍列出，沒有數值的列不列出。"""
     # ponytail: 只認以 | 開頭的 Markdown 表格。同一欄的單位各不相同、或單位含數字（m3）時會當成名稱而漏掉。
     # 名稱是編的、或名稱與數值配錯時，形狀看不出來。多系列少了類別欄而第一欄剛好依序排列時，趨勢提過的名稱會讓它漏掉
     lines, out = text.split("\n"), []
@@ -213,7 +213,7 @@ def unpaired(text: str, ocr_text: str) -> list[dict]:
         if len(data) > 1 and len({(head[c], *(v for v in cols[c] if v and _measure(v) is None)) for c in data}) == 1:
             out += [group("／".join(r[c] for c in named if r[c]) or head[0], [r[c] for c in data]) for r in rows]
     if tables:
-        return out
+        return [g for g in out if g["values"]]
     run = []
     for i, line in enumerate([*lines, ""]):
         body = BULLET.sub("", line).strip().strip("*`")

@@ -52,6 +52,16 @@ def test_ordinary_descriptions_are_not_flagged(text):
     assert figure.unpaired(text, "Rainfall (mm)\nOslo\nLima\nCairo") == []
 
 
+@pytest.mark.parametrize("empty", ["—", ""])
+def test_a_row_without_values_makes_no_group_and_no_fact(empty):
+    """兩欄都沒有欄名。沒有數值的列不列出。只剩一個值的列要列出：整張表不送給 LLM，不列出就會遺失。"""
+    text = table(["廠區", "", ""], ["甲", "10", "20"], ["乙", "30", "40"], ["丙", empty, empty], ["丁", "50", ""])
+    groups = figure.unpaired(text, "")
+    assert [(g["label"], g["values"]) for g in groups] == [("甲", ["10", "20"]), ("乙", ["30", "40"]), ("丁", ["50"])]
+    result, _ = densify([], text=text, unpaired=groups, ocr="")
+    assert len([d for d in result.outputs if "圖上的值有" in d.payload["text"]]) == 3
+
+
 def test_values_without_a_name_are_asked_again_in_the_same_retry():
     result, calls = describe(LOOSE + "\n數值 77", NAMED, ocr=OCR, confidence=0.99)
     assert len(calls) == 2 and calls[1].startswith(calls[0])
