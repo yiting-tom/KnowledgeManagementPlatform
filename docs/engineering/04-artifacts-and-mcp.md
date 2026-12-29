@@ -114,7 +114,7 @@ flowchart LR
 
 **回傳**
 
-成功時回傳 `status: "ok"` 與 `items`。`discover` 用 `entries` 代替 `items`。還有下一頁時，結果帶 `next_offset`。查不到時 `items` 是空的，這不是錯誤。
+成功時回傳 `status: "ok"` 與 `items`。`discover` 用 `entries` 代替 `items`。還有下一頁時，結果帶 `next_offset`。查不到時 `items` 是空的，這不是錯誤。`match` 與 `traverse` 查不到時，結果另外帶 `hint`，說明下一步怎麼做（D275）。
 
 每筆項目有共用欄位：
 
@@ -144,6 +144,10 @@ flowchart LR
 | `unavailable:` | 指定了 `vector` 或 `hybrid`，但 embedding 服務不能用 | 不給 `mode`，或稍後重試 |
 
 例如：`bad_request: 部件 evidence 沒有建向量，只能用 mode=keyword`。訊息裡的「部件」就是 part，「成品」就是 artifact。
+
+用錯操作時，訊息會寫出該用的操作，並列出這個操作可用的 part。例如對 `communities` 用 `match`：`bad_request: 部件 communities 的型別是 retrieval，要用 search。這個工具只用於 graph。graph 型別的部件：entities。`
+
+一個 artifact 可以同時有四種 meta type 的 part。artifact 的名稱不代表型別。例如 `graphrag-demo/graphrag` 有圖、表格、段落與檔案，圖在 `entities`。所以請看 part 的型別來選操作。
 
 下列 9 節的例子節錄自合成資料。為了縮短，例子只留重點欄位。
 
@@ -177,7 +181,7 @@ flowchart LR
 | `retrieval` | `items` 是筆數，`keys` 是內容欄位。有 `embed_model` 時才能用 `vector` 與 `hybrid` |
 | `rdb` | `tables`：表名、列數、欄名、型別。`label` 是原表頭 |
 | `files` | `files` 是檔案數 |
-| `graph` | `node_kinds` 與 `edge_kinds`：種類、數量與屬性名稱 |
+| `graph` | `node_kinds` 與 `edge_kinds`：種類、數量與屬性名稱。每種節點另有 `example_key`，它是一個 `key` 的例子 |
 
 ```json
 // describe(artifact="e2e-1228/knowledge", part="sheets")
@@ -331,7 +335,7 @@ flowchart LR
 |---|---|---|
 | `artifact`、`part` | `artifact` 必填 | 見第 2.4 節 |
 | `kind` | 否 | 節點種類，由 `describe` 取得 |
-| `props` | 否 | 節點要包含的屬性與值，例如 `{"code": "EX-07"}`。值要完全相同 |
+| `props` | 否 | 節點要包含的屬性與值，例如 `{"code": "EX-07"}`。值要完全相同，包含大小寫 |
 | `limit`、`offset` | 否 | 分頁 |
 
 ```json
@@ -344,13 +348,15 @@ flowchart LR
 
 `topics` 的 `props.review: "none"` 表示主題由 model 產生，沒有人審核。`description` 可能過期，見第 3.6 節。
 
+第一頁沒有結果時，結果帶 `hint`。
+
 ### 2.12 `traverse`：沿關係走
 
 | 參數 | 必填 | 意思 |
 |---|---|---|
 | `artifact`、`part` | `artifact` 必填 | 見第 2.4 節 |
-| `start` | 是 | 起點的節點 `key` |
-| `direction` | 否 | `out`（預設）、`in` 或 `both` |
+| `start` | 是 | 起點的節點 `key`，要完全相同。它不是代號：要寫 `lot:LT-24107`，不是 `LT-24107` |
+| `direction` | 否 | `out`（預設）、`in` 或 `both`。不確定方向時用 `both` |
 | `edge_kinds`、`node_kinds` | 否 | 只走這些種類的邊或節點 |
 | `depth` | 否 | 走幾步，1 到 5，預設 1 |
 
@@ -363,6 +369,21 @@ flowchart LR
   {"content": {"key": "tool:EX-07", "kind": "tool", "props": {"code": "EX-07"}}, "depth": 1, …},
   {"content": {"from": "lot:LT-24107", "to": "rule:R-117", "kind": "co_occurs", "props": {}}, "depth": 1, …}, …]}
 ```
+
+找不到起點時，`status` 是 `ok`，`items` 是空的，並帶 `hint`。`hint` 有三種：
+
+- 圖是空的。
+- 有相近的 `key`。最多列 5 個。
+- 沒有相近的 `key`。請先用 `match` 找。
+
+```json
+// traverse(artifact="graphrag-demo/graphrag", start="LT-24107")
+{"status": "ok", "items": [], "hint": "沒有 key 是「LT-24107」的節點。相近的 key：lot:LT-24107。start 要與 key 完全相同"}
+```
+
+起點存在但沒有邊時，只回傳起點，沒有 `hint`。
+
+限制：artifact 沒有提供者的圖，又沒有給 `part` 時，`match` 與 `traverse` 會查平台加工的 `okf_links`。它是頁之間的連結，不是實體之間的關係。回應不會另外提醒。
 
 ### 2.13 `follow`：到相關的項目
 
