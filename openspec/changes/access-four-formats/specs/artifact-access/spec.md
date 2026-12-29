@@ -114,6 +114,25 @@ MCP 的 `trace(artifact, item_id, part?, limit, offset)` SHALL 在指定成品�
 - **WHEN** 成品沒有報告部件，取用方呼叫 `trace`
 - **THEN** 回傳來源編號與位置，沒有檔名，並附一句說明
 
+### Requirement: 查詢結果附檔名
+MCP 的 `search`、`select`、`list`、`read`、`match`、`traverse`、`follow` 的回應，SHALL 在最上層以 `files` 附上來源版本 id 對檔名的對照，只列這次 `items` 的 `locators` 出現的來源。`files` 最多 50 筆，超過時 SHALL 另帶 `files_count`，值為對得到檔名的來源總數。檔名 MUST 讀自解析到的同一版本的處理報告（同「出處追溯」）。已撤回的來源 MUST NOT 出現。`items` 沒有 `locators`，或沒有來源對得到檔名時，MUST NOT 帶 `files`，其餘回應不變。（D284）
+
+#### Scenario: 結果直接帶檔名
+- **WHEN** 成品有處理報告，取用方以 `select` 取得依據 `sample-02` 的列
+- **THEN** `files` 含該來源版本 id 與 `sample-02` 的檔名
+
+#### Scenario: 來源超過 50 個
+- **WHEN** 一次結果的 `locators` 有 51 個對得到檔名的來源
+- **THEN** `files` 有 50 筆，`files_count` 為 51
+
+#### Scenario: 找不到檔名
+- **WHEN** 成品沒有報告部件，或報告沒有列出結果的來源
+- **THEN** 回 `ok` 與相同的 `items`，沒有 `files`
+
+#### Scenario: 鎖定舊版本
+- **WHEN** 新版本的報告改了一個來源的檔名，取用方以 `名稱@舊版本` 查詢
+- **THEN** `files` 是舊版本的報告記下的檔名
+
 ### Requirement: 合成項目
 聚合的一組、子目錄、`describe` 的結果 SHALL 以合成項目回傳：`item_id` 為 `<artifact>@<version>/a-<雜湊>`（同一版本、同一請求相同）；`classification` 為 `null`；`review` 為參與者的最低者；有參與者為 `stale` 時 `state` 為 `stale`；`locators` 為參與者的合併並去重到（來源, 容器）；`based_on` 列出參與者的 `item_id`，最多 1000 個；`based_on_count` 為參與者總數。`trace` 對合成項目 SHALL 回 `not_found`。
 

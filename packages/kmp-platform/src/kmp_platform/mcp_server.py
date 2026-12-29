@@ -22,6 +22,7 @@ from . import artifact as registry  # 工具的參數叫 artifact，模組換個
 from .services import ServiceUnavailable
 
 HIDDEN = ()  # ponytail: 撤回過濾沒有接上（define-artifact-formats 2.3、5）；接上時由登記的撤回集合算出
+FILES_MAX = 50  # 一次回應最多列幾個檔名 [D284]
 server = MCPServer("kmp-knowledge", instructions=(  # 每個 agent 每次都會讀到這段與各工具的說明，所以要短 [D275]
     "知識管理平台已 release 的成品（artifact）。一份成品可以同時有四種型別的部件（part）。"
     "成品名稱不代表型別：名為 graphrag 的成品也可能有段落、表格、檔案與圖。\n"
@@ -31,7 +32,8 @@ server = MCPServer("kmp-knowledge", instructions=(  # 每個 agent 每次都會�
     "平台加工時另外產生：okf_bundle（files，知識頁，從 index.md 讀起）、okf_links（graph，頁之間的連結，不是實體的關係）、"
     "okf_catalog（rdb，頁的目錄）、rag_chunks（retrieval，全文檢索用）。其他部件是提供者的內容，名稱由提供者決定。\n"
     "共用參數：artifact 寫名稱，或寫 名稱@版本 來鎖定版本。不給 part 時，用提供者唯一的該型別部件。提供者沒有時，用平台產生的。"
-    "limit 最多 100。有 next_offset 時，把它填進 offset 讀下一頁。找不到時 items 是空的，有 hint 時照它修正。"))
+    "limit 最多 100。有 next_offset 時，把它填進 offset 讀下一頁。找不到時 items 是空的，有 hint 時照它修正。"
+    "回應的 files 是來源編號對檔名，locators 的 source 就是來源編號。"))
 
 TOOLS = {"graph": "match、traverse", "rdb": "select", "files": "list、read", "retrieval": "search"}
 
@@ -73,7 +75,15 @@ def _open(ref: str, part: str | None, kind: str | None = None) -> tuple[dict, st
 def _result(found: dict, part: str, res: dict) -> dict:
     """每筆補上 artifact（名稱、解析到的版本、部件；access-four-formats design 3）。"""
     tag = {"name": found["name"], "version": found["version"], "part": part}
-    return {"status": "ok", **res, "items": [{**i, "artifact": tag} for i in res["items"]]}
+    return {"status": "ok", **res, "items": [{**i, "artifact": tag} for i in res["items"]]} | _files(found, res["items"])
+
+
+def _files(found: dict, items: list[dict]) -> dict:
+    """items 的 locators 出現的來源的檔名 [D284]。沒有報告部件，或沒有對到檔名時不加欄位。"""
+    ids = dict.fromkeys(l["source"] for i in items for l in i.get("locators", []) if l["source"] not in HIDDEN)
+    names = ids and registry._filenames(found, HIDDEN) or {}
+    have = {s: names[s] for s in ids if s in names}
+    return ({"files": dict(list(have.items())[:FILES_MAX])} if have else {}) | ({"files_count": len(have)} if len(have) > FILES_MAX else {})
 
 
 def _run(fn, *args, **kwargs) -> dict:
@@ -144,7 +154,8 @@ def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mo
     hits = [{**i, "artifact": {"name": found["name"], "version": found["version"], "part": n}}
             for n in names for i in _run(formats.search, found["parts"][n]["location"], text, HIDDEN, top_k,
                                          vector=vectors.get(found["parts"][n]["embed_model"]), keyword=used != "vector")["items"]]
-    return {"status": "ok", "mode": used, **({"mode_reason": reason} if reason else {}), "items": sorted(hits, key=lambda i: -i["score"])[:top_k]}
+    hits = sorted(hits, key=lambda i: -i["score"])[:top_k]
+    return {"status": "ok", "mode": used, **({"mode_reason": reason} if reason else {}), "items": hits} | _files(found, hits)
 
 
 @server.tool(description=(

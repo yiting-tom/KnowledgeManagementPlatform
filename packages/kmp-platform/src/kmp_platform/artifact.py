@@ -13,7 +13,7 @@ import warnings
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date
-from functools import cache
+from functools import cache, lru_cache
 
 from kmp import chunking, okf, okf_any
 from kmp.contract import CLASSIFICATION_ORDER
@@ -405,9 +405,14 @@ def _filenames(found: dict, hidden) -> dict[str, str] | None:
                        (found["name"], _split(found["version"])[0], report.COMPOSER)).fetchone()
     if not row:
         return None
+    return _report_filenames(found["parts"][row["part"]]["location"], tuple(sorted(hidden)))
+
+
+@lru_cache(maxsize=32)  # 位置的內容不會變。hidden 也是鍵，所以撤回報告後不會讀到舊的結果。呼叫方不能改回傳的 dict
+def _report_filenames(location: str, hidden: tuple) -> dict[str, str]:
     text, total = "", 1
     while len(text) < total:  # read_file 一次最多回 READ_MAX 字元
-        got = formats.read_file(found["parts"][row["part"]]["location"], "processing-report.json", hidden, len(text))["items"]
+        got = formats.read_file(location, "processing-report.json", hidden, len(text))["items"]
         if not got:  # 報告看不到
             return {}
         text, total = text + got[0]["content"]["text"], got[0]["content"]["total"]
