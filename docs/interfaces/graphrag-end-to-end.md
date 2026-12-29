@@ -60,7 +60,7 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 | `list`、`read` | files | `prefix`、`limit`、`offset`；`path`、`offset` |
 | `match`、`traverse` | graph | `kind`、`props`；`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`（1–5） |
 | `follow` | 全部 | `key`（在 `part` 中依鍵取），或 `item_id` 加 `to`（沿 `part` 中那一筆的 `refs` 走到 `to`） |
-| `trace` | 全部 | `item_id`、`limit`、`offset`。不給 `part` 時找全部部件（D278，提案） |
+| `trace` | 全部 | `item_id`、`limit`、`offset`。不給 `part` 時找全部部件（D278） |
 
 `trace` 用於查出處，`follow` 用於走到同一份成品內的另一個部件。`trace` 的例子（合成資料）：
 

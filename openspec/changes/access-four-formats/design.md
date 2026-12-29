@@ -138,7 +138,7 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
 
 **小群體聚合是否洩漏個別列**：現行模型下不構成洩漏，不加機制。理由：誰能看什麼只由成員資格與 grant 決定（D16、2.2、D177），有 grant 的呼叫者本來就能以 `select` 逐列讀取同一個表，小群體的聚合給不出比逐列讀取更多的內容；看不到的列（已撤回、`flagged`、`review` 篩掉的）在聚合之前就排除，不會被 `count` 或 `min` 透露。只有在日後 data owner 需要「看聚合、不看列」時才需要最小群體人數之類的規則，列為未決（Open Questions）。
 
-**`trace`**：合成項目的 id 沒有存在任何地方，`trace` 對它回 `not_found`；要追溯時對 `based_on` 中的個別 id 呼叫 `trace`。MCP 的錯誤訊息也這樣說明（D278，提案）。
+**`trace`**：合成項目的 id 沒有存在任何地方，`trace` 對它回 `not_found`；要追溯時對 `based_on` 中的個別 id 呼叫 `trace`。MCP 的錯誤訊息也這樣說明（D278）。
 
 ### 5. 把關的順序（D172 第 1 項，設計者決定）
 
@@ -180,7 +180,7 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
 | `knowledge.match` | `query([artifact], {op: "match", …})` | `artifact`、`part`、`kind`、`props`、`limit`、`cursor`、`review` |
 | `knowledge.traverse` | `query([artifact], {op: "traverse", …})` | `artifact`、`part`、`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`、`review` |
 | `knowledge.follow`（提案，Q11） | `query([artifact], {op: "follow", …})` | `artifact`、`part`、`item_id`、`to`、`key`、`limit`、`cursor`、`review` |
-| `knowledge.trace` | `trace(item_id)` | `item_id`。MCP 的實作另有 `artifact`、`part`、`limit`、`offset`（D278，提案） |
+| `knowledge.trace` | `trace(item_id)` | `item_id`。MCP 的實作另有 `artifact`、`part`、`limit`、`offset`（D278） |
 
 `part` 一律為選填的字串（`pattern` 為 `^[a-z][a-z0-9_]{0,23}$`）；能否省略由 access layer 依第 1 節判斷，不寫進 schema。
 

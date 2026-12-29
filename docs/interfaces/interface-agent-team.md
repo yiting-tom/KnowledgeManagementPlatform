@@ -168,7 +168,7 @@
 |---|---|---|---|
 | 全部 | `describe` | `part`（選填） | 該成品各部件的形狀：表與欄與型別、檔案數、節點與邊的種類與 key 的例子；只由呼叫者看得到的資料算出 |
 | 全部 | `follow` | `key`，或 `item_id` 加 `to` | 沿一筆的 `refs` 走到另一個部件的項目【提案，Q11】 |
-| 全部 | `trace` | `item_id`、`limit`、`offset` | 這一筆的來源（編號、檔名、位置）與上游紀錄（id、type）。成品沒有處理報告時沒有檔名【提案，D278】 |
+| 全部 | `trace` | `item_id`、`limit`、`offset` | 這一筆的來源（編號、檔名、位置）與上游紀錄（id、type）。成品沒有處理報告時沒有檔名【已實作，D278】 |
 | 檢索索引 | `search`（預設） | `text`、`top_k` | 切塊，與現在相同 |
 | RDB | `select` | `table`、`columns`、`where`（`[[欄, 運算子, 值]…]`，條件之間為 AND）、`group_by`、`aggregate`（`count`、`sum`、`avg`、`min`、`max`）、`order_by`、`limit`、`cursor` | 每列 `{table, values}`；分組時每組一筆 |
 | 檔案系統 | `list` | `prefix`、`limit`、`cursor` | 檔案 `{path, media_type, size}`；子目錄 `{path, kind: "dir", files}` |

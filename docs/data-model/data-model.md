@@ -329,7 +329,7 @@ Plugin 丟出例外時，該單位的 `status` 為 `failed`，檢查結果是一
 | 欄位 | 內容 |
 |---|---|
 | `rid` | 主鍵，等於 entity 的 `id` |
-| `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，不含上游的 payload（A1 6 第 4 點，D109）。`access.trace` 只讀這一份（`formats.lineage`，舊的 collection 照舊讀 `meta.lineage`）。MCP 的 `trace` 對四種型別都讀發佈的 lineage（`formats.trace`），檔名讀同一個版本的 `processing-report.json`，不另存（D278，提案） |
+| `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`，不含上游的 payload（A1 6 第 4 點，D109）。`access.trace` 只讀這一份（`formats.lineage`，舊的 collection 照舊讀 `meta.lineage`）。MCP 的 `trace` 對四種型別都讀發佈的 lineage（`formats.trace`），檔名讀同一個版本的 `processing-report.json`，不另存（D278） |
 | `lineage_ids` | 與 entity 的 `lineage_ids` 相同 |
 
 旁表與 Milvus 的寫入在同一個交易內。任一邊失敗時，兩邊都不留下。
