@@ -27,8 +27,8 @@ def j(o):
     return json.dumps(o, ensure_ascii=False)
 
 
-def sha(s, n):  # 8 碼：record id 用 sha256；10、12 碼：位置與 project key 用 sha1
-    return (hashlib.sha256 if n == 8 else hashlib.sha1)(s.encode()).hexdigest()[:n]
+def sha(s, n):  # 32 碼：record id 用 sha256；10、12 碼：位置與 project key 用 sha1
+    return (hashlib.sha256 if n == 32 else hashlib.sha1)(s.encode()).hexdigest()[:n]
 
 
 def build():
@@ -46,10 +46,10 @@ def store(project, inputs, chosen):
     for part, rs in chosen.items():
         loc = f"dp_{key}_{sha(f'{ARTIFACT}@{VERSION}/{part}', 10)}"  # 每個部件一個位置（提案，Q17）
         items = []
-        for r in rs:  # rid：A1 1.1 的 <scope>/a-<雜湊前 8 碼>；Compose 的處理單位是整個 project（p_<key>）
+        for r in rs:  # rid：A1 1.1 的 <scope>/a-<雜湊前 32 碼>；Compose 的處理單位是整個 project（p_<key>）
             ids = sorted(s["id"] for s in r["support"])
             canon = json.dumps(r["payload"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            rid = f"p_{key}/a-{sha(chr(31).join([r['type'], canon, *ids]), 8)}"
+            rid = f"p_{key}/a-{sha(chr(31).join([r['type'], canon, *ids]), 32)}"
             sources = sorted({loc_["source"] for i in ids for loc_ in by_id[i]["lineage"]["locators"]})
             items.append({"rid": rid, "rec": r, "key": key_of(r), "refs": r["payload"].get("refs", []),
                           "lineage_ids": [rid, *ids, *sources]})  # 示範只走到本檔的上游

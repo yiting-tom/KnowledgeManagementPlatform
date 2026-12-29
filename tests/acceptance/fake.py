@@ -156,10 +156,10 @@ class Fake:
             for d in drafts:
                 support = [{**s, "locator": {**s["locator"], "page": s["locator"]["page"] + (self.defect == 1)}} for s in d.support]
                 fp = _sha(d.type, _canon(d.payload))  # 指向來源的 support 與位置都不計入指紋
-                node = self._commit(data_project, sid, "extract", f"{sid}/n-{fp[:8]}", d.type, d.payload, support, [sid],
+                node = self._commit(data_project, sid, "extract", f"{sid}/n-{fp[:32]}", d.type, d.payload, support, [sid],
                                     {"plugin": manifest["name"], "plugin_version": manifest["version"]}, fp)
                 utype = d.type.replace("node", "unit")
-                self._commit(data_project, sid, "densify", f"{sid}/u-{_sha(utype, fp)[:8]}", utype, d.payload,
+                self._commit(data_project, sid, "densify", f"{sid}/u-{_sha(utype, fp)[:32]}", utype, d.payload,
                              [{"id": node["id"], "rev": 1}], [node["id"]],
                              {"plugin": "fake.densify", "plugin_version": "0", "model": MODEL}, _sha(utype, _canon(d.payload), fp))
                 self._model_call(data_project, _canon(d.payload))
@@ -203,7 +203,7 @@ class Fake:
             node = self.records[data_project][self.input_sets[u["lineage"]["inputs_fp"]][0]]
             locs = [s["locator"] for s in node["lineage"]["support"]]
             items.append({
-                "item_id": f"{sid}/a-{_sha(u['id'])[:8]}", "content": {"text": u["payload"]["text"]},
+                "item_id": f"{sid}/a-{_sha(u['id'])[:32]}", "content": {"text": u["payload"]["text"]},
                 "classification": u["acl"]["classification"], "source_project": data_project, "review": u["review"],
                 "locators": [{"source": sid, **loc} for loc in locs],
                 "lineage": {"records": [{"id": r["id"], "type": r["type"], "rev": r["version"]["rev"]} for r in (u, node)],

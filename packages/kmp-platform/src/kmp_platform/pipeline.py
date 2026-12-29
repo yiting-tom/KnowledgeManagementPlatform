@@ -23,6 +23,7 @@ from fnmatch import fnmatchcase
 from functools import cache
 from graphlib import CycleError, TopologicalSorter
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -53,6 +54,16 @@ def canonical(obj) -> str:
 def record_hash(type_: str, payload: dict, support_ids: list[str]) -> str:
     """A1 1.1 第 3 點：id 用的雜湊，對 plugin 的原始輸出計算。"""
     return sha(type_, canonical(payload), *sorted(support_ids))
+
+
+def _content(type_: str, payload: dict, support: list[dict]) -> tuple:
+    """兩筆紀錄的內容相同時，這個值相等 [D274]。比的是 record_hash 的三個輸入：type、payload、排序後的 support id。
+
+    存過的 payload 經過 jsonb 往返，數字會改寫（1e20 變成 100000000000000000000）。所以兩邊都轉成 JSON 再讀回，數字比精確的十進位值。
+    數字包成 tuple：Python 的 True == 1，JSON 的 true 與 1 不同。
+    """
+    number = lambda s: (Decimal(s),)
+    return type_, json.loads(canonical(payload), parse_int=number, parse_float=number, parse_constant=str), sorted(s["id"] for s in support)
 
 
 def fingerprint(type_: str, payload: dict, support_fingerprints: list[str]) -> str:
@@ -618,6 +629,13 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     if not inputs:  # 沒有東西可處理：不呼叫 plugin，清掉之前的輸出
         return {"status": "ok", "records": [], "input_fp": input_fp, "checks": [], "read_at": read_at}
 
+    def failed(code, target, detail):  # 不提交這次的輸出，現行的輸出留著
+        return {"status": "failed", "records": prev, "input_fp": input_fp, "read_at": read_at,
+                "checks": [{"level": "error", "code": code, "target": target, "detail": detail}]}
+
+    def collision(rid):  # 128 位元的雜湊幾乎不會相撞。真的發生時報錯，不可遺失或改寫內容 [D274]
+        return failed("record_id_collision", rid, "兩筆內容不同的紀錄得到同一個 id，這個單位沒有提交")
+
     used = lambda: getattr(_item, "models", models)  # ctx.map 之內記在該項自己的清單，結束後依項目順序併入
 
     def call_model(model, messages, *, cache=True, **options):
@@ -687,8 +705,7 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
         code = exc.code if isinstance(exc, services.ServiceError) else type(exc).__name__
         if code == OUTAGE:  # plugin 或服務自己的同名例外：平台不知道是不是斷線。不換名稱時會被當成斷線而一直重跑
             code = f"plugin_{OUTAGE}"
-        return {"status": "failed", "records": prev, "input_fp": input_fp, "read_at": read_at,
-                "checks": [{"level": "error", "code": code, "target": unit, "detail": str(exc)[:500]}]}
+        return failed(code, unit, str(exc)[:500])
 
     checks += [{"level": c.level, "code": c.code, "target": c.target} | ({"detail": c.detail} if c.detail else {}) for c in result.checks]
     producer = {"plugin": name, "plugin_version": manifest["version"], "cfg": profile.digest(cfg)} | ({"model": models[-1]} if models else {})
@@ -721,15 +738,24 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
             if (origin == "native" and not all("locator" in s for s in support)) or (origin in ("ocr", "model") and not models):
                 checks.append({"level": "error", "code": "origin_mismatch", "target": unit, "detail": f"{draft.type} 自稱 {origin}"})
                 continue
-        h = record_hash(draft.type, draft.payload, [s["id"] for s in support])[:8]
-        seen[h] = seen.get(h, 0) + 1
-        rid = f"{unit}/{LAYER[stage]}-{h}" + (f".{seen[h]}" if seen[h] > 1 else "")  # 內容完全相同時加序號
+        h, head = record_hash(draft.type, draft.payload, [s["id"] for s in support]), f"{unit}/{LAYER[stage]}-"
+        same = seen.setdefault(h[:32], [])
+        same.append((draft.type, draft.payload, support))
+        if len(same) > 1 and _content(*same[0]) != _content(*same[-1]):
+            return collision(head + h[:32])
+        tail = f".{len(same)}" if len(same) > 1 else ""  # 內容完全相同時加序號
         lineage = {"support": support, "inputs_fp": inputs_fp, "locators": _locators(support, by_id)}
-        drafts.append((rid, draft, support, lineage))
+        drafts.append((head + h[:32] + tail, head + h[:8] + tail, draft, support, lineage))  # 8 碼是 D274 之前的 id
     acl = {"project": project, "classification": classification}
-    olds = storage.latest(key, [rid for rid, *_ in drafts])  # 一次讀全部的舊紀錄
-    for rid, draft, support, lineage in drafts:
+    # ponytail: 只和已提交的紀錄比。同一輪平行執行的兩個 plugin 看不到對方還沒提交的紀錄，這時的 128 位元相撞不會報錯。要完全避免時，改在 storage.commit 比
+    olds = storage.latest(key, [i for rid, short, *_ in drafts for i in (rid, short)])  # 一次讀全部的舊紀錄
+    for rid, short, draft, support, lineage in drafts:
         old = olds.get(rid)
+        if found := old or olds.get(short):
+            if _content(found["type"], found["payload"], found["lineage"]["support"]) == _content(draft.type, draft.payload, support):
+                old, rid = found, found["id"]  # 沿用舊的 8 碼 id：不必遷移，下游也不必重算 [D274]
+            elif old:
+                return collision(rid)
         if old and "inputs" in old["lineage"]:  # 舊紀錄帶整份清單：換成雜湊再比，輸入集合沒變時原樣保留，不遷移 [D195]
             was = {k: v for k, v in old["lineage"].items() if k != "inputs"} | {"inputs_fp": sha(*old["lineage"]["inputs"])}
         else:

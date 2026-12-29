@@ -46,7 +46,7 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 
 ```jsonc
 {
-  "id":      "v_7f3a…/n-9c21e0aa",        // 1.1
+  "id":      "v_7f3a…/n-9c21e0aa…",       // 1.1
   "type":    "core/unit.fact@0",           // 第 2 節
   "payload": { /* 依 type 的 schema */ },
   "lineage": {
@@ -76,14 +76,14 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 ### 1.1 id
 
 1. id 由**框架**配發，plugin 不得自行指定 [D87]。
-2. 格式為 `<scope>/<層代號>-<雜湊前 8 碼>`。`scope` 是產生這筆 record 的處理單位的 id（第 5.4 節）。層代號：`s` 來源版本、`n` 節點、`u` 單元、`r` 關係、`k` 知識、`a` artifact 項目。
+2. 格式為 `<scope>/<層代號>-<雜湊前 32 碼>`（128 位元）[D274]。`scope` 是產生這筆 record 的處理單位的 id（第 5.4 節）。層代號：`s` 來源版本、`n` 節點、`u` 單元、`r` 關係、`k` 知識、`a` artifact 項目。
 3. 雜湊對 plugin 的**原始輸出**計算：`sha256(type ‖ canonical(payload) ‖ sorted(support.id))` [D36]。`canonical` 為 RFC 8785 JSON 正規化。
-4. 同一個 scope 內雜湊相同時，依原始輸出的出現順序加序號：`…-9c21e0aa.2`。這是 id 中唯一與順序有關的部分，只在內容完全相同時出現。
-5. id 一經配發，終身不變、不重用 [D36]。人工修正、裁決<s>、重新計算 classification</s>都不改變 id。（「重新計算 classification」已由 D177 取代：平台不再計算。）
+4. 同一個 scope 內雜湊相同時，依原始輸出的出現順序加序號：`….2`。這是 id 中唯一與順序有關的部分，只在內容完全相同時出現。「內容相同」指 `type`、`payload`、排序後的 support id 三者都相同。內容不同而 id 相同時，框架 MUST 讓整個處理單位失敗，記 error `record_id_collision`。框架不得把新內容寫成舊紀錄的 rev，也不得留下舊內容而不報錯 [D274]。
+5. id 一經配發，終身不變、不重用 [D36]。D274 之前配發的 id 只有雜湊前 8 碼，仍然有效。重跑得到相同的內容時沿用 8 碼 id。8 碼的紀錄內容不同時，新紀錄用 32 碼 id，舊紀錄不改寫。人工修正、裁決<s>、重新計算 classification</s>都不改變 id。（「重新計算 classification」已由 D177 取代：平台不再計算。）
 6. 來源版本的 id（`v_…`）由框架在 Acquire 時產生，與檔案雜湊、與歸屬哪個 logical document 都無關 [3.6]。
 7. 跨層引用必須使用完整 id。被引用的 id 不在有效輸入中時，引用方必須回報**懸空引用**，不得改指其他 record [D36]。唯一例外是框架依「舊 id → 新 id」對應表所做的確定性改寫，且只適用於已失效的舊 id。
 
-> **實作現況**：第 3 點的 `canonical` 是近似 RFC 8785 的 `json.dumps(sort_keys=True)`，payload 含浮點數時數字格式可能與 JCS 不同（`pipeline.canonical` 的註記）。第 6 點：來源版本 id 為 `v_` 加 12 碼隨機十六進位（`pipeline.upload`）。第 7 點的「舊 id → 新 id」對應表沒有實作；support 指到不在輸入中的 id 時，依 3.1 移除並記 warning `support_not_in_inputs`。
+> **實作現況**：第 3 點的 `canonical` 是近似 RFC 8785 的 `json.dumps(sort_keys=True)`，payload 含浮點數時數字格式可能與 JCS 不同（`pipeline.canonical` 的註記）。第 4 點的內容比較用 `pipeline._content`：數字比十進位值，所以 PostgreSQL `jsonb` 改寫數字的寫法時不會誤判。它只和已提交的紀錄比，同一輪平行執行的兩個 plugin 彼此不比。第 6 點：來源版本 id 為 `v_` 加 12 碼隨機十六進位（`pipeline.upload`）。第 7 點的「舊 id → 新 id」對應表沒有實作；support 指到不在輸入中的 id 時，依 3.1 移除並記 warning `support_not_in_inputs`。
 
 ### 1.2 指紋（fingerprint）
 

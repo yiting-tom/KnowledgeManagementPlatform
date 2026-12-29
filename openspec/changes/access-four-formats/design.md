@@ -120,7 +120,7 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
 
 | 欄位 | 合成項目的值 |
 |---|---|
-| `item_id` | `<artifact 名稱>@<version>/a-<雜湊前 8 碼>`；雜湊為 `sha256(canonical(去掉 cursor 的 request) ‖ canonical(組的鍵或目錄路徑))`。同一版本、同一請求得到同一個 id。符合 A1 1.1 的格式（scope 為 artifact version，層代號 `a`） |
+| `item_id` | `<artifact 名稱>@<version>/a-<雜湊前 32 碼>`；雜湊為 `sha256(canonical(去掉 cursor 的 request) ‖ canonical(組的鍵或目錄路徑))`。同一版本、同一請求得到同一個 id。符合 A1 1.1 的格式（scope 為 artifact version，層代號 `a`） |
 | `classification` | `null`：合成項目沒有單一的資料負責人標籤，平台也不合成等級（D177，2026-12-09：平台不再處理機密等級，存取只靠 grant）。這是規劃者的判斷，待確認 |
 | `review` | 參與者中最低者（`auto-passed` < `human-reviewed`；`flagged` 已在過濾時排除），與 `review-before-publish` 的「取依據的單元中最低者」相同 |
 | `state` | 有任一參與者為 `stale` 時為 `stale`，否則 `active` |

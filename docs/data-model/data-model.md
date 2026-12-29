@@ -47,7 +47,7 @@ Plugin 只回傳 `Draft`（`type`、`payload`、`support`），其餘欄位都�
 ### 2.1 id
 
 - **來源版本**：`v_<12 碼十六進位>`，上傳時隨機產生，與檔案內容無關（`pipeline.upload`；A1 1.1 第 6 點）。
-- **其他 record**：`<處理單位>/<層代號>-<雜湊前 8 碼>`。層代號依階段：`n` extract、`u` densify、`r` cluster、`k` synthesize、`a` compose（`pipeline.LAYER`）。雜湊為 `sha256(type ‖ canonical(payload) ‖ 排序後的 support id)`。同一個處理單位內雜湊相同時加序號 `.2`、`.3`（`pipeline._execute`；A1 1.1 第 3、4 點）。
+- **其他 record**：`<處理單位>/<層代號>-<雜湊前 32 碼>`。D274 之前的紀錄是前 8 碼，內容相同時沿用。層代號依階段：`n` extract、`u` densify、`r` cluster、`k` synthesize、`a` compose（`pipeline.LAYER`）。雜湊為 `sha256(type ‖ canonical(payload) ‖ 排序後的 support id)`。同一個處理單位內有內容完全相同的紀錄時加序號 `.2`、`.3`。內容不同而 32 碼相同時，整個單位失敗，記 `record_id_collision`（`pipeline._execute`；A1 1.1 第 3、4 點）。
 - **處理單位**：`unit_of_work: document` 時是來源版本的 id；`project` 時是 `p_<key>`（`pipeline.plan`）。例如 `v_3ebc02f6a41e/n-1a2b3c4d`。
 
 `canonical` 是 `json.dumps(sort_keys=True, ensure_ascii=False, separators=(",", ":"))`，程式註明它只近似 RFC 8785（`pipeline.canonical`）。
