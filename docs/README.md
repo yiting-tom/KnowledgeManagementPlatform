@@ -20,6 +20,7 @@
 | [`../design-notes.html`](../design-notes.html) | 設計決策與理由（編號 Dn） |
 | [`../spec/A1-contract-and-interfaces.md`](../spec/A1-contract-and-interfaces.md) | 契約與介面規範 |
 | `../openspec/changes/` | 變更提案 |
+| [`../prototypes/review/`](../prototypes/review/) | 校驗畫面的樣本。試用中，不是平台的一部分 |
 
 ## 名詞
 
