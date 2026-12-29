@@ -124,7 +124,7 @@ uv run python samples/pipeline/run.py build                              # accep
 |---|---|---|---|
 | `core.extract.ocr` | OCR 服務 | 每張不同的圖片 1 次。gateway 以影像的 sha256 快取，同一張圖只算一次 | 短邊小於 16 px（`min_side`）。整頁影像 `page_image`（`page_images: False`） |
 | `core.extract.figure_type` | 視覺 model | 每張圖片 1 次 | 佔頁面小於 0.3%（`min_area`，單獨上傳的影像不看）。短邊小於 16 px |
-| `core.extract.figure` | 視覺 model | 每張分類過的圖片 1 次。描述漏掉 OCR 的字或多寫了數值時重問 1 次，留下較好的一次。model 回答看不到圖片時最多再問 2 次 | 同上。類型是 `logo`（裝飾圖、圖示）的不描述 |
+| `core.extract.figure` | 視覺 model | 每張分類過的圖片 1 次。描述漏掉 OCR 的字、多寫了數值，或圖表的數值沒有寫出名稱時，合併成 1 次重問，留下較好的一次。model 回答看不到圖片時最多再問 2 次 | 同上。類型是 `logo`（裝飾圖、圖示）的不描述 |
 | `core.extract.table_image` | OCR 服務的表格辨識（不是 model） | 類型是 `table` 的圖片 1 次 | 其他類型 |
 
 pdf 的每一頁另有一張 `page_image`，預設的 pipeline 不送它去 OCR（D267）。`run.py` 的 `PROFILE` 把 `core.extract.ocr` 的 `page_images` 設成 `False`。
@@ -147,6 +147,15 @@ repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json
 | `sample-pdf-01.pdf` | 5 | 1 | 1 | 1 | 最多 1 |
 
 `sample-02-v2` 與 `sample-02` 的圖片相同時，gateway 的快取命中，不再呼叫。
+
+圖表（類型 `chart`）的數值配給誰：
+
+- 描述有時只列數值，沒有寫出類別的名稱。OCR 的文字依高度排列，和類別的順序不同。Densify 依 OCR 配對時會配錯。
+- `core.extract.figure` 檢查描述的表格。數值沒有名稱時重問一次。有名稱的描述優先留下。
+- 重問後仍沒有名稱時，記 warning `figure_values_unpaired`，payload 的 `unpaired` 列出這些數值。
+- `core.densify.facts` 不把這些數值送給 model，也不送同一張圖的 OCR 讀到的數字。程式把這些數值寫成一筆事實，由小到大排列，並註明沒有對應的項目。
+- 其他類型的圖不檢查。例如投影片截圖裡的圖表，類型是 `slide_screenshot`。
+- 測試見 `tests/test_chart_pairs.py`。
 
 關掉的方法：
 

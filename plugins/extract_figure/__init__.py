@@ -4,6 +4,9 @@ OCR 先讀字，視覺 model 專注在版面與意義。描述與 OCR 是兩筆 
 英數詞時附上缺漏清單重問一次，留下漏掉的加沒有依據的比較少的那一次，仍缺就記 warning [D268]。提示詞與上下文的作法移植自原型 KE 的 vlm.py。
 反方向也核對：描述裡的數值與代碼要在這張圖的 OCR 裡讀得到，或標成估計值（≈）；不符時重問（與上面合併成一次），
 仍不符就保留描述、記 warning figure_number_unsupported，payload 的 unsupported 列出這些數值 [D150]。
+圖表（chart）的數值要和名稱寫在一起。有數值沒有名稱時（例如表格少了類別欄）也重問，與上面合併成同一次。有名稱的描述一定優先留下。
+仍沒有名稱就保留描述、記 warning figure_values_unpaired，payload 的 unpaired 列出這些數值與所在的行：
+[{"label": 欄或列的名稱, "values": [數值的寫法], "lines": [起, 迄]}]。core.densify.facts 依它決定哪些數值不能配對。規則見 unpaired()。
 
 貼圖的表格只在這裡描述；轉成 core/node.table 由 core.extract.table_image 以辨識引擎處理，不經 model [D143]。
 
@@ -15,6 +18,7 @@ import base64
 import io
 import re
 import unicodedata
+from collections import Counter
 
 from PIL import Image
 
@@ -32,6 +36,8 @@ NUMBERS_RULE = ("\n\n數值的寫法：圖上印著的數字與代碼照圖上�
                 "前面一律加「≈」（例如 ≈45%、≈3 個）。圖上沒有的數值不要寫，上面提供的標題與附近文字裡的數值也不要當成圖上的內容。")
 UNSUPPORTED = ("\n\n你的描述裡有以下數值或代碼，但 OCR 在圖上沒有讀到。請再看一次圖：圖上印著的照圖上的字寫；"
                "從圖形估讀或數出來的，前面加「≈」；圖上沒有的刪掉。\n{values}")
+UNPAIRED = ("\n\n你的描述裡有以下數值，但沒有寫出它屬於圖上的哪一個項目。請再看一次圖：表格的第一欄寫圖上印著的名稱（類別，或 X 軸的值），"
+            "每一列的數值都是那個項目的；有多個系列時，每一欄的表頭寫系列的名稱。圖上沒有印出名稱時，第一欄寫「無」，不要自己取名或編號。\n{values}")
 AGAIN = "\n\n請輸出完整的描述。"
 
 
@@ -121,9 +127,104 @@ def unsupported_numbers(description: str, ocr_text: str) -> list[str]:
     return list(dict.fromkeys(v for v, estimate in numbers(description) if not estimate and not found(v)))
 
 
-def better(again: tuple[list, list], first: tuple[list, list]) -> bool:
-    """重問的描述比第一次好：漏掉的加沒有依據的比較少。一樣多時留第一次，它的提示沒有附清單，多寫圖外內容的機會較小 [D268]。"""
-    return sum(map(len, again)) < sum(map(len, first))
+RULE = re.compile(r":?-+:?")  # Markdown 表格的分隔列
+BULLET = re.compile(r"^\s*(?:[-*+•]|\d{1,2}[.)、])\s+")
+SERIES = re.compile(rf"(?:≈\s*)?{_ONE}%?(?:\s*[、,，]\s*(?:≈\s*)?{_ONE}%?){{2,}}")  # 句子裡連續三個以上的數值
+
+
+def _measure(cell: str) -> str | None:
+    """格子只有一個數值時，回傳數值以外的字（單位）。含代號、兩個以上的數字或沒有數字時是 None。"""
+    cell = re.sub(r"±\s*[\d.]+|(?<=\d)(?:[eE]|\s*[x×]\s*10\s*\^?\s*)[-+]?\d+", "", unicodedata.normalize("NFKC", cell))
+    found = [v for v, _ in numbers(cell)]
+    return re.sub(r"[\s*`≈~<>≤≥%+−-]", "", cell.replace(found[0], "", 1)) if len(found) == 1 and found[0][0].isdigit() else None
+
+
+def _unit(cells: list[str]) -> str | None:
+    """這一欄是數值時回傳單位：過半的格子只有一個數值，而且數值以外的字相同。「甲：5」「乙：7」是 None，名稱寫在格子裡。"""
+    left = [_measure(c) for c in cells if c]
+    unit, n = Counter(x for x in left if x is not None).most_common(1)[0] if any(x is not None for x in left) else (None, 0)
+    return unit if n > len(left) / 2 else None
+
+
+def _tables(lines: list[str]) -> list[tuple[int, int, list[str], list[list[str]]]]:
+    """描述裡的 Markdown 表格：（起行, 迄行, 表頭, 資料列）。沒有分隔列時第一列當表頭。只有一列時沒有表頭。空白與「?」的格是空字串。"""
+    out, start = [], None
+    for i, line in enumerate([*lines, ""]):
+        if line.strip().startswith("|"):
+            start = i if start is None else start
+        elif start is not None:
+            rows = [[c.strip().strip("*`").strip() for c in re.split(r"(?<!\\)\|", re.sub(r"(?<!\\)\|$", "", l.strip()[1:]))] for l in lines[start:i]]
+            rows = [["" if c in ("?", "？") else c for c in r] for r in rows if not all(RULE.fullmatch(c) for c in r)]
+            wide = max(map(len, rows), default=0)
+            rows = [r + [""] * (wide - len(r)) for r in rows]
+            if rows:
+                out.append((start, i - 1, *((rows[0], rows[1:]) if len(rows) > 1 else ([""] * wide, rows))))
+            start = None
+    return out
+
+
+def unpaired(text: str, ocr_text: str) -> list[dict]:
+    """描述裡沒有寫出屬於誰的數值，每一組一筆 {"label", "values", "lines"}。lines 是 text 以換行切開後的起迄行（含）。
+
+    只看表格的形狀，不看字的意思：
+    - 兩列以上，而且每列只有一個數值、沒有名稱（少了類別欄、第一欄空白或全部相同）。
+    - 兩個以上的數值欄，表頭全部空白或相同（橫的表少了表頭）。
+    - 每一欄都是數值：平常第一欄是 X 軸（折線圖、散布圖、直方圖），不算。圖上還有名稱沒有寫進描述時才算少了類別欄：
+      第一欄依序排列時，沒寫到的名稱要和列數一樣多（至少三個）。沒有依序排列時，兩個就算。第一欄的單位和其他欄不同時是 X 軸。
+    - 沒有表格時，看連續只有數值的行，以及句子裡連續三個以上的數值。等距的當成刻度，同一行有一樣多的名稱時不算。
+    只有一個數值時不算：沒有別的項目可以配錯。"""
+    # ponytail: 只認以 | 開頭的 Markdown 表格。同一欄的單位各不相同、或單位含數字（m3）時會當成名稱而漏掉。
+    # 名稱是編的、或名稱與數值配錯時，形狀看不出來。多系列少了類別欄而第一欄剛好依序排列時，趨勢提過的名稱會讓它漏掉
+    lines, out = text.split("\n"), []
+    names = [l.strip() for l in ocr_text.split("\n") if any(c.isalpha() for c in l)]
+    said = lambda name, where: _squash(_norm(name)) in _squash(_norm(where))
+    number = lambda v: float(re.search(_ONE, unicodedata.normalize("NFKC", v))[0].replace(",", ""))
+    tables = _tables(lines)
+    for start, end, head, rows in tables:
+        cols = list(zip(*rows))
+        units = {c: u for c, cells in enumerate(cols) if (u := _unit(cells)) is not None}
+        values = list(units)
+        named = [c for c, cells in enumerate(cols) if c not in values and any(cells) and (len(rows) == 1 or len(set(cells)) > 1)]
+        group = lambda label, cells: {"label": label, "values": [v for v in cells if v and re.search(r"\d", v)], "lines": [start, end]}
+        if not values:
+            continue
+        bare = [r for r in rows if not any(r[c] for c in named) and any(r[c] for c in values)]
+        if len(bare) > 1 and not named and len(values) > 1:
+            order = [number(v) for v in cols[values[0]] if v and re.search(r"\d", v)]
+            lost = [n for n in dict.fromkeys(names) if not said(n, text)]
+            need = max(len(rows), 3) if order in (sorted(order), sorted(order, reverse=True)) else 2
+            if len(lost) < need or len(set(units.values())) > 1:
+                bare = []
+        if len(bare) > 1:
+            out += [group(head[c], cols[c]) for c in values]
+            continue
+        data = values if named or len(rows) == 1 else values[1:]  # 沒有名稱欄時第一欄是 X 軸
+        if len(data) > 1 and len({(head[c], *(v for v in cols[c] if v and _measure(v) is None)) for c in data}) == 1:
+            out += [group("／".join(r[c] for c in named if r[c]) or head[0], [r[c] for c in data]) for r in rows]
+    if tables:
+        return out
+    run = []
+    for i, line in enumerate([*lines, ""]):
+        body = BULLET.sub("", line).strip().strip("*`")
+        if (unit := _measure(body)) is not None and len(unit) <= 4 and not re.search(r"[:：]", unit):
+            run.append((i, body))
+            continue
+        if len(run) > 1:
+            out.append({"label": "", "values": [v for _, v in run], "lines": [run[0][0], run[-1][0]]})
+        run = []
+        for m in SERIES.finditer(line):
+            found = re.split(r"\s*[、,，]\s*", m[0])
+            steps = {round(number(b) - number(a), 6) for a, b in zip(found, found[1:])}
+            if len(steps) > 1 and sum(said(n, line) for n in names) < len(found):
+                out.append({"label": "", "values": found, "lines": [i, i]})
+    return out
+
+
+def better(again: tuple[list, ...], first: tuple[list, ...]) -> bool:
+    """重問的描述比第一次好：先比數值有沒有名稱，再比漏掉的加沒有依據的，少的好。
+    一樣時留第一次，它的提示沒有附清單，多寫圖外內容的機會較小 [D268]。"""
+    rank = lambda f: (any(f[2:]), len(f[0]) + len(f[1]))
+    return rank(again) < rank(first)
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
@@ -192,25 +293,29 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
             reasons[pic["id"]] = "視覺 model 沒有讀到圖片"
             continue
 
-        # 兩個方向的核對，不符時合併成一次重問 [D150]：OCR 讀到的要寫進描述（補強不取代）；描述裡的數值要在 OCR 裡
+        # 核對，不符時合併成一次重問 [D150]：OCR 讀到的要寫進描述（補強不取代）；描述裡的數值要在 OCR 裡；圖表的數值要有名稱
         seen = ocr["payload"]["text"] if ocr else ""  # 依據只有這張圖的 OCR，周圍文字不算；低信心值的行也算讀到
-        faults = lambda text: (missing_from(confident, text), unsupported_numbers(text, seen))
-        missing, bad = faults(text)
-        if missing or bad:
+        faults = lambda text: (missing_from(confident, text), unsupported_numbers(text, seen), unpaired(text, seen) if kind == "chart" else [])
+        missing, bad, loose = faults(text)
+        listed = lambda groups: "、".join(v for g in groups for v in g["values"][:40])
+        if missing or bad or loose:
             again = ask(prompt + (RECHECK.format(missing="、".join(missing[:40])) if missing else "")
-                        + (UNSUPPORTED.format(values="、".join(bad[:40])) if bad else "") + AGAIN)
-            if not unseen(again) and better(faults(again), (missing, bad)):
-                text, (missing, bad) = again, faults(again)
+                        + (UNSUPPORTED.format(values="、".join(bad[:40])) if bad else "")
+                        + (UNPAIRED.format(values=listed(loose)) if loose else "") + AGAIN)
+            if not unseen(again) and better(faults(again), (missing, bad, loose)):
+                text, (missing, bad, loose) = again, faults(again)
             if missing:
                 checks.append(Check("warning", "ocr_not_covered", pic["id"]))
             if bad:  # 不刪字：保留描述，標出沒有依據的數值
                 checks.append(Check("warning", "figure_number_unsupported", pic["id"], "、".join(bad)))
+            if loose:  # 下游不能依順序替它配對
+                checks.append(Check("warning", "figure_values_unpaired", pic["id"], listed(loose)))
 
         support = [pic] + [n for n in (ocr, typed) if n] + judged
         used.update(n["id"] for n in support)
         vis = {k: p[k] for k in ("visibility", "retained_as") if k in p}
         out.append(Draft("core/node.figure@0", {"origin": "model", **vis, "text": text, "target": pic["id"], "figure_type": kind}
-                         | ({"unsupported": bad} if bad else {}),
+                         | ({"unsupported": bad} if bad else {}) | ({"unpaired": loose} if loose else {}),
                          [{"id": n["id"], "rev": n["version"]["rev"]} for n in support]))
     return StageResult(outputs=out, checks=checks,
                        dropped=[Dropped(n["id"], reasons.get(n["id"], "僅作為上下文")) for n in inputs if n["id"] not in used])

@@ -18,6 +18,9 @@
 - 頁上除了表格只剩主題（例如 sheet 名稱）時不問 model：主題已是每列事實的開頭。還有其他小標題時照常問。
 - 回覆不是合格的 JSON 時，元素分成兩半，每一半問一次。仍失敗的一半記 error fact_reply_invalid。
 - 每個輸入不是被引用，就是列為略過並附原因；兩者皆非的由框架記 input_unaccounted。
+- 圖表的描述有數值沒有名稱時（core.extract.figure 的 unpaired），model 看不到這些數值：描述去掉那幾行與提到它們的句子，
+  同一張圖的 OCR 去掉數字。OCR 依高度排列，和類別的順序不同，model 會依它配對而配錯。依據裡沒有這些數值，寫了也不會通過核對。
+  這些數值由程式寫成一筆事實，由小到大，並說明沒有對應的項目。同一頁別的元素寫了的配對照常使用。
 輸出的格式與核對寫在程式裡，不能由設定改變 [D122]。
 """
 import json
@@ -27,7 +30,7 @@ import unicodedata
 from kmp import sheets, tables
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
-from kmp.reading import flat, grams, kind, meant, reader, unsupported
+from kmp.reading import flat, grams, kind, meant, reader, unsupported, unverified, values
 
 NEAR = 0.5  # 改引用別的元素時，事實的字元 2-gram 至少有這個比例出現在那個元素裡。只有數字剛好相同的元素不算依據
 # 沒有交代的元素至少有這麼多詞才算遺失正文。一個漢字、一個英文單字、一個數字各算一個詞。
@@ -144,6 +147,46 @@ def listing(n: Record, lead: str, topic: str, cfg: dict, fact, ref) -> list[Draf
     return out
 
 
+def withheld(inputs: list[Record]) -> list[Record]:
+    """有 unpaired 的圖表：描述與同一張圖的 OCR 換成不含那些數值的文字。其他 node 不變。"""
+    # ponytail: 描述以句號、分號與換行切句，提到這些數值的整句都拿掉，剛好有相同數字的句子也是。原文仍在頁單元
+    loose = {n["payload"]["target"]: values(" ".join(v for g in n["payload"]["unpaired"] for v in g["values"]))
+             for n in inputs if kind(n) == "figure" and n["payload"].get("unpaired")}
+
+    def described(p: dict) -> str:
+        gone, out = {i for g in p["unpaired"] for i in range(g["lines"][0], g["lines"][1] + 1)}, []
+        for i, line in enumerate(p["text"].split("\n")):
+            if i not in gone:
+                out.append(line if line.lstrip().startswith("|") else  # 同一張圖的其他表格有名稱
+                           "".join(s for s in re.split(r"(?<=[。；;！？!?])|(?<=\.\s)", line) if not values(s) & loose[p["target"]]))
+        return "\n".join(out).strip()
+
+    def read(line: str, target: str) -> str:
+        """去掉值與刻度：以數字開頭的行整行去掉，其他的行去掉那些數值。"""
+        if re.match(r"\W*\d", unicodedata.normalize("NFKC", line)):
+            return ""
+        return re.sub(r"(?<![\w-])\d[\d.,]*", "", line).strip() if values(line) & loose[target] else line
+
+    def one(n: Record) -> Record:
+        p = n["payload"]
+        if p.get("target") not in loose or kind(n) not in ("figure", "ocr"):
+            return n
+        if kind(n) == "ocr":
+            return n | {"payload": p | {"text": "\n".join(t for l in p["text"].split("\n") if (t := read(l, p["target"]))),
+                                        "lines": [l | {"text": t} for l in p["lines"] if (t := read(l["text"], p["target"]))]}}
+        return n | {"payload": p | {"text": described(p)}} if p.get("unpaired") else n
+    return [one(n) for n in inputs] if loose else inputs
+
+
+def unnamed(p: dict) -> list[str]:
+    """沒有名稱的數值，每一組一句。由小到大排列，讀的人才不會以為和項目的順序相同。"""
+    size = lambda v: float((re.search(r"\d+(?:\.\d+)?", unicodedata.normalize("NFKC", v).replace(",", "")) or ["0"])[0])
+    first = p["text"].split("\n")[0].strip("#* ")
+    title = "" if any(g["lines"][0] == 0 for g in p["unpaired"]) or len(first) > 80 or values(first) & values(" ".join(v for g in p["unpaired"] for v in g["values"])) else first
+    return [("／".join(dict.fromkeys(x for x in (title, g["label"]) if x)) or "圖表") + f"：圖上的值由小到大是 "
+            + unverified("、".join(sorted(g["values"], key=size)), p.get("unsupported", [])) + "。圖片描述沒有寫出每個值屬於哪一個項目" for g in p["unpaired"]]
+
+
 def derived(nodes: list[Record]) -> list[str]:
     """事實的取得方式（design 7.4 第 3、4 點）：引用 OCR 讀出的 node（OCR 文字、影像表格、掃描頁）是 ocr，引用圖片描述是 figure，
     描述裡有「≈」時另加 chart_estimate。原生的文字、表格與 chart 沒有。"""
@@ -165,6 +208,8 @@ def _parse(answer: str) -> dict | None:
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
+    loose = {n["id"]: n for n in inputs if kind(n) == "figure" and n["payload"].get("unpaired")}  # 原文
+    inputs = withheld(inputs)
     text, pages = reader(inputs), {}
     running = _running(inputs)
     for n in inputs:
@@ -212,15 +257,20 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                     folded |= {e["id"] for e, _ in here}
                     out.append(fact(f"{lead}{line}{tail}", [n], topic, "program", [ref(n) | {"within": within}, *(ref(e) for e, _ in here)]))
         for n in nodes:
+            if n["id"] in loose:
+                out += [fact(lead + body, [loose[n["id"]]], topic, "program", [ref(n)]) for body in unnamed(loose[n["id"]]["payload"])]
+        for n in nodes:
             if kind(n) == "table" or n["id"] in folded:
                 continue
             elif n["id"] in running and n is not title:
                 dropped.append(Dropped(n["id"], "每頁重複的版面文字"))
             elif t := text(n):
                 listed[f"n{len(listed) + 1}"] = (n, t)
+            elif n["id"] in loose:
+                continue  # 只有沒有名稱的數值，已由程式寫成事實
             else:
                 dropped.append(Dropped(n["id"], "沒有可讀的文字（版面關係、頁首頁尾、整頁影像的 OCR）"))
-        tabled = len(out)  # 程式由表格產生的事實
+        tabled = len(out)  # 程式由表格與沒有名稱的數值產生的事實
         if tabled and all(n is title for n, _ in listed.values()):  # 頁上只剩主題（sheet 名稱）。其他小標題可能帶內容
             dropped += [Dropped(n["id"], "只有標題，表格已由程式處理") for n, _ in listed.values()]
             return out, checks, dropped

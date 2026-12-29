@@ -1,5 +1,5 @@
 name: core.extract.figure
-version: 0.9.1
+version: 0.10.0
 stage: extract
 input_types: ["core/node.picture@0", "core/node.ocr@0", "core/node.figure_type@0", "core/node.text@0", "core/node.structure@0"]
 output_types: ["core/node.figure@0"]   # 貼圖的表格改由 core.extract.table_image 轉出 [D143]
