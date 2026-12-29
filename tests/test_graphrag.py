@@ -10,7 +10,7 @@ import re
 import pytest
 import yaml
 
-from kmp_platform import artifact, control, gateway, pipeline, storage
+from kmp_platform import artifact, control, formats, gateway, pipeline, storage
 from kmp_platform.config import milvus, pg, s3
 from kmp import okf
 from kmp.compose import column_names
@@ -75,6 +75,77 @@ def test_compose_derives_parts_by_rule():
     keys = {"entities": set(nodes), "attributes": {r["key"] for r in rows}, "sources": set(files), "communities": set()}
     assert all(ref["key"] in keys[ref["part"]] for d in out for ref in d.payload.get("refs", []))  # refs 只指到這次有的鍵
     assert all(d.support for d in out) and {s["id"] for d in out for s in d.support} == {p["id"] for p in pages}  # 每頁都用到
+
+
+def _parts(out):
+    """compose 的輸出 → （點 {鍵: payload}, 邊 [(from, to, kind)], 摘要 {鍵: payload}）。先查引用、邊的端點與檢索索引的大小，和發佈時相同。"""
+    mine = [p for p in PARTS if p["composer"] == "core.compose.graphrag"]
+    picked = {p["name"]: [(f"x-{n}", d) for n, d in enumerate(out) if d.type in formats.TYPES[p["type"]] and d.payload.get("part") == p.get("label")]
+              for p in mine}
+    assert artifact._bad_refs({p["name"]: p["type"] for p in mine}, {n: [(rid, d.payload) for rid, d in ds] for n, ds in picked.items()}) == []
+    for p in mine:
+        formats._check(p["type"], [{"rid": rid, "type": d.type, "payload": d.payload, "classification": "C", "review": "auto-passed", "state": "active",
+                                    "locators": [{"source": "v_a", "page": 1, "kind": "sheet"}], "lineage": {}, "lineage_ids": [rid]}
+                                   for rid, d in picked[p["name"]]])
+    by = lambda t: [d.payload for d in out if d.type == t]
+    edges = [(e["from"], e["to"], e["kind"]) for e in by("core/graph.edge@0")]
+    assert len({frozenset(e) for e in edges}) == len(edges)  # 沒有重複的邊，也沒有方向相反的兩條
+    return {p["key"]: p for p in by("core/graph.node@0")}, set(edges), {c["key"]: c for c in by("core/chunk@0")}
+
+
+def test_entities_only_in_table_rows_get_nodes_and_edges():
+    """頁文字只留清單的前段時，其餘的列也要找代號 [D276]。"""
+    heads = ["批號", "機台", "備註"]
+    rows = [["LT-1", "EX-07", ""], ["LT-2", "EX-08", None], ["LT-3", "", 12], ["LT-3", "EX-08", "換 O-ring\n看 ALM-9"]]
+    text = "清單\n批號: LT-1 | 機台: EX-07 | 備註: \n〔資料清單共 4 列，這裡只列前段〕"
+    checks, pages = [], [page("v_a", 1, text, (heads, rows)), page("v_b", 1, "EX-07")]
+    out = GRAPHRAG.compose(pages, CFG, checks)
+    nodes, edges, groups = _parts(out)
+    assert set(nodes) == {"doc:v_a", "doc:v_b", "lot:LT-1", "lot:LT-2", "lot:LT-3", "tool:EX-07", "tool:EX-08", "part:O-ring", "alarm:ALM-9"}
+    assert ("lot:LT-2", "doc:v_a", "mentioned_in") in edges and ("lot:LT-2", "tool:EX-08", "co_occurs") in edges
+    assert ("lot:LT-1", "tool:EX-07", "co_occurs") in edges and ("lot:LT-1", "tool:EX-08", "co_occurs") not in edges
+    assert ("alarm:ALM-9", "lot:LT-3", "co_occurs") in edges  # 儲存格裡有換行：整列算一行
+    refs = lambda k: [r["key"] for r in nodes[k]["refs"]]
+    assert refs("lot:LT-3") == ["v_a/p1/r3", "v_a/p1/r4", "v_a.md"] and refs("lot:LT-1") == ["v_a/p1/r1", "v_a.md"]
+    support = {d.payload["key"]: [s["id"] for s in d.support] for d in out if d.type == "core/graph.node@0"}
+    assert support["lot:LT-2"] == [pages[0]["id"]] and support["tool:EX-07"] == [p["id"] for p in pages]
+    assert {r["key"] for r in groups["community:v_a/p1"]["refs"]} == set(nodes) - {"doc:v_b"} and not checks
+    values = [list(d.payload["values"].values())[2:] for d in out if d.type == "core/row@0"]
+    assert values[1] == ["LT-2", "EX-08", None] and values[2] == ["LT-3", "", "12"]  # 同一欄的型別一致，發佈才會過
+    assert out == GRAPHRAG.compose(pages, CFG)  # 同樣的輸入得到同樣的輸出
+
+
+def test_rows_in_text_and_tables_give_the_same_edges():
+    """一列寫在頁文字或只在 tables，得到同樣的點與邊。用 Densify 真的產生的頁文字比 [D276]。"""
+    from kmp import tables as sdk_tables
+    grid = [["批號", "EX-07 腔體", "警報"], ["LT-1", "EX-08", "ALM-1"], ["LT-2", "", "ALM-2"]]
+    cells = [{"row": r, "col": c, "text": t} for r, line in enumerate(grid) for c, t in enumerate(line)]
+    cells[4]["rowspan"] = 2  # 合併儲存格：EX-08 也涵蓋下一列
+    del cells[7]
+    text = sdk_tables.finish(3, 3, cells, 1)["text"]
+    table = (grid[0], [grid[1], ["LT-2", "EX-08", "ALM-2"]])
+    full, cut = (_parts(GRAPHRAG.compose([page("v_a", 1, t, table)], CFG)) for t in (text, "清單"))
+    assert (set(full[0]), full[1]) == (set(cut[0]), cut[1]) and ("lot:LT-2", "tool:EX-08", "co_occurs") in full[1]
+    assert ("lot:LT-2", "tool:EX-07", "co_occurs") in full[1]  # 表頭裡的代號
+    assert full[1] == _parts(GRAPHRAG.compose([page("v_a", 1, text)], CFG))[1]  # 只有頁文字時也相同
+
+
+def test_large_tables_stay_under_the_limits_and_say_so():
+    """幾千列、一列很多代號：截斷固定、寫明，檢索索引的一筆不超過上限 [D276]。"""
+    rows = [[f"LT-{n:05d}", "EX-07"] for n in range(3000)] + [[" ".join(f"PLY-{n:03d}" for n in range(60)), ""]]
+    checks, pages = [], [page("v_a", 1, "清單\n" + "長" * 90000 + " EX-07 LT-00000", (["批號", "機台"], rows))]
+    out = GRAPHRAG.compose(pages, CFG, checks)
+    nodes, edges, groups = _parts(out)
+    assert len(nodes) == 3000 + 1 + 60 + 1
+    refs = [r["key"] for r in nodes["tool:EX-07"]["refs"]]
+    assert len(refs) == GRAPHRAG.ROW_REFS_MAX + 1 and set(refs) == {f"v_a/p1/r{n + 1}" for n in range(GRAPHRAG.ROW_REFS_MAX)} | {"v_a.md"}
+    assert nodes["tool:EX-07"]["props"] == {"code": "EX-07", "rows_truncated": True} and nodes["lot:LT-00001"]["props"] == {"code": "LT-00001"}
+    assert sum(a.startswith("recipe:") and k == "co_occurs" for a, _, k in edges) == 50 * 49 // 2
+    (group,) = groups.values()
+    listed = len(group["refs"]) - 1
+    assert 100 < listed < 3061 and "實體太多，這裡只列前面的" in group["text"]
+    assert [(c.level, c.code) for c in checks] == [("warning", f"graph_{w}_truncated") for w in ("pairs", "row_refs", "community")]
+    assert checks[0].detail.startswith("1 行或列的實體超過 50 個") and out == GRAPHRAG.compose(pages, CFG)
 
 
 @pytest.fixture

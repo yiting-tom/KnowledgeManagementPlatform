@@ -90,7 +90,7 @@ PARTS = [
 
 ## 4. 第二步：寫 Compose
 
-完整程式在 [`plugins/compose_graphrag/__init__.py`](../../plugins/compose_graphrag/__init__.py)。全部用規則，不呼叫 model。`compose(inputs, cfg)` 回傳 `Draft(type, payload, support)` 的清單，`run` 把它包成 `StageResult`。
+完整程式在 [`plugins/compose_graphrag/__init__.py`](../../plugins/compose_graphrag/__init__.py)。全部用規則，不呼叫 model。下面的程式碼是節錄，省略了超過上限時的處理（4.5 節）。`compose(inputs, cfg)` 回傳 `Draft(type, payload, support)` 的清單，`run` 把它包成 `StageResult`。
 
 每一筆都要帶 **`support`**：依據哪幾筆上游紀錄（`{"id", "rev"}`）。這不能省：
 
@@ -113,6 +113,8 @@ sup = lambda r: {"id": r["id"], "rev": r["version"]["rev"]}   # support 的一�
 - 種類：代號的第一段查設定 `kinds`（`EX` → tool、`LT` → lot）。查不到時為 `code`。
 - 設定 `terms` 列的詞（`O-ring`、`CH_PRESS`），不分大小寫。
 
+實體從兩處找：頁單元的 `text` 與 `tables` 的每一列（D276）。試算表的清單在 `text` 只留前段，其餘的列只在 `tables`。一列先寫成「表頭: 值 | 表頭: 值」再找，和 `text` 裡的寫法相同。
+
 `kinds` 與 `terms` 寫在 [`defaults.yaml`](../../plugins/compose_graphrag/defaults.yaml)。它們是 pipeline 提供者對自己文件的了解，換一批文件時要改。
 
 ### 4.1 關係圖：點與邊（`entities`）
@@ -121,7 +123,7 @@ sup = lambda r: {"id": r["id"], "rev": r["version"]["rev"]}   # support 的一�
 - 邊：`core/graph.edge@0`，`from`、`to` 是點的 `key`，加 `kind`、`props`。邊不能帶 `refs`。
 - `key` 要穩定、可預測，取用方會拿它來查。本例用「種類:代號」（`lot:LT-24107`、`tool:EX-07`），文件點用 `doc:<來源 id>`。兩種東西的代號撞名也分得開。
 - 同一個 `key` 可以有多筆點（例如每份文件各一筆），平台不合併 `props`（D167）。本例把提到同一個實體的各頁合成一筆點，`support` 列出全部依據。取捨見第 10 節。
-- 邊有兩種：`co_occurs`（兩個實體出現在同一行）、`mentioned_in`（實體 → 文件）。
+- 邊有兩種：`co_occurs`（兩個實體出現在同一行或表格的同一列）、`mentioned_in`（實體 → 文件）。
 
 ```python
     for key, n in sorted(nodes.items()):
@@ -157,6 +159,7 @@ GraphRAG Compose 的做法：
             for values in t["rows"]:
                 nrow += 1
                 row_key = f"{src}/p{page}/r{nrow}"
+                values = [v if v is None or isinstance(v, str) else str(v) for v in values]
                 rows.append((row_key, table_name(t["headers"]), dict(zip(FIXED, (src, page))) | dict(zip(cols, values)),
                              dict(zip(cols, t["headers"])), r))
 ```
@@ -176,7 +179,7 @@ GraphRAG Compose 的做法：
 
 ```python
         out.append(Draft("core/chunk@0", {"part": "communities", "key": f"community:{src}/p{page}", "text": text,
-                                          "refs": [{"part": "entities", "key": k} for k in sorted(seen)] + [{"part": "entities", "key": f"doc:{src}"}]},
+                                          "refs": [{"part": "entities", "key": k} for k in sorted(shown)] + [{"part": "entities", "key": f"doc:{src}"}]},
                          [sup(r)]))
 ```
 
@@ -186,6 +189,17 @@ GraphRAG Compose 的做法：
 
 - `core/file@0`：`path`、`media_type`，`text` 與 `asset` 二擇一。同一部件內 `path` 不重複。
 - GraphRAG Compose 為每份來源文件產生一個 `<來源 id>.md`：各頁文字依頁序串起來。Compose 看不到來源檔名，所以路徑用來源版本 id，標題取第一頁第一行。
+
+### 4.5 資料很多時的上限
+
+檢索索引一筆的 `meta` 上限是 65,536 位元組。超過時整次發佈失敗。關係圖沒有這種上限，但是太長的 `refs` 會讓取用方的一次回應很大。GraphRAG Compose 用固定的規則截斷，並記 warning 級的 check（D276）：
+
+| 對象 | 上限 | 取哪些 | check |
+|---|---|---|---|
+| 一行或一列用來建 `co_occurs` 的實體 | 50 個 | 依鍵排序的前 50 個。其餘的實體仍有點與 `mentioned_in` | `graph_pairs_truncated` |
+| 一個點指到的表格列 | 200 列 | 依文件、頁、列的順序。點的 `props` 另有 `rows_truncated: true`。全部的列用 `select` 查 | `graph_row_refs_truncated` |
+| 一段摘要列的實體 | 30,000 位元組（文字加 `refs`） | 依出現的順序。摘要的文字寫明只列前面的 | `graph_community_truncated` |
+| 摘要引用的標題與每一行 | 1,000 字 | 開頭，結尾是「…」 | 沒有 |
 
 ## 5. 第三步：接上連結
 
@@ -206,7 +220,7 @@ GraphRAG Compose 的做法：
 
 本例有三種連結：
 
-- 點 → 列：實體指到提到它的表格列（`attributes`）。表格的文字也在頁文字裡，所以只對這次真的產生的列寫 `refs`。
+- 點 → 列：實體指到提到它的表格列（`attributes`）。只有儲存格的值裡的實體指到那一列，表頭裡的不指。
 - 點 → 檔：實體與文件點指到它所在文件的檔（`sources`）。
 - 摘要 → 點：每段摘要指到那一頁的全部實體與文件點（`entities`）。
 

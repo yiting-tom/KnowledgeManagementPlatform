@@ -71,13 +71,13 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 
 | 部件 | 筆數 | 規則 |
 |---|---|---|
-| `entities` | 18 個點（16 個實體、2 份文件）、43 條邊 | 實體：以連字號分段、同時含大寫字母與數字的代號（`EX-07`、`LT-24107`、`8D-2026-0412`；日期不算），種類由第一段查 `defaults.yaml` 的 `kinds`（`EX` → tool、`LT` → lot…）；另加 `terms` 列的詞（`O-ring`、`CH_PRESS`）。邊：`co_occurs`＝兩個實體出現在同一行（一句、一個項目符號或一列表格）；`mentioned_in`＝實體 → 文件 |
+| `entities` | 18 個點（16 個實體、2 份文件）、43 條邊 | 實體：以連字號分段、同時含大寫字母與數字的代號（`EX-07`、`LT-24107`、`8D-2026-0412`；日期不算），種類由第一段查 `defaults.yaml` 的 `kinds`（`EX` → tool、`LT` → lot…）；另加 `terms` 列的詞（`O-ring`、`CH_PRESS`）。邊：`co_occurs`＝兩個實體出現在同一行（一句、一個項目符號或一列表格）。只在 `tables` 而不在頁文字的列也算（D276）；`mentioned_in`＝實體 → 文件 |
 | `attributes` | 28 列、7 張表 | 頁單元的 `tables`（見下）的每個資料列一列。表頭相同（含順序）的表併成一張表 `tbl_<表頭的雜湊>`。每個表頭一欄：欄名是 `kmp.compose.column_names` 轉出的安全欄名，原表頭是欄的顯示名稱（`describe` 的 `label`）。另有 `source`、`page` 兩欄記出處 |
 | `passages` | 19 段 | 內建切塊：一頁一段 |
 | `communities` | 12 段 | 每頁一群：提到兩個以上實體的頁，拼一段摘要（實體清單加最多三行同時提到多個實體的原文），`refs` 指到那些點與文件點 |
 | `sources` | 2 個檔 | 每份來源文件一個 `<來源 id>.md`：各頁文字依頁序串起來 |
 
-點帶 `refs` 指到提到它的表格列（`attributes`）與文件檔（`sources`）；文件點指到它的檔。
+點帶 `refs` 指到提到它的表格列（`attributes`，最多 200 列）與文件檔（`sources`）；文件點指到它的檔。
 
 表格怎麼到 Compose：Compose 只讀得到上游最近一個有 plugin 的階段（Densify），讀不到 Extract 的表格節點。所以 `core.densify.basic`（0.5.0 起）在頁單元的 payload 多帶 `tables`。每張表帶三樣東西：
 

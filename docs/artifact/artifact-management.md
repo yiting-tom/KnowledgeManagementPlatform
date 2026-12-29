@@ -55,7 +55,7 @@
 
 | 部件 | 型別 | 由哪個 Compose 產生 | 內容 |
 |---|---|---|---|
-| `entities` | 關係圖 | `core.compose.graphrag`（`plugins/compose_graphrag/`） | 實體（機台、批號、警報、配方等）與文件的點；邊 `co_occurs`（同一行出現）、`mentioned_in`（實體 → 文件） |
+| `entities` | 關係圖 | `core.compose.graphrag`（`plugins/compose_graphrag/`） | 實體（機台、批號、警報、配方等）與文件的點；邊 `co_occurs`（同一行或表格的同一列出現）、`mentioned_in`（實體 → 文件） |
 | `attributes` | 表格 | `core.compose.graphrag` | 頁裡的表格列。表頭相同的表併成一張 `tbl_<表頭的雜湊>` |
 | `passages` | 檢索索引 | `core.compose.chunks`（平台內建的切塊） | 原文，一頁一段 |
 | `communities` | 檢索索引 | `core.compose.graphrag`（標籤 `communities`） | 每頁一群：提到兩個以上實體的頁拼一段摘要 |
