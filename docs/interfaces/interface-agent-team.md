@@ -166,7 +166,7 @@
 
 | 型別 | `op` | 主要參數 | 每筆 `content` |
 |---|---|---|---|
-| 全部 | `describe` | `part`（選填） | 該成品各部件的形狀：表與欄與型別、檔案數、節點與邊的種類；只由呼叫者看得到的資料算出 |
+| 全部 | `describe` | `part`（選填） | 該成品各部件的形狀：表與欄與型別、檔案數、節點與邊的種類與 key 的例子；只由呼叫者看得到的資料算出 |
 | 全部 | `follow` | `key`，或 `item_id` 加 `to` | 沿一筆的 `refs` 走到另一個部件的項目【提案，Q11】 |
 | 檢索索引 | `search`（預設） | `text`、`top_k` | 切塊，與現在相同 |
 | RDB | `select` | `table`、`columns`、`where`（`[[欄, 運算子, 值]…]`，條件之間為 AND）、`group_by`、`aggregate`（`count`、`sum`、`avg`、`min`、`max`）、`order_by`、`limit`、`cursor` | 每列 `{table, values}`；分組時每組一筆 |
@@ -186,6 +186,7 @@ RDB 的運算子限於 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`contains`�
   "items": [ /* envelope… */ ],
   "next_cursor": "…",      // 選填：還有下一頁
   "truncated": true,       // 選填：traverse 走到元素上限
+  "hint": "…",             // 選填：match、traverse 找不到節點時的下一步（D275，待需求方確認）
   "error": "…" }           // 只在 bad_request：哪個名稱或值不合規
 ```
 

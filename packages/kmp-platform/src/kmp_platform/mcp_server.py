@@ -22,30 +22,51 @@ from . import artifact as registry  # 工具的參數叫 artifact，模組換個
 from .services import ServiceUnavailable
 
 HIDDEN = ()  # ponytail: 撤回過濾沒有接上（define-artifact-formats 2.3、5）；接上時由登記的撤回集合算出
-server = MCPServer("kmp-knowledge", instructions=(
-    "知識管理平台已 release 的成品（artifact）。一份成品由若干部件組成，每個部件是四種型別之一：檢索索引 retrieval、表格 rdb、"
-    "檔案目錄 files、關係圖 graph。先用 discover 列出成品與部件，describe 看形狀，再用該型別的查法；"
-    "follow 沿某筆的 refs 走到另一個部件。平台為每份成品另外產生四個部件：okf_bundle（知識頁，從 index.md 讀起）、okf_links（頁之間的連結）、"
-    "okf_catalog（頁的目錄）、rag_chunks（檢索段落，全文檢索用它；列數很多的表只有欄位說明，列用 select 查）。其他部件是提供者的原始內容。本機示範用，沒有權限把關。"))
+server = MCPServer("kmp-knowledge", instructions=(  # 每個 agent 每次都會讀到這段與各工具的說明，所以要短 [D275]
+    "知識管理平台已 release 的成品（artifact）。一份成品可以同時有四種型別的部件（part）。"
+    "成品名稱不代表型別：名為 graphrag 的成品也可能有段落、表格、檔案與圖。\n"
+    "怎麼選工具：用 discover 找成品，用 describe 看各部件的 type 與形狀，再依 type 選。"
+    "graph（關係圖）用 match、traverse。rdb（表格）用 select。files（檔案）用 list、read。retrieval（段落）用 search。"
+    "follow 用於四種型別，沿一筆的 refs 走到另一個部件。\n"
+    "平台加工時另外產生：okf_bundle（files，知識頁，從 index.md 讀起）、okf_links（graph，頁之間的連結，不是實體的關係）、"
+    "okf_catalog（rdb，頁的目錄）、rag_chunks（retrieval，全文檢索用）。其他部件是提供者的內容，名稱由提供者決定。\n"
+    "共用參數：artifact 寫名稱，或寫 名稱@版本 來鎖定版本。不給 part 時，用提供者唯一的該型別部件。提供者沒有時，用平台產生的。"
+    "limit 最多 100。有 next_offset 時，把它填進 offset 讀下一頁。找不到時 items 是空的，有 hint 時照它修正。"))
+
+TOOLS = {"graph": "match、traverse", "rdb": "select", "files": "list、read", "retrieval": "search"}
+
+
+def _find(ref: str) -> dict:
+    found = registry.parts(ref)
+    if not found:
+        raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{ref}。請用 discover 查名稱")
+    return found
+
+
+def _names(parts: dict, kind: str | None = None) -> str:
+    """錯誤訊息用：該型別的部件，平台產生的分開列。沒有該型別時，列出全部部件與型別。"""
+    own, made = ([n if kind else f"{n}（{p['type']}）" for n, p in parts.items() if kind in (None, p["type"]) and (n in registry.DERIVED) == derived]
+                 for derived in (False, True))
+    if kind and not own and not made:
+        return f"這份成品沒有 {kind} 型別的部件。{_names(parts)}"
+    return f"{f'{kind} 型別的' if kind else '全部'}部件：{'、'.join(own) or '提供者沒有'}。" + (f"平台產生的：{'、'.join(made)}。" if made else "")
 
 
 def _open(ref: str, part: str | None, kind: str | None = None) -> tuple[dict, str, dict]:
     """（成品, 部件名, {type, location}）。只有一個該型別的部件時可省略 part（access-four-formats design 1）。
     有第一階段的部件時不算平台部件：平台部件每份成品都有，算進去就不能省略了 [D237]。"""
-    found = registry.parts(ref)
-    if not found:
-        raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{ref}")
+    found = _find(ref)
     if part is None:
         names = [n for n, p in found["parts"].items() if kind is None or p["type"] == kind]
         names = [n for n in names if n not in registry.DERIVED] or names
         if len(names) != 1:
-            raise ToolError(f"bad_request: 要指定 part（{kind or '全部'}型別的部件：{names}）")
+            raise ToolError(f"bad_request: {'請指定 part。' if names else ''}{_names(found['parts'], kind)}")
         part = names[0]
     p = found["parts"].get(part)
     if not p:
-        raise ToolError(f"bad_request: {ref} 沒有部件 {part}（有：{list(found['parts'])}）")
+        raise ToolError(f"bad_request: {ref} 沒有部件 {part}。{_names(found['parts'], kind)}")
     if kind and p["type"] != kind:
-        raise ToolError(f"bad_request: 部件 {part} 是 {p['type']}，這個查法只用於 {kind}")
+        raise ToolError(f"bad_request: 部件 {part} 的型別是 {p['type']}，要用 {TOOLS[p['type']]}。這個工具只用於 {kind}。{_names(found['parts'], kind)}")
     return found, part, p
 
 
@@ -64,19 +85,20 @@ def _run(fn, *args, **kwargs) -> dict:
         raise ToolError(f"bad_request: {exc}") from None
 
 
-@server.tool(description="列出已 release、由部件組成的成品與各自的部件（名稱、型別）。text：名稱包含；type：只列含該型別部件的。")
+@server.tool(description=(
+    "列出已 release 的成品與各自的部件（名稱、型別）。text：成品名稱要包含的字，分大小寫，不比對內容。"
+    "type：graph、rdb、files 或 retrieval，只列有該型別部件的成品。"))
 def discover(text: str | None = None, type: str | None = None) -> dict[str, Any]:
     entries = [e for e in registry.catalog() if (not text or text in e["artifact"])
                and (not type or any(p["type"] == type for p in e["parts"]))]
     return {"status": "ok", "entries": entries}
 
 
-@server.tool(description="成品的部件與各部件的形狀（筆數、表與欄、節點與邊的種類）。不給 part 時列出全部部件。"
-                         "欄有顯示名稱（例如原表頭）時帶 label；select 用欄的 name。")
+@server.tool(description=(
+    "看部件的型別與形狀。不給 part 時列出全部部件。graph 有節點與邊的種類、屬性名，每種節點附一個 key 的例子（example_key）。"
+    "rdb 有表與欄，select 用欄的 name，label 是原表頭。有 embed_model 的部件才有建向量。"))
 def describe(artifact: str, part: str | None = None) -> dict[str, Any]:
-    found = _open(artifact, part)[0] if part else registry.parts(artifact)
-    if not found:
-        raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{artifact}")
+    found = _open(artifact, part)[0] if part else _find(artifact)
     names = [part] if part else list(found["parts"])
     shapes = [{"name": n, "type": found["parts"][n]["type"]}
               | ({"embed_model": m} if (m := found["parts"][n].get("embed_model")) else {})
@@ -88,17 +110,15 @@ MODES = ("keyword", "vector", "hybrid")
 EMBED_TIMEOUT = 5  # 秒：問句轉成向量只試一次 [D264]。平時約 55 毫秒，pipeline 同時送大批時一個請求最慢量到 6.5 秒，所以忙碌時少數查詢會改用關鍵字
 
 
-@server.tool(description="在檢索索引（retrieval）部件中以文字查。mode：keyword（BM25 關鍵字）、vector（向量）、"
-                         "hybrid（關鍵字與向量以 RRF 合併）。通常不用給 mode：要查的部件都有向量時用 vector。有部件沒有向量，或 embedding 服務不能用時，改用 keyword 回答。"
-                         "回覆的 mode 是實際用的模式。平台改用 keyword 時多一個 mode_reason 寫原因，這時結果可能較差。"
-                         "明確指定 vector 或 hybrid 而不能用時回傳錯誤。查代號或表格裡的數值，而前幾筆沒有答案時，可以用 mode=keyword 再查一次。不給 part 時查 rag_chunks，它有其他部件的內容；列數很多的表只有欄位說明，列用 select 查。vector、hybrid 只用於有建向量的部件（describe 會列出"
-                         "embed_model），通常只有 rag_chunks。命中後用 content 的 refs 或 src 回到原項目。不同 mode 的分數不能互相比較。")
+@server.tool(description=(
+    "用文字查檢索索引（retrieval）部件的段落。不給 part 時查 rag_chunks，它有其他部件的內容。列數很多的表在那裡只有欄位說明，列用 select 查。"
+    "top_k 最多 50。通常不用給 mode，平台會選。mode：keyword（關鍵字）、vector（向量）、hybrid（兩者合併）。"
+    "vector、hybrid 只用於有建向量的部件，不能用時回傳錯誤。回覆的 mode 是實際用的模式。有 mode_reason 時表示平台改用 keyword，結果可能較差。"
+    "查代號或數值而前幾筆沒有答案時，用 mode=keyword 再查一次。不同 mode 的分數不能比較。命中後用 content 的 refs 或 src 回到原項目。"))
 def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mode: str | None = None) -> dict[str, Any]:
     if mode is not None and mode not in MODES:
         raise ToolError(f"bad_request: mode 須為 {'、'.join(MODES)}：{mode}")
-    found = registry.parts(artifact)
-    if not found:
-        raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{artifact}")
+    found = _find(artifact)
     if part:
         names = [_open(artifact, part, "retrieval")[1]]
     elif registry.EMBEDDED in found["parts"]:  # 內容都在這個部件裡。一起查其他部件會列出重複的內容 [D237]
@@ -127,8 +147,10 @@ def search(artifact: str, text: str, part: str | None = None, top_k: int = 5, mo
     return {"status": "ok", "mode": used, **({"mode_reason": reason} if reason else {}), "items": sorted(hits, key=lambda i: -i["score"])[:top_k]}
 
 
-@server.tool(description="查表格（rdb）部件的一個表：where [[欄, 運算子, 值]…]（= != < <= > >= in contains is_null）、group_by、"
-                         "aggregate [{fn: count|sum|avg|min|max, column, as}]、order_by [[名, asc|desc]]。不能 join。先用 describe 看表與欄。")
+@server.tool(description=(
+    "查表格（rdb）部件的一個表。先用 describe 看表名與欄的 name。where：[[欄, 運算子, 值]…]，條件要全部成立。"
+    "運算子：= != < <= > >= in contains is_null。= 分大小寫，contains 不分。值的型別要與欄相同，is_null 的值是 true 或 false。"
+    "aggregate：[{fn: count|sum|avg|min|max, column, as}]，可加 group_by，這時不能給 columns。order_by：[[名, asc|desc]]。不能 join。"))
 def select(artifact: str, table: str, part: str | None = None, columns: list[str] | None = None, where: list[list[Any]] | None = None,
            group_by: list[str] | None = None, aggregate: list[dict[str, str]] | None = None, order_by: list[list[str]] | None = None,
            limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
@@ -138,34 +160,42 @@ def select(artifact: str, table: str, part: str | None = None, columns: list[str
     return _result(found, part, _run(formats.select, p["location"], request, HIDDEN))
 
 
-@server.tool(name="list", description="列出檔案目錄（files）部件某一層的檔案與子目錄。prefix 為目錄（預設根目錄）。")
+@server.tool(name="list", description=(
+    "列出檔案目錄（files）部件某一層的檔案與子目錄，不往下展開。prefix 是目錄，不給時是根目錄，結尾不加 /。"))
 def list_(artifact: str, part: str | None = None, prefix: str = "", limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
     found, part, p = _open(artifact, part, "files")
     return _result(found, part, _run(formats.list_files, p["location"], HIDDEN, prefix, limit, offset))
 
 
-@server.tool(description="讀檔案目錄（files）部件中一個檔案的文字，一次最多 100,000 字元，offset 讀下一段。")
+@server.tool(description=(
+    "讀檔案目錄（files）部件中一個檔案的文字。path 是完整路徑，用 list 找。一次最多 100,000 字元，total 是全文長度，用 offset 讀下一段。"))
 def read(artifact: str, path: str, part: str | None = None, offset: int = 0) -> dict[str, Any]:
     found, part, p = _open(artifact, part, "files")
     return _result(found, part, _run(formats.read_file, p["location"], path, HIDDEN, offset))
 
 
-@server.tool(description="在關係圖（graph）部件中依 kind 與 props（包含比對）找節點。")
+@server.tool(description=(
+    "在關係圖（graph）部件中找節點，取得它的 key。kind 是節點種類，props 是節點要有的屬性。兩者的值都要完全相同，包含大小寫。都不給時列出全部節點。"
+    '例：match(artifact="demo-line/upkeep", part="relations", kind="pump", props={"code": "PX-101"})'))
 def match(artifact: str, part: str | None = None, kind: str | None = None, props: dict[str, Any] | None = None,
           limit: int = formats.LIMIT, offset: int = 0) -> dict[str, Any]:
     found, part, p = _open(artifact, part, "graph")
     return _result(found, part, _run(formats.match, p["location"], HIDDEN, kind, props, limit, offset))
 
 
-@server.tool(description="在關係圖（graph）部件中由節點 key 出發沿邊走 1–5 步；direction 為 out、in、both。回傳走到的節點與邊。")
+@server.tool(description=(
+    "在關係圖（graph）部件中從一個節點沿邊走，回傳走到的節點與邊。start 是節點的 key，不是代號，要完全相同。先用 match 找 key。"
+    "direction 預設 out（順著邊的方向），in 是反方向。不確定方向時用 both。depth 是 1 到 5 步，預設 1。edge_kinds、node_kinds 限制走的種類。"
+    '例：traverse(artifact="demo-line/upkeep", part="relations", start="pump:PX-101", direction="both")'))
 def traverse(artifact: str, start: str, part: str | None = None, direction: str = "out", edge_kinds: list[str] | None = None,
              node_kinds: list[str] | None = None, depth: int = 1) -> dict[str, Any]:
     found, part, p = _open(artifact, part, "graph")
     return _result(found, part, _run(formats.traverse, p["location"], start, HIDDEN, direction, edge_kinds, node_kinds, depth))
 
 
-@server.tool(description="沿引用走：給 item_id 與 to，取 part 中那一筆的 refs、回傳 to 部件中那些鍵的項目；"
-                         "或只給 key，回傳 part 中鍵相符的項目（關係圖的節點 key、表格列的 key、檔案的 path、段落的 key）。")
+@server.tool(description=(
+    "取相關的項目，兩種用法選一種。沿引用走：給 part、item_id 與 to，回傳 part 中那一筆的 refs 指到 to 部件的項目。"
+    "依 key 取：給 part 與 key，回傳 part 中 key 完全相同的項目。key 在 graph 是節點的 key，rdb 是列的 key，files 是 path，retrieval 是段落的 key。"))
 def follow(artifact: str, part: str, key: str | None = None, item_id: str | None = None, to: str | None = None) -> dict[str, Any]:
     if (key is None) == (item_id is None) or (item_id is not None and not to):
         raise ToolError("bad_request: 給 key，或給 item_id 與 to")

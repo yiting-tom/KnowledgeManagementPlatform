@@ -61,7 +61,7 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
 
 - `search`：`part` 選填，只在恰好指定一個 artifact 時可帶；省略時查所指定 artifact 的全部檢索索引部件；`artifacts` 為空時查呼叫者有 grant 的全部 artifact 中的全部檢索索引部件（現況是全部有 grant 的 artifact，目前每個都只有一個檢索索引部件 `chunks`，行為不變）。
 - 其他操作：恰好指定一個 artifact；該 artifact 只有一個該型別的部件時可省略 `part`，否則必填；`describe` 的 `part` 選填（第 2 節）；`follow` 適用全部型別，只在 artifact 只有一個部件時可省略 `part`。
-- `op` 與所指定部件的型別不符、`part` 不存在於解析到的版本、或省略 `part` 而該型別的部件不只一個時，回 `bad_request`（把關第 3 步，在 grant 檢查之後）。
+- `op` 與所指定部件的型別不符、`part` 不存在於解析到的版本、或省略 `part` 而該型別的部件不只一個時，回 `bad_request`（把關第 3 步，在 grant 檢查之後）。錯誤訊息列出這份 artifact 中該型別的部件，平台產生的部件分開列。沒有該型別的部件時，訊息明說沒有，並列出全部部件與型別（D275，待需求方確認）。
 
 ### 2. 操作清單
 
@@ -85,7 +85,7 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
 | `retrieval` | `{items: n, keys: [payload 中 text 以外出現過的鍵]}` |
 | `rdb` | `{tables: [{table, rows: n, columns: [{name, type}]}]}` |
 | `files` | `{files: n}`（結構由 `list` 逐層看） |
-| `graph` | `{node_kinds: [{kind, count, props: [鍵]}], edge_kinds: [{kind, count, from_kinds, to_kinds}]}` |
+| `graph` | `{node_kinds: [{kind, count, example_key, props: [鍵]}], edge_kinds: [{kind, count, from_kinds, to_kinds}]}` |
 
 沒有資料或資料全被撤回的部件仍列出，數目為 0（`define-artifact-formats` 允許空部件，Q16）：部件的名稱與型別是宣告的資料，不是內容。
 
@@ -94,6 +94,11 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
 - **RDB 的名稱與值**：表、欄、別名以該部件版本 schema 的實際欄位驗證（`define-artifact-formats` 已限定為 `^[a-z][a-z0-9_]{0,47}$`），值一律以參數帶入（D166）。運算子：`=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`contains`（文字包含，不分大小寫）、`is_null`（值為布林）；`jsonb` 欄只能用 `is_null`。`fn`：`count`（`column` 可省略，即列數）、`sum`、`avg`、`min`、`max`。有 `aggregate` 時 `columns` 必須省略，只回傳 `group_by` 的欄與聚合值。沒有 `order_by` 時依 `rid` 排序，有時在最後補上 `rid`（分組時補上分組欄），使分頁穩定。
 - **檔案系統**：`prefix`、`path` 用 `define-artifact-formats` 的路徑規則驗證；目錄只由看得到的路徑推得（該 change 的 `formats.visible_files`），看不到的檔案連路徑、連所在的目錄都不出現；`read` 一個看不到的路徑與讀一個不存在的路徑回應相同（`ok`、沒有項目）。
 - **Graph**：`start` 對到的所有可見節點列都是起點（同一個 key 可有多列，D167 第 5 點）。遍歷只經過看得到的節點與邊；一條邊只在它本身看得到、且另一端有看得到的節點時才回傳與延伸，否則邊上的 key 會透露被撤回的節點。用 `WITH RECURSIVE … CYCLE`（該 change 的 `formats.traverse`）。
+- **Graph 找不到節點**（D275，待需求方確認）：`traverse` 找不到起點、`match` 的第一頁沒有結果時，回 `ok` 與空的 `items`，另加頂層的文字欄位 `hint`。它不是錯誤，因為呼叫方可能依賴空結果。
+  - `traverse`：圖沒有看得到的節點時，說圖是空的。有相近的 key 時最多列 5 個。其他情況說沒有這個 key，請先用 `match`。相近指不分大小寫相同，比對時兩邊都可以去掉第一個冒號以前的字。
+  - `match`：圖沒有看得到的節點時，說圖是空的。其他情況說值要完全相同，請用 `describe`。
+  - 找到起點但沒有邊、或邊被條件濾掉時，沒有 `hint`。
+  - `hint` 與 `describe` 的 `example_key`（該種類看得到的 key 中排序最前的一個）只由看得到的節點產生。撤回的節點與不存在的節點，回應相同。`start` 不當成樣式，回顯最多 100 個字元。
 - **`describe` 只由看得到的資料算出**：沒有可見列的表不列出；欄只在至少一列可見資料的值不為 null 時列出；種類、鍵、數目都只算可見的。否則已撤回內容的表名、欄名、節點種類會留在形狀裡。
 
 ### 3. 每筆結果必帶的資訊
@@ -109,6 +114,7 @@ MCP 的外部依據（2026-12-09 查官方規格，現行版本 2026-07-28，`mo
   "items": [ /* envelope… */ ],
   "next_cursor": "…",        // 選填：還有下一頁
   "truncated": true,         // 選填：traverse 達到元素上限
+  "hint": "…",               // 選填：match、traverse 找不到節點時的下一步（D275）
   "error": "…" }             // 只在 bad_request：哪個名稱或值不合規
 ```
 

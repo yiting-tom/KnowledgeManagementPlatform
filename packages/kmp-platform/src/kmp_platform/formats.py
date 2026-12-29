@@ -28,6 +28,7 @@ TYPES = {"retrieval": ("core/chunk@0",), "rdb": ("core/row@0",), "files": ("core
 REQUIRED = ("rid", "classification", "review", "state", "locators", "lineage", "lineage_ids")  # design 4；另可帶 source_project、retained
 LIMIT, LIMIT_MAX, TOP_K_MAX = 20, 100, 50  # access-four-formats design 7
 TRAVERSE_MAX, READ_MAX, BASED_ON_MAX = 200, 100_000, 1000
+NEAR_MAX, ECHO_MAX = 5, 100  # hint 最多列幾個相近的 key、回顯 start 的字元數 [D275]
 LINEAGE_MAX = 4096  # Milvus ARRAY 的容量上限
 TEXT_LIMIT = 60000  # Milvus VARCHAR 上限 65535 bytes。ponytail: 過長的 chunk 只索引前段，內容完整存在 meta（受 META_MAX 限制）。
 META_MAX = 65536  # Milvus JSON 欄位的上限（位元組）。meta 只裝 envelope；lineage 存在同名的 PostgreSQL schema [D194]
@@ -457,7 +458,7 @@ def describe(kind: str, location: str, hidden) -> dict:
                 tables.append({"table": table, "rows": r["__n"], "columns": [{"name": c, "type": t} | (
                     {"label": labels[c]} if labels.get(c) else {}) for c, t in cols.items() if r[f"c_{c}"]]})
         return {"tables": tables}
-    nodes = pg().execute(f'''select n.kind, count(distinct n.rid) as count, array_remove(array_agg(distinct k order by k), null) as props
+    nodes = pg().execute(f'''select n.kind, count(distinct n.rid) as count, min(n.key) as example_key, array_remove(array_agg(distinct k order by k), null) as props
                              from ({_vn(location)}) n left join lateral jsonb_object_keys(n.props) k on true group by n.kind order by n.kind''', h)
     edges = pg().execute(f'''select e.kind, count(distinct e.rid) as count, array_agg(distinct f.kind order by f.kind) as from_kinds,
                              array_agg(distinct t.kind order by t.kind) as to_kinds from ({_ve(location)}) e
@@ -700,16 +701,40 @@ def _ve(loc):
             f'and e."from" in (select key from ({_vn(loc)}) a) and e."to" in (select key from ({_vn(loc)}) b)')
 
 
+def _no_nodes(location, h) -> str | None:
+    """圖沒有看得到的節點時的說明。全部撤回與沒有寫入節點，說明相同。"""
+    if not pg().execute(f"{_vn(location)} limit 1", h).fetchone():
+        return "這個圖是空的，沒有節點。請用 describe 看其他部件"
+
+
+def _start_hint(location, h) -> str:
+    """traverse 找不到起點時的說明，只由看得到的節點產生 [D275]。相近：不分大小寫相同，兩邊都可以去掉第一個冒號以前的字。"""
+    if empty := _no_nodes(location, h):
+        return empty
+    # ponytail: 找不到起點時掃一次全部節點。圖很大而且常常查錯時，再加 lower(key) 的索引
+    near = [r["key"] for r in pg().execute(f"""select distinct key from ({_vn(location)}) n, (select lower(%(start)s::text) as s) q
+        where lower(key) in (s, substr(s, strpos(s, ':') + 1)) or lower(substr(key, strpos(key, ':') + 1)) in (s, substr(s, strpos(s, ':') + 1))
+        order by key limit {NEAR_MAX}""", h)]
+    start = h["start"] if len(h["start"]) <= ECHO_MAX else h["start"][:ECHO_MAX] + "…"
+    if near:
+        return f"沒有 key 是「{start}」的節點。相近的 key：{'、'.join(near)}。start 要與 key 完全相同"
+    return f"沒有 key 是「{start}」的節點。請先用 match 找節點的 key"
+
+
 def match(location: str, hidden, kind: str | None = None, props: dict | None = None, limit: int = LIMIT, offset: int = 0) -> dict:
-    """依 kind 與 props（包含比對）找節點。"""
+    """依 kind 與 props（包含比對）找節點。第一頁就沒有結果時另帶 hint [D275]。"""
     _require("graph", location)
     if props is not None and not isinstance(props, dict):
         raise ValueError("props 要是物件")
     limit, offset = _page(limit, offset)
+    h = {"hidden": sorted(hidden)}
     rows = pg().execute(f'''select n.key as nkey, n.kind, n.props, {_ENV} from "{location}".nodes n join "{location}".items i using (rid)
                             where {_VIS} and (%(kind)s::text is null or n.kind = %(kind)s) and n.props @> %(props)s
                             order by i.rid limit {limit + 1} offset {offset}''',
-                        {"hidden": sorted(hidden), "kind": kind, "props": Jsonb(props or {})})
+                        h | {"kind": kind, "props": Jsonb(props or {})}).fetchall()
+    if not rows and not offset:
+        return {"items": [], "hint": _no_nodes(location, h) or
+                "沒有符合的節點。kind 與 props 的值要完全相同，包含大小寫。請用 describe 看種類、屬性名與 key 的例子"}
     return _paged([_with_refs(r, {"key": r["nkey"], "kind": r["kind"], "props": r["props"]}) for r in rows], limit, offset)
 
 
@@ -720,7 +745,8 @@ _STEP = {"out": ('e."from" = w.key', 'e."to"'), "in": ('e."to" = w.key', 'e."fro
 def traverse(location: str, start: str, hidden, direction: str = "out", edge_kinds: list[str] | None = None,
              node_kinds: list[str] | None = None, depth: int = 1) -> dict:
     """由 key 為 start 的全部可見節點出發，沿可見的邊走 1–5 步。node_kinds 限制走到的節點（不限起點）。
-    回傳走到的節點與邊（各帶 depth），最多 TRAVERSE_MAX 個，超過時 truncated。深度有上限，成環也會結束。"""
+    回傳走到的節點與邊（各帶 depth），最多 TRAVERSE_MAX 個，超過時 truncated。深度有上限，成環也會結束。
+    找不到起點時 items 是空的，另帶 hint [D275]。找到起點時 items 至少有起點，沒有 hint。"""
     _require("graph", location)
     if direction not in _STEP or not (isinstance(depth, int) and 1 <= depth <= 5):
         raise ValueError("direction 須為 out、in、both，depth 須為 1–5")
@@ -734,6 +760,8 @@ def traverse(location: str, start: str, hidden, direction: str = "out", edge_kin
           where w.d < %(depth)s and (%(ek)s::text[] is null or e.kind = any(%(ek)s))
             and (%(nk)s::text[] is null or exists (select 1 from vn where vn.key = {nxt} and vn.kind = any(%(nk)s))))
         select key, min(d) as d, array_remove(array_agg(erid), null) as erids from walk group by key''', p))
+    if not walk:
+        return {"items": [], "hint": _start_hint(location, {"hidden": p["hidden"], "start": start})}
     depth_of = {w["key"]: w["d"] for w in walk}
     edge_depth = {e: w["d"] for w in walk for e in w["erids"]}
     nodes = pg().execute(f'''select n.key as nkey, n.kind, n.props, {_ENV} from "{location}".nodes n join "{location}".items i using (rid)

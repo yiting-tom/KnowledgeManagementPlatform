@@ -61,6 +61,8 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 路徑> python -m kmp_p
 | `match`、`traverse` | graph | `kind`、`props`；`start`、`direction`、`edge_kinds`、`node_kinds`、`depth`（1–5） |
 | `follow` | 全部 | `key`（在 `part` 中依鍵取），或 `item_id` 加 `to`（沿 `part` 中那一筆的 `refs` 走到 `to`） |
 
+`match` 的第一頁沒有結果、或 `traverse` 找不到起點時，`items` 是空的，並多一個 `hint` 說明下一步（D275）。例如 `start` 只寫代號時，`hint` 列出相近的 key。`describe` 的每種節點有一個 key 的例子 `example_key`。部件的型別不符時，錯誤訊息列出該型別的部件。
+
 不合規的請求回 `isError`，文字以 `bad_request:` 或 `not_found:` 開頭。Embedding 服務連不上時，明確指定 `vector`、`hybrid` 的 `search` 回 `unavailable:`。不給 `mode` 時改用關鍵字回答，並以 `mode_reason` 寫原因。
 
 ## 3. 從樣本導出了什麼

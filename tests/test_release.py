@@ -254,6 +254,62 @@ def test_build_adds_okf_and_segments(made):
     assert artifact.notes(name) == []
 
 
+def _graph(key, nodes):
+    """另一個 Compose 的節點紀錄：(代號, key)。"""
+    storage.commit(key, "compose", "t.g", "u", [
+        {"id": f"p_{key}/{n}", "type": "core/graph.node@0", "payload": {"key": k, "kind": "pump", "props": {"code": n}}, "state": "active",
+         "acl": {"classification": "C"}, "lineage": {"support": [], "locators": []}, "version": {"rev": 1, "producer": {"plugin": "t.g"}}}
+        for n, k in nodes], "fp", "ok", [])
+
+
+def _error(fn, *args, **kwargs):
+    with pytest.raises(ToolError) as exc:
+        fn(*args, **kwargs)
+    return str(exc.value)
+
+
+def test_mcp_errors_and_hints_name_the_next_step(made, monkeypatch):
+    """選錯部件或寫錯 key 時，agent 看完回應就知道下一步 [D275]。"""
+    dp, name, key, _ = made
+    _graph(key, [("PX-101", "pump:PX-101"), ("PX-102", "pump:PX-102")])
+    v = artifact.publish_parts(dp, name, [*PARTS, {"name": "relations", "type": "graph", "composer": "t.g"}])
+    artifact.release(name, artifact.build(name), by=dp)
+    wrong = {"graph": (mcp_server.match, (name, "a_rows"), "relations。平台產生的：okf_links。"),
+             "rdb": (mcp_server.select, (name, "t", "relations"), "a_rows。平台產生的：okf_catalog。"),
+             "files": (mcp_server.list_, (name, "relations"), "d_files。平台產生的：okf_bundle。"),
+             "retrieval": (mcp_server.search, (name, "x", "relations"), "b_first、c_second。平台產生的：rag_chunks。")}
+    for kind, (tool, args, listing) in wrong.items():  # 四種型別都列出該用的部件，平台產生的分開標示
+        assert _error(tool, *args).endswith(f"這個工具只用於 {kind}。{kind} 型別的部件：{listing}"), kind
+    assert "型別是 rdb，要用 select。" in _error(mcp_server.match, name, "a_rows")
+    assert "沒有部件 graph。graph 型別的部件：relations。" in _error(mcp_server.match, name, "graph")
+    assert "全部部件：a_rows（rdb）、b_first（retrieval）" in _error(mcp_server.describe, name, "nope")
+    assert "請用 discover" in _error(mcp_server.match, f"{dp}/missing")
+
+    assert mcp_server.match(name)["items"][0]["artifact"]["part"] == "relations"  # 不給 part：提供者的圖
+    got = mcp_server.traverse(name, "px-101")
+    assert got["status"] == "ok" and got["items"] == [] and "pump:PX-101" in got["hint"]
+    assert "hint" not in mcp_server.traverse(name, "pump:PX-101") and "大小寫" in mcp_server.match(name, props={"code": "px-101"})["hint"]
+    monkeypatch.setattr(mcp_server, "HIDDEN", (f"p_{key}/PX-101",))
+    gone, never = mcp_server.traverse(name, "pump:PX-101"), mcp_server.traverse(name, "pump:PX-777")
+    assert gone["hint"].replace("PX-101", "PX-777") == never["hint"] and "相近" not in gone["hint"]
+    (kind,) = mcp_server.describe(name, "relations")["items"][0]["content"]["parts"][0]["node_kinds"]
+    assert kind["example_key"] == "pump:PX-102"
+    monkeypatch.setattr(mcp_server, "HIDDEN", ())
+
+    v2 = artifact.publish_parts(dp, name, PARTS)  # 只有平台產生的圖
+    assert v2 != v and artifact.release(name, artifact.build(name), by=dp)
+    assert "graph 型別的部件：提供者沒有。平台產生的：okf_links。" in _error(mcp_server.match, name, "a_rows")
+    with monkeypatch.context() as m:  # 完全沒有圖：階段 3b 之前的加工版本
+        m.setattr(artifact, "DERIVED", {})
+        m.setattr(artifact, "_derive", lambda *a: ({}, []))
+        artifact.publish_parts(dp, name, PARTS)
+        artifact.release(name, artifact.build(name), by=dp)
+    for args in ((name,), (name, "a_rows"), (name, "nope")):
+        assert _error(mcp_server.match, *args).endswith(
+            "這份成品沒有 graph 型別的部件。全部部件：a_rows（rdb）、b_first（retrieval）、c_second（retrieval）、d_files（files）。"), args
+    assert "請指定 part。retrieval 型別的部件：b_first、c_second。" in _error(mcp_server._open, name, None, "retrieval")
+
+
 def test_reserved_part_names_are_rejected(made):
     dp, name, key, _ = made
     for bad in ("okf_bundle", "okf_x", "rag_chunks", "rag_"):

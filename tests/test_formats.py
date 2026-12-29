@@ -3,6 +3,7 @@
 對 deploy/compose.yaml 的三個真服務執行，未啟動時略過。資料全部合成；位置名稱帶 test_ 與隨機字尾，測完刪掉。
 """
 import hashlib
+import json
 import re
 import uuid
 
@@ -371,10 +372,11 @@ def test_graph_crud(loc):
     assert rids(formats.traverse(where, "topic:yield", (), node_kinds=["document"])) == ["p/a-n5", "p/a-n6"]  # page 不符：不走
     with pytest.raises(ValueError):
         formats.traverse(where, "topic:yield", (), depth=6)
+    assert "hint" not in formats.traverse(where, "page:a1", ()) and "hint" not in formats.match(where, ())
 
     assert formats.describe("graph", where, ()) == {
-        "node_kinds": [{"kind": "document", "count": 2, "props": []}, {"kind": "page", "count": 2, "props": ["no"]},
-                       {"kind": "topic", "count": 2, "props": []}],
+        "node_kinds": [{"kind": "document", "count": 2, "example_key": "doc:a", "props": []}, {"kind": "page", "count": 2, "example_key": "page:a1", "props": ["no"]},
+                       {"kind": "topic", "count": 2, "example_key": "topic:yield", "props": []}],
         "edge_kinds": [{"kind": "about", "count": 2, "from_kinds": ["topic"], "to_kinds": ["page"]},
                        {"kind": "has_page", "count": 2, "from_kinds": ["document"], "to_kinds": ["page"]}]}
     assert rids(formats.get("graph", where, "topic:yield", ())) == ["p/a-n5", "p/a-n6"]
@@ -384,6 +386,58 @@ def test_graph_crud(loc):
     assert pg().execute(f'select count(*) as n from "{where}".edges').fetchone()["n"] == 2
     formats.drop("graph", where)
     assert not formats.exists("graph", where)
+
+
+def test_graph_hints(loc):
+    """找不到節點時 items 是空的，另帶 hint 說明下一步 [D275]。hint 與 example_key 只由看得到的節點產生。"""
+    where = loc("graph")
+    node = lambda n, key, kind="pump", src=SRC_A, **props: item(f"p/a-h{n}", "core/graph.node@0", {"key": key, "kind": kind, "props": props}, src)
+    odd = "50%_a\\b'\"c"  # 含 LIKE 的萬用字元、反斜線與引號的 key
+    formats.write("graph", where, [
+        node(1, "pump:PX-101", code="PX-101"), node(2, "pump:AA-1", src=SRC_B, code="AA-1"), node(3, "valve:PX-101", "valve"),
+        node(4, "PX-9", "bare"), node(5, odd, "odd"), node(6, "secret:Z", "secret", SRC_B), *(node(10 + n, f"g{n}:SAME", "g") for n in range(7)),
+        item("p/a-he", "core/graph.edge@0", {"from": "pump:PX-101", "to": "valve:PX-101", "kind": "feeds"}, SRC_A)])
+    walk = lambda start, hidden=(), **k: formats.traverse(where, start, hidden, **k)
+
+    for start in ("PX-101", "px-101", "PUMP:px-101", "tank:PX-101"):  # 只有代號、大小寫不同、前綴不同
+        got = walk(start)
+        assert got["items"] == [] and "相近的 key：pump:PX-101、valve:PX-101。" in got["hint"], start
+    assert "相近的 key：PX-9。" in walk("pump:px-9")["hint"]  # key 沒有前綴
+    assert f"相近的 key：{odd}。" in walk("K:" + odd.upper())["hint"]
+    assert walk("same")["hint"].count(":SAME") == formats.NEAR_MAX == 5
+    for start in ("%", "_X-101", "PX%", "PX-10", "\\", "'; drop table nodes; --", '"', "", ":", "無"):  # 不是樣式，也不比對部分字串
+        got = walk(start)
+        assert got["items"] == [] and "相近" not in got["hint"] and f"「{start}」" in got["hint"] and "match" in got["hint"], start
+    assert len(walk("長" * 5000)["hint"]) < 200
+
+    for kwargs in ({"direction": "in"}, {"edge_kinds": ["none"]}, {"node_kinds": ["none"]}):  # 有起點、沒有邊或被濾掉
+        got = walk("pump:PX-101", **kwargs)
+        assert rids(got) == ["p/a-h1"] and "hint" not in got
+
+    # 撤回的節點與不存在的節點，回應相同
+    assert walk("pump:AA-1")["items"] and "hint" not in walk("pump:AA-1")
+    assert "相近" in walk("aa-1")["hint"]
+    for hidden_key, missing in (("pump:AA-1", "pump:QQ-1"), ("aa-1", "qq-1"), ("Z", "Y")):
+        assert json.dumps(walk(hidden_key, {SRC_B}), ensure_ascii=False).replace(hidden_key, "X") == \
+            json.dumps(walk(missing, {SRC_B}), ensure_ascii=False).replace(missing, "X")
+    find = lambda hidden=(), **k: formats.match(where, hidden, **k)
+    assert find({SRC_B}, props={"code": "AA-1"}) == find({SRC_B}, props={"code": "QQ-1"}) and find({SRC_B}, kind="secret") == find({SRC_B}, kind="none")
+    kinds = lambda hidden: {k["kind"]: k["example_key"] for k in formats.describe("graph", where, hidden)["node_kinds"]}
+    assert kinds(())["pump"] == "pump:AA-1" and kinds(())["secret"] == "secret:Z"
+    assert kinds({SRC_B})["pump"] == "pump:PX-101" and "secret" not in kinds({SRC_B})
+
+    assert "hint" not in find(props={"code": "PX-101"})
+    got = find(props={"code": "px-101"})
+    assert got["items"] == [] and "大小寫" in got["hint"] and "describe" in got["hint"]
+    assert find(offset=100) == {"items": []}  # 不是第一頁：讀完了，不是查錯
+
+    # 圖是空的與全部撤回，回應相同
+    empty = loc("graph")
+    formats.write("graph", empty, [])
+    everything = {SRC_A, SRC_B}
+    assert formats.traverse(empty, "PX-101", ()) == walk("PX-101", everything) == walk("no", everything)
+    assert formats.match(empty, ()) == find(everything) == find(everything, kind="pump") and "空的" in find(everything)["hint"]
+    assert formats.describe("graph", empty, ()) == formats.describe("graph", where, everything) == {"node_kinds": [], "edge_kinds": []}
 
 
 def test_graph_cycle_and_truncation(loc, monkeypatch):

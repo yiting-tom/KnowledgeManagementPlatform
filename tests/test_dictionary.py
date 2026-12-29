@@ -6,10 +6,11 @@ import pytest
 import yaml
 
 from kmp import dictionary
-from kmp_platform import pipeline
+from kmp_platform import formats, pipeline
 from samples.dictionary import terms
 
 from .acceptance.helpers import REPO
+from .test_formats import item, loc  # noqa: F401（loc 是 fixture）
 
 _, PLUGIN = pipeline.load_package(REPO / "plugins" / "compose_dictionary")
 
@@ -108,3 +109,24 @@ def test_expand():
     assert ex("設備維護")["concepts"] == ["c:maintenance", "c:pm", "c:seal-replace", "c:seasoning"]
     assert ex("問題處理")["concepts"] == ["c:8d", "c:ca", "c:ocap", "c:pa", "c:problem-solving", "c:rca"]
     assert ex("沒有這個詞") == {"concepts": [], "aliases": ["沒有這個詞"]}
+
+
+def test_expand_on_real_formats(loc):  # noqa: F811
+    """expand 依賴 traverse 找不到起點時回空的 items。多了 hint 之後結果不變 [D275]。"""
+    drafts = run().outputs
+    where, items = {k: loc(k) for k in ("graph", "rdb")}, [item(f"p/a-{n}", d.type, d.payload, "v_test0000000a") for n, d in enumerate(drafts)]
+    for kind, part in where.items():
+        formats.write(kind, part, [i for i in items if i["type"] in formats.TYPES[kind]])
+    hidden, replies = [], []
+
+    async def call(tool, artifact, part, **a):
+        if tool == "select":
+            return formats.select(where["rdb"], a, ())
+        replies.append(formats.traverse(where["graph"], a.pop("start"), hidden, **a))
+        return replies[-1]
+    ex = lambda text: asyncio.run(dictionary.expand(call, "d", text))
+    for text in ("預防保養", "設備維護", "問題處理", "沒有這個詞"):
+        assert ex(text) == asyncio.run(dictionary.expand(fake_mcp(drafts), "d", text))
+    assert not any("hint" in r for r in replies)
+    hidden += [i["rid"] for i in items if i["type"] == "core/graph.node@0"]  # 節點都撤回：找不到起點，只剩直接對到的 concept
+    assert ex("設備維護")["concepts"] == ["c:maintenance"] and replies[-1]["items"] == []
