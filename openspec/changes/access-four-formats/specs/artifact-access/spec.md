@@ -44,7 +44,7 @@ Access layer SHALL 以 A1 7.3 的 `query(artifacts, request, *, review)` 提供�
 ### Requirement: Graph 的查找與遍歷
 `match` SHALL 依 `kind` 與 `props`（包含比對）回傳節點列。`traverse` SHALL 由 `start` 對到的所有可見節點列出發，依 `direction`、`edge_kinds`、`node_kinds` 沿邊走，`depth` MUST 介於 1 與 5 之間，元素超過 200 個時停止並回 `truncated: true`。遍歷 MUST 只經過可見的節點與邊；一條邊 SHALL 只在它本身可見、且另一端有可見的節點時回傳與延伸。
 
-`traverse` 找不到起點、`match` 的第一頁沒有結果時，SHALL 回 `ok` 與空的 `items`，並 SHALL 另帶文字欄位 `hint` 說明下一步。`traverse` 的 `hint` SHALL 列出最多 5 個相近的可見 key；相近指不分大小寫相同，比對時兩邊都可以去掉第一個冒號以前的字。`start` MUST NOT 當成樣式比對。找到起點時 MUST NOT 帶 `hint`。`hint` MUST 只由可見的節點產生。（D275，需求方 2026-12-29 同意。）
+`traverse` 找不到起點、`match` 的第一頁沒有結果時，SHALL 回 `ok` 與空的 `items`，並 SHALL 另帶文字欄位 `hint` 說明下一步。`traverse` 的 `hint` SHALL 列出最多 5 個相近的可見 key；相近指不分大小寫相同，比對時兩邊都可以去掉第一個冒號以前的字。`start` MUST NOT 當成樣式比對。找到起點時 MUST NOT 帶 `hint`，唯一的例外是「寫錯名稱時列出正確的名稱」所列的情況（D285）。`hint` MUST 只由可見的節點產生。（D275，需求方 2026-12-29 同意。）
 
 #### Scenario: 起點只寫了代號
 - **WHEN** 圖有 key 為 `tool:T-01` 的節點，以 `start: "t-01"` 呼叫 `traverse`
@@ -132,6 +132,35 @@ MCP 的 `search`、`select`、`list`、`read`、`match`、`traverse`、`follow` 
 #### Scenario: 鎖定舊版本
 - **WHEN** 新版本的報告改了一個來源的檔名，取用方以 `名稱@舊版本` 查詢
 - **THEN** `files` 是舊版本的報告記下的檔名
+
+### Requirement: 寫錯名稱時列出正確的名稱
+`select` 的 `table`，或 `columns`、`where`、`group_by`、`aggregate`、`order_by` 用到的欄不存在時，SHALL 回 `bad_request`，`error` SHALL 列出該部件的表或該表的欄。欄有原表頭時 SHALL 一起列出。分組或聚合後的 `order_by` 名稱不存在時，`error` SHALL 列出可用的排序名稱。`order_by`、`aggregate` 的格式不符時，`error` SHALL 寫出正確格式的例子。
+
+`match` 的第一頁沒有結果，且 `kind` 或 `props` 的屬性名不存在時，`hint` SHALL 列出圖有的種類或屬性名。`traverse` 找到起點但沒有走到邊，且 `edge_kinds` 或 `node_kinds` 有不存在的種類時，SHALL 帶 `hint` 列出圖有的種類。
+
+成品名稱找不到時，MCP 的 `error` SHALL 列出名稱含這段文字的成品，最多 5 個。名單 MUST 只含 `discover` 會列出的成品。
+
+列出的名稱 MUST 只由呼叫者可見的資料產生，規則同 `describe`。撤回的名稱與不存在的名稱，除了回顯的字，回應 MUST 相同。表、欄、種類與屬性每次最多列 50 個名稱、共 1,000 個字元，超過時 SHALL 寫明還有幾個。回顯的輸入 MUST 截短到 100 個字元。平台 MUST NOT 自動改用別的名稱查詢。有結果的查詢 MUST NOT 為此增加資料庫查詢，唯一的例外是 `traverse` 有給種類而沒有走到邊。（D285）
+
+#### Scenario: 用原表頭當欄名
+- **WHEN** 表 `lots` 的欄 `c1` 的原表頭是「批號」，取用方以 `order_by: [["批號", "desc"]]` 查詢
+- **THEN** 回 `bad_request`，`error` 含「沒有這個欄：批號」與「c1（批號）」
+
+#### Scenario: 已撤回的欄與表不列出
+- **WHEN** 一個欄只有依據 `sample-02` 的值，`sample-02` 撤回後取用方寫錯欄名
+- **THEN** `error` 沒有那個欄的名稱與原表頭
+
+#### Scenario: 名稱很多
+- **WHEN** 一個表有 200 欄，取用方寫錯欄名
+- **THEN** `error` 最多列 50 個欄，並寫明還有幾個
+
+#### Scenario: 邊的種類寫錯
+- **WHEN** 圖只有 `feeds` 一種邊，取用方以 `edge_kinds: ["Feeds"]` 呼叫 `traverse`，起點存在
+- **THEN** 回傳起點本身，`hint` 列出 `feeds`
+
+#### Scenario: 成品名稱只寫一半
+- **WHEN** 已 release 的成品名為 `demo-line/upkeep`，取用方以 `demo-line` 查詢
+- **THEN** 回 `not_found`，`error` 列出 `demo-line/upkeep`
 
 ### Requirement: 合成項目
 聚合的一組、子目錄、`describe` 的結果 SHALL 以合成項目回傳：`item_id` 為 `<artifact>@<version>/a-<雜湊>`（同一版本、同一請求相同）；`classification` 為 `null`；`review` 為參與者的最低者；有參與者為 `stale` 時 `state` 為 `stale`；`locators` 為參與者的合併並去重到（來源, 容器）；`based_on` 列出參與者的 `item_id`，最多 1000 個；`based_on_count` 為參與者總數。`trace` 對合成項目 SHALL 回 `not_found`。

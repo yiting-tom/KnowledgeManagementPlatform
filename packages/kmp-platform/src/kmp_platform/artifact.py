@@ -20,7 +20,7 @@ from kmp.contract import CLASSIFICATION_ORDER
 from kmp.types import PART_NAME
 from psycopg.types.json import Jsonb
 
-from . import control, formats, gateway, pipeline, report, storage
+from . import control, formats, gateway, pipeline, report, review, storage
 from .config import pg
 
 
@@ -53,14 +53,16 @@ def _lineage(record: dict, upstream: list[dict]) -> dict:
             "sources": [{"source": l["source"], "locator": {k: v for k, v in l.items() if k != "source"}} for l in record["lineage"].get("locators", [])]}
 
 
-def item(project: str, key: str, record: dict, get=None) -> dict:
+def item(project: str, key: str, record: dict, get=None, view: "review.View | None" = None) -> dict:
     """把一筆已提交的 record 變成 formats 的 item：平台填的必備欄位（define-artifact-formats design 4）加上 type、payload。
-    get：讀上游用的函式（見 _upstream），publish_parts 傳入一次發佈內的快取。上游只走訪一次。"""
+    get：讀上游用的函式（見 _upstream），publish_parts 傳入一次發佈內的快取。上游只走訪一次。
+    view：人的決定，發佈時傳入檢查當下讀的那一份 [D288]。"""
     upstream, retained = _upstream(key, record, get)
     lineage = _lineage(record, upstream)
     ids = [r["id"] for r in lineage["records"]]
     return {"rid": record["id"], "type": record["type"], "payload": record["payload"], "classification": record["acl"]["classification"],
-            "source_project": project, "review": "auto-passed", "state": record["state"],  # M1 沒有審核
+            "source_project": project, "state": record["state"],
+            "review": "human-reviewed" if (view or review.View(key)).reviewed(record, get) else "auto-passed",
             "locators": record["lineage"].get("locators", []), "lineage": lineage,
             "lineage_ids": ids + sorted({s["source"] for s in lineage["sources"]} - set(ids))} | ({"retained": retained} if retained else {})  # 標記不靠下游 plugin 傳遞 [D136]
 
@@ -87,17 +89,22 @@ def _one_version(key: str, records: list[dict]) -> None:
                                        "請先把 pipeline 跑完。有 plugin 失敗時，排除原因後重跑，或還原舊版")
 
 
-def _composed(project: str, key: str, artifact: str, composers: list[str]) -> list[dict]:
-    """發佈要用的 Compose 現行輸出，依 composers 的順序。上游還有服務斷線沒補完的單位時丟出 OutagePending [D253]。
+def _composed(project: str, key: str, artifact: str, parts: list[dict]) -> tuple[list[list[dict]], review.View]:
+    """（每個部件要發佈的 Compose 現行輸出, 人的決定）。上游還有服務斷線沒補完的單位時丟出 OutagePending [D253]。
+    人的決定還沒有用在這些輸出、有待確認的決定 [D288]，或審核政策是 all 而有項目沒有人看過時 [D291]，丟出 ReviewPending。
 
     在同一個資料庫快照內讀紀錄與檢查：檢查的對象就是要發佈的內容，途中有單位完成或斷線都不影響。
     處理報告列出整個 project 的狀態，所以有它時檢查全部的 plugin。"""
+    head, composers = f"{artifact} 沒有發佈，已發佈的版本不變。", list(dict.fromkeys(p["composer"] for p in parts))  # 只讀用到的 Compose
     with pg().transaction():
         pg().execute("set transaction isolation level repeatable read")
         records = [r for c in composers if c != report.COMPOSER for r in storage.records(key, "compose", plugin=c)]
-        pipeline.require_finished(project, None if report.COMPOSER in composers else composers, f"{artifact} 沒有發佈，已發佈的版本不變。")
+        pipeline.require_finished(project, None if report.COMPOSER in composers else composers, head)
+        view = review.require_applied(project, [c for c in composers if c != report.COMPOSER], head)
+        chosen = [_select(records, p) for p in parts]
+        review.require_reviewed(project, view, [r for rs in chosen for r in rs], head)
     _one_version(key, records)
-    return records
+    return chosen, view
 
 
 def publish(project: str, artifact: str) -> str:
@@ -106,10 +113,10 @@ def publish(project: str, artifact: str) -> str:
         raise ValueError("M1 只有 chunk set：<資料管理 project>/chunks")
     key = control.data_project(project)["key"]
     # <project>/chunks 即只有一個部件 chunks（core.compose.chunks、無 label）的成品（design 7，Q18）；同階段其他 Compose 的輸出不混進來
-    chunks = _select(_composed(project, key, artifact, ["core.compose.chunks"]), {"type": "retrieval", "composer": "core.compose.chunks"})
+    [chunks], view = _composed(project, key, artifact, [{"type": "retrieval", "composer": "core.compose.chunks"}])
     version = _next_version(project, artifact)
     collection = f"dp_{key}_{hashlib.sha1(f'{artifact}@{version}'.encode()).hexdigest()[:10]}"
-    items = [item(project, key, chunk) for chunk in chunks]
+    items = [item(project, key, chunk, view=view) for chunk in chunks]
     model = gateway.embed_model() if items else None
     vectors = gateway.embed(project, model, [i["payload"]["text"] for i in items]) if model else None
     formats.write("retrieval", collection, items, dense=vectors)
@@ -222,14 +229,14 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     if len({(p["composer"], p["type"], p.get("label")) for p in parts}) != len(parts):
         raise ValueError("兩個部件的（composer、型別、label）相同，紀錄分不開")
     key = control.data_project(project)["key"]
-    records = _composed(project, key, name, list(dict.fromkeys(p["composer"] for p in parts)))  # 只讀用到的 Compose
-    chosen, kind = {p["name"]: _select(records, p) for p in parts}, {p["name"]: p["type"] for p in parts}
+    selected, view = _composed(project, key, name, parts)
+    chosen, kind = dict(zip(names, selected)), {p["name"]: p["type"] for p in parts}
     bad = _bad_refs(kind, {n: [(r["id"], r["payload"]) for r in rs] for n, rs in chosen.items()})
     if bad:
         raise ValueError("部件間引用不存在，整次不發佈：\n" + "\n".join(bad))
 
     get = _cached(key)
-    items = {p["name"]: report.items(project, key) if p["composer"] == report.COMPOSER else [item(project, key, r, get) for r in chosen[p["name"]]]
+    items = {p["name"]: report.items(project, key) if p["composer"] == report.COMPOSER else [item(project, key, r, get, view) for r in chosen[p["name"]]]
              for p in parts}
     for p in parts:
         formats.check(p["type"], items[p["name"]], f"dp-{key}")

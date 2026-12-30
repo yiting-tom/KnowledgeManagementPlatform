@@ -142,6 +142,7 @@ MCP server 只走 stdio。**啟動 MCP server 的環境要設定 `KMP_EMBED_URL`
 | 移除來源 | `remove <來源id>` | `build`，再 release |
 | 改 plugin 設定 | 先改 `run.py` 的 `PROFILE`，再執行 `profile` | `build`，再 release |
 | 只重做加工 | `rebuild` | release |
+| 看或改審核政策 | `review-policy [all\|none]` | 見 4.5 節 |
 | 選版本，或退回舊版 | `release <artifact> [版本]` | |
 | 刪除整個 project | `clean` | 不能復原 |
 
@@ -184,6 +185,99 @@ uv run python -m kmp_platform.show <project> -s <階段> -p <頁> --plugin <名�
 ```
 
 選項都可以省略。`--full` 印出完整內容。這個工具看得到所有 project 的內容，只給管理者用。
+
+### 4.4 修改 pipeline 讀到的內容
+
+例如 OCR 把 35 讀成 53。人改正原始的讀取紀錄，平台再重做後面的內容（D288）。目前只有 Python 函式：
+
+```python
+from kmp_platform import review
+
+review.submit(project, 紀錄id, "correct", fingerprint=紀錄["version"]["fingerprint"],
+              value=完整的新payload, reason="和原檔不同", reviewer="名字")
+review.add(project, 來源id, "core/node.text@0", {"origin": "native", "role": "body", "text": "漏讀的一句"},
+           {"page": 3}, reason="漏讀", reviewer="名字")
+review.decisions(project)     # 全部的決定與狀態
+review.unconfirmed(project)   # 待確認的決定
+```
+
+| 要做的事 | 提交什麼 |
+|---|---|
+| 內容正確 | `approve` |
+| 改正內容 | `correct`，`value` 是完整的 payload |
+| 不要這筆內容 | `reject` |
+| 收回之前的決定 | `approve` |
+| 撤掉補上的內容 | 對補上的紀錄提交 `reject` |
+
+規則：
+
+- 只能改 Extract 的紀錄、事實、群與知識。整頁單元與 Compose 的輸出要從它們依據的紀錄改。提交錯誤時，訊息會列出要改哪些。
+- 表格只要改 `cells[].text`。平台重算 `value` 與整張表的 `text`。算不出來時拒絕，並說明要補什麼。
+- 提交後再執行一次 pipeline，然後 publish。還沒重跑成功時，平台拒絕 publish，並列出 plugin 與檔案。
+
+檔案換新版時，平台把決定沿用到內容相同的紀錄。找不到或分不出是哪一筆時，平台拒絕 publish。處理步驟：
+
+1. 用 `review.unconfirmed` 看待確認的項目。`candidates` 是內容相同的新紀錄。
+2. 決定仍然需要時，對新的紀錄再提交一次。
+3. 對舊的 `target_id` 提交 `approve`，表示不再沿用。舊的目標是補上的內容時，提交 `reject`。
+4. 再執行一次 pipeline，然後 publish。
+
+已知的限制：
+
+- 其他紀錄可能抄了同一段文字，例如連接線兩端的文字。平台不改它們，只在提交時警告。
+- 改了一格之後，平台不重算其他公式格。
+- 處理報告與 `kmp_platform.show` 顯示原始紀錄，不顯示人的修改。
+- 退回之後再收回時，群的成員順序與名稱可能和原來不同，因為分群會參考上一次的結果。
+
+### 4.5 要求每筆內容都有人看過
+
+審核政策決定沒有人看過的內容能不能 publish（D291）。每個 project 一個設定。
+
+| 值 | 效果 |
+|---|---|
+| `none`（預設） | 沒有人看過的內容也能 publish，標成 `auto-passed` |
+| `all` | 只要有一個項目沒有人看過，平台就拒絕整次 publish。已 publish 的版本不變 |
+
+設定與查詢：
+
+```bash
+uv run python samples/pipeline/run.py review-policy all   # 設定。不帶值時只顯示
+```
+
+指令會印出現在的政策、誰改的，以及每個檔還有幾筆沒看。Python 的寫法：
+
+```python
+review.set_policy(project, "all", by="名字")
+todo = review.unreviewed(project)   # 每筆有 target_id、fingerprint、type、stage、source、filename、pages
+review.submit_many(project, [r | {"action": "approve"} for r in 看過的], reason="和原檔相同", reviewer="名字")
+review.policy_history(project)      # 誰在何時改了政策
+```
+
+`submit_many` 逐筆檢查 `fingerprint`。合格的寫入，不合格的列在 `errors`。
+
+規則：
+
+- 切換政策不會重跑 pipeline，也不影響已 publish 的版本。
+- 檔案換新版時，沿用的決定算看過。新的內容要再看一次。
+- 處理報告由平台產生，沒有可以看的上游紀錄，所以不檢查。
+- 改 plugin 設定或退回舊的設定版本時，政策不變。
+- model 寫的內容要有人看過它本身。只看過原文時，由它寫出的圖片描述、事實、群與知識仍是 `auto-passed`。
+- 沒有經過 model 的紀錄，例如整頁的段落，上游都看過就算看過。
+- 對一筆紀錄提交決定之後，不必再看它的上游。
+- `unreviewed` 在每一條路上只列最靠近成品的一筆。列出的全部核准之後，就能 publish。
+- 有修改或退回時，model 可能在重跑後寫出新的內容。請再執行一次 `unreviewed`。
+- 加入新文件會改變群的成員。這時群與由它產生的知識要再看一次。
+- 平台只知道一次執行有沒有用 model，包含 OCR、表格辨識與 embedding。用過時，那次執行的每筆輸出都要看。
+- HTTP 服務自己呼叫 model 而沒有回報時，平台不知道，會照沒有 model 處理。
+- model 直接寫出不能提交決定的紀錄時，例如 Compose 的輸出，`all` 時不能 publish。訊息會列出 plugin 與改法。內建的 plugin 都沒有這種情況。
+
+建議的順序：先改正 Extract 的紀錄並重跑，再看 model 寫的內容。順序相反時，改正後重寫的內容要再看一次。人要多看多少，見 [07-measurements.md](07-measurements.md) 第 10.8 節。
+
+其他規則：
+
+- 直接讀來源檔、不經過 Extract 的 Compose，沒有可以確認的紀錄。`all` 時它的輸出不能 publish。
+
+還沒有做：依階段設定政策、抽樣（`sample`）、`flagged`。
 
 ## 5. 用 Dagster 執行
 
@@ -508,7 +602,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | 地方 | 沒有做的事 | 後果 |
 |---|---|---|
 | MCP server | 不檢查身分與 grant，也不記錄查詢 | 能啟動它的人讀得到每份已 release 的 artifact |
-| 人工校驗 | 沒有接上。審核狀態固定是 `auto-passed` | 沒有人看過的內容也能 publish 與 release |
+| 人工校驗 | 預設不強制。審核政策設成 `all` 才會擋（D291）。`reviewer` 是呼叫者填的文字，平台不驗證身分 | 預設時，沒有人看過的內容也能 publish 與 release |
 | publish、release、設定、移除、註冊 | 不檢查呼叫者。`by` 由呼叫者自己填 | 能連到平台的人都能改任何 project |
 | grant | 沒有申請、簽核、到期與撤銷。`control.grant` 直接寫入 | grant 只在舊路徑 `access.py` 有作用 |
 | 撤回 | 沒有這個功能 | 不能讓已 release 的內容立刻消失 |
@@ -553,7 +647,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | T4、T6 | 服務使用未核准的 model，或填錯 model 名稱 | 需求方已接受。平台只記下服務填的值 |
 | T5、T19 | 服務保存內容，或混放不同 project 的內容 | 平台看不到。靠雙方約定 |
 | T7 | 服務換了程式卻不更新建置識別碼 | 平台無法發現 |
-| T8 | 輸出的內容不實，或含有給 agent 的惡意指令 | 只檢查格式。人工校驗未接上 |
+| T8 | 輸出的內容不實，或含有給 agent 的惡意指令 | 只檢查格式。人工校驗不強制 |
 | T9、T10、T11、T12 | 未宣告的型別、錯誤的範圍、過大的回應、夾帶檔案 | 已有檢查 |
 | T13 | 服務取一個像平台 plugin 的名稱 | 擋住同名。沒有保留 `core.` 開頭 |
 | T14 | 把服務註冊到別人的 project | 不檢查身分 |

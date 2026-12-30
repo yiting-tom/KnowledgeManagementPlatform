@@ -1,5 +1,5 @@
 name: core.compose.aas
-version: 0.1.0
+version: 0.2.0
 stage: compose
 input_types: ["core/unit.page@0"]
 # 一份 AAS 成品的四個部件的紀錄：structure（點、邊）、properties（列）、documents（檔案）、descriptions（帶 part 標籤的段落）

@@ -17,14 +17,14 @@ refs 只指到這次輸出裡真的有的鍵，發佈時的引用檢查才會過
 但不寫筆數，因為 payload 的數字要出現在依據裡（A1 3.3）。
 """
 import hashlib
-from itertools import combinations, zip_longest
+from itertools import combinations
 
-from kmp.compose import column_names, documents, entities, tables, where
+from kmp.compose import PAIR_MAX, column_names, documents, entities, row_line, tables, where
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, StageContext, StageResult
 
 FIXED = ("source", "page")  # 每張表都有的欄：出處
-PAIR_MAX = 50        # 一行（或一列）最多取幾個實體建 co_occurs 邊，依鍵排序取前面的。50 個有 1,225 條邊
+# PAIR_MAX：一行（或一列）最多取幾個實體建 co_occurs 邊，依鍵排序取前面的。50 個有 1,225 條邊
 ROW_REFS_MAX = 200   # 一個點最多指到幾個表格列，依文件、頁、列的順序取前面的。全部的列用 select 查 attributes
 GROUP_BYTES = 30000  # 一段摘要的實體（文字加 refs）最多幾個位元組。檢索索引一筆的 meta 上限是 65,536，超過時整次發佈失敗
 LINE_MAX = 1000      # 摘要引用的標題與每一行最多幾個字，理由同上
@@ -76,7 +76,7 @@ def compose(inputs: list[Record], cfg: dict, checks: list[Check] | None = None) 
                 values = [v if v is None or isinstance(v, str) else str(v) for v in values]
                 rows.append((row_key, table_name(t["headers"]), dict(zip(FIXED, (src, page))) | dict(zip(cols, values)),
                              dict(zip(cols, t["headers"])), r))
-                note(r, src, " | ".join(f"{h}: {v or ''}" if h else v or "" for h, v in zip_longest(t["headers"], values)), seen)
+                note(r, src, row_line(t["headers"], values), seen)
                 for v in filter(None, values):  # 只有值裡的實體指到這一列，表頭裡的不指
                     for key, _, _ in entities(v, kinds, terms):
                         nodes[key]["rows"][row_key] = None

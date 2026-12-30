@@ -18,6 +18,8 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-30 | 0.14-draft | 第 4 節與第 6 節第 2 點的實作現況：project 層級的審核政策已實作。條文不變。5.1：plugin 名稱 `review_policy` 保留給平台 | D291 |
+| 2026-12-30 | 0.14-draft | 第 4 節、3.4、5.2、5.4、7.1 的實作現況：審核疊加層已實作。條文與紀錄的形狀不變。5.1：plugin 名稱 `human` 保留給人補上的內容 | D288 |
 | 2026-12-28 | 0.14-draft | 第 2 節：`core/relation@1` 的 `related` 可以只有一個成員。`same`、`conflict`、`supersede` 仍至少兩個。已存在的紀錄都仍合格。5.1：manifest 增加選填的 `check_notes` | D258 |
 | 2026-12-25 | 0.14-draft | 第 6 節的實作現況：加工時另外產生四個平台部件，`okf_`、`rag_` 開頭的部件名保留給平台，向量只建在 `rag_chunks` | D237 |
 | 2026-12-25 | 0.14-draft | 第 6 節與 7.3：版本分兩層，內容版本與加工版本。版本字串改為 `<內容版本>-b<N>`，embedding 不在發佈時做，`released` 指向完成的加工版本 | D235、D236 |
@@ -240,7 +242,7 @@ Extract 例外：它的輸入是來源檔案的位元組，沒有可比對的文
 
 重跑時，輸入指紋未變的已審核 record 必須原樣保留 [D36]。Plugin 可對它提出更新提議（第 5.3 節的 `proposals`），核准前舊 record 維持有效。
 
-> **實作現況**：審核沒有實作（第 4 節），所以沒有「已審核」的 record 可保留。框架只在重跑得到同一個 id、且 `lineage`、`acl`、`producer` 都相同時沿用舊 record；`proposals` 不讀也不存。
+> **實作現況**：重跑不改變人的決定，因為決定存在另一張表（第 4 節）。指紋改變而對不上的決定要由人確認，確認前不能發佈。框架只在重跑得到同一個 id、且 `lineage`、`acl`、`producer` 都相同時沿用舊 record；`proposals` 不讀也不存。
 
 ### 3.5 檢查結果
 
@@ -274,7 +276,17 @@ Extract 例外：它的輸入是來源檔案的位元組，沒有可比對的文
 3. 重跑後指紋相同且候選唯一時，紀錄自動沿用到新 id；否則交人確認。
 4. Reviewed view 中每筆 record 帶審核狀態：`human-reviewed`、`auto-passed`、`flagged` [D43]。審核狀態放在 reviewed view 的 record 最上層的 `review` 鍵；它屬於 view，不屬於 record 本身，不計入指紋 [D111]。
 
-> **實作現況**：審核紀錄的形狀只在 SDK（`kmp.contract.ReviewRecord`）；平台沒有審核紀錄的儲存、沒有 reviewed view，driver 的 `correct` 標為 M3。Plugin 收到的 `inputs`、`prev` 是原始 record，沒有 `review` 鍵。
+> **實作現況**（D288，2026-12-30）：已實作在 `kmp_platform.review`。
+>
+> - **儲存**：每個資料管理 project 一張只新增的 `reviews` 表。第一次提交決定時才建表。同一個目標以最後一筆為準。
+> - **動作**：`approve` 用原始內容，也用來收回之前的決定。`reject` 不交給下游。`correct` 把 payload 換成 `value`。`adjudicate` 還沒有實作，提交時拒絕。
+> - **合併**：框架在讀取 plugin 的 `inputs` 與 `prev` 時合併。原始 record 不變。合併後的 record 沒有 `review` 鍵，`rev` 不變，`fingerprint` 依修改後的內容重算。所以既有的 plugin 不用改，下游會自動重跑。
+> - **可以修改的 record**：Extract 的全部 record、`core/unit.fact`、`core/relation`、`core/knowledge.*`。其他 record 由它們產生，提交時拒絕並列出要改哪些。
+> - **補上漏讀的內容**：存成一筆普通的 Extract record，`producer.plugin` 是 `human`。撤掉時對它提交 `reject`。
+> - **第 3 點**：比對的是 type、payload 與依據的原始內容。payload 裡其他 record 的 id 換成那筆 record 自己的比對值，所以不受來源版本影響。沿用 `value` 時，裡面的 id 換成新版的 id。沿用在讀取時計算，不寫入。`correct` 的值和原始內容相同時，效果等於 `approve`。對不上的 `correct`、`reject` 與補上的內容要由人確認，確認前不能發佈。對不上的 `approve` 不擋發佈。
+> - **第 4 點**：狀態只寫在發佈的項目。有人對 record 本身做過決定時算看過。record 的 `version.producer` 沒有 `model`，而且 `support` 的 record 都看過時，也算看過。有 `model` 的 record 不由上游繼承（D291）。項目看過時是 `human-reviewed`，否則是 `auto-passed`。`flagged` 還沒有使用。
+> - **發佈**：人的決定還沒有用在成品時，框架拒絕發佈。
+> - **審核政策**（D291）：每個資料管理 project 一個值，`none`（預設）或 `all`。做法見第 6 節第 2 點的實作現況。
 
 ---
 
@@ -343,7 +355,7 @@ Plugin 必須是**無副作用的函式**。所有對外動作只能經 `ctx` �
 | `ctx.log` / `ctx.metric` | 記錄與指標 | — |
 
 > **實作現況**（handle 表）：
-> - `inputs`、`prev` 不是 reviewed view，而是原始 record（審核沒有實作，見第 4 節）。
+> - `inputs`、`prev` 已合併人的決定，但 record 上沒有 `review` 鍵（見第 4 節）。
 > - `ctx.model.call` 與 `ctx.ocr.*`：核准清單（manifest 的 `models`）、依資料管理 project 的快取、`cache=False` 與操作者的強制重跑（driver 的 `refresh`）都已實作。Gateway 的紀錄 `control.gateway_log` 每次呼叫只記 `project`、`model`、`cached`，**不記送出的內容**，也不依 project 分開存放（D69、D107 未實作；`gateway.py` 開頭註明屬 M2）。全平台共用一把 gateway key，沒有依 project 計量。
 > - `ctx.blob.read`：參數是名稱而不是 record id：本次輸入中來源 record 的 id，或 asset 名稱 `assets/<sha256>`；**任何** `assets/*` 都可讀，不限本次輸入所引用的 asset；讀取不記入實際輸入集合（`lineage.inputs_fp` 指到的清單一律是本單位的全部輸入）。
 > - `ctx.blob.put`：asset 存在該 project 的 bucket；「隨 record 一起撤回」沒有實作（撤回本身未實作，見 1.6）。
@@ -392,7 +404,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 
 > **提案中**：由 Dagster 呼叫 `pending`／`run_unit`、每個 plugin 一個 asset（D159），見 `openspec/changes/run-on-dagster`；服務型 plugin 連不上時不提交、維持待處理（D161 第（4）項），見 `openspec/changes/host-plugin-services`。兩者都未實作。
 >
-> **實作現況**：第 1 點：只有 `document` 與 `project` 兩種單位，`group` 沒有實作（`pipeline.plan` 的註記）。第 2、3、3a 點：已實作（`pipeline.plan`、`storage.commit` 在一個交易內寫入輸出與檢查結果）。第 4 點：框架對內建 plugin 沒有時限，也不重試 plugin。服務型 plugin 超過註冊的逾時時，不記為失敗，單位維持待處理，補完之前不能發佈（D255，2026-12-27）。gateway 對外呼叫有 600 秒逾時與暫時性失敗的重試，那是對外呼叫，不是 plugin。第 5 點：輸入指紋未變時框架一律略過，不論 `deterministic` 為何（`pipeline.plan` 不讀這個欄位）。另：輸入變成空的時候不執行，舊輸出會留著（`pipeline.plan` 的註記）。
+> **實作現況**：第 1 點：只有 `document` 與 `project` 兩種單位，`group` 沒有實作（`pipeline.plan` 的註記）。第 2、3、3a 點：已實作（`pipeline.plan`、`storage.commit` 在一個交易內寫入輸出與檢查結果）。第 4 點：框架對內建 plugin 沒有時限，也不重試 plugin。服務型 plugin 超過註冊的逾時時，不記為失敗，單位維持待處理，補完之前不能發佈（D255，2026-12-27）。gateway 對外呼叫有 600 秒逾時與暫時性失敗的重試，那是對外呼叫，不是 plugin。第 5 點：輸入指紋未變時框架一律略過，不論 `deterministic` 為何（`pipeline.plan` 不讀這個欄位）。另：輸入變成空的時候不執行，舊輸出會留著（`pipeline.plan` 的註記）。 例外：人的決定讓輸入變成空的時候會執行，並清掉舊輸出（D288）。
 
 ### 5.5 各階段的補充
 
@@ -432,7 +444,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 >
 > **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，pipeline 提供者直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
 >
-> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 存 `name`、`version`、`collection`、`at`、`embed_model`、`snapshot`，**沒有** `composer`、`cfg`。這裡的 `snapshot` 是內容快照的物件名稱（D235），不是上面範例的一致切面 id。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。Release 同樣沒有檢查呼叫者（`artifact.release`）。版本號取自 `control.artifacts.last_version` 計數器，不重複使用，兩次發佈同時進行不會得到同一個號碼。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕）、檢查型別、存一份內容快照。`artifact.build` 再從內容快照寫出每個部件的位置，並在 `control.artifact_build_parts` 記「加工版本 → 部件 → 位置」（D235）。`artifact.build` 也從同一份快照產生四個平台部件：`okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`。它們的項目取全部來源中最嚴格的 `classification`。`okf_` 與 `rag_` 開頭的部件名保留給平台，`publish_parts` 拒絕。只有 `rag_chunks` 建向量。`search` 不給 `part` 時查 `rag_chunks`（D237）。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、同一快照的比對與一起換版、purge、撤回過濾；composer 只記名稱，不記版本與 `cfg`。
+> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 存 `name`、`version`、`collection`、`at`、`embed_model`、`snapshot`，**沒有** `composer`、`cfg`。這裡的 `snapshot` 是內容快照的物件名稱（D235），不是上面範例的一致切面 id。第 2 點（D291，2026-12-30）：審核政策是 project 層級的設定，值是 `none`（預設）或 `all`。`all` 時，要發佈的項目中只要有一筆不是 `human-reviewed`，整次拒絕發佈，不略過那些項目。處理報告由平台產生，沒有上游紀錄，所以不檢查。`producer` 有 `model` 而不能提交決定的 record（例如用 model 的 Compose 的輸出）沒有辦法成為 `human-reviewed`，所以 `all` 時擋住發佈，訊息說明原因。內建 plugin 沒有這種 record。還沒有做：依階段設定（D42）、`flagged`、`sample`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。Release 同樣沒有檢查呼叫者（`artifact.release`）。版本號取自 `control.artifacts.last_version` 計數器，不重複使用，兩次發佈同時進行不會得到同一個號碼。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕）、檢查型別、存一份內容快照。`artifact.build` 再從內容快照寫出每個部件的位置，並在 `control.artifact_build_parts` 記「加工版本 → 部件 → 位置」（D235）。`artifact.build` 也從同一份快照產生四個平台部件：`okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`。它們的項目取全部來源中最嚴格的 `classification`。`okf_` 與 `rag_` 開頭的部件名保留給平台，`publish_parts` 拒絕。只有 `rag_chunks` 建向量。`search` 不給 `part` 時查 `rag_chunks`（D237）。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、同一快照的比對與一起換版、purge、撤回過濾；composer 只記名稱，不記版本與 `cfg`。
 
 ---
 
@@ -471,7 +483,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 >
 > **已由 D178 取代（2026-12-10）**：原 `content`「依 artifact 格式」。一個 artifact 有多個成品部件後（已確認、未實作），每筆項目來自其中一個部件，`content` 依該部件的型別。以下為**提案，待需求方確認**：`artifact` 加 `part`（部件名），為 additive 變更（第 9 節）；`item_id` 仍為該筆的 `rid`，同一筆紀錄可出現在兩個部件（Q7），所以項目以 `artifact.name`、`version`、`part` 與 `item_id` 一起識別。見 `openspec/changes/access-four-formats`。
 >
-> **實作現況**：envelope 在發佈時整份寫進 Milvus，查詢時只補上 `artifact` 的名稱與版本（`artifact.publish`、`access.query`）。所以 `classification`、`state` 是發佈當下的值，不反映之後的撤回（classification 的上調已由 D177 取代）；`review` 一律為 `auto-passed`（沒有審核）。`access.query` 不依 `state` 或 `review` 過濾：目前發佈只取 `active` 且沒有 `flagged`，所以回應中不會出現這兩種，但撤回實作之後，已撤回的項目仍會被回傳，直到查詢加上過濾（D163）。
+> **實作現況**：envelope 在發佈時整份寫進 Milvus，查詢時只補上 `artifact` 的名稱與版本（`artifact.publish`、`access.query`）。所以 `classification`、`state` 是發佈當下的值，不反映之後的撤回（classification 的上調已由 D177 取代）；`review` 是發佈當下的 `human-reviewed` 或 `auto-passed`（第 4 節）。`access.query` 不依 `state` 或 `review` 過濾：目前發佈只取 `active` 且沒有 `flagged`，所以回應中不會出現這兩種，但撤回實作之後，已撤回的項目仍會被回傳，直到查詢加上過濾（D163）。
 
 ### 7.2 請求
 

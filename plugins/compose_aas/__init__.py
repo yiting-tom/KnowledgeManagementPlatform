@@ -15,15 +15,22 @@
 | documents | files | 每個資產一個說明檔 assets/<代號>.md，加上 AAS 的 JSON 序列化 aas.json |
 | descriptions | retrieval（`part: descriptions`） | 每個資產與子模型一段文字，refs 指到 structure 的點 |
 
+資產從頁文字與表格的列（頁單元的 tables）兩處找 [D286]。試算表的清單在頁文字只留前段，其餘的列只在 tables。
+同一頁的文字已經有某一列的實體與關係時，這一列不再算一次。
+有表格的輸入設上限：說明檔的一節、說明檔與檢索段落的一份清單最多 SECTION_BYTES 位元組，一列最多 PAIR_MAX 個實體建關係。
+超過時固定取前面的，記 warning 級的 check，並在檔案與段落寫明。structure、properties 與 aas.json 不截斷。沒有表格的輸入不設上限。
+
 鍵：外殼 `aas:<代號>`、子模型 `sm:<代號>/<idShort>`、元素 `el:<代號>/<子模型>/<idShort>`；列 `<代號>/<子模型>/<idShort>`。
 aas.json 照 AAS metamodel V3 的 JSON 結構寫，沒有用官方工具驗證過。
 """
 import json
+import math
 import re
 
-from kmp.compose import CODE, column_names, documents, mentions, tables, where
+from kmp.compose import (CODE, PAIR_MAX, SECTION_BYTES, cell_text, column_names, documents, listing, md_cell, mentions, tables,
+                         where)
 from kmp.contract import Record
-from kmp.plugin import Draft, Dropped, StageContext, StageResult
+from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
 
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 PAIRS = re.compile(r"^(?P<name>[^:：=]+)[:：]\s*(?P<pairs>[A-Z0-9-]+=-?\d+(?:\.\d+)?(?:\s*,\s*[A-Z0-9-]+=-?\d+(?:\.\d+)?)*)$")
@@ -42,20 +49,34 @@ def _unit(name: str, units: list[str]) -> str:
     return next((u for u in units if any(x.strip() == u for x in inside)), "")
 
 
-def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
+def compose(inputs: list[Record], cfg: dict, checks: list[Check] | None = None) -> list[Draft]:
+    """checks：有給時，把超過上限而截斷的說明加進去。"""
     kinds, terms, assets, units = cfg.get("kinds", {}), cfg.get("terms", {}), cfg.get("assets", {}), cfg.get("units", [])
     sup = lambda rs: [{"id": r["id"], "rev": r["version"]["rev"]} for r in {r["id"]: r for r in rs}.values()]
     pages, docs, title = documents(inputs)
-    found = {e["code"]: e | {"key": k} for k, e in mentions(pages, kinds, terms).items() if e["kind"] in assets}
+    found = {e["code"]: e | {"key": k} for k, e in mentions(pages, kinds, terms, rows=True).items() if e["kind"] in assets}
     by_key = {e["key"]: code for code, e in found.items()}
+
+    limit, short = SECTION_BYTES if any(tables(r) for r in pages) else math.inf, {}  # short：有內容被截斷的資產
+
+    def text_of(code, items, sep, rest):
+        text, cut = listing(items, sep, rest, limit)
+        if cut:
+            short[code] = None
+        return text
+
+    def asset_of(cell):
+        """一列的第一格是哪個資產：整格是代號，或代號後面帶一段「/ 腔體」。"""
+        m = re.fullmatch(r"(.*?)\s*/\s*\w+", cell, re.S)
+        return min((c for c in (cell, m and m[1]) if c in found), key=lambda c: found[c]["key"], default=None)
 
     head_of = lambda r: next((l.strip() for l in r["payload"]["text"].splitlines() if l.strip()), "")  # 頁的第一行，通常是標題
     props: dict[str, list[dict]] = {code: [] for code in found}  # 代號 -> [{name, value, source, page, context, r}]
     for r in pages:
         src, page = where(r)
         for t in tables(r):
-            for row in t["rows"]:
-                code = next((c for c in found if row and re.fullmatch(rf"{re.escape(c)}(?:\s*/\s*\w+)?", row[0])), None)
+            for row in ([cell_text(v) for v in row] for row in t["rows"] if row):
+                code = asset_of(row[0])
                 for head, value in zip(t["headers"][1:], row[1:]):
                     if code and value:
                         props[code].append({"name": head, "value": value, "source": src, "page": page, "context": f"表格，{head_of(r)}", "r": r})
@@ -113,8 +134,9 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
                         "context": row["context"]}, "labels": {"id_short": "idShort", "value_type": "valueType", "semantic_id": "semanticId",
                                                                "name": "名稱（原表頭）"},
                         "refs": [{"part": "structure", "key": el_key}]}, sup(prs)))
-            listing = "、".join(f"{el['idShort']}={el['value']}" if el["modelType"] == "Property" else el["idShort"] for el, *_ in elements)
-            chunks.append(({"key": sm_key, "text": f"資產 {code} 的子模型 {sm}，{len(elements)} 個元素：{listing}。"}, sm_pages))
+            names_values = text_of(code, [f"{el['idShort']}={el['value']}" if el["modelType"] == "Property" else el["idShort"] for el, *_ in elements],
+                                   "、", "全部的元素在部件 structure")
+            chunks.append(({"key": sm_key, "text": f"資產 {code} 的子模型 {sm}，{len(elements)} 個元素：{names_values}。"}, sm_pages))
         for o in related:
             if code < o:  # 兩個資產同一行出現：一條邊
                 edges.append(({"from": f"aas:{code}", "to": f"aas:{o}", "kind": "related_to"}, rs))
@@ -122,13 +144,14 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
         lines = list(dict.fromkeys(line for _, line in e["lines"]))
         srcs = list(dict.fromkeys(where(r)[0] for r in rs))
         summary = (f"資產 {code}（{e['kind']}，assetKind {assets[e['kind']]}）。出現在：{'、'.join(title[s] for s in srcs)}。"
-                   f"屬性 {len(ps)} 個" + (f"；相關資產：{'、'.join(related)}" if related else "") + "。")
+                   f"屬性 {len(ps)} 個" + (f"；相關資產：{text_of(code, related, '、', '全部的關係在部件 structure')}" if related else "") + "。")
         chunks.append(({"key": f"aas:{code}", "text": summary + "\n" + "\n".join(lines[:5])}, rs))
         md = (f"# {code}\n\n{summary}\n\n## 屬性（子模型 ReportData）\n\n"
-              + ("| idShort | 名稱 | 值 | 單位 | 出處 |\n|---|---|---|---|---|\n" + "\n".join(
-                  f"| {n} | {p['name']} | {p['value']} | {_unit(p['name'], units)} | 〈{title[p['source']]}〉第 {p['page']} 頁（{p['context']}） |"
-                  for n, p in zip(names, ps)) if ps else "報告裡沒有可以用規則取出的屬性。")
-              + "\n\n## 原文\n\n" + "\n".join(f"- 「{l}」" for l in lines) + "\n")
+              + ("| idShort | 名稱 | 值 | 單位 | 出處 |\n|---|---|---|---|---|\n" + text_of(
+                  code, [f"| {n} | {md_cell(p['name'])} | {md_cell(p['value'])} | {_unit(p['name'], units)} | "
+                         f"{md_cell('〈' + title[p['source']] + '〉第 ' + str(p['page']) + ' 頁（' + p['context'] + '）')} |"
+                         for n, p in zip(names, ps)], "\n", "全部的屬性在部件 properties") if ps else "報告裡沒有可以用規則取出的屬性。")
+              + "\n\n## 原文\n\n" + text_of(code, [f"- 「{l}」" for l in lines], "\n", "全部的列在來源的表格") + "\n")
         out.append(Draft("core/file@0", {"path": doc, "media_type": "text/markdown", "text": md, "refs": [{"part": "structure", "key": f"aas:{code}"}]},
                          sup(rs)))
 
@@ -144,10 +167,17 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
         out.append(Draft("core/file@0", {"path": "aas.json", "media_type": "application/json",
                                          "text": json.dumps(env, ensure_ascii=False, indent=2) + "\n"},
                          sup([r for e in found.values() for r, _ in e["lines"]])))
+    if checks is not None:
+        for name, hit, why in (("aas_pairs_truncated", [c for c, e in found.items() if e["cut"]], f"個資產所在的表格列超過 {PAIR_MAX} 個實體，只用前 {PAIR_MAX} 個建關係"),
+                               ("aas_text_truncated", list(short), "個資產的說明檔或檢索段落太長，只列前面的")):
+            if hit:
+                checks.append(Check("warning", name, "compose", f"{len(hit)} {why}。第一個是 {hit[0][:100]}"))
     return out
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
-    out = compose(inputs, cfg)
+    checks = []
+    out = compose(inputs, cfg, checks)
     used = {s["id"] for d in out for s in d.support}
-    return StageResult(outputs=out, dropped=[Dropped(r["id"], "這一頁沒有提到資產") for r in inputs if r["id"] not in used])
+    return StageResult(outputs=out, dropped=[Dropped(r["id"], "這一頁沒有提到資產") for r in inputs if r["id"] not in used],
+                       checks=checks)

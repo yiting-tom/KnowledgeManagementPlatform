@@ -144,14 +144,33 @@ def test_4_withdrawal_is_immediate(system, tmp_path):
 @pytest.mark.m3
 def test_5_review_survives_rerun(system, tmp_path):
     e = publish_sample(system)
-    by_id = {r["id"]: r for r in system.list_records(e.dp)}
-    units = system.list_records(e.dp, stage="densify")
-    count = Counter(dumps(u["payload"]) for u in units)
-    target = next(u for u in units if pages_of(u, by_id) <= set(range(2, 10)) and count[dumps(u["payload"])] == 1
-                  and len(dumps(u["payload"])) > 60)  # 第 2–9 頁、內容不重複的一筆單元
+    nodes = system.list_records(e.dp, stage="extract")  # 人改的是讀取的紀錄，後面的單元由它重新產生 [D288]
+    by_id = {n["id"]: n for n in nodes}
+    page = lambda n: pages_of(n, by_id)
+    count = Counter(dumps(n["payload"]) for n in nodes)
+    target = next(n for n in nodes if page(n) <= set(range(2, 10)) and n["type"].startswith("core/node.text") and count[dumps(n["payload"])] == 1
+                  and len(dumps(n["payload"])) > 60)  # 第 2–9 頁、內容不重複的一筆文字
     mark = marker("REVIEWED")
     value, original = mark_payload(target["payload"], mark)
     system.correct(e.dp, target["id"], value, e.user)
+
+    def confirm():
+        """同一頁的其他紀錄照原樣確認：整頁都有人看過，成品才是 human-reviewed。
+        其他頁內容相同的紀錄（例如頁尾）也要確認：只確認其中一份時，平台分不出新版的哪一份看過。"""
+        nodes = system.list_records(e.dp, stage="extract")
+        by_id = {n["id"]: n for n in nodes}
+        here = {dumps(n["payload"]) for n in nodes if pages_of(n, by_id) & page(target)}
+        for n in nodes:
+            if n["id"] != target["id"] and dumps(n["payload"]) in here:
+                system.correct(e.dp, n["id"], n["payload"], e.user)
+
+    confirm()
+    # 內容修改後，model 會重讀這一頁。它新寫的紀錄與單元，也要有人看過它本身 [D291]
+    assert not system.run_pipeline(e.dp)["failed"]
+    confirm()
+    for u in system.list_records(e.dp, stage="densify"):
+        if u["version"]["producer"].get("model") and mark in dumps(u["payload"]):
+            system.correct(e.dp, u["id"], u["payload"], e.user)
 
     src2 = system.upload(e.dp, V2, classification="B", owner=e.user, supersedes=e.src)
     assert not system.run_pipeline(e.dp)["failed"]

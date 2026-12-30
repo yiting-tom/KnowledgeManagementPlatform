@@ -6,7 +6,8 @@
 |---|---|
 | 查名詞的意思，從原始檔案到 agent 取用的知識 | 術語表 [`glossary.html`](glossary.html)。下載後用瀏覽器開啟 |
 | 了解平台怎麼運作、為什麼這樣設計 | 報告 [`report.html`](report.html)。下載後用瀏覽器開啟，按 P 切換成投影 |
-| 開發平台、寫 pipeline、用 agent 查 artifact | [`engineering/01-overview.md`](engineering/01-overview.md)。它說明 8 份工程師文件各回答什麼 |
+| 從 clone 開始，把整條路跑一次，直到 agent 查得到（給 agent 或人照著做） | [`engineering/09-run-end-to-end.md`](engineering/09-run-end-to-end.md) |
+| 開發平台、寫 pipeline、用 agent 查 artifact | [`engineering/01-overview.md`](engineering/01-overview.md)。它說明其他工程師文件各回答什麼 |
 
 其他文件：
 

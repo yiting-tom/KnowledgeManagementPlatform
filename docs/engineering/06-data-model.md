@@ -291,7 +291,7 @@ publish 時，`artifact.item` 把每筆紀錄變成一個項目。快照的一�
 | `rid` | 紀錄 id。MCP 把它回傳成 `item_id` |
 | `type`、`payload` | 同紀錄 |
 | `source_project`、`classification`、`state`、`locators` | 取自紀錄 |
-| `review` | 固定是 `auto-passed` |
+| `review` | `human-reviewed` 或 `auto-passed`。沿 `support` 往上，每一條路都先遇到人看過的紀錄時是 `human-reviewed`（D288）。先遇到 `producer` 有 `model` 而沒有人看過的紀錄時，是 `auto-passed`（D291） |
 | `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`。全部上游紀錄與來源 |
 | `lineage_ids` | 自己與全部上游的 id，供日後撤回時尋找 |
 | `retained` | 選填。上游中「不在畫面上」的種類 |
@@ -307,6 +307,7 @@ erDiagram
   runs ||--o{ records : "plugin 與 unit"
   input_sets ||--o{ records : "inputs_fp"
   records }o--o{ records : "lineage.support"
+  records ||--o{ reviews : "target_id"
   records {
     text id PK
     int rev PK
@@ -325,6 +326,10 @@ erDiagram
   input_sets {
     text fp PK
     jsonb ids
+  }
+  reviews {
+    bigint seq PK
+    jsonb doc
   }
   call_cache {
     text key PK
@@ -354,6 +359,8 @@ erDiagram
 
 **`input_sets`**：一次執行的輸入 id 清單。`fp` 是清單的雜湊，`ids` 是清單。
 
+**`reviews`**：人的決定（D288）。`doc` 是 `ReviewRecord`：`{target_id, fingerprint, action, value?, reason, reviewer, at}`。平台只新增，不改也不刪。同一個目標以 `seq` 最大的為準。第一次提交決定時才建這張表，所以沒有決定的 project 沒有它。人補上的內容在 `records`，`plugin` 是 `human`，沒有對應的 `runs` 列。
+
 **`call_cache`**：model、OCR 與 embedding 的回應。欄位是 `key`、`response`、`at`。每個 project 最多 50,000 筆。
 
 `storage.commit` 在同一個交易裡更新 `records`、`runs`、`input_sets`。所以輸出與檢查結果會一起生效。
@@ -382,7 +389,7 @@ erDiagram
 | `access_projects` | `name` | 無。它是取用方的授權單位 |
 | `members` | `access_project`、`principal` | 無 |
 | `grants` | `access_project`、`artifact` | 無。寫入時不檢查 artifact 是否存在 |
-| `profiles` | `project`、`version` | `overrides`（這個 project 的設定）、`base`（當時的預設值）、`changed`、`by`、`at` |
+| `profiles` | `project`、`version` | `overrides`（這個 project 的設定）、`base`（當時的預設值）、`changed`、`by`、`at`。審核政策也在 `overrides`，鍵是 `review_policy`（D291）。它不是 plugin 名稱，不算進輸入指紋 |
 | `services` | `name` | 見下表 |
 | `audit` | `seq` | `at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`status`、`items` |
 | `gateway_log` | `seq` | `at`、`project`、`model`、`cached` |
@@ -479,7 +486,7 @@ erDiagram
 
 ### 7.3 資料表怎麼升級
 
-`control.init` 執行 `DDL`，並為舊 project 補上 `input_sets`。它可以重複執行。整段是一個交易，並用鎖避免兩個行程同時升級。加欄位時，另寫一段並先檢查欄位是否存在。原因寫在 `DDL` 的註解。
+`control.init` 執行 `DDL`，並為舊 project 補上 `input_sets`。`reviews` 不在這裡補：一個交易為幾千個 project 建表會用完 PostgreSQL 的鎖。它可以重複執行。整段是一個交易，並用鎖避免兩個行程同時升級。加欄位時，另寫一段並先檢查欄位是否存在。原因寫在 `DDL` 的註解。
 
 ## 8. part 的位置
 
@@ -882,7 +889,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `ctx.log`、`ctx.metric` 記錄訊息與指標 | 呼叫後不做任何事 |
 | gateway 記錄送出的內容 | `gateway_log` 只記 project、model 與是否命中快取 |
 | artifact 版本記下 plugin 的版本與設定 | 只記 plugin 名稱 |
-| 審核紀錄 `ReviewRecord` | 只有型別，沒有資料表 |
+| 審核動作 `adjudicate` 與審核狀態 `flagged` | 沒有使用。提交 `adjudicate` 時拒絕 |
 | `state` 的 `tombstoned` | 沒有程式寫入 |
 
 下列資料表只在提案裡，程式還沒有：
@@ -890,5 +897,5 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | 提案 | 會增加什麼 |
 |---|---|
 | [`record-access-usage`](../../openspec/changes/record-access-usage/) | schema `access_log`，記錄每次取用（D174、D175） |
-| [`review-before-publish`](../../openspec/changes/review-before-publish/) | 審核紀錄、成員的角色、版本狀態 |
+| [`review-before-publish`](../../openspec/changes/review-before-publish/) | 成員的角色、版本狀態。審核紀錄已由 D288 實作 |
 | [`define-artifact-formats`](../../openspec/changes/define-artifact-formats/) | 清除舊版本的時間，以及現行的 part 宣告 |

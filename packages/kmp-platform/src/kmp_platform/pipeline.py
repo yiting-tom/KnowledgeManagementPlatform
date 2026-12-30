@@ -33,7 +33,7 @@ from jsonschema import Draft202012Validator
 from kmp.contract import CLASSIFICATION_ORDER
 from kmp.types import SCHEMAS
 
-from . import control, gateway, profile, services, storage
+from . import control, gateway, profile, review, services, storage
 
 STAGES = ["acquire", "extract", "densify", "cluster", "synthesize", "compose"]
 LAYER = {"extract": "n", "densify": "u", "cluster": "r", "synthesize": "k", "compose": "a"}  # A1 1.1 第 2 點
@@ -127,6 +127,8 @@ def install_plugin(path) -> str:
 def install(manifest: dict, run, defaults: dict) -> str:
     """裝進 registry：內建 plugin 與服務型 plugin（run 是代理，見 services）用同一組檢查。"""
     name = manifest["name"]
+    if name in (review.HUMAN, profile.POLICY):
+        raise ValueError(f"plugin 名稱 {name} 是保留名稱：平台用它標記人補上的內容或審核政策。請換一個名稱")
     profile.validate(manifest, defaults, {})  # 預設值本身也要通過 config_schema 與樣板變數的檢查
     _check_internal({n: p[0] for n, p in _plugins.items()} | {name: manifest})
     old = _plugins.get(name)
@@ -145,6 +147,10 @@ def _now() -> str:
 
 class VersionConflict(ValueError):
     """同一份文件的新舊版本要由人處理。訊息說明原因與選項 [D250]。"""
+
+
+class ReviewPending(ValueError):
+    """人的決定還沒有用在要發佈的內容，或還有待確認的決定。訊息說明原因與下一步 [D288]。"""
 
 
 def older(srcs: dict[str, dict], sid: str) -> list[dict]:
@@ -312,7 +318,12 @@ def _upstream(names) -> set[str]:
     return out
 
 
-def _inputs(key: str, manifest: dict, unit: str) -> list[dict]:
+def _inputs(key: str, manifest: dict, unit: str, view: "review.View | None" = None) -> list[dict]:
+    """交給 plugin 的輸入：_raw_inputs 的原始紀錄，合併人的決定 [D288]。view：同一次計算共用的決定，沒有給時現在讀。"""
+    return (view or review.View(key)).apply(_raw_inputs(key, manifest, unit))
+
+
+def _raw_inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     """上游階段的現行輸出，加上同階段其他 plugin 的現行輸出，取這個 plugin 認領的 type。
 
     沒有 plugin 的階段原樣通過，所以往前找到最近一個有輸出的階段 [D33]。自己的輸出不在其中。
@@ -519,7 +530,7 @@ def _plan(project: str, overrides: dict | None) -> dict[tuple[str, str], str]:
     key = control.data_project(project)["key"]
     overrides = _overrides(project) if overrides is None else overrides
     docs = [r["id"] for r in storage.records(key, "acquire") if r["state"] == "active"]
-    out, blocked, waiting, held = {}, set(), False, inactive(key)
+    out, blocked, waiting, held, view = {}, set(), False, inactive(key), review.View(key)
     for stage in STAGES[1:]:
         last = {(r["plugin"], r["unit"]): r for r in storage.runs(key, stage)}
         order, stage_deps = _order(stage), _deps(stage)
@@ -542,10 +553,12 @@ def _plan(project: str, overrides: dict | None) -> dict[tuple[str, str], str]:
                 elif hard & {"failed", "dead"}:
                     out[name, unit] = "dead"
                 else:
-                    inputs, run = _inputs(key, manifest, unit), last.get((name, unit))
+                    inputs, run = _inputs(key, manifest, unit, view), last.get((name, unit))
                     # ponytail: 輸入變成空的時候不執行，舊輸出會留著。目前只有關閉上游部件時會遇到。
                     # 例外：舊輸出指到被取代或移除的來源時要執行，把它清掉（例如新版沒有表格、移除了最後一份來源）[D250, D254]
                     keep = not inputs and (by_doc or not cited(storage.records(key, stage, unit, name)) & inactive(key))
+                    # 人的決定讓輸入變成空的時候也要執行，把舊輸出清掉 [D288]
+                    keep = keep and not view.emptied(run, unit, lambda: _raw_inputs(key, manifest, unit), lambda: storage.records(key, stage, unit, name))
                     # 服務斷線的單位一直待處理，不論次數 [D253]。輸入變成空的時候也要執行：不呼叫服務，只清掉斷線的紀錄
                     if not _outage(run) and (keep or (run and run["input_fp"] == _input_fp(manifest, cfg, inputs))):
                         out[name, unit] = "failed" if run and run["status"] != "ok" else "ok"
@@ -567,8 +580,8 @@ def pending_runs(project: str) -> list[tuple[str, str, str]]:
     """plan 中可以立刻執行的（plugin, 處理單位, 記號）；記號是輸入指紋，Dagster 的 run key 用它與上一次執行的時間去重（run-on-dagster design 3）。"""
     # ponytail: 每次算整個 project 的 plan，再為 pending 的項目重算一次指紋；文件多時改成只算需要的部分。
     key, overrides = control.data_project(project)["key"], _overrides(project)
-    return [(name, unit, _input_fp(_plugins[name][0], _effective(project, overrides, name)[0], _inputs(key, _plugins[name][0], unit)))
-            for (name, unit), state in plan(project, overrides).items() if state == "pending"]
+    todo, view = [k for k, state in plan(project, overrides).items() if state == "pending"], review.View(key)
+    return [(name, unit, _input_fp(_plugins[name][0], _effective(project, overrides, name)[0], _inputs(key, _plugins[name][0], unit, view))) for name, unit in todo]
 
 
 def _locators(support: list[dict], by_id: dict) -> list[dict]:
@@ -622,10 +635,11 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
     manifest, run, defaults = _plugins[name]
     stage, (cfg, _) = manifest["stage"], profile.effective(overrides, manifest, defaults)
     read_at = storage.clock()  # 在讀輸入之前
-    inputs = _inputs(key, manifest, unit)
+    view = review.View(key)
+    inputs = _inputs(key, manifest, unit, view)
     by_id = {r["id"]: r for r in inputs}
     input_fp, models, checks = _input_fp(manifest, cfg, inputs), [], []
-    prev = storage.records(key, stage, unit, name)
+    prev = storage.records(key, stage, unit, name)  # 原始紀錄。plugin 收到的是合併人的決定之後的 [D288]
     if not inputs:  # 沒有東西可處理：不呼叫 plugin，清掉之前的輸出
         return {"status": "ok", "records": [], "input_fp": input_fp, "checks": [], "read_at": read_at}
 
@@ -693,7 +707,7 @@ def _execute(project: str, name: str, unit: str, overrides: dict, refresh: bool,
                           log=lambda message, **fields: None, metric=lambda name, value: None)
     svc = getattr(run, "service", None)
     try:
-        result = run(ctx, inputs, prev, cfg)
+        result = run(ctx, inputs, view.apply(prev), cfg)
         models += getattr(result, "models", [])  # 服務自填、平台不核對（host-plugin-services design 4）
     except services.ServiceUnavailable as exc:  # 不提交、不動 record，單位維持待處理，不論幾次 [D253]。次數給人看，也用來停止 Dagster 的自動觸發（見 retry_at）
         if not trial:
@@ -859,7 +873,7 @@ def set_profile(project: str, overrides: dict, *, by: str, _hint: dict | None = 
 
 def rollback_profile(project: str, version: int, *, by: str) -> int:
     old = profile.version(project, version)
-    return set_profile(project, old["overrides"], by=by, _hint=old["base"])
+    return set_profile(project, {k: v for k, v in old["overrides"].items() if k != profile.POLICY}, by=by, _hint=old["base"])  # 不退回審核政策
 
 
 def profile_status(project: str) -> list[str]:

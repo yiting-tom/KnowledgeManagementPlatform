@@ -53,7 +53,7 @@ uv run python samples/graphrag/e2e_service.py clean    # 刪掉示範的資料
 ### 3.1 `manifest.yaml`：宣告讀什麼、寫什麼
 
 ```yaml
-name: myteam.compose.codes          # 全平台唯一。不要用 core. 開頭
+name: myteam.compose.codes          # 全平台唯一。不要用 core. 開頭，也不能是 human
 version: 0.1.0
 stage: compose
 input_types: ["core/unit.page@0"]   # 內建 Densify 的頁單元
@@ -131,6 +131,8 @@ def run(ctx, inputs, prev, cfg):
 | `prev` | 這個處理單位上一次的輸出。第一次是空的 |
 | `cfg` | 生效的設定：`defaults.yaml` 加上 project 改過的值 |
 | `ctx` | 呼叫外部服務與讀寫檔案的介面，見 3.4 |
+
+平台交給 plugin 的 `inputs` 與 `prev` 已經合併人的決定（D288）。紀錄的結構不變，所以 plugin 不用處理。人補上的紀錄也在 `inputs` 裡，它的 `producer.plugin` 是 `human`。
 
 `StageResult` 的欄位：
 
@@ -490,7 +492,7 @@ select(artifact="my-project/codes", part="mentions", table="mentions", where=[["
 
 大表會讓圖變大。3,000 列的合成清單，節點由 140 個變成 3,341 個，邊由 301 條變成 10,540 條。平台加工的檢索段落由 233 段變成 3,448 段，每一段都要算向量。做加工版本約 34 秒，不含算向量。包含算向量時，另一組 3,000 列的資料要約 222 秒（[`07-measurements.md`](07-measurements.md) 10.2 節）。
 
-代號的種類由 `defaults.yaml` 的 `kinds` 與 `terms` 決定。預設值是照示範資料寫的，換一批文件時要改。`compose_okf` 與 `compose_aas` 仍只從頁文字找代號。
+代號的種類由 `defaults.yaml` 的 `kinds` 與 `terms` 決定。預設值是照示範資料寫的，換一批文件時要改。`compose_okf` 與 `compose_aas` 從頁文字與表格的列找代號（D286）。自己的 plugin 要讀表格的列時，呼叫 `mentions(..., rows=True)`。
 
 agent 的查法是：`search` 找到摘要，`follow` 到代號，`traverse` 找相關的代號，再 `follow` 到表格列。
 

@@ -38,7 +38,7 @@ flowchart LR
 |---|---|---|---|
 | 1 提供資料 | 資料提供者 | `pipeline.upload`。命令列是 `samples/pipeline/run.py` 的 `build` | 已實作。沒有網頁介面 |
 | 2 產生內容 | pipeline | `pipeline.plan`、`pipeline.run_unit`、`pipeline.run_rounds`，以及 `plugins/` 下的 plugin | 已實作 |
-| 3a 人工校驗 | 資料提供者，用另一個團隊的校驗平台 | 沒有程式 | **未實作**。校驗平台尚未接上 |
+| 3a 人工校驗 | 資料提供者，用另一個團隊的校驗平台 | `review.submit`、`review.add` | 平台端已實作（D288）。校驗平台尚未接上，沒有網頁介面 |
 | 3b publish | 資料提供者 | `artifact.publish_parts` | 已實作 |
 | 4 加工 | 平台 | `artifact.build` | OKF 轉換、切段與 embedding 已實作。ontology 標註**未實作** |
 | 5 release | 資料提供者 | `artifact.release` | 已實作。平台不檢查呼叫者是誰 |
@@ -87,7 +87,7 @@ pipeline 分成五個處理階段。每個階段由一個或多個 plugin 完成
 2. 資料提供者在校驗平台上核准、修改或退回。
 3. 平台檢查交回的結果，再 publish。
 
-**現在沒有這道關卡。** `run.py build` 跑完 pipeline 就直接 publish。平台把每筆紀錄的審核狀態固定寫成 `auto-passed`（`artifact.item`）。
+**預設不要求人看過。** `run.py build` 跑完 pipeline 就直接 publish。資料提供者可以把審核政策設成 `all`（D291）。這時只要有一個項目沒有人看過，平台就拒絕 publish。model 寫的事實、群與知識，要有人看過它本身才算。平台端已經可以收下人的決定（D288）。人可以核准、退回或修改 pipeline 讀到的內容，也可以補上漏讀的內容。下游會自動重做。有決定還沒用在成品時，平台不發佈。用法見 [05-operate-and-test.md](05-operate-and-test.md) 第 4.4 節。
 
 校驗平台由另一個團隊開發。交接格式只有草案，見 [04-artifacts-and-mcp.md](04-artifacts-and-mcp.md)。
 
@@ -252,7 +252,7 @@ artifact 有三個容易混淆的版本概念：
 | 內建 plugin 的程式與輸出格式 | 平台團隊 | 每次提交前檢查輸出 |
 | 服務的可用性與容量 | pipeline 提供者 | Dagster 每 60 秒健康檢查。結果只寫在 sensor 紀錄，沒有告警 |
 | 服務內的資料保存、model 選擇與費用 | pipeline 提供者 | 平台看不到，也不檢查 |
-| 輸出內容是否正確 | pipeline 提供者與資料提供者 | 平台只檢查格式與依據。人工校驗未接上 |
+| 輸出內容是否正確 | pipeline 提供者與資料提供者 | 平台只檢查格式與依據。人工校驗沒有強制，也沒有介面 |
 | 依據是否寫完整 | pipeline 提供者 | 平台檢查依據存在，不檢查有沒有漏寫 |
 | 註冊的位址與所屬 project 正確 | 平台團隊與 pipeline 提供者 | 平台檢查 manifest 與位址。它不檢查註冊者的身分 |
 | 把自己的內容送進別人的服務 | 內容所屬 project 的負責人 | 預設不送。project 的設定要明確啟用（D158，提案） |
@@ -282,7 +282,9 @@ artifact 有三個容易混淆的版本概念：
 | MCP 的 10 個操作 | 已實作。只走 stdio |
 | 關鍵字、向量、混合三種檢索 | 已實作。預設用向量。embedding 服務不能用時改用關鍵字 |
 | ontology 字典 artifact 與同義詞展開 | 已實作。展開由 agent 端呼叫 `kmp.dictionary.expand` |
-| 人工校驗的交接、沿用上次的決定 | 未實作（D233、D234） |
+| 人的決定：提交、合併、換新版時沿用、發佈前檢查 | 已實作（D288）。只有 Python 函式 |
+| 審核政策：沒有人看過就不能 publish | 已實作 `none` 與 `all`，每個 project 一個設定（D291）。依階段設定與抽樣未實作 |
+| 與校驗平台交接檔案 | 未實作（D234、D288） |
 | 內容版本的候選與退回狀態 | 未實作 |
 | ontology 標註、MCP 的 concept 選項 | 未實作 |
 | 換 model 或字典時自動重做加工 | 未實作。現在要手動執行 `rebuild` |
@@ -340,6 +342,7 @@ artifact 有三個容易混淆的版本概念：
 
 | 你要做的事 | 依序讀 |
 |---|---|
+| 從 clone 開始跑完整條路，直到 agent 查得到 | [09-run-end-to-end.md](09-run-end-to-end.md) |
 | 在本機跑起來 | [05-operate-and-test.md](05-operate-and-test.md) 第 1 到 3 節 |
 | 想知道某一個 plugin 怎麼運作 | [08-plugins.md](08-plugins.md) |
 | 改 general pipeline 的規則 | [02-general-pipeline.md](02-general-pipeline.md)、[07-measurements.md](07-measurements.md) |

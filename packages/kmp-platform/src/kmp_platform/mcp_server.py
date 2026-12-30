@@ -41,7 +41,11 @@ TOOLS = {"graph": "match、traverse", "rdb": "select", "files": "list、read", "
 def _find(ref: str) -> dict:
     found = registry.parts(ref)
     if not found:
-        raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{ref}。請用 discover 查名稱")
+        text = ref.partition("@")[0]
+        near = [e["artifact"] for e in discover(text)["entries"]] if text else []  # 只列 discover 會列的 [D285]
+        more = f"，另有 {len(near) - formats.NEAR_MAX} 個" if len(near) > formats.NEAR_MAX else ""
+        tip = f"名稱含這段文字的成品：{'、'.join(map(formats._cut, near[:formats.NEAR_MAX]))}{more}" if near else "請用 discover 查名稱"
+        raise ToolError(f"not_found: 沒有這個成品，或還沒有 release：{formats._cut(ref)}。{tip}")
     return found
 
 

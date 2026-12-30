@@ -42,20 +42,47 @@ def header(grid: dict, head_rows: int, col: int) -> str:
     return " / ".join(dict.fromkeys(grid[r, col]["text"] for r in range(head_rows) if (r, col) in grid and grid[r, col]["text"]))
 
 
-def finish(rows: int, cols: int, cells: list[dict], head_rows: int | None = None) -> dict:
-    """`core/node.table` 的 payload（不含 origin）：標出表頭，並產生每列帶表頭的可讀文字。"""
-    head_rows, grid = header_rows(rows, cells) if head_rows is None else head_rows, layout(cells)
-    for d in cells:
-        if d["row"] < head_rows:
-            d["header"] = True
+def readable(p: dict) -> str:
+    """每個資料列一行，每格帶表頭。底色常用來表示狀態（紅黃綠燈），寫進文字。黑白灰多半只是裝飾，不寫。"""
+    grid, head_rows = layout(p["cells"]), p["header_rows"]
 
-    def value(r, c):  # 底色常用來表示狀態（紅黃綠燈），寫進可讀文字；黑白灰多半只是裝飾
+    def value(r, c):
         d = grid.get((r, c), {"text": ""})
         tint = d.get("fill", {}).get("name")
         return d["text"] + (f"（{tint}底）" if tint and tint not in "黑白灰" else "")
-    heads = [header(grid, head_rows, c) for c in range(cols)]
-    text = "\n".join(" | ".join(f"{heads[c]}: {value(r, c)}" if heads[c] else value(r, c) for c in range(cols)) for r in range(head_rows, rows))
-    return {"rows": rows, "cols": cols, "header_rows": head_rows, "cells": cells, "text": text}
+    heads = [header(grid, head_rows, c) for c in range(p["cols"])]
+    return "\n".join(" | ".join(f"{heads[c]}: {value(r, c)}" if heads[c] else value(r, c) for c in range(p["cols"])) for r in range(head_rows, p["rows"]))
+
+
+def sheet_readable(p: dict) -> str:
+    """試算表的寫法：不寫空白列與底色，隱藏的格加「（隱藏）」。"""
+    grid, head_rows, cols = layout(p["cells"]), p["header_rows"], range(p["cols"])
+    heads = [header(grid, head_rows, c) for c in cols]
+    mark = lambda r, c: grid[r, c]["text"] + ("（隱藏）" if grid[r, c].get("hidden") else "") if (r, c) in grid else ""
+    return "\n".join(" | ".join(f"{heads[c]}: {mark(r, c)}" if heads[c] else mark(r, c) for c in cols)
+                     for r in range(head_rows, p["rows"]) if any((r, c) in grid for c in cols))
+
+
+def finish(rows: int, cols: int, cells: list[dict], head_rows: int | None = None) -> dict:
+    """`core/node.table` 的 payload（不含 origin）：標出表頭，並產生每列帶表頭的可讀文字。"""
+    head_rows = header_rows(rows, cells) if head_rows is None else head_rows
+    for d in cells:
+        if d["row"] < head_rows:
+            d["header"] = True
+    p = {"rows": rows, "cols": cols, "header_rows": head_rows, "cells": cells}
+    return p | {"text": readable(p)}
+
+
+def chart_text(p: dict) -> str:
+    """`core/node.chart` 的可讀文字：標題、座標軸的標題、每個數列一行。散佈圖與泡泡圖的點是 (x, y)，其餘是 類別=數值。"""
+    def point(q):
+        if "x" in q:
+            return f"({show(q['x'])}, {show(q['y'])}" + (f", 大小 {show(q['size'])})" if "size" in q else ")")
+        return f"{q.get('category')}={show(q.get('y'))}"
+    axes = p.get("axes") or {}
+    return "\n".join(([p["title"]] if p.get("title") else [])
+                     + [f"{label}：{axes[k]['title']}" for k, label in (("category", "橫軸"), ("value", "縱軸")) if axes.get(k, {}).get("title")]
+                     + [f"{s.get('name')}: {', '.join(map(point, s['points']))}" for s in p.get("series", [])])
 
 
 def lines(profile) -> list[float]:

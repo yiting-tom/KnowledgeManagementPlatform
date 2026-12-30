@@ -25,7 +25,10 @@ def create_project(key: str) -> None:
 
 # 一次執行的輸入 id 清單只存一份，紀錄的 lineage.inputs_fp 指到它 [D87, D195]
 INPUT_SETS = "create table if not exists {schema}.input_sets (fp text primary key, ids jsonb not null)"
-# 既有的 project 沒有這張表時補上（control.init 執行）。只認有 records 表的 schema：retrieval 等部件的同名 schema 不算
+# 人的決定，doc 是 ReviewRecord（A1 第 4 節）。只新增，不改也不刪。同一個目標以 seq 最大的為準 [D288]
+# 第一次提交決定時才建表，新舊 project 都一樣。表不存在就是沒有決定。不放進 UPGRADE：一個交易內為幾千個 project 建表會用完 PostgreSQL 的鎖
+REVIEWS = "create table if not exists {schema}.reviews (seq bigserial primary key, doc jsonb not null)"
+# 既有的 project 沒有 input_sets 時補上（control.init 執行）。只認有 records 表的 schema：retrieval 等部件的同名 schema 不算
 UPGRADE = """do $$ declare s text; begin
   for s in select n.nspname from pg_namespace n join pg_class c on c.relnamespace = n.oid and c.relname = 'records'
            where n.nspname like 'dp\\_%' and not exists (select 1 from pg_class i where i.relnamespace = n.oid and i.relname = 'input_sets')
@@ -84,6 +87,41 @@ def commit(key: str, stage: str, plugin: str, unit: str, records: list[dict], in
         mark_run(key, stage, plugin, unit, input_fp, status, checks, at)
 
 
+def append(key: str, stage: str, plugin: str, unit: str, record: dict, input_set: tuple[str, list[str]]) -> None:
+    """加一筆不是由執行產生的紀錄（人補上的內容）[D288]。不動同一個單位的其他紀錄，也不寫執行狀態。"""
+    pg().execute(f"insert into dp_{key}.input_sets values (%s, %s) on conflict (fp) do nothing", (input_set[0], Jsonb(input_set[1])))
+    pg().execute(f"insert into dp_{key}.records (id, rev, stage, plugin, unit, doc) values (%s, %s, %s, %s, %s, %s)",
+                 (record["id"], record["version"]["rev"], stage, plugin, unit, Jsonb(record)))
+
+
+def add_reviews(key: str, docs: list[dict]) -> None:
+    """呼叫者持有 locked，所以多個行程同時第一次提交時，也只有一個建表。"""
+    if not _has_reviews(key):
+        pg().execute(REVIEWS.format(schema=f"dp_{key}"))
+    with pg().cursor() as cur:
+        cur.executemany(f"insert into dp_{key}.reviews (doc) values (%s)", [(Jsonb(d),) for d in docs])
+
+
+def _has_reviews(key: str) -> bool:
+    return pg().execute("select to_regclass(%s) is not null as ok", (f"dp_{key}.reviews",)).fetchone()["ok"]
+
+
+def reviews(key: str) -> list[dict]:
+    """全部的決定，依提交順序：{review, unit, plugin, live, stage, type, noop}。後面六個欄位取自目標紀錄最新的 rev。
+    noop：修改的值和原始 payload 相同，效果等於核准。"""
+    if not _has_reviews(key):
+        return []
+    return list(pg().execute(f"""select v.doc as review, r.* from dp_{key}.reviews v cross join lateral
+                                   (select unit, plugin, live, stage, doc->>'type' as type, coalesce(v.doc->'value' = doc->'payload', false) as noop
+                                    from dp_{key}.records where id = v.doc->>'target_id' order by rev desc limit 1) r order by v.seq"""))
+
+
+def contents(key: str, unit: str) -> list[dict]:
+    """一個處理單位可以由人修改的階段的現行紀錄：{id, type}，依產生順序。不讀內容。"""
+    return list(pg().execute(f"""select id, doc->>'type' as type from dp_{key}.records
+                                 where live and unit = %s and stage not in ('acquire', 'compose') order by seq""", (unit,)))
+
+
 def mark_run(key: str, stage: str, plugin: str, unit: str, input_fp: str, status: str, checks: list[dict], at=None) -> None:
     """只記執行狀態、不動 record：服務連不上時用（host-plugin-services design 6）。at：讀輸入的時間，預設是現在。"""
     pg().execute(f"""insert into dp_{key}.runs (plugin, unit, stage, input_fp, status, checks, at) values (%s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()))
@@ -116,6 +154,14 @@ def latest(key: str, record_ids: list[str]) -> dict[str, dict]:
     """多個 id 各自的最新 rev，一次讀：結果與逐一呼叫 get 相同。不存在的 id 不在結果中。"""
     rows = pg().execute(f"select distinct on (id) id, doc from dp_{key}.records where id = any(%s) order by id, rev desc", (record_ids,))
     return {r["id"]: r["doc"] for r in rows}
+
+
+def links(key: str, record_ids: list[str]) -> dict[str, dict]:
+    """和 latest 相同，但只有走訪出處要用的欄位：id、type、lineage 的 support 與 locators、version 的 fingerprint 與 producer。不讀 payload。"""
+    rows = pg().execute(f"""select distinct on (id) id, doc->>'type' as type, doc->'lineage'->'support' as support, doc->'lineage'->'locators' as locators,
+                              doc->'version'->>'fingerprint' as fp, doc->'version'->'producer' as producer from dp_{key}.records where id = any(%s) order by id, rev desc""", (record_ids,))
+    return {r["id"]: {"id": r["id"], "type": r["type"], "lineage": {"support": r["support"], "locators": r["locators"] or []},
+                      "version": {"fingerprint": r["fp"], "producer": r["producer"]}} for r in rows}
 
 
 def input_ids(key: str, record: dict) -> list[str]:

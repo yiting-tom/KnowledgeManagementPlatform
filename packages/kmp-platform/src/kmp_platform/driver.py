@@ -4,7 +4,7 @@ M1 實作測試 1 用到的方法；其餘丟出標明里程碑的 NotImplemente
 """
 from pathlib import Path
 
-from . import access, agent_runtime, artifact, control, gateway, pipeline, services, storage
+from . import access, agent_runtime, artifact, control, gateway, pipeline, review, services, storage
 
 PLUGINS = Path(__file__).resolve().parents[4] / "plugins"  # repo 內建的 plugin
 
@@ -48,8 +48,19 @@ class Platform:
         """強制重跑：這個 plugin 在這個處理單位的這一次執行不讀快取 [D125]。"""
         return pipeline.run_unit(data_project, plugin, unit, refresh=True)
 
+    def list_records(self, data_project, *, stage=None):
+        """某階段（沒有給時是全部階段）的現行紀錄，已合併人的決定，另加 review 狀態。"""
+        key = control.data_project(data_project)["key"]
+        view = review.View(key)
+        return [r | {"review": "human-reviewed" if view.reviewed(r) else "auto-passed"} for st in ([stage] if stage else pipeline.STAGES) for r in view.apply(storage.records(key, st))]
+
+    def correct(self, data_project, record_id, value, reviewer):
+        """人工修改 [D288]。測試的介面沒有 fingerprint 與 reason，所以用現在的 fingerprint 與固定的理由。"""
+        rec = storage.get(control.data_project(data_project)["key"], record_id)
+        review.submit(data_project, record_id, "correct", value=value, fingerprint=rec["version"]["fingerprint"] if rec else "", reason="驗收測試的修改", reviewer=reviewer)
+
     revoke = storage_locations = location_contains = forbidden_targets = gateway_log = _later("M2")
-    install_plugin = use_plugin = list_records = correct = set_current = withdraw = platform_build_id = _later("M3")
+    install_plugin = use_plugin = set_current = withdraw = platform_build_id = _later("M3")
 
 
 def make() -> Platform:

@@ -10,20 +10,27 @@
 | catalog | rdb | 表 concepts：每個概念一列（id、type、title、path、來源數、頁數、連結數），refs 指到 bundle 的檔 |
 
 鍵：概念 `<type>:<代號>`、`doc:<來源 id>`，四個部件都用它（bundle 的鍵是路徑）。
+實體從頁文字與表格的列（頁單元的 tables）兩處找 [D286]。試算表的清單在頁文字只留前段，其餘的列只在 tables。
+同一頁的文字已經有某一列的實體與關係時，這一列不再算一次。只在 tables 的列以 Markdown 表格列出，不放進「原文」。
+有表格的輸入設上限：一節（表格、相關概念、提到的概念）與檢索段落的相關概念最多 SECTION_BYTES 位元組，一列最多 PAIR_MAX 個實體建連結。
+超過時固定取前面的，記 warning 級的 check，並在檔案與段落寫明。概念與 catalog 的列不截斷。沒有表格的輸入不設上限。
+
 寫出 OKF 的規則（frontmatter、sources[]、註腳、index.md）與通用 OKF Compose 共用 kmp.okf，依 v0.3 SPEC 原文 [D183, D186]：
 sources[] 每個（來源、頁）一筆，resource 是文件概念頁的路徑；註腳標籤等於 sources[].id；generated.by 是 <producer>/<version>。
 """
-from kmp import okf
-from kmp.compose import documents, entities, mentions, tables, where
-from kmp.contract import Record
-from kmp.plugin import Draft, StageContext, StageResult
+import math
 
-NAME, VERSION = "core.compose.okf", "0.2.0"  # VERSION 與 manifest.yaml 相同（測試檢查）
+from kmp import okf
+from kmp.compose import PAIR_MAX, SECTION_BYTES, cell_text, documents, entities, listing, md_cell, mentions, tables, where
+from kmp.contract import Record
+from kmp.plugin import Check, Draft, StageContext, StageResult
+
+NAME, VERSION = "core.compose.okf", "0.3.0"  # VERSION 與 manifest.yaml 相同（測試檢查）
 BY = okf.actor(NAME, VERSION)
 
 
-def _cell(v: str) -> str:
-    return v.replace("|", "\\|") or " "
+def _md_row(values: list) -> str:
+    return "| " + " | ".join(md_cell(v) or " " for v in values) + " |"
 
 
 def _table_line(line: str, page_tables: list[dict]) -> bool:
@@ -33,15 +40,34 @@ def _table_line(line: str, page_tables: list[dict]) -> bool:
                for t in page_tables)
 
 
-def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
+def compose(inputs: list[Record], cfg: dict, checks: list[Check] | None = None) -> list[Draft]:
+    """checks：有給時，把超過上限而截斷的說明加進去。"""
     kinds, terms = cfg.get("kinds", {}), cfg.get("terms", {})
     sup = lambda rs: [{"id": r["id"], "rev": r["version"]["rev"]} for r in {r["id"]: r for r in rs}.values()]  # 去掉重複的頁
     pages, docs, title = documents(inputs)
-    ents = mentions(pages, kinds, terms)
+    ents = mentions(pages, kinds, terms, rows=True)
     # 每個主張的出處：哪份文件第幾頁。sources[] 每頁一筆，註腳標籤就是它的 id
     cited = lambda rs: okf.sources([{"source": where(r)[0], "page": where(r)[1]} for r in rs], lambda s: f"/documents/{s}.md",
                                    lambda loc: f"〈{title[loc['source']]}〉第 {loc['page']} 頁（{loc['source']}）")
     note = lambda r: okf.cite(cited([r]))
+
+    limit, short = SECTION_BYTES if any(tables(r) for r in pages) else math.inf, {}  # short：有內容被截斷的概念
+
+    def text_of(key, items, sep, rest):
+        text, cut = listing(items, sep, rest, limit)
+        if cut:
+            short[key] = None
+        return text
+
+    hits: dict[str, list[str]] = {}  # 實體鍵 → 值裡有它的表格列（Markdown）。每張表的第一列前面帶標題與表頭
+    for r in pages:
+        for t in tables(r):
+            head = (f"\n\n## 表格（〈{title[where(r)[0]]}〉第 {where(r)[1]} 頁）{note(r)}\n\n{_md_row(t['headers'])}\n|" + "---|" * len(t["headers"]))
+            seen = set()
+            for row in t["rows"]:
+                for key, _, _ in entities(" | ".join(map(cell_text, row)), kinds, terms):
+                    hits.setdefault(key, []).append(("" if key in seen else head) + "\n" + _md_row(row))
+                    seen.add(key)
 
     concepts = {}  # id -> {type, title, path, pages, links, body}
     for src, rs in docs.items():
@@ -60,20 +86,15 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
                                 "generated": {"by": BY}, "x-kmp-id": key}) + f"# {c['title']}\n\n"
         if c["type"] == "document":
             body = "\n\n".join(f"## 第 {where(r)[1]} 頁 {note(r)}\n\n{r['payload']['text']}" for r in c["pages"])
-            body += "\n\n## 提到的概念\n\n" + "\n".join(f"- {link(k)}（{concepts[k]['type']}）" for k in c["links"])
+            body += "\n\n## 提到的概念\n\n" + text_of(key, [f"- {link(k)}（{concepts[k]['type']}）" for k in c["links"]], "\n", "全部的連結在部件 links")
         else:
-            quoted = dict.fromkeys((r["id"], line) for r, line in ents[key]["lines"] if not _table_line(line, tables(r)))
+            quoted = dict.fromkeys((r["id"], line) for r, line in ents[key]["lines"] if (r["id"], line) not in ents[key]["rows"] and not _table_line(line, tables(r)))
             by_id = {r["id"]: r for r in c["pages"]}
             body = (f"{c['type']}。出現在 {len(srcs)} 份文件、{len(c['pages'])} 頁。\n\n## 原文\n\n"
                     + "\n".join(f"- 「{line}」{note(by_id[i])}" for i, line in quoted))
-            rows = [(r, t, [row for row in t["rows"] if key in {k for k, _, _ in entities(" | ".join(row), kinds, terms)}])
-                    for r in c["pages"] for t in tables(r)]
-            for r, t, hit in (x for x in rows if x[2]):
-                body += (f"\n\n## 表格（〈{title[where(r)[0]]}〉第 {where(r)[1]} 頁）{note(r)}\n\n"
-                         + "| " + " | ".join(_cell(h) for h in t["headers"]) + " |\n|" + "---|" * len(t["headers"]) + "\n"
-                         + "\n".join("| " + " | ".join(_cell(v) for v in row) + " |" for row in hit))
+            body += text_of(key, hits.get(key, []), "", "全部的列在來源的表格")
             related = [k for k in c["links"] if not k.startswith("doc:")]
-            body += ("\n\n## 相關概念（同一行出現）\n\n" + "\n".join(f"- {link(k)}（{concepts[k]['type']}）" for k in related) if related else "")
+            body += ("\n\n## 相關概念（同一行出現）\n\n" + text_of(key, [f"- {link(k)}（{concepts[k]['type']}）" for k in related], "\n", "全部的連結在部件 links") if related else "")
             body += "\n\n## 出處\n\n" + "\n".join(f"- {link(f'doc:{s}')}：第 {'、'.join(map(str, pages_of(s)))} 頁" for s in srcs)
         c["text"] = head + body + "\n\n" + okf.footnotes(cited(c["pages"])) + "\n"
 
@@ -89,7 +110,7 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
         lines = [l for r in c["pages"][:3] for l in r["payload"]["text"].splitlines()[:2]] if c["type"] == "document" else \
             [line for _, line in ents[key]["lines"][:5]]
         text = (f"{c['title']}（{c['type']}）。出現在：{'、'.join(dict.fromkeys(title[where(r)[0]] for r in c['pages']))}。"
-                + (f"相關：{'、'.join(concepts[k]['title'] for k in c['links'] if not k.startswith('doc:'))}。" if c["type"] != "document" else "")
+                + (f"相關：{text_of(key, [concepts[k]['title'] for k in c['links'] if not k.startswith('doc:')], '、', '全部的連結在部件 links')}。" if c["type"] != "document" else "")
                 + "\n" + "\n".join(dict.fromkeys(lines)))
         out.append(Draft("core/chunk@0", {"part": "search", "key": key, "text": text, "refs": file}, s))
         out.append(Draft("core/row@0", {"table": "concepts", "key": key, "refs": file, "values": {
@@ -111,8 +132,14 @@ def compose(inputs: list[Record], cfg: dict) -> list[Draft]:
                       "generated": {"by": BY}})
     out.append(Draft("core/file@0", {"path": "index.md", "media_type": "text/markdown", "text": root,
                                      "refs": [{"part": "bundle", "key": f"{d}/index.md"} for d in sorted(groups)]}, sup(pages)))
+    if checks is not None:
+        for code, hit, why in (("okf_pairs_truncated", [k for k, e in ents.items() if e["cut"]], f"個實體所在的表格列超過 {PAIR_MAX} 個實體，只用前 {PAIR_MAX} 個建連結"),
+                               ("okf_text_truncated", list(short), "個概念的檔案或檢索段落太長，只列前面的")):
+            if hit:
+                checks.append(Check("warning", code, "compose", f"{len(hit)} {why}。第一個是 {hit[0][:100]}"))
     return out
 
 
 def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) -> StageResult:
-    return StageResult(outputs=compose(inputs, cfg))  # 每頁都進了文件概念的檔案，所以沒有要列進 dropped 的輸入
+    checks = []
+    return StageResult(outputs=compose(inputs, cfg, checks), checks=checks)  # 每頁都進了文件概念的檔案，所以沒有要列進 dropped 的輸入

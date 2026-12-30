@@ -17,6 +17,7 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
     uv run python samples/pipeline/run.py rebuild                     # 只重做加工版本：上一步在算向量時失敗，或換了 embedding model。不重新發佈
     uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
     uv run python samples/pipeline/run.py profile                     # 把 PROFILE 套到已建好的 project（改了設定之後），再跑 build 不帶檔案
+    uv run python samples/pipeline/run.py review-policy [all|none]    # 審核政策：all 時每一筆內容都要有人看過才能發佈，none（預設）不要求。不帶值時顯示現在的政策與還沒看的內容
     uv run python samples/pipeline/run.py query                       # 經 MCP 讀 <project>/knowledge，要先 release
     uv run python samples/pipeline/run.py clean                       # 刪掉這個 project 與它的成品（含之前的 okf-knowledge、rag-knowledge、naive-rag）
 
@@ -142,7 +143,7 @@ def cli_build(paths: list[str], **kw) -> int:
         return 1
     except ArtifactBuildError as exc:
         return _build_failed(exc)
-    except pipeline.VersionConflict as exc:
+    except (pipeline.VersionConflict, pipeline.ReviewPending) as exc:
         print(exc)
         return 1
     print(report.text(rows := result.pop("report")))
@@ -255,6 +256,19 @@ def sources(project: str = PROJECT) -> list[tuple[str, str, str, str]]:
              r["payload"].get("supersedes") or "") for r in storage.records(key, "acquire")]
 
 
+def review_policy(value: str = "", project: str = PROJECT) -> str:
+    """設定（有給 value 時）審核政策，回傳現在的政策、誰改的，與每個檔還沒有人看過的筆數 [D291]。"""
+    import getpass
+    from collections import Counter
+    from kmp_platform import review
+    if value:
+        review.set_policy(project, value, by=getpass.getuser())
+    last = (review.policy_history(project) or [None])[-1]
+    todo = Counter((r["filename"], r["source"]) for r in review.unreviewed(project, artifacts(project)[f"{project}/knowledge"]))
+    return "\n".join([f"審核政策：{review.policy(project)}" + (f"（{last['by']} 在 {last['at']:%Y-%m-%d %H:%M} 設定）" if last else "（預設）"),
+                      f"成品用到的內容中，還有 {sum(todo.values())} 筆沒有人看過", *(f"  {name}  {source}：{n} 筆" for (name, source), n in todo.items())])
+
+
 def clean(project: str = PROJECT) -> None:
     from kmp_platform import artifact as registry, control, storage
     from kmp_platform.config import pg
@@ -325,6 +339,15 @@ if __name__ == "__main__":
         for name in PLUGINS:
             pipeline.install_plugin(REPO / "plugins" / name)
         print(f"{PROJECT} 的設定第 {pipeline.set_profile(PROJECT, PROFILE, by=PROJECT)} 版")
+    elif cmd == "review-policy" and len(sys.argv) in (2, 3):
+        from kmp_platform import control
+        control.init()
+        if not control.data_project(PROJECT):
+            sys.exit(f"沒有這個 project：{PROJECT}")
+        try:
+            print(review_policy(*sys.argv[2:]))
+        except ValueError as exc:
+            sys.exit(str(exc))
     elif cmd == "rebuild":
         sys.exit(cli_rebuild())
     elif cmd == "query":
