@@ -153,8 +153,11 @@ def test_5_review_survives_rerun(system, tmp_path):
     mark = marker("REVIEWED")
     value, original = mark_payload(target["payload"], mark)
     system.correct(e.dp, target["id"], value, e.user)
-    for n in nodes:  # 同一頁的其他紀錄照原樣確認：整頁都有人看過，成品才是 human-reviewed
-        if n["id"] != target["id"] and page(n) & page(target):
+    # 同一頁的其他紀錄照原樣確認：整頁都有人看過，成品才是 human-reviewed。
+    # 其他頁內容相同的紀錄（例如頁尾）也要確認：只確認其中一份時，平台分不出新版的哪一份看過
+    same = {dumps(n["payload"]) for n in nodes if page(n) & page(target)}
+    for n in nodes:
+        if n["id"] != target["id"] and dumps(n["payload"]) in same:
             system.correct(e.dp, n["id"], n["payload"], e.user)
 
     src2 = system.upload(e.dp, V2, classification="B", owner=e.user, supersedes=e.src)
