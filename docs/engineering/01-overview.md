@@ -342,6 +342,7 @@ artifact 有三個容易混淆的版本概念：
 
 | 你要做的事 | 依序讀 |
 |---|---|
+| 從 clone 開始跑完整條路，直到 agent 查得到 | [09-run-end-to-end.md](09-run-end-to-end.md) |
 | 在本機跑起來 | [05-operate-and-test.md](05-operate-and-test.md) 第 1 到 3 節 |
 | 想知道某一個 plugin 怎麼運作 | [08-plugins.md](08-plugins.md) |
 | 改 general pipeline 的規則 | [02-general-pipeline.md](02-general-pipeline.md)、[07-measurements.md](07-measurements.md) |

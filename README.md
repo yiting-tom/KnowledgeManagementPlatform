@@ -4,7 +4,7 @@
 
 > **想了解平台怎麼運作、為什麼這樣設計，看報告 [`docs/report.html`](docs/report.html)。** 下載後用瀏覽器開啟，按 P 切換成投影。
 >
-> **工程師請從 [`docs/engineering/01-overview.md`](docs/engineering/01-overview.md) 開始讀。** 那一組 8 份文件說明系統現在怎麼運作。內容和本頁或其他舊文件不同時，以那一組為準。
+> **工程師請從 [`docs/engineering/01-overview.md`](docs/engineering/01-overview.md) 開始讀。** 那一組 9 份文件說明系統現在怎麼運作。內容和本頁或其他舊文件不同時，以那一組為準。
 
 ## 平台核心
 
