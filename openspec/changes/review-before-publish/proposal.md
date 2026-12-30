@@ -1,5 +1,7 @@
 ## Why
 
+> 2026-12-30 加註：D288 已實作審核紀錄的儲存、讀取時合併、換新版時的沿用與真實的審核狀態，見 `openspec/changes/review-decisions-overlay`。本提案這些部分已被取代。候選版本、`reviewer` 角色、經 access layer 提交與審核頁仍未實作。
+
 > 2026-12-24 加註：D215 把人工驗證放進新的平台流程。D217 的預設是只做最簡單的核准動作與紀錄，不照本提案做。D217 還待確認。流程見 `docs/artifact/platform-flow.md`。
 
 

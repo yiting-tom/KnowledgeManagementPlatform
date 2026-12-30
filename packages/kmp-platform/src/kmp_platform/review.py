@@ -1,0 +1,461 @@
+"""人工校驗疊加層 [D288]：原始紀錄不動，人的決定存在 reviews 表，每個階段讀輸入時才合併。
+
+提交用 submit（通過、退回、修改）與 add（補上漏讀的內容）。查詢用 decisions 與 unconfirmed。
+View 是一次計算用的全部決定。pipeline 用它合併輸入，artifact 用它標出審核狀態。plugin 收到的紀錄結構和原本相同，所以都不用改。
+
+檔案換新版、或同一來源重跑後 id 改變時，決定依「type 與原始 fingerprint 相同」沿用到新紀錄。沿用在讀取時計算，不寫入。
+"""
+import copy
+import json
+import re
+import warnings
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from functools import cached_property
+
+from jsonschema import Draft202012Validator
+
+from kmp.revise import revise
+from kmp.types import SCHEMAS
+
+from . import control, pipeline, storage
+
+HUMAN = "human"  # 補上的內容的 producer.plugin。保留名稱，plugin 不能用
+EDITABLE = {"extract": "*", "densify": "core/unit.fact@*", "cluster": "core/relation@*", "synthesize": "core/knowledge.*"}  # 階段 -> 可以修改的 type
+_REF = re.compile(r"(?:v_[0-9a-f]{12}|p_[0-9a-f]+)/[nurka]-[0-9a-f]{8,32}(?:\.\d+)?|assets/[0-9a-f]{64}")
+_LOCATOR = Draft202012Validator({
+    "type": "object", "additionalProperties": False, "required": ["page"], "properties": {
+        "page": {"type": "integer", "minimum": 1}, "kind": {"enum": ["page", "slide", "sheet", "document"]}, "label": {"type": "string"},
+        "region": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number", "minimum": 0, "maximum": 1}},
+        "range": {"type": "string", "pattern": r"^[A-Z]+[1-9]\d*(:[A-Z]+[1-9]\d*)?$"}, "order": {"type": "integer"}, "anchor": {"type": "string"}}})
+
+
+class ReviewError(ValueError):
+    """提交的決定不合格，沒有寫入。訊息說明原因與怎麼改。"""
+
+
+@dataclass(frozen=True, eq=False)
+class Decision:
+    """一個目標的最後一筆決定，加上目標紀錄的資料。"""
+    review: dict
+    unit: str
+    plugin: str
+    live: bool
+    stage: str
+    type: str
+    fp: str
+    changed: bool  # 曾經有過通過以外的決定
+
+    @property
+    def target(self) -> str:
+        return self.review["target_id"]
+
+    @property
+    def action(self) -> str:
+        return self.review["action"]
+
+    @property
+    def same(self) -> tuple:  # 兩個決定的效果相同時，這個值相等
+        return self.action, pipeline.canonical(self.review.get("value"))
+
+    @property
+    def blocks(self) -> bool:
+        """在新版找不到對應的紀錄時，要不要由人確認。通過不改變內容，所以不必。補上的內容不沿用就會消失，所以要。"""
+        return self.action != ("reject" if self.plugin == HUMAN else "approve")
+
+
+class View:
+    """一個 project 全部的決定。建立時讀一次。沒有決定時，其他方法都不讀資料庫。"""
+    # ponytail: 每次都載入全部的決定。決定多到成為負擔時，改成只讀要處理的單位與它的舊版
+
+    def __init__(self, key: str):
+        self.key, self._memo, self._human = key, {}, {}
+        rows, last = storage.reviews(key), {}
+        for r in rows:
+            t = r["review"]["target_id"]
+            last[t] = Decision(**r, changed=r["review"]["action"] != "approve" or (t in last and last[t].changed))
+        self.last: dict[str, Decision] = last
+        self.units: dict[str, list[Decision]] = {}
+        for d in last.values():
+            self.units.setdefault(d.unit, []).append(d)
+
+    @cached_property
+    def sources(self) -> dict[str, dict]:
+        return pipeline._sources(self.key)
+
+    def lineup(self, unit: str) -> list[str]:
+        """這個單位與它取代的全部舊版。"""
+        return [unit, *(o["id"] for o in pipeline.older(self.sources, unit))] if unit in self.sources else [unit]
+
+    def effective(self, unit: str) -> tuple[dict[str, Decision], list[Decision]]:
+        """（{現行紀錄 id: 生效的決定}, 對不上的決定）。包含從舊版、從重跑前的紀錄沿用的決定。近的優先。"""
+        if not self.last:
+            return {}, []
+        for u in reversed(self.lineup(unit)):  # 從最舊的一版算起
+            if u not in self._memo:
+                self._memo[u] = self._resolve(u)
+        return self._memo[unit]
+
+    def _resolve(self, unit: str) -> tuple[dict[str, Decision], list[Decision]]:
+        mine = self.units.get(unit, [])
+        used, left, groups = {d.target: d for d in mine if d.live}, [], []
+        # 同一個單位重跑後已經不是現行的紀錄。修改之後再通過，是人表示不再沿用
+        loose = {}
+        for d in mine:
+            if not d.live and (d.blocks or not d.changed) and not (d.plugin == HUMAN and d.action == "reject"):
+                loose.setdefault((d.type, d.fp), []).append(d)
+        groups += [(k, ds, True) for k, ds in loose.items()]
+        # 取代的那一版：內容相同的每一筆，與它自己也對不上的
+        if (prev := (self.sources.get(unit) or {"payload": {}})["payload"].get("supersedes")) in self._memo:
+            was, unresolved = self._memo[prev]
+            if was or unresolved:
+                before = {}
+                for r in storage.contents(self.key, prev):
+                    d = was.get(r["id"])
+                    if not (d and d.plugin == HUMAN and d.action == "reject"):  # 撤掉的補上內容當作不存在
+                        before.setdefault((r["type"], r["fp"]), []).append(d)
+                for d in unresolved:
+                    before.setdefault((d.type, d.fp), []).append(d)
+                groups += [(k, ds, False) for k, ds in before.items() if any(ds)]
+        if not groups:
+            return used, left
+        now = {}
+        for r in storage.contents(self.key, unit):
+            now.setdefault((r["type"], r["fp"]), []).append(r["id"])
+        stem = lambda i: re.sub(r"\.\d+$", "", i)
+        for k, ds, rerun in groups:
+            found = now.get(k, [])
+            free = [i for i in found if i not in used]
+            if found and not free:  # 每一筆都已經有更近的決定
+                continue
+            # 舊的有幾筆相同的內容，決定都一樣，新的筆數沒有變多：才不會用錯。
+            # 重跑後只剩同內容的另一份時（id 只差序號），分不出人退回的是哪一份
+            if free and None not in ds and len({d.same for d in ds}) == 1 and len(found) <= len(ds) \
+                    and not (rerun and {stem(i) for i in found} & {stem(d.target) for d in ds}):
+                used |= dict.fromkeys(free, ds[0])
+            else:
+                left += [d for d in dict.fromkeys(ds) if d and d.blocks]
+        return used, left
+
+    def of(self, record_id: str) -> Decision | None:
+        unit, _, name = record_id.partition("/")
+        return self.effective(unit)[0].get(record_id) if name and self.last else None
+
+    def apply(self, records: list[dict]) -> list[dict]:
+        """合併人的決定：退回的不在結果中，修改的換掉 payload 與 fingerprint。其他欄位不變，原本的紀錄物件不動。"""
+        if not self.last:
+            return records
+        out = []
+        for r in records:
+            d = self.of(r["id"])
+            if d and d.action == "reject":
+                continue
+            if d and d.action == "correct" and d.review["value"] != r["payload"]:
+                # 以原始的 fingerprint 代替 support 的：它已經包含 support 的內容
+                fp = pipeline.fingerprint(r["type"], d.review["value"], [r["version"]["fingerprint"]])
+                r = r | {"payload": copy.deepcopy(d.review["value"]), "version": r["version"] | {"fingerprint": fp}}
+            out.append(r)
+        return out
+
+    def touches(self, unit: str) -> bool:
+        """人的決定有沒有改變過這個單位（或它的舊版）的內容。project 層的單位看全部的決定。"""
+        if not self.last:
+            return False
+        units = self.lineup(unit) if unit in self.sources else self.units
+        return any(d.changed or d.plugin == HUMAN for u in units for d in self.units.get(u, []))
+
+    def depends(self, records: list[dict]) -> bool:
+        """這些紀錄本身或它們的上游，有沒有被人的決定改變過（包含之後收回的）。"""
+        seen, todo = set(), {r["id"]: r for r in records}
+        while todo:
+            for i in todo:
+                d = self.last.get(i) or self.of(i)
+                if d and (d.changed or d.plugin == HUMAN):
+                    return True
+            seen |= todo.keys()
+            up = {s["id"] for r in todo.values() for s in r["lineage"]["support"] if "locator" not in s} - seen
+            todo = storage.latest(self.key, list(up)) if up else {}
+        return False
+
+    def emptied(self, run: dict | None, unit: str, raw, outputs) -> bool:
+        """沒有輸入的單位，是不是因為人的決定才沒有輸入，而且還沒清掉舊輸出或失敗的紀錄。raw、outputs：讀原始輸入與現行輸出的函式。"""
+        if not self.last or not self.touches(unit):
+            return False
+        if out := outputs():
+            return bool(raw()) or self.depends(out)
+        return bool(run) and run["status"] != "ok"
+
+    def reviewed(self, record: dict, get=None) -> bool:
+        """沿 support 往上，每一條路都遇到人看過的紀錄。"""
+        if not self.last:
+            return False
+        get = get or (lambda i: storage.get(self.key, i))
+        if record["id"] not in self._human:
+            d = self.of(record["id"])
+            ups = record["lineage"]["support"]
+            self._human[record["id"]] = bool(d and d.action != "reject") or (
+                bool(ups) and all("locator" not in s and self.reviewed(get(s["id"]), get) for s in ups))
+        return self._human[record["id"]]
+
+    def unconfirmed(self, plugins: set[str] | None = None) -> list[tuple[str, Decision]]:
+        """（現行的單位, 對不上的決定）。plugins：只看這些 plugin 的紀錄與人補上的內容。已停用的來源與等待中的新版不列入。"""
+        if not self.last:
+            return []
+        held = pipeline.inactive(self.key)
+        return [(u, d) for u in [*(i for i in self.sources if i not in held), f"p_{self.key}"] for d in self.effective(u)[1]
+                if plugins is None or d.plugin == HUMAN or d.plugin in plugins]
+
+
+# ---- 提交 ----
+
+def _who(reason: str, reviewer: str) -> dict:
+    for name, value in (("reason", reason), ("reviewer", reviewer)):
+        if not isinstance(value, str) or not value.strip():
+            raise ReviewError(f"{name} 必填")
+    return {"reason": reason, "reviewer": reviewer}
+
+
+def _json(value) -> None:
+    try:
+        text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        text.encode()
+    except (TypeError, ValueError) as exc:
+        raise ReviewError(f"value 不是合法的 JSON：{exc}") from None
+    if not isinstance(value, dict) or "\\u0000" in text:
+        raise ReviewError("value 要是完整的 payload（JSON 物件），文字不能含 NUL 字元")
+
+
+def _valid(type_: str, payload: dict) -> None:
+    if type_ in SCHEMAS and (error := next(Draft202012Validator(SCHEMAS[type_]).iter_errors(payload), None)):
+        raise ReviewError(f"不符合 {type_} 的 schema：{'.'.join(map(str, error.absolute_path))} {error.message}"[:300])
+
+
+def _refs(value: dict, allowed: set[str]) -> None:
+    if bad := sorted(set(_REF.findall(json.dumps(value))) - allowed):
+        raise ReviewError(f"value 提到不屬於這筆紀錄的其他紀錄或資產：{'、'.join(bad[:5])}")
+
+
+def _strings(x) -> set[str]:
+    return {x} if isinstance(x, str) else set().union(*map(_strings, x.values() if isinstance(x, dict) else x)) if isinstance(x, (dict, list)) else set()
+
+
+def _base(key: str, record: dict) -> list[str]:
+    """這筆紀錄依據的、可以修改的紀錄。"""
+    out, todo = [], [record]
+    while todo and len(out) < 10:
+        up = storage.latest(key, [s["id"] for r in todo for s in r["lineage"]["support"] if "locator" not in s])
+        todo = []
+        for r in up.values():
+            (out.append(f"{r['id']}（{_stage(r['id'])} 的 {r['type']}）") if _editable(r) else todo.append(r))
+    return out[:10]
+
+
+def _stage(record_id: str) -> str:
+    letter = record_id.partition("/")[2][:1]
+    return next((s for s, x in pipeline.LAYER.items() if x == letter), "acquire")
+
+
+def _editable(record: dict) -> bool:
+    return fnmatchcase(record["type"], EDITABLE.get(_stage(record["id"]), ""))
+
+
+def submit(project: str, target: str, action: str, *, fingerprint: str, reason: str, reviewer: str, value: dict | None = None) -> dict:
+    """提交一筆決定，回傳寫入的 ReviewRecord。不合格時丟出 ReviewError，不寫入。
+
+    action：approve（用原始內容，也用來收回之前的決定）、reject（不交給下游）、correct（payload 換成 value）。
+    fingerprint：呼叫者看到的原始紀錄的 version.fingerprint。value：完整的 payload。表格只要改格子的 text，其他重複的內容由平台重算（見 kmp.revise）。
+    目標已經不是現行紀錄時，只能表示不再沿用之前的決定：approve，補上的內容則是 reject。
+    其他紀錄抄了這筆紀錄原本的文字時，用 warnings.warn 列出：平台不會改它們。"""
+    if action not in ("approve", "reject", "correct"):
+        raise ReviewError(f"還不支援 {action}（adjudicate 之後再做）。請用 approve、reject 或 correct")
+    doc = {"target_id": target, "fingerprint": fingerprint, "action": action} | ({"value": value} if value is not None else {}) | _who(reason, reviewer)
+    if (action == "correct") != (value is not None):
+        raise ReviewError("correct 必須帶 value，其他的 action 不能帶 value")
+    key = control.data_project(project)["key"]
+    with storage.locked(key):  # 和上傳、換版、其他提交互斥。執行中的單位不必等：它讀的是舊的決定，下一次 plan 會是待執行
+        rec = storage.get(key, target)
+        if not rec:
+            raise ReviewError(f"project {project} 沒有紀錄 {target}")
+        if _stage(target) == "acquire":
+            raise ReviewError("來源檔案不能改。請改 extract 的紀錄，或上傳新版")
+        if not _editable(rec):
+            raise ReviewError(f"{target}（{_stage(target)} 的 {rec['type']}）是由其他紀錄產生的。它依據 {'、'.join(_base(key, rec))}。請改那些紀錄")
+        view = View(key)
+        old, human = view.last.get(target), rec["version"]["producer"]["plugin"] == HUMAN
+        unit, src = target.split("/")[0], view.sources.get(target.split("/")[0])
+        live = any(r["id"] == target for r in storage.contents(key, unit))
+        if not live or (src and src["state"] != "active"):
+            close = "reject" if human else "approve"
+            if not old or action != close:
+                raise ReviewError(f"{target} 不是現行紀錄（重跑後已改變，或來源已被取代、移除）。請對新的紀錄提交決定。"
+                                  f"對它只能提交 {close}，表示不再沿用之前的決定")
+        if fingerprint != rec["version"]["fingerprint"]:
+            raise ReviewError(f"{target} 的 fingerprint 和現行的原始紀錄不同。內容可能已經改變，請重新讀取再提交")
+        now = [r["payload"] for r in view.apply([rec])] if live else []
+        if action == "correct":
+            doc["value"] = value = _corrected(key, view, rec, [rec["payload"], *(p for p in now if p != rec["payload"])], value)
+        if action != "approve" and _stage(target) == "extract":
+            _warn_copies(key, rec, value or {})
+        doc["at"] = storage.clock().isoformat()
+        storage.add_review(key, doc)
+    return doc
+
+
+def _corrected(key: str, view: View, rec: dict, olds: list[dict], value: dict) -> dict:
+    """檢查 value，並重算同一筆紀錄裡重複的內容。"""
+    raw = rec["payload"]
+    _json(value)
+    _valid(rec["type"], value)
+    if value.get("origin") != raw.get("origin"):
+        raise ReviewError(f"origin 不能改，請保留 {raw.get('origin')}")
+    if rec["type"].startswith("core/relation@"):
+        if not set(value["members"]) <= set(raw["members"]):
+            raise ReviewError("members 只能減少，不能加入新的成員：這筆關係沒有它們的出處")
+        others = [r for r in view.apply(storage.records(key, "cluster", rec["id"].split("/")[0])) if r["id"] != rec["id"] and r["type"] == rec["type"]]
+        if value.get("label") and value["label"] in {r["payload"].get("label") for r in others}:
+            raise ReviewError(f"label「{value['label']}」和另一個群相同。label 在 project 內要唯一")
+    if rec["type"].startswith("core/knowledge.") and value.get("topic") != raw.get("topic"):
+        raise ReviewError("topic 是所屬群的 label，不能在這裡改。請改那個群")
+    _refs(value, {s["id"] for s in rec["lineage"]["support"]} | set(_REF.findall(json.dumps(raw))))
+    try:
+        value = revise(rec["type"], olds, value)
+    except ValueError as exc:
+        raise ReviewError(str(exc)) from None
+    _valid(rec["type"], value)
+    return value
+
+
+def _warn_copies(key: str, rec: dict, value: dict) -> None:
+    """同一來源的其他紀錄在讀取時抄了這筆的文字（連接線兩端的文字、圖片所在格的表頭）。它們不會跟著變，所以提醒。"""
+    gone = _strings(rec["payload"]) - _strings(value)
+    copied = lambda p: {p.get("from_text"), p.get("to_text")} | {(p.get("cell") or {}).get(k) for k in ("row_header", "col_header")}
+    if hit := [r["id"] for r in storage.records(key, "extract", rec["id"].split("/")[0]) if r["id"] != rec["id"] and copied(r["payload"]) & gone]:
+        warnings.warn(f"這些紀錄仍有原本的文字，請一併檢查：{'、'.join(hit[:10])}" + (f" 等 {len(hit)} 筆" if len(hit) > 10 else ""), stacklevel=4)
+
+
+def add(project: str, source: str, type: str, payload: dict, locator: dict, *, reason: str, reviewer: str) -> str:
+    """補上來源裡漏讀的內容，回傳新紀錄的 id。它是一筆普通的 Extract 紀錄，producer.plugin 是 human。撤掉時對它提交 reject。
+
+    locator：{page, region?, range?, …}（A1 1.3）。試算表的表格必須有 range。相同的內容與位置再補一次是同一筆，之前撤掉的會再生效。"""
+    who = _who(reason, reviewer)
+    if type not in SCHEMAS or not type.startswith("core/node."):
+        raise ReviewError(f"只能補上共用的 core/node.* 紀錄，不能補 {type}")
+    _json(payload)
+    _valid(type, payload)
+    if error := next(_LOCATOR.iter_errors(locator), None):
+        raise ReviewError(f"locator 不正確（page 必填，從 1 起算）：{'.'.join(map(str, error.absolute_path))} {error.message}")
+    if "layout" in payload and "range" not in locator:
+        raise ReviewError("試算表的表格必須在 locator 給 range，例如 A1:D9。下游用它算出每一列的列號")
+    try:
+        payload = revise(type, [], payload)
+    except ValueError as exc:
+        raise ReviewError(str(exc)) from None
+    key = control.data_project(project)["key"]
+    with storage.locked(key):
+        src = storage.get(key, source)
+        if not src or not src["type"].startswith("core/source@"):
+            raise ReviewError(f"project {project} 沒有來源 {source}")
+        if src["state"] != "active":
+            raise ReviewError(f"來源 {source} 已被取代或移除，不能補上內容")
+        here = storage.records(key, "extract", source)
+        _refs(payload, {r["id"] for r in here} | {x for r in here for x in _REF.findall(json.dumps(r["payload"]))})
+        page = next((loc for r in here for loc in r["lineage"]["locators"] if loc["page"] == locator["page"]), {})
+        locator = {k: page[k] for k in ("kind", "label") if k in page} | locator  # 頁層級的欄位，同一頁的紀錄都相同
+        rid = f"{source}/{pipeline.LAYER['extract']}-{pipeline.sha(HUMAN, type, pipeline.canonical(payload), pipeline.canonical(locator))[:32]}"
+        rec = storage.get(key, rid)
+        if not rec:
+            support, inputs_fp = [{"id": source, "rev": src["version"]["rev"], "locator": locator}], pipeline.sha(source)
+            rec = {"id": rid, "type": type, "payload": payload,
+                   "lineage": {"support": support, "inputs_fp": inputs_fp, "locators": pipeline._locators(support, {})}, "acl": src["acl"],
+                   "version": {"rev": 1, "at": pipeline._now(), "producer": {"plugin": HUMAN, "plugin_version": "0", "cfg": pipeline.profile.digest({})},
+                               "fingerprint": pipeline.fingerprint(type, payload, [])}, "state": "active"}
+            storage.append(key, "extract", HUMAN, source, rec, (inputs_fp, [source]))
+        if not (old := View(key).last.get(rid)) or old.action != "approve":  # 誰補的、為什麼，記成一筆決定
+            storage.add_review(key, {"target_id": rid, "fingerprint": rec["version"]["fingerprint"], "action": "approve"} | who | {"at": storage.clock().isoformat()})
+    return rid
+
+
+# ---- 查詢 ----
+
+def decisions(project: str) -> list[dict]:
+    """每個目標的最後一筆決定（ReviewRecord 的欄位），加上 type、stage、source、status、applies_to（生效的紀錄 id）。
+
+    status：effective（用在目標本身）、carried（沿用到新紀錄）、unconfirmed（待確認，見 unconfirmed）、inactive（不再影響任何現行內容）。"""
+    view, used = View(control.data_project(project)["key"]), {}
+    if not view.last:
+        return []
+    for u in [*(i for i, s in view.sources.items() if s["state"] == "active"), f"p_{view.key}"]:
+        for rid, d in view.effective(u)[0].items():
+            used.setdefault(d.target, []).append(rid)
+    todo = {d.target for _, d in view.unconfirmed(_enabled(project))}
+    status = lambda t: "unconfirmed" if t in todo else "effective" if t in used.get(t, ()) else "carried" if t in used else "inactive"
+    return [d.review | {"type": d.type, "stage": d.stage, "source": d.unit, "status": status(t), "applies_to": used.get(t, [])} for t, d in view.last.items()]
+
+
+def unconfirmed(project: str) -> list[dict]:
+    """待確認的決定：檔案換新版或重跑之後，找不到剛好對應的紀錄。有任何一筆時不能發佈。
+
+    每筆是決定的欄位加上 type、source（現在的來源 id）、filename、candidates（內容相同的現行紀錄 id，零筆或多筆）。
+    處理方法：需要時對新紀錄提交決定（或再補上一次），然後對 target_id 提交 approve。target_id 是補上的內容時提交 reject。"""
+    view = View(control.data_project(project)["key"])
+    return [d.review | {"type": d.type, "stage": d.stage, "source": u, "filename": _filename(view, u),
+                        "candidates": [r["id"] for r in storage.contents(view.key, u) if (r["type"], r["fp"]) == (d.type, d.fp)]}
+            for u, d in view.unconfirmed(_enabled(project))]
+
+
+def _enabled(project: str) -> set[str] | None:
+    """啟用的 plugin。關閉的 plugin 沒有現行輸出，對它的決定不必確認。這個行程沒有載入 plugin 時無法判斷，回傳 None。"""
+    overrides = pipeline._overrides(project)
+    return {n for n in pipeline._plugins if pipeline._effective(project, overrides, n)[1]} or None
+
+
+def _filename(view: View, unit: str) -> str:
+    return view.sources[unit]["payload"]["filename"] if unit in view.sources else "全部檔案（跨檔的單位）"
+
+
+# ---- 發佈前的檢查 ----
+
+def require_applied(project: str, composers: list[str], head: str) -> View:
+    """composers 的輸出還沒有用到人的決定，或有待確認的決定時，丟出 ReviewPending。回傳檢查時讀的 View，沿用都已算好。
+
+    呼叫者在同一個資料庫快照內讀要發佈的紀錄。只看有人改過的文件與 project 層的單位：其他文件還沒處理時照常發佈。"""
+    view = View(control.data_project(project)["key"])
+    if not view.last:
+        return view
+    key, overrides, held = view.key, pipeline._overrides(project), pipeline.inactive(view.key)
+    for u in (*view.sources, f"p_{key}"):
+        view.effective(u)
+    docs = [u for u in view.sources if u not in held and view.touches(u)]
+    if not composers or not (docs or any(d.changed for d in view.units.get(f"p_{key}", []))):
+        return view
+    if missing := sorted(set(composers) - pipeline._plugins.keys()):
+        raise pipeline.ReviewPending(f"{head}\n這個行程沒有載入 {'、'.join(missing)}，無法確認人的決定是否已用在成品。請載入全部的 plugin 再發佈")
+    names = {n for n in pipeline._upstream(composers) if pipeline._effective(project, overrides, n)[1]}
+    left = {}
+    for n in sorted(names, key=lambda n: (pipeline.STAGES.index(pipeline._plugins[n][0]["stage"]), n)):
+        manifest = pipeline._plugins[n][0]
+        for u in docs if manifest["unit_of_work"] == "document" else [f"p_{key}"]:
+            if not _applied(view, manifest, pipeline._effective(project, overrides, n)[0], u):
+                left.setdefault(n, []).append(_filename(view, u))
+    if left:
+        raise pipeline.ReviewPending("\n".join([
+            head, "人的決定還沒有用在這份成品。這些 plugin 要先重跑成功：",
+            *(f"  {n}：{'、'.join(files[:10])}" + (f" 等 {len(files)} 份" if len(files) > 10 else "") for n, files in left.items()),
+            "下一步：再執行一次 pipeline。有 plugin 失敗時，先排除原因，或修改、收回造成失敗的決定"]))
+    if todo := view.unconfirmed(names):
+        raise pipeline.ReviewPending("\n".join([
+            head, "檔案換新版或重跑之後，這些人的決定找不到剛好對應的紀錄，需要確認：",
+            *(f"  {d.target}（{d.action}，{d.type}）：{_filename(view, u)}" for u, d in todo[:20]), *([f"  等 {len(todo)} 筆"] if len(todo) > 20 else []),
+            "下一步：需要時對新的紀錄提交同樣的決定，然後對上面的 id 提交 approve。補上的內容（human）則是重新補上，再對上面的 id 提交 reject。之後再執行一次 pipeline"]))
+    return view
+
+
+def _applied(view: View, manifest: dict, cfg: dict, unit: str) -> bool:
+    """這個單位的現行輸出，是不是用現在的決定算出來的。"""
+    raw, run = pipeline._raw_inputs(view.key, manifest, unit), storage.run(view.key, manifest["name"], unit)
+    inputs, outputs = view.apply(raw), lambda: storage.records(view.key, manifest["stage"], unit, manifest["name"])
+    if not inputs and not (out := outputs()) or not inputs and not raw and not view.depends(out):
+        return True  # 沒有輸入，也沒有要清掉的舊輸出
+    if run and run["input_fp"] == pipeline._input_fp(manifest, cfg, inputs):
+        return run["status"] == "ok" or not view.depends(raw + outputs())  # 失敗的單位和人的決定無關時不擋
+    return False

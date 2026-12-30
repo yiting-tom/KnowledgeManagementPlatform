@@ -126,7 +126,7 @@ flowchart LR
 | `locators` | 原檔位置的清單：來源 id、頁，可能還有區域、範圍與標籤 |
 | `artifact` | 這筆來自哪個 artifact、版本與 part |
 | `source_project` | 產生它的 project |
-| `review` | 審核狀態。現在固定是 `auto-passed`，表示沒有人審核過 |
+| `review` | 審核狀態。`human-reviewed` 表示它依據的每一條路都有人看過。其餘是 `auto-passed` |
 | `state` | `active` 或 `stale` |
 | `classification` | 上傳者填的機密等級。平台不用它控管（D177） |
 | `retained` | 選填。內容來自備忘稿、隱藏頁等不在畫面上的地方 |
@@ -795,7 +795,7 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 
 ## 7. 與校驗平台的交接
 
-**狀態：草案，未實作。** 現在 publish 之前沒有人工審核。
+**狀態：草案，未實作。** 平台端已經可以用 Python 函式收下人的決定（D288）。與校驗平台交換檔案的部分還沒有做。
 
 校驗平台由另一個團隊開發。分工如下（D234）：
 
@@ -834,7 +834,7 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 | 功能 | 影響 |
 |---|---|
 | MCP 的 grant 檢查、身分驗證、取用紀錄、HTTP | MCP 只能在本機使用 |
-| 人工校驗、內容版本的候選與退回狀態 | publish 沒有審核 |
+| 與校驗平台的交接、內容版本的候選與退回狀態 | 沒有人看過的內容也能 publish |
 | 撤回 | 不能立刻停止取用已 release 的內容 |
 | 清除舊版本 | 儲存只增加 |
 | 換 model 後自動重做加工 | 要手動執行 `rebuild` |

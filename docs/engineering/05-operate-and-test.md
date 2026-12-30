@@ -185,6 +185,49 @@ uv run python -m kmp_platform.show <project> -s <階段> -p <頁> --plugin <名�
 
 選項都可以省略。`--full` 印出完整內容。這個工具看得到所有 project 的內容，只給管理者用。
 
+### 4.4 修改 pipeline 讀到的內容
+
+例如 OCR 把 35 讀成 53。人改正原始的讀取紀錄，平台再重做後面的內容（D288）。目前只有 Python 函式：
+
+```python
+from kmp_platform import review
+
+review.submit(project, 紀錄id, "correct", fingerprint=紀錄["version"]["fingerprint"],
+              value=完整的新payload, reason="和原檔不同", reviewer="名字")
+review.add(project, 來源id, "core/node.text@0", {"origin": "native", "role": "body", "text": "漏讀的一句"},
+           {"page": 3}, reason="漏讀", reviewer="名字")
+review.decisions(project)     # 全部的決定與狀態
+review.unconfirmed(project)   # 待確認的決定
+```
+
+| 要做的事 | 提交什麼 |
+|---|---|
+| 內容正確 | `approve` |
+| 改正內容 | `correct`，`value` 是完整的 payload |
+| 不要這筆內容 | `reject` |
+| 收回之前的決定 | `approve` |
+| 撤掉補上的內容 | 對補上的紀錄提交 `reject` |
+
+規則：
+
+- 只能改 Extract 的紀錄、事實、群與知識。整頁單元與 Compose 的輸出要從它們依據的紀錄改。提交錯誤時，訊息會列出要改哪些。
+- 表格只要改 `cells[].text`。平台重算 `value` 與整張表的 `text`。算不出來時拒絕，並說明要補什麼。
+- 提交後再執行一次 pipeline，然後 publish。還沒重跑成功時，平台拒絕 publish，並列出 plugin 與檔案。
+
+檔案換新版時，平台把決定沿用到內容相同的紀錄。找不到或分不出是哪一筆時，平台拒絕 publish。處理步驟：
+
+1. 用 `review.unconfirmed` 看待確認的項目。`candidates` 是內容相同的新紀錄。
+2. 決定仍然需要時，對新的紀錄再提交一次。
+3. 對舊的 `target_id` 提交 `approve`，表示不再沿用。舊的目標是補上的內容時，提交 `reject`。
+4. 再執行一次 pipeline，然後 publish。
+
+已知的限制：
+
+- 其他紀錄可能抄了同一段文字，例如連接線兩端的文字。平台不改它們，只在提交時警告。
+- 改了一格之後，平台不重算其他公式格。
+- 處理報告與 `kmp_platform.show` 顯示原始紀錄，不顯示人的修改。
+- 退回之後再收回時，群的成員順序與名稱可能和原來不同，因為分群會參考上一次的結果。
+
 ## 5. 用 Dagster 執行
 
 Dagster 會自動觸發 pipeline。publish、加工與 release 仍要另外執行。
@@ -507,7 +550,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | 地方 | 沒有做的事 | 後果 |
 |---|---|---|
 | MCP server | 不檢查身分與 grant，也不記錄查詢 | 能啟動它的人讀得到每份已 release 的 artifact |
-| 人工校驗 | 沒有接上。審核狀態固定是 `auto-passed` | 沒有人看過的內容也能 publish 與 release |
+| 人工校驗 | 可以提交決定（D288），但不強制。`reviewer` 是呼叫者填的文字，平台不驗證身分 | 沒有人看過的內容也能 publish 與 release |
 | publish、release、設定、移除、註冊 | 不檢查呼叫者。`by` 由呼叫者自己填 | 能連到平台的人都能改任何 project |
 | grant | 沒有申請、簽核、到期與撤銷。`control.grant` 直接寫入 | grant 只在舊路徑 `access.py` 有作用 |
 | 撤回 | 沒有這個功能 | 不能讓已 release 的內容立刻消失 |
@@ -552,7 +595,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | T4、T6 | 服務使用未核准的 model，或填錯 model 名稱 | 需求方已接受。平台只記下服務填的值 |
 | T5、T19 | 服務保存內容，或混放不同 project 的內容 | 平台看不到。靠雙方約定 |
 | T7 | 服務換了程式卻不更新建置識別碼 | 平台無法發現 |
-| T8 | 輸出的內容不實，或含有給 agent 的惡意指令 | 只檢查格式。人工校驗未接上 |
+| T8 | 輸出的內容不實，或含有給 agent 的惡意指令 | 只檢查格式。人工校驗不強制 |
 | T9、T10、T11、T12 | 未宣告的型別、錯誤的範圍、過大的回應、夾帶檔案 | 已有檢查 |
 | T13 | 服務取一個像平台 plugin 的名稱 | 擋住同名。沒有保留 `core.` 開頭 |
 | T14 | 把服務註冊到別人的 project | 不檢查身分 |

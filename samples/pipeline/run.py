@@ -142,7 +142,7 @@ def cli_build(paths: list[str], **kw) -> int:
         return 1
     except ArtifactBuildError as exc:
         return _build_failed(exc)
-    except pipeline.VersionConflict as exc:
+    except (pipeline.VersionConflict, pipeline.ReviewPending) as exc:
         print(exc)
         return 1
     print(report.text(rows := result.pop("report")))

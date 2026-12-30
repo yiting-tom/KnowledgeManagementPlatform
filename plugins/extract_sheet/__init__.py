@@ -696,9 +696,7 @@ def extract_xlsx(data: bytes, src: dict, cfg: dict, put, recalculated: bool = Fa
                 p = tables.finish(bottom - top + 1, len(cols), cells, h_t)
                 lay = tables.layout(cells)
                 heads = [tables.header(lay, h_t, c) for c in range(len(cols))]
-                mark = lambda r, c: lay[r, c]["text"] + ("（隱藏）" if lay[r, c].get("hidden") else "") if (r, c) in lay else ""
-                p["text"] = "\n".join(" | ".join(f"{heads[c]}: {mark(r, c)}" if heads[c] else mark(r, c) for c in range(len(cols)))
-                                      for r in range(h_t, p["rows"]) if any((r, c) in lay for c in range(len(cols))))
+                p["text"] = tables.sheet_readable(p)
                 p["layout"] = layout
                 if cut:
                     p["total_rows"] = body

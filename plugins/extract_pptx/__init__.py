@@ -383,15 +383,14 @@ def _fills(shot, cells: list[dict], xs: list[float], ys: list[float], header_row
 
 def _chart(chart) -> dict:
     """種類、標題、座標軸、各數列的資料。散佈圖與泡泡圖的點是 (x, y)，其餘是 類別=數值。"""
-    payload, lines, axes = {}, [], {}
+    payload, axes = {}, {}
     try:
         payload["kind"] = chart.chart_type.name.lower()
     except Exception:
         pass
     if chart.has_title and chart.chart_title.has_text_frame and (title := chart.chart_title.text_frame.text.strip()):
         payload["title"] = title
-        lines.append(title)
-    for key, attr, label in (("category", "category_axis", "橫軸"), ("value", "value_axis", "縱軸")):
+    for key, attr in (("category", "category_axis"), ("value", "value_axis")):
         try:  # 圓餅圖等沒有座標軸
             axis = getattr(chart, attr)
             info = {"title": axis.axis_title.text_frame.text.strip()} if axis.has_title else {}
@@ -401,8 +400,6 @@ def _chart(chart) -> dict:
             continue
         if info:
             axes[key] = info
-        if info.get("title"):
-            lines.append(f"{label}：{info['title']}")
     series = []
     for plot in chart.plots:
         cats = [str(c) for c in plot.categories]
@@ -412,14 +409,11 @@ def _chart(chart) -> dict:
             if xs := pts("xVal"):
                 ys, sizes = pts("yVal"), pts("bubbleSize")
                 points = [{"x": x, "y": y} | ({"size": sizes[i]} if i < len(sizes) else {}) for i, (x, y) in enumerate(zip(xs, ys))]
-                shown = ", ".join(f"({tables.show(p['x'])}, {tables.show(p['y'])}" + (f", 大小 {tables.show(p['size'])})" if "size" in p else ")")
-                                  for p in points)
             else:
                 points = [{"category": c, "y": v} for c, v in zip(cats, s.values)]
-                shown = ", ".join(f"{p['category']}={tables.show(p['y'])}" for p in points)
             series.append({"name": s.name, "points": points})
-            lines.append(f"{s.name}: {shown}")
-    return payload | ({"axes": axes} if axes else {}) | {"series": series, "text": "\n".join(lines)}
+    payload |= ({"axes": axes} if axes else {}) | {"series": series}
+    return payload | {"text": tables.chart_text(payload)}
 
 
 # ---- 主流程 ----

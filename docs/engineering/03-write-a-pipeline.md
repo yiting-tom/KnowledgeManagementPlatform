@@ -53,7 +53,7 @@ uv run python samples/graphrag/e2e_service.py clean    # 刪掉示範的資料
 ### 3.1 `manifest.yaml`：宣告讀什麼、寫什麼
 
 ```yaml
-name: myteam.compose.codes          # 全平台唯一。不要用 core. 開頭
+name: myteam.compose.codes          # 全平台唯一。不要用 core. 開頭，也不能是 human
 version: 0.1.0
 stage: compose
 input_types: ["core/unit.page@0"]   # 內建 Densify 的頁單元
@@ -131,6 +131,8 @@ def run(ctx, inputs, prev, cfg):
 | `prev` | 這個處理單位上一次的輸出。第一次是空的 |
 | `cfg` | 生效的設定：`defaults.yaml` 加上 project 改過的值 |
 | `ctx` | 呼叫外部服務與讀寫檔案的介面，見 3.4 |
+
+平台交給 plugin 的 `inputs` 與 `prev` 已經合併人的決定（D288）。紀錄的結構不變，所以 plugin 不用處理。人補上的紀錄也在 `inputs` 裡，它的 `producer.plugin` 是 `human`。
 
 `StageResult` 的欄位：
 
