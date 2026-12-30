@@ -28,7 +28,8 @@ TYPES = {"retrieval": ("core/chunk@0",), "rdb": ("core/row@0",), "files": ("core
 REQUIRED = ("rid", "classification", "review", "state", "locators", "lineage", "lineage_ids")  # design 4；另可帶 source_project、retained
 LIMIT, LIMIT_MAX, TOP_K_MAX = 20, 100, 50  # access-four-formats design 7
 TRAVERSE_MAX, READ_MAX, BASED_ON_MAX = 200, 100_000, 1000
-NEAR_MAX, ECHO_MAX = 5, 100  # hint 最多列幾個相近的 key、回顯 start 的字元數 [D275]
+NEAR_MAX, ECHO_MAX = 5, 100  # hint 最多列幾個相近的 key、回顯輸入的字元數 [D275]
+NAMES_MAX, NAMES_CHARS = 50, 1000  # 錯誤訊息最多列幾個正確的名稱、共幾個字元 [D285]
 LINEAGE_MAX = 4096  # Milvus ARRAY 的容量上限
 TEXT_LIMIT = 60000  # Milvus VARCHAR 上限 65535 bytes。ponytail: 過長的 chunk 只索引前段，內容完整存在 meta（受 META_MAX 限制）。
 META_MAX = 65536  # Milvus JSON 欄位的上限（位元組）。meta 只裝 envelope；lineage 存在同名的 PostgreSQL schema [D194]
@@ -151,6 +152,23 @@ def _with_refs(it: dict, content) -> dict:
 
 def _visible(it: dict, hidden) -> bool:
     return not set(it["lineage_ids"]) & set(hidden)
+
+
+def _cut(v) -> str:
+    s = str(v)
+    return s if len(s) <= ECHO_MAX else s[:ECHO_MAX] + "…"
+
+
+def _missing(what: str, wrong, scope: str, names: list[str]) -> str:
+    """名稱寫錯時的說明，列出正確的名稱 [D285]。names 只能含看得到的。含有寫錯的字的名稱排在前面，才不會被上限截掉。"""
+    out, size = [], 0
+    for n in sorted(names, key=lambda n: str(wrong).lower() not in n.lower())[:NAMES_MAX]:
+        if size + len(n) <= NAMES_CHARS:
+            out.append(n)
+            size += len(n) + 1
+    if more := len(names) - len(out):
+        out.append(f"另有 {more} 個，請用 describe 看全部")
+    return f"沒有這個{what}：{_cut(wrong)}。{scope}的{what}：{'、'.join(out) or '沒有'}"
 
 
 def _page(limit, offset) -> tuple[int, int]:
@@ -446,25 +464,12 @@ def describe(kind: str, location: str, hidden) -> dict:
     if kind == "files":
         return {"files": sum(_visible(f, hidden) for f in _index(location)[2])}
     if kind == "rdb":
-        tables = []
-        for table, cols in _tables(location).items():
-            counts = "".join(f', count(t."{c}") as "c_{c}"' for c in cols)
-            r = pg().execute(f'select count(*) as __n{counts} from "{location}"."t_{table}" t join "{location}".items i using (rid) '
-                             f'where {_VIS}', h).fetchone()
-            labels = {x["attname"]: x["label"] for x in pg().execute(
-                "select attname, col_description(attrelid, attnum) as label from pg_attribute where attrelid = %s::regclass and attnum > 0",
-                (sql.SQL("{}.{}").format(sql.Identifier(location), sql.Identifier(f"t_{table}")).as_string(pg()),))}
-            if r["__n"]:
-                tables.append({"table": table, "rows": r["__n"], "columns": [{"name": c, "type": t} | (
-                    {"label": labels[c]} if labels.get(c) else {}) for c, t in cols.items() if r[f"c_{c}"]]})
-        return {"tables": tables}
-    nodes = pg().execute(f'''select n.kind, count(distinct n.rid) as count, min(n.key) as example_key, array_remove(array_agg(distinct k order by k), null) as props
-                             from ({_vn(location)}) n left join lateral jsonb_object_keys(n.props) k on true group by n.kind order by n.kind''', h)
+        return {"tables": _table_shapes(location, _tables(location), h)}
     edges = pg().execute(f'''select e.kind, count(distinct e.rid) as count, array_agg(distinct f.kind order by f.kind) as from_kinds,
                              array_agg(distinct t.kind order by t.kind) as to_kinds from ({_ve(location)}) e
                              join ({_vn(location)}) f on f.key = e."from" join ({_vn(location)}) t on t.key = e."to"
                              group by e.kind order by e.kind''', h)
-    return {"node_kinds": list(nodes), "edge_kinds": list(edges)}
+    return {"node_kinds": _node_kinds(location, h), "edge_kinds": list(edges)}
 
 
 def get(kind: str, location: str, key: str, hidden) -> dict:
@@ -554,6 +559,22 @@ def _tables(location) -> dict[str, dict[str, str]]:
     return out
 
 
+def _table_shapes(location, tables: dict[str, dict[str, str]], h) -> list[dict]:
+    """tables 中有看得到的列的表，各取有看得到的值的欄。describe 與錯誤訊息共用，所以兩者看得到的相同 [D285]。"""
+    out = []
+    for table, cols in tables.items():
+        counts = "".join(f', count(t."{c}") as "c_{c}"' for c in cols)
+        r = pg().execute(f'select count(*) as __n{counts} from "{location}"."t_{table}" t join "{location}".items i using (rid) '
+                         f'where {_VIS}', h).fetchone()
+        labels = {x["attname"]: x["label"] for x in pg().execute(
+            "select attname, col_description(attrelid, attnum) as label from pg_attribute where attrelid = %s::regclass and attnum > 0",
+            (sql.SQL("{}.{}").format(sql.Identifier(location), sql.Identifier(f"t_{table}")).as_string(pg()),))}
+        if r["__n"]:
+            out.append({"table": table, "rows": r["__n"], "columns": [{"name": c, "type": t} | (
+                {"label": labels[c]} if labels.get(c) else {}) for c, t in cols.items() if r[f"c_{c}"]]})
+    return out
+
+
 def select(location: str, request: dict, hidden) -> dict:
     """{table, columns?, where?: [[欄, 運算子, 值]…], group_by?, aggregate?: [{fn, column?, as}…], order_by?: [[名, asc|desc]…], limit?, offset?}。
     名稱以位置的實際欄位驗證，值一律以參數帶入；撤回過濾與條件在同一個 WHERE，所以聚合只看得到可見的列。"""
@@ -561,27 +582,36 @@ def select(location: str, request: dict, hidden) -> dict:
     if extra := set(request) - {"table", "columns", "where", "group_by", "aggregate", "order_by", "limit", "offset"}:
         raise ValueError(f"不支援的參數：{sorted(extra)}")
     table = request.get("table")
-    cols = _tables(location).get(table) if isinstance(table, str) else None
+    tables, h = _tables(location), {"hidden": sorted(hidden)}
+    cols = tables.get(table) if isinstance(table, str) else None
+
+    def no_table():
+        return ValueError(_missing("表", table, "這個部件", [t["table"] for t in _table_shapes(location, tables, h)]))
+
     if cols is None:
-        raise ValueError(f"沒有這個表：{table}")
+        raise no_table()
 
     def col(c, *, numeric=False, plain=False):
-        if c not in cols:
-            raise ValueError(f"沒有這個欄：{c}")
+        if not isinstance(c, str) or c not in cols:
+            shape = _table_shapes(location, {table: cols}, h)
+            if not shape:  # 全部撤回的表與不存在的表，訊息相同
+                raise no_table()
+            raise ValueError(_missing("欄", c, "這個表", [x["name"] + (f"（{_cut(x['label'])}）" if x.get("label") else "") for x in shape[0]["columns"]]))
         if (numeric and cols[c] not in ("bigint", "double precision")) or (plain and cols[c] == "jsonb"):
             raise ValueError(f"欄 {c} 的型別 {cols[c]} 不能這樣用")
         return f't."{c}"'
 
     def value(c, v):
         if not (isinstance(v, _PY_TYPE.get(cols[c], ())) and (cols[c] == "boolean" or not isinstance(v, bool))):
-            raise ValueError(f"欄 {c}（{cols[c]}）的值型別不符：{v!r}")
+            raise ValueError(f"欄 {c}（{cols[c]}）的值型別不符：{_cut(repr(v))}")
         return v
 
-    params, conds = {"hidden": sorted(hidden)}, []
+    params, conds = dict(h), []
     for n, cond in enumerate(request.get("where") or []):
         if not (isinstance(cond, (list, tuple)) and len(cond) == 3):
-            raise ValueError(f"條件要是 [欄, 運算子, 值]：{cond}")
+            raise ValueError(f"條件要是 [欄, 運算子, 值]：{_cut(cond)}")
         c, op, v = cond
+        col(c)  # 先查欄名：欄名與其他地方都錯時，先列出正確的欄
         if op == "is_null":
             if not isinstance(v, bool):
                 raise ValueError("is_null 的值要是布林")
@@ -597,30 +627,33 @@ def select(location: str, request: dict, hidden) -> dict:
             conds.append(f"{col(c, plain=True)} = any(%({p})s)")
             params[p] = [value(c, x) for x in v]
         elif op == "contains":
-            if cols.get(c) != "text" or not isinstance(v, str):
-                col(c)
+            if cols[c] != "text" or not isinstance(v, str):
                 raise ValueError("contains 只用於文字欄，值要是字串")
             params[p] = "%" + v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             conds.append(f"{col(c)} ilike %({p})s")
         else:
-            raise ValueError(f"不支援的運算子：{op}")
+            raise ValueError(f"不支援的運算子：{_cut(op)}")
     limit, offset = _page(request.get("limit", LIMIT), request.get("offset", 0))
     where = " and ".join([_VIS, *conds])
     src = f'from "{location}"."t_{table}" t join "{location}".items i using (rid) where {where}'
     group, aggs = request.get("group_by") or [], request.get("aggregate") or []
 
-    def order(names: set, tail: list[str], ref: str = "") -> str:
+    def order(names: list, tail: list[str], ref: str = "") -> str:
         out = []
         for o in request.get("order_by") or []:
-            if not (isinstance(o, (list, tuple)) and len(o) == 2 and o[0] in names and o[1] in ("asc", "desc")):
-                raise ValueError(f"排序不合規則：{o}")
+            if not (isinstance(o, (list, tuple)) and len(o) == 2 and o[1] in ("asc", "desc")):
+                raise ValueError(f'排序的每一項要是 [名稱, "asc" 或 "desc"]，例如 [["c1", "desc"]]：{_cut(o)}')
+            if o[0] not in names:
+                if not group and not aggs:
+                    col(o[0])
+                raise ValueError(_missing("排序名稱", o[0], "分組或聚合後可用", names))
             out.append(f'{ref}"{o[0]}" {o[1]}')
         return " order by " + ", ".join(out + tail) if out or tail else ""
 
     if not group and not aggs:
         chosen = request.get("columns") or list(cols)
         sel = "".join(f'{col(c)} as "c_{c}", ' for c in chosen)  # 加前綴：欄名可能與 items 的欄同名
-        rows = list(pg().execute(f"select {sel}{_ENV} {src}{order(set(cols), ['i.rid'], 't.')} limit {limit + 1} offset {offset}", params))
+        rows = list(pg().execute(f"select {sel}{_ENV} {src}{order(list(cols), ['i.rid'], 't.')} limit {limit + 1} offset {offset}", params))
         return _paged([_with_refs(r, {"table": table, "values": {c: r[f"c_{c}"] for c in chosen}}) for r in rows], limit, offset)
 
     if request.get("columns"):
@@ -630,7 +663,8 @@ def select(location: str, request: dict, hidden) -> dict:
         fn, alias = a.get("fn"), a.get("as")
         if (fn not in _FNS or not (isinstance(alias, str) and _IDENT.fullmatch(alias)) or alias in aliases or alias in group
                 or set(a) - {"fn", "column", "as"}):
-            raise ValueError(f"聚合不合規則：{a}")
+            raise ValueError('聚合的每一項要像 {"fn": "avg", "column": "c1", "as": "mean"}。'
+                             f"fn 須為 {'、'.join(_FNS)}。as 是小寫英文字母開頭的名稱，不能重複：{_cut(a)}")
         if fn == "count":
             expr = f"count({col(a['column'])})" if a.get("column") else "count(*)"
         elif fn == "sum":
@@ -645,7 +679,7 @@ def select(location: str, request: dict, hidden) -> dict:
     sel += ["count(*) as __n", f"(array_agg(i.rid order by i.rid))[1:{BASED_ON_MAX}] as __b"]
     group_sql = " group by " + ", ".join(f't."{g}"' for g in group) if group else ""
     tail = [f'"{g}"' for g in group]
-    rows = list(pg().execute(f"select {', '.join(sel)} {src}{group_sql}{order(set(group) | set(aliases), tail)} "
+    rows = list(pg().execute(f"select {', '.join(sel)} {src}{group_sql}{order(group + aliases, tail)} "
                              f"limit {limit + 1} offset {offset}", params))
     return _paged([{"content": {"table": table, "group": {g: r[g] for g in group}, "values": {a: _num(r[a]) for a in aliases}, "rows": r["__n"]},
                     "based_on": r["__b"] or [], "based_on_count": r["__n"]} for r in rows if r["__n"] or not group], limit, offset)
@@ -713,21 +747,45 @@ def _ve(loc):
             f'and e."from" in (select key from ({_vn(loc)}) a) and e."to" in (select key from ({_vn(loc)}) b)')
 
 
-def _no_nodes(location, h) -> str | None:
-    """圖沒有看得到的節點時的說明。全部撤回與沒有寫入節點，說明相同。"""
-    if not pg().execute(f"{_vn(location)} limit 1", h).fetchone():
-        return "這個圖是空的，沒有節點。請用 describe 看其他部件"
+def _node_kinds(location, h) -> list[dict]:
+    return list(pg().execute(f'''select n.kind, count(distinct n.rid) as count, min(n.key) as example_key, array_remove(array_agg(distinct k order by k), null) as props
+                                 from ({_vn(location)}) n left join lateral jsonb_object_keys(n.props) k on true group by n.kind order by n.kind''', h))
+
+
+_EMPTY = "這個圖是空的，沒有節點。請用 describe 看其他部件"  # 全部撤回與沒有寫入節點，說明相同
+
+
+def _match_hint(location, h, kind, props) -> str:
+    """match 沒有結果時的說明。種類或屬性名寫錯時，列出看得到的名稱 [D285]。"""
+    kinds = {k["kind"]: k["props"] for k in _node_kinds(location, h)}
+    if not kinds:
+        return _EMPTY
+    out = [_missing("節點種類", kind, "這個圖", list(kinds))] if kind is not None and kind not in kinds else []
+    names = kinds[kind] if kind in kinds else sorted({p for ps in kinds.values() for p in ps})
+    if wrong := [p for p in props or {} if p not in names]:
+        out.append(_missing("屬性", wrong[0], "這種節點" if kind in kinds else "這個圖", names))
+    return "。".join(out) or "沒有符合的節點。kind 與 props 的值要完全相同，包含大小寫。請用 describe 看種類、屬性名與 key 的例子"
+
+
+def _kinds_hint(location, h, edge_kinds, node_kinds) -> str:
+    """traverse 沒有走到任何邊時，列出寫錯的種類與看得到的種類 [D285]。種類都存在時為空字串。"""
+    out = []
+    for what, wanted, view in (("邊的種類", edge_kinds, _ve), ("節點種類", node_kinds, _vn)):
+        names = wanted and [r["kind"] for r in pg().execute(f"select distinct kind from ({view(location)}) x order by kind", h)]
+        if wrong := [k for k in wanted or [] if k not in names]:
+            out.append(_missing(what, wrong[0], "這個圖", names))
+    return "。".join(out)
 
 
 def _start_hint(location, h) -> str:
     """traverse 找不到起點時的說明，只由看得到的節點產生 [D275]。相近：不分大小寫相同，兩邊都可以去掉第一個冒號以前的字。"""
-    if empty := _no_nodes(location, h):
-        return empty
+    if not pg().execute(f"{_vn(location)} limit 1", h).fetchone():
+        return _EMPTY
     # ponytail: 找不到起點時掃一次全部節點。圖很大而且常常查錯時，再加 lower(key) 的索引
     near = [r["key"] for r in pg().execute(f"""select distinct key from ({_vn(location)}) n, (select lower(%(start)s::text) as s) q
         where lower(key) in (s, substr(s, strpos(s, ':') + 1)) or lower(substr(key, strpos(key, ':') + 1)) in (s, substr(s, strpos(s, ':') + 1))
         order by key limit {NEAR_MAX}""", h)]
-    start = h["start"] if len(h["start"]) <= ECHO_MAX else h["start"][:ECHO_MAX] + "…"
+    start = _cut(h["start"])
     if near:
         return f"沒有 key 是「{start}」的節點。相近的 key：{'、'.join(near)}。start 要與 key 完全相同"
     return f"沒有 key 是「{start}」的節點。請先用 match 找節點的 key"
@@ -745,8 +803,7 @@ def match(location: str, hidden, kind: str | None = None, props: dict | None = N
                             order by i.rid limit {limit + 1} offset {offset}''',
                         h | {"kind": kind, "props": Jsonb(props or {})}).fetchall()
     if not rows and not offset:
-        return {"items": [], "hint": _no_nodes(location, h) or
-                "沒有符合的節點。kind 與 props 的值要完全相同，包含大小寫。請用 describe 看種類、屬性名與 key 的例子"}
+        return {"items": [], "hint": _match_hint(location, h, kind, props)}
     return _paged([_with_refs(r, {"key": r["nkey"], "kind": r["kind"], "props": r["props"]}) for r in rows], limit, offset)
 
 
@@ -758,7 +815,8 @@ def traverse(location: str, start: str, hidden, direction: str = "out", edge_kin
              node_kinds: list[str] | None = None, depth: int = 1) -> dict:
     """由 key 為 start 的全部可見節點出發，沿可見的邊走 1–5 步。node_kinds 限制走到的節點（不限起點）。
     回傳走到的節點與邊（各帶 depth），最多 TRAVERSE_MAX 個，超過時 truncated。深度有上限，成環也會結束。
-    找不到起點時 items 是空的，另帶 hint [D275]。找到起點時 items 至少有起點，沒有 hint。"""
+    找不到起點時 items 是空的，另帶 hint [D275]。找到起點時 items 至少有起點。
+    這時只有沒走到邊、且 edge_kinds 或 node_kinds 有不存在的種類，才帶 hint [D285]。"""
     _require("graph", location)
     if direction not in _STEP or not (isinstance(depth, int) and 1 <= depth <= 5):
         raise ValueError("direction 須為 out、in、both，depth 須為 1–5")
@@ -785,4 +843,5 @@ def traverse(location: str, start: str, hidden, direction: str = "out", edge_kin
     out += [_with_refs(r, {"from": r["from"], "to": r["to"], "kind": r["kind"], "props": r["props"]}) | {"depth": edge_depth[r["rid"]]}
             for r in edges]
     out.sort(key=lambda i: (i["depth"], i["item_id"]))
-    return {"items": out[:TRAVERSE_MAX]} | ({"truncated": True} if len(out) > TRAVERSE_MAX else {})
+    hint = "" if edge_depth else _kinds_hint(location, {"hidden": p["hidden"]}, edge_kinds, node_kinds)
+    return {"items": out[:TRAVERSE_MAX]} | ({"truncated": True} if len(out) > TRAVERSE_MAX else {}) | ({"hint": hint} if hint else {})

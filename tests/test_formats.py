@@ -271,6 +271,77 @@ def test_rdb_column_labels(loc):
     assert not formats.exists("rdb", other)
 
 
+def _queries(monkeypatch, fn):
+    """fn 送出的 PostgreSQL 查詢數。"""
+    conn, sent = formats.pg(), []
+
+    class Spy:
+        def execute(self, *args):
+            sent.append(args)
+            return conn.execute(*args)
+
+        def __getattr__(self, name):
+            return getattr(conn, name)
+    with monkeypatch.context() as m:
+        m.setattr(formats, "pg", Spy)
+        fn()
+    return len(sent)
+
+
+def _refused(where, hidden=(), /, **request):
+    with pytest.raises(ValueError) as exc:
+        formats.select(where, {"table": "lots"} | request, hidden)
+    return str(exc.value)
+
+
+def test_rdb_errors_list_the_names(loc, monkeypatch):
+    """表名、欄名寫錯時，錯誤列出看得到的名稱與原表頭 [D285]。"""
+    where = loc("rdb")
+    row = lambda n, table, src, values, **labels: item(f"p/a-n{n}", "core/row@0", {"table": table, "values": values, "labels": labels}, src)
+    formats.write("rdb", where, [
+        row(1, "lots", SRC_A, {"c1": "LT-1", "c2": 3, "plain": True}, c1="批號", c2="缺陷數"),
+        row(2, "lots", SRC_B, {"c1": "LT-2", "c2": 4, "gone": "x"}, gone="撤回欄"),
+        row(3, "withdrawn", SRC_B, {"w1": 1}, w1="撤回表的欄")])
+    names = "這個表的欄：c1（批號）、c2（缺陷數）、plain"
+    count = {"fn": "count", "as": "n"}
+    for request in ({"columns": ["批號"]}, {"where": [["批號", "contains", "99999"]]}, {"where": [["批號", "=", 1]]}, {"where": [["批號", "in", ["x"]]]},
+                    {"where": [["批號", "is_null", True]]}, {"where": [["批號", "like", "x"]]}, {"order_by": [["批號", "desc"]]},
+                    {"group_by": ["批號"]}, *({"aggregate": [{"fn": fn, "column": "批號", "as": "n"}]} for fn in ("count", "sum", "avg", "min", "max"))):
+        assert _refused(where, {SRC_B}, **request) == f"沒有這個欄：批號。{names}", request
+    assert _refused(where, columns=["nope"]) == f"沒有這個欄：nope。{names}、gone（撤回欄）"
+    assert _refused(where, where=[[["c1"], "=", "x"]]).startswith("沒有這個欄：['c1']。")
+    assert _refused(where, table="批") == "沒有這個表：批。這個部件的表：lots、withdrawn"
+
+    # 分組後只能用分組與聚合的名稱排序
+    assert _refused(where, group_by=["c1"], aggregate=[count], order_by=[["缺陷數", "desc"]]) == "沒有這個排序名稱：缺陷數。分組或聚合後可用的排序名稱：c1、n"
+    assert '[["c1", "desc"]]' in _refused(where, order_by=[["c1", "down"]]) and '"as": "mean"' in _refused(where, aggregate=[{"fn": "avg", "column": "c2", "as": "平均"}])
+
+    # 撤回的表與不存在的表，訊息相同
+    gone, never = (_refused(where, {SRC_B}, table=t, columns=["nope"]) for t in ("withdrawn", "never"))
+    assert gone.replace("withdrawn", "never") == never == "沒有這個表：never。這個部件的表：lots"
+    assert _refused(where, {SRC_A, SRC_B}, table="x") == "沒有這個表：x。這個部件的表：沒有"
+
+    # 很長的輸入
+    long = "長" * 5000
+    for request in ({"table": long}, {"columns": [long]}, {"where": [["c2", "=", long]]}, {"where": [["c1", long, "x"]]}, {"where": [[long]]},
+                    {"order_by": [[long, "asc"]]}, {"order_by": [[long]]}, {"aggregate": [{"fn": long}]}):
+        assert len(_refused(where, **request)) < 300, request
+
+    # 位置、欄位、資料各一次。正確的查詢不查名稱
+    assert _queries(monkeypatch, lambda: formats.select(where, {"table": "lots", "where": [["c1", "=", "LT-1"]], "order_by": [["c2", "desc"]]}, ())) == 3
+
+
+def test_name_lists_are_capped(loc):
+    where = loc("rdb")
+    cols = [f"c{n}" for n in range(200)]
+    formats.write("rdb", where, [item("p/a-w1", "core/row@0", {"table": "lots", "values": dict.fromkeys(cols, 1), "labels": {"c150": "目標"}}, SRC_A),
+                                 item("p/a-w2", "core/row@0", {"table": "wide", "values": dict.fromkeys(cols, 1), "labels": {c: "長" * 256 for c in cols}}, SRC_A)])
+    got = _refused(where, columns=["目標"])
+    assert got.startswith("沒有這個欄：目標。這個表的欄：c150（目標）、c0、c1、") and got.endswith("、c48、另有 150 個，請用 describe 看全部")
+    got = _refused(where, table="wide", columns=["長" * 5000])
+    assert "c0（長" in got and "請用 describe 看全部" in got and len(got) < 1300
+
+
 # ---- 檔案目錄（MinIO）----
 
 def test_files_crud(loc):
@@ -410,7 +481,7 @@ def test_graph_hints(loc):
         assert got["items"] == [] and "相近" not in got["hint"] and f"「{start}」" in got["hint"] and "match" in got["hint"], start
     assert len(walk("長" * 5000)["hint"]) < 200
 
-    for kwargs in ({"direction": "in"}, {"edge_kinds": ["none"]}, {"node_kinds": ["none"]}):  # 有起點、沒有邊或被濾掉
+    for kwargs in ({"direction": "in"}, {"edge_kinds": ["feeds"], "node_kinds": ["pump"]}):  # 有起點、沒有邊或被濾掉
         got = walk("pump:PX-101", **kwargs)
         assert rids(got) == ["p/a-h1"] and "hint" not in got
 
@@ -421,7 +492,8 @@ def test_graph_hints(loc):
         assert json.dumps(walk(hidden_key, {SRC_B}), ensure_ascii=False).replace(hidden_key, "X") == \
             json.dumps(walk(missing, {SRC_B}), ensure_ascii=False).replace(missing, "X")
     find = lambda hidden=(), **k: formats.match(where, hidden, **k)
-    assert find({SRC_B}, props={"code": "AA-1"}) == find({SRC_B}, props={"code": "QQ-1"}) and find({SRC_B}, kind="secret") == find({SRC_B}, kind="none")
+    assert find({SRC_B}, props={"code": "AA-1"}) == find({SRC_B}, props={"code": "QQ-1"})
+    assert find({SRC_B}, kind="secret")["hint"].replace("secret", "none") == find({SRC_B}, kind="none")["hint"]
     kinds = lambda hidden: {k["kind"]: k["example_key"] for k in formats.describe("graph", where, hidden)["node_kinds"]}
     assert kinds(())["pump"] == "pump:AA-1" and kinds(())["secret"] == "secret:Z"
     assert kinds({SRC_B})["pump"] == "pump:PX-101" and "secret" not in kinds({SRC_B})
@@ -438,6 +510,33 @@ def test_graph_hints(loc):
     assert formats.traverse(empty, "PX-101", ()) == walk("PX-101", everything) == walk("no", everything)
     assert formats.match(empty, ()) == find(everything) == find(everything, kind="pump") and "空的" in find(everything)["hint"]
     assert formats.describe("graph", empty, ()) == formats.describe("graph", where, everything) == {"node_kinds": [], "edge_kinds": []}
+
+
+def test_graph_hints_list_the_names(loc, monkeypatch):
+    """種類或屬性名寫錯時，hint 列出看得到的名稱 [D285]。"""
+    where = loc("graph")
+    node = lambda n, key, kind, src=SRC_A, **props: item(f"p/a-k{n}", "core/graph.node@0", {"key": key, "kind": kind, "props": props}, src)
+    edge = lambda n, a, b, kind, src=SRC_A: item(f"p/a-ke{n}", "core/graph.edge@0", {"from": a, "to": b, "kind": kind}, src)
+    formats.write("graph", where, [node(1, "p1", "pump", code="P", name="甲"), node(2, "v1", "valve", size=1), node(3, "s1", "secret", SRC_B, hush=1),
+                                   edge(1, "p1", "v1", "feeds"), edge(2, "p1", "s1", "hides"), edge(3, "p1", "v1", "old", SRC_B)])
+    find = lambda hidden={SRC_B}, **k: formats.match(where, hidden, **k)
+    walk = lambda hidden={SRC_B}, **k: formats.traverse(where, "p1", hidden, **k)
+    assert find(kind="Pump") == {"items": [], "hint": "沒有這個節點種類：Pump。這個圖的節點種類：pump、valve"}
+    assert find(kind="pump", props={"size": 1})["hint"] == "沒有這個屬性：size。這種節點的屬性：code、name"
+    assert find(kind="x", props={"y": 1})["hint"] == "沒有這個節點種類：x。這個圖的節點種類：pump、valve。沒有這個屬性：y。這個圖的屬性：code、name、size"
+    assert find((), kind="x")["hint"].endswith("：pump、secret、valve")
+    assert "大小寫" in find(kind="pump", props={"code": "p"})["hint"]
+
+    got = walk(edge_kinds=["Feeds"])
+    assert rids(got) == ["p/a-k1"] and got["hint"] == "沒有這個邊的種類：Feeds。這個圖的邊的種類：feeds"
+    assert walk(node_kinds=["tank"])["hint"] == "沒有這個節點種類：tank。這個圖的節點種類：pump、valve"
+    for hidden_kind in ("hides", "old"):  # 另一端撤回、邊自己撤回
+        assert walk(edge_kinds=[hidden_kind])["hint"].replace(hidden_kind, "no") == walk(edge_kinds=["no"])["hint"]
+    assert "hint" not in walk(edge_kinds=["feeds"]) and "hint" not in walk(direction="in", edge_kinds=["feeds"]) and "hint" not in walk(edge_kinds=[])
+    for got in (find(kind="長" * 5000), find(props={"長" * 5000: 1}), walk(edge_kinds=["長" * 5000])):
+        assert len(got["hint"]) < 300
+    # 有結果時不查名稱
+    assert _queries(monkeypatch, lambda: find(kind="pump")) == 2 and _queries(monkeypatch, lambda: walk(edge_kinds=["feeds"])) == 4
 
 
 def test_graph_cycle_and_truncation(loc, monkeypatch):

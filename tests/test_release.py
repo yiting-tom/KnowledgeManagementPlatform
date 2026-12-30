@@ -284,6 +284,20 @@ def test_mcp_errors_and_hints_name_the_next_step(made, monkeypatch):
     assert "沒有部件 graph。graph 型別的部件：relations。" in _error(mcp_server.match, name, "graph")
     assert "全部部件：a_rows（rdb）、b_first（retrieval）" in _error(mcp_server.describe, name, "nope")
     assert "請用 discover" in _error(mcp_server.match, f"{dp}/missing")
+    half = name[1:-1]  # 名稱只寫一部分：列出 discover 會列的成品 [D285]
+    unreleased = f"{name}-unreleased"
+    artifact.publish_parts(dp, unreleased, PARTS)
+    try:
+        assert _error(mcp_server.match, half) == f"not_found: 沒有這個成品，或還沒有 release：{half}。名稱含這段文字的成品：{name}"
+        assert _error(mcp_server.match, unreleased).endswith("。請用 discover 查名稱")
+    finally:
+        artifact.drop(unreleased)
+    assert _error(mcp_server.match, f"{half}@1").endswith(f"成品：{name}") and _error(mcp_server.match, "").endswith("。請用 discover 查名稱")
+    assert len(_error(mcp_server.match, "長" * 5000)) < 200
+    with monkeypatch.context() as m:
+        m.setattr(artifact, "catalog", lambda: [{"artifact": f"zz-{n}", "parts": []} for n in range(7)])
+        assert _error(mcp_server.match, "zz").endswith("成品：zz-0、zz-1、zz-2、zz-3、zz-4，另有 2 個")
+    assert "這個表的欄：" in (bad := _error(mcp_server.select, name, "t", "a_rows", columns=["不是欄"])) and bad.startswith("bad_request: 沒有這個欄：不是欄。")
 
     assert mcp_server.match(name)["items"][0]["artifact"]["part"] == "relations"  # 不給 part：提供者的圖
     got = mcp_server.traverse(name, "px-101")
