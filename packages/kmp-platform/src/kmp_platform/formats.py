@@ -12,6 +12,7 @@ import io
 import json
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from jsonschema import Draft202012Validator
@@ -34,6 +35,8 @@ LINEAGE_MAX = 4096  # Milvus ARRAY 的容量上限
 TEXT_LIMIT = 60000  # Milvus VARCHAR 上限 65535 bytes。ponytail: 過長的 chunk 只索引前段，內容完整存在 meta（受 META_MAX 限制）。
 META_MAX = 65536  # Milvus JSON 欄位的上限（位元組）。meta 只裝 envelope；lineage 存在同名的 PostgreSQL schema [D194]
 VARCHAR_MAX = 512  # retrieval 的 id、key、lineage_ids 每個元素的上限（位元組）
+INSERT_BYTES = 16 * 2**20  # Milvus 一次寫入的位元組數。一則訊息的上限是 64 MiB。一列最多約 2 MiB，所以留有餘量 [D286]
+UPLOADS = 8  # 同時上傳幾個檔案。MinIO client 的連線池是 10 條
 SCAN_MAX = 16384  # Milvus query 一次的上限。ponytail: describe 檢索索引只掃這麼多筆；更大時改用 query_iterator。
 
 _LOCATION = re.compile(r"[a-z][a-z0-9_]{0,62}")  # Milvus collection、PostgreSQL schema（63 bytes）
@@ -263,12 +266,31 @@ def _write_retrieval(location, items, dense):
                 cur.executemany(f'insert into "{location}".lineage values (%s, %s, %s)',
                                 [(it["rid"], Jsonb(it["lineage"]), it["lineage_ids"]) for it in items])
             milvus().create_collection(location, schema=schema, index_params=index, consistency_level="Strong")
-            if rows:
-                milvus().insert(location, rows)
+            for batch in _batches(rows):  # 任一批失敗時，下面刪掉整個 collection
+                milvus().insert(location, batch)
     except Exception:
         if milvus().has_collection(location):
             milvus().drop_collection(location)
         raise
+
+
+def _row_size(row: dict) -> int:
+    """一列送給 Milvus 的位元組數：向量一維 4 位元組，其他欄位以 JSON 計。"""
+    return 4 * len(row.get("dense", ())) + _size({k: v for k, v in row.items() if k != "dense"})
+
+
+def _batches(rows: list[dict], limit: int = INSERT_BYTES):
+    """依序分批，每批不超過 limit 位元組。一列就超過時自己一批。"""
+    batch, size = [], 0
+    for row in rows:
+        n = _row_size(row)
+        if batch and size + n > limit:
+            yield batch
+            batch, size = [], 0
+        batch.append(row)
+        size += n
+    if batch:
+        yield batch
 
 
 def _side(location) -> bool:
@@ -346,20 +368,23 @@ def _write_files(location, items):
     _check_assets(bucket, items)
     if next(iter(s3().list_objects(bucket, f"{prefix}/")), None) is not None:
         raise ValueError(f"位置已存在：{location}")
-    index = []
+
+    def upload(it) -> dict:
+        """上傳一個檔案，回傳它在 index.json 的一筆。"""
+        p, name = it["payload"], f"{prefix}/{it['payload']['path']}"
+        if "asset" in p:
+            s3().copy_object(bucket, name, CopySource(bucket, p["asset"]))  # 複製到版本前綴下，版本可獨立清除
+            size = _stat(bucket, p["asset"]).size
+        else:
+            data = p["text"].encode()
+            s3().put_object(bucket, name, io.BytesIO(data), len(data), content_type=p["media_type"])
+            size = len(data)
+        return {k: it[k] for k in (*REQUIRED, "source_project", "retained") if k in it} \
+            | {"path": p["path"], "media_type": p["media_type"], "size": size, "binary": "asset" in p, "key": p["path"], "refs": p.get("refs", [])}
+
     try:
-        for it in sorted(items, key=lambda i: i["payload"]["path"]):
-            p, name = it["payload"], f"{prefix}/{it['payload']['path']}"
-            if "asset" in p:
-                s3().copy_object(bucket, name, CopySource(bucket, p["asset"]))  # 複製到版本前綴下，版本可獨立清除
-                size = _stat(bucket, p["asset"]).size
-            else:
-                data = p["text"].encode()
-                s3().put_object(bucket, name, io.BytesIO(data), len(data), content_type=p["media_type"])
-                size = len(data)
-            index.append({k: it[k] for k in (*REQUIRED, "source_project", "retained") if k in it}
-                         | {"path": p["path"], "media_type": p["media_type"], "size": size, "binary": "asset" in p,
-                            "key": p["path"], "refs": p.get("refs", [])})
+        with ThreadPoolExecutor(UPLOADS) as pool:  # 逐檔上傳時，幾千個檔要幾十秒。失敗時等上傳中的檔案結束，才往下清除
+            index = list(pool.map(upload, sorted(items, key=lambda i: i["payload"]["path"])))
         _put_index(bucket, prefix, index)  # 最後寫 index.json：有它才算位置存在
     except Exception:
         _remove(bucket, prefix)

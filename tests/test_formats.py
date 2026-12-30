@@ -5,6 +5,8 @@
 import hashlib
 import json
 import re
+import threading
+import time
 import uuid
 
 import pytest
@@ -167,6 +169,37 @@ def test_retrieval_size_limits(loc):
     assert [len(i["lineage_ids"]) for i in ok][1] == formats.LINEAGE_MAX
     assert formats.write("retrieval", where, ok) == 3  # 剛好在上限內
     assert formats.get("retrieval", where, "x" * 512, ())["items"][0]["item_id"] == "p/k"
+
+
+def test_retrieval_larger_than_one_message(loc, monkeypatch):
+    """全部的列超過 Milvus 一則訊息的上限（64 MiB）時，分批寫入。中途失敗時不留下位置，重試不重複 [D286]。"""
+    where, n = loc("retrieval"), 1100
+    items = [item(f"p/v-{i}", "core/chunk@0", {"text": f"段落 {i}", "key": f"c{i}"}, SRC_A) for i in range(n)]
+    dense = [[1 / 128] * 16384] * n  # 一列 64 KiB，共約 69 MiB
+    calls, insert = [], milvus().insert
+
+    def second_fails(where, rows, **k):
+        calls.append(len(rows))
+        if len(calls) == 2:
+            raise RuntimeError("第二批失敗")
+        return insert(where, rows, **k)
+    with monkeypatch.context() as m:
+        m.setattr(milvus(), "insert", second_fails)
+        with pytest.raises(RuntimeError, match="第二批失敗"):
+            formats.write("retrieval", where, items, dense=dense)
+    assert not formats.exists("retrieval", where) and not _schema(where)
+    assert formats.write("retrieval", where, items, dense=dense) == n
+    assert milvus().query(where, filter="", output_fields=["count(*)"])[0]["count(*)"] == n  # 筆數相同，沒有重複
+    assert formats.get("retrieval", where, f"c{n - 1}", ())["items"][0]["item_id"] == f"p/v-{n - 1}"
+
+
+def test_insert_batches_keep_order_and_limit():
+    rows = [{"id": str(i), "text": "長" * (i % 7) * 100, "meta": {}, "lineage_ids": [str(i)], "key": None, "dense": [0.5] * 64} for i in range(200)]
+    rows[50]["text"] = "長" * 5000  # 一列就超過上限：自己一批
+    got = list(formats._batches(rows, 10_000))
+    assert [r for b in got for r in b] == rows and [rows[50]] in got
+    assert all(len(b) == 1 or sum(formats._row_size(r) for r in b) <= 10_000 for b in got) and len(got) < 100
+    assert list(formats._batches([])) == []
 
 
 # ---- 表格（PostgreSQL）----
@@ -412,6 +445,35 @@ def test_files_rejects_invalid_and_leaves_nothing(loc):
     assert not formats.exists("files", where) and not list(s3().list_objects(bucket, f"{prefix}/", recursive=True))
     with pytest.raises(ValueError, match="位置"):
         formats.write("files", f"{bucket}/../x", [ok])
+
+
+def test_files_are_uploaded_in_parallel_and_failure_leaves_nothing(loc, monkeypatch):
+    """檔案同時上傳幾個。索引的順序不變。一個檔案失敗時，等上傳中的檔案結束再清掉 [D286]。"""
+    where = loc("files")
+    bucket, prefix = where.split("/", 1)
+    files = [item(f"p/f-{i}", "core/file@0", {"path": f"d/{i:03d}.md", "media_type": "text/markdown", "text": "x" * i}, SRC_A) for i in range(60)]
+    put, busy, most, lock = s3().put_object, [], [], threading.Lock()
+
+    def slow(bucket, name, *a, fail=None, **k):
+        if name.endswith(str(fail)):
+            raise RuntimeError("上傳失敗")
+        with lock:
+            busy.append(name)
+            most.append(len(busy))
+        time.sleep(0.01)
+        try:
+            return put(bucket, name, *a, **k)
+        finally:
+            with lock:
+                busy.remove(name)
+    with monkeypatch.context() as m:
+        m.setattr(s3(), "put_object", lambda *a, **k: slow(*a, fail="/020.md", **k))
+        with pytest.raises(RuntimeError, match="上傳失敗"):
+            formats.write("files", where, files)
+    assert not busy and not list(s3().list_objects(bucket, f"{prefix}/", recursive=True))
+    monkeypatch.setattr(s3(), "put_object", slow)
+    assert formats.write("files", where, files[::-1]) == 60 and max(most) > 1
+    assert [(f["path"], f["size"]) for f in formats._index(where)[2]] == [(f"d/{i:03d}.md", i) for i in range(60)]
 
 
 # ---- 關係圖（PostgreSQL）----
