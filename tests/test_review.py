@@ -993,3 +993,92 @@ def test_submit_many_checks_each_decision(env):  # noqa: F811
     twice = review.submit_many(env.dp, [one(b, "correct", value=b["payload"] | {"text": "改"}), one(b, "approve")], **WHO)  # 同一個目標以最後一筆為準
     assert len(twice["accepted"]) == 2 and review.View(env.key).last[b["id"]].action == "approve"
     assert len(review.decisions(env.dp)) == 3 and review.submit_many(env.dp, [], **WHO) == {"accepted": [], "errors": []}
+
+
+# ---- model 寫的內容要有人看過它本身 [D291] ----
+
+@pytest.fixture
+def written(env, monkeypatch):  # noqa: F811
+    """env 加上由假 model 寫的圖片描述、事實、群、知識，以及不用 model 的整頁單元。m.compose 每個來源紀錄產生一個 chunk。"""
+    monkeypatch.setattr(gateway, "call", lambda project, model, messages, **k: ("回覆", model))
+    said = lambda r: r["payload"].get("text") or r["payload"].get("statement") or r["payload"]["label"]
+
+    def add(name, stage, ins, out, make, unit="document", model=True):
+        def run(ctx, inputs, prev, cfg):
+            if model:
+                ctx.model.call("m", [])
+            return StageResult(outputs=make(inputs))
+        pipeline.install({"name": name, "version": "1", "stage": stage, "input_types": ins, "output_types": [out], "deterministic": True,
+                          "models": ["m"] if model else [], "unit_of_work": unit}, run, {})
+    each = lambda type_, body: lambda inputs: [Draft(type_, body(r), [sup(r)]) for r in inputs]
+    add("m.figure", "extract", ["x/line@0"], "core/node.figure@0", each("core/node.figure@0", lambda r: {"origin": "model", "target": r["id"], "text": "圖:" + said(r)}))
+    add("m.facts", "densify", ["x/line@0"], "core/unit.fact@0", each("core/unit.fact@0", lambda r: {"origin": "model", "text": "事實:" + said(r), "topic": "t"}))
+    add("m.figures", "densify", ["core/node.figure@0"], "x/figures@0", each("x/figures@0", lambda r: {"text": said(r)}), model=False)  # 圖片描述照抄進單元
+    add("m.page", "densify", ["x/line@0"], "x/page@0", lambda inputs: [Draft("x/page@0", {"text": "整頁"}, [sup(r) for r in inputs])], model=False)
+    add("m.topics", "cluster", ["core/unit.fact@0"], "core/relation@1", lambda inputs: [Draft("core/relation@1", {
+        "origin": "model", "kind": "related", "label": "群", "members": [r["id"] for r in inputs]}, [sup(r) for r in inputs])], "project")
+    add("m.insight", "synthesize", ["core/relation@1"], "core/knowledge.insight@0", each("core/knowledge.insight@0", lambda r: {
+        "origin": "model", "kind": "summary", "topic": "t", "statement": "重點"}), "project")
+    add("m.compose", "compose", ["x/figures@0", "core/unit.fact@0", "x/page@0", "core/relation@1", "core/knowledge.insight@0"], "core/chunk@0",
+        each("core/chunk@0", lambda r: {"text": said(r)}), "project", model=False)
+    env.install = add
+    env.parts = [{"name": "m", "type": "retrieval", "composer": "m.compose"}]
+    env.publish = lambda: artifact.publish_parts(env.dp, f"{env.dp}/a", env.parts)
+    env.seen = lambda: {r["payload"]["text"]: artifact.item(env.dp, env.key, r)["review"] for r in storage.records(env.key, "compose", plugin="m.compose")}
+    return env
+
+
+def test_what_a_model_wrote_needs_its_own_decision(written):
+    env = written  # noqa: F811
+    env.put("a.txt", "甲一")
+    env.drain()
+    env.publish()  # 政策是 none 時和之前相同
+    decide(env, line(env, "甲一"), "approve")  # 只看過原文
+    texts = ["圖:甲一", "事實:甲一", "群", "重點"]
+    assert env.seen() == {"整頁": "human-reviewed"} | dict.fromkeys(texts, "auto-passed")  # 整頁沒有經過 model，由上游繼承
+    todo = review.unreviewed(env.dp, env.parts)
+    assert sorted(r["type"] for r in todo) == ["core/knowledge.insight@0", "core/node.figure@0", "core/relation@1", "core/unit.fact@0"]
+    review.set_policy(env.dp, "all", by="t")
+    recs = {r["id"]: r for s in ("extract", "densify", "cluster", "synthesize") for r in storage.records(env.key, s)}
+    for n, (text, type_) in enumerate(zip(texts, ("core/node.figure@0", "core/unit.fact@0", "core/relation@1", "core/knowledge.insight@0"))):
+        with pytest.raises(pipeline.ReviewPending, match=f"還要看 {4 - n} 筆"):
+            env.publish()
+        decide(env, next(r for r in recs.values() if r["type"] == type_), "approve")
+        assert env.seen()[text] == "human-reviewed" and list(env.seen().values()).count("human-reviewed") == n + 2  # 一次只多一筆
+    assert not pending(env) and review.unreviewed(env.dp, env.parts) == [] and env.publish()
+
+
+def test_deciding_everything_listed_is_enough(written):
+    """每一條路只列最靠近成品的一筆。全部核准之後就能發佈，不必看原文。有修改時，model 重寫的內容要再看。"""
+    env = written  # noqa: F811
+    env.put("a.txt", "甲一\n甲二")
+    env.put("b.txt", "乙一")
+    env.drain()
+    review.set_policy(env.dp, "all", by="t")
+    only = lambda t: [r["type"] for r in review.unreviewed(env.dp, env.parts)].count(t)
+    assert (only("x/line@0"), only("core/node.figure@0"), only("core/unit.fact@0"), only("core/relation@1"), only("core/knowledge.insight@0")) == (3, 3, 3, 1, 1)
+    res = review.submit_many(env.dp, [r | {"action": "approve"} for r in review.unreviewed(env.dp, env.parts)], **WHO)
+    assert not res["errors"] and review.unreviewed(env.dp, env.parts) == [] and env.publish()
+    # 只發佈知識時，只要看知識那一筆
+    env.install("m.top", "compose", ["core/knowledge.insight@0"], "core/chunk@0", lambda inputs: [Draft("core/chunk@0", {"text": "只有重點"}, [sup(r)]) for r in inputs], "project", False)
+    env.put("c.txt", "丙一")
+    env.drain()
+    assert [r["type"] for r in review.unreviewed(env.dp, [{"type": "retrieval", "composer": "m.top"}])] == ["core/knowledge.insight@0"]
+    look(env)
+    decide(env, line(env, "丙一"), "correct", text="丙一改")
+    env.drain()
+    assert {"core/node.figure@0", "core/unit.fact@0"} <= {r["type"] for r in review.unreviewed(env.dp, env.parts)}
+    look(env)
+    assert env.publish() and "事實:丙一改" in env.seen()
+
+
+def test_model_output_that_cannot_be_decided_says_why(written):
+    env = written  # noqa: F811
+    env.install("m.writer", "compose", ["x/page@0"], "core/chunk@0", lambda inputs: [Draft("core/chunk@0", {"text": "改寫"}, [sup(r)]) for r in inputs], "project")
+    env.put("a.txt", "甲一")
+    env.drain()
+    review.set_policy(env.dp, "all", by="t")
+    look(env)
+    with pytest.raises(pipeline.ReviewPending, match="m.writer 的 core/chunk@0 由 model 產生.*請關閉這個 plugin"):
+        artifact.publish_parts(env.dp, f"{env.dp}/a", [{"name": "w", "type": "retrieval", "composer": "m.writer"}])
+    assert env.publish()  # 其他部件不受影響

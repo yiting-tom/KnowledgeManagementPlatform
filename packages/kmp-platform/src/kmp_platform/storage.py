@@ -157,11 +157,11 @@ def latest(key: str, record_ids: list[str]) -> dict[str, dict]:
 
 
 def links(key: str, record_ids: list[str]) -> dict[str, dict]:
-    """和 latest 相同，但只有走訪出處要用的欄位：id、type、lineage 的 support 與 locators、version 的 fingerprint。不讀 payload。"""
+    """和 latest 相同，但只有走訪出處要用的欄位：id、type、lineage 的 support 與 locators、version 的 fingerprint 與 producer。不讀 payload。"""
     rows = pg().execute(f"""select distinct on (id) id, doc->>'type' as type, doc->'lineage'->'support' as support, doc->'lineage'->'locators' as locators,
-                              doc->'version'->>'fingerprint' as fp from dp_{key}.records where id = any(%s) order by id, rev desc""", (record_ids,))
+                              doc->'version'->>'fingerprint' as fp, doc->'version'->'producer' as producer from dp_{key}.records where id = any(%s) order by id, rev desc""", (record_ids,))
     return {r["id"]: {"id": r["id"], "type": r["type"], "lineage": {"support": r["support"], "locators": r["locators"] or []},
-                      "version": {"fingerprint": r["fp"]}} for r in rows}
+                      "version": {"fingerprint": r["fp"], "producer": r["producer"]}} for r in rows}
 
 
 def input_ids(key: str, record: dict) -> list[str]:

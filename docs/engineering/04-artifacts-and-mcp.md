@@ -140,7 +140,7 @@ server 在訊息裡列出正確的名稱，所以通常不必再呼叫 `describe
 | `locators` | 原檔位置的清單：來源 id、頁，可能還有區域、範圍與標籤 |
 | `artifact` | 這筆來自哪個 artifact、版本與 part |
 | `source_project` | 產生它的 project |
-| `review` | 審核狀態。`human-reviewed` 表示它依據的每一條路都有人看過。其餘是 `auto-passed` |
+| `review` | 審核狀態。`human-reviewed` 表示有人看過它依據的內容。中間有 model 寫的內容時，那些內容本身也要有人看過。其餘是 `auto-passed` |
 | `state` | `active` 或 `stale` |
 | `classification` | 上傳者填的機密等級。平台不用它控管（D177） |
 | `retained` | 選填。內容來自備忘稿、隱藏頁等不在畫面上的地方 |

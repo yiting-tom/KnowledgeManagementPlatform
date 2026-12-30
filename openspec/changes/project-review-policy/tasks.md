@@ -13,6 +13,8 @@
 - [x] 3.1 `review.unreviewed`
 - [x] 3.2 `review.submit_many`
 
+- [x] 3.3 model 寫的內容要有自己的決定
+
 ## 4. 驗證與文件
 
 - [x] 4.1 測試

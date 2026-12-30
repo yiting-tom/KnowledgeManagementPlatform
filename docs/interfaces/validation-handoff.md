@@ -206,7 +206,13 @@
 - 還有待確認的決定。
 - 審核政策是 `all`，而有項目沒有人看過。
 
-成品的每個項目帶有 `review`。它依據的紀錄都有人看過時是 `human-reviewed`，否則是 `auto-passed`。例如一個段落由兩段文字組成，人只看過一段時，它仍是 `auto-passed`。
+成品的每個項目帶有 `review`，值是 `human-reviewed` 或 `auto-passed`。一筆紀錄符合下列任一項時算看過：
+
+- 有人對它本身提交過決定。
+- 它的 `version.producer` 沒有 `model`，而且它依據的紀錄都看過。
+
+例一：一個段落由兩段文字組成，人只看過一段。這個段落是 `auto-passed`。
+例二：人看過原文，沒有看過 model 由它寫出的事實。這筆事實是 `auto-passed`。
 
 **沒有人看過的內容能不能 publish，由資料提供者設定（D291）。** 每個 project 一個審核政策：
 
@@ -216,7 +222,9 @@
 | `all` | 只要有一個項目不是 `human-reviewed`，平台就拒絕整次 publish |
 
 - 沿用的決定算看過。新版裡新的內容要再看一次。
-- `review.unreviewed` 列出成品用到而還沒有人看過的紀錄，附檔案與頁。
+- `review.unreviewed` 列出還要看的紀錄，附檔案與頁。每一條路只列最靠近成品的一筆，包含 model 寫的圖片描述、事實、群與知識。
+- 列出的全部核准之後，就能 publish。有修改或退回時，重跑後要再列一次。
+- 要看的筆數見 [`../engineering/07-measurements.md`](../engineering/07-measurements.md) 10.8 節。
 - `review.submit_many` 一次收很多筆。合格的寫入，不合格的列在 `errors`。
 - 處理報告由平台產生，不檢查。
 - 還沒有做：依階段設定、`flagged`、`sample`。

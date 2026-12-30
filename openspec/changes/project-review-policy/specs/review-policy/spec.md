@@ -27,11 +27,19 @@
 - **THEN** 平台可以發佈
 
 ### Requirement: 列出還沒看過的紀錄
-平台 SHALL 提供查詢，列出成品用到而還沒有人看過的紀錄，每筆附檔案與頁。
+平台 SHALL 提供查詢，列出成品用到而還沒有人看過的紀錄，每筆附檔案與頁。每一條路 SHALL 只列最靠近成品而且可以提交決定的一筆。列出的全部核准之後，政策是 `all` 時 SHALL 可以發佈。
 
 #### Scenario: 只看一部分部件
 - **WHEN** 呼叫者指定部件
 - **THEN** 只列出那些部件用到的紀錄
+
+#### Scenario: 知識
+- **WHEN** 成品只用到一筆 model 寫的知識，它依據的事實與原文都沒有人看過
+- **THEN** 只列出這筆知識。人核准它之後可以發佈
+
+#### Scenario: 用 model 的 Compose
+- **WHEN** 項目由 model 直接寫出，而這種紀錄不能提交決定
+- **THEN** 平台拒絕發佈，訊息列出 plugin、原因與改法
 
 ### Requirement: 批次提交
 平台 SHALL 支援一次提交很多筆決定。每筆 SHALL 檢查 `fingerprint`。不合格的 SHALL NOT 寫入，並 SHALL 列在回覆。

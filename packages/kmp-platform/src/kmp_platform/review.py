@@ -211,7 +211,7 @@ class View:
         return bool(run) and run["status"] != "ok"
 
     def reviewed(self, record: dict, get=None) -> bool:
-        """沿 support 往上，每一條路都遇到人看過的紀錄。"""
+        """有人對這筆紀錄做過決定，或它不是 model 寫的，而且全部的上游都看過。model 寫的內容可能有錯，看過上游不算看過它 [D291]。"""
         if not self.last:
             return False
         get = get or (lambda i: storage.get(self.key, i))
@@ -219,7 +219,7 @@ class View:
             d = self.of(record["id"])
             ups = record["lineage"]["support"]
             self._human[record["id"]] = bool(d and d.action != "reject") or (
-                bool(ups) and all("locator" not in s and self.reviewed(get(s["id"]), get) for s in ups))
+                bool(ups) and not _by_model(record) and all("locator" not in s and self.reviewed(get(s["id"]), get) for s in ups))
         return self._human[record["id"]]
 
     def unconfirmed(self, plugins: set[str] | None = None) -> list[tuple[str, Decision]]:
@@ -327,6 +327,11 @@ def _stage(record_id: str) -> str:
     return next((s for s, x in pipeline.LAYER.items() if x == letter), "acquire")
 
 
+def _by_model(record: dict) -> bool:
+    """執行時用過 model，包含 OCR、表格辨識與 embedding。ponytail: 平台只記到一次執行，分不出其中哪幾筆不是 model 寫的，所以全部都要人看。"""
+    return bool(record["version"]["producer"].get("model"))
+
+
 def _editable(record: dict) -> bool:
     return fnmatchcase(record["type"], EDITABLE.get(_stage(record["id"]), ""))
 
@@ -356,7 +361,7 @@ def submit_many(project: str, decisions: list[dict], *, reason: str = "", review
         recs = storage.latest(key, [d["target_id"] for d in decisions if isinstance(d.get("target_id"), str)])
         for d in decisions:
             rec = recs.get(target := str(d.get("target_id")))
-            if new and rec and (target in seen or _stage(target) not in ("extract", "densify")):  # 要看到同一批前面的決定：同一個目標，或兩個群改成同一個 label
+            if new and rec and (target in seen or d.get("action") == "correct" and _stage(target) not in ("extract", "densify")):  # 要看到同一批前面的決定：同一個目標，或兩個群改成同一個 label
                 storage.add_reviews(key, new)
                 new, view = [], View(key)
             try:
@@ -516,7 +521,8 @@ def unreviewed(project: str, parts: list[dict] | None = None) -> list[dict]:
 
     每筆是 {target_id, fingerprint, type, stage, source, filename, pages}。不帶內容，用 storage.latest 讀。前兩個欄位可以直接交給 submit_many。
     parts：和 publish_parts 相同，只看這些部件。沒有給時看全部的 Compose 輸出。
-    列的是成品沿 support 往上最先遇到的 Extract 紀錄。核准事實、群或知識也算看過，由它們往上的紀錄就不再列出。"""
+    列的是成品沿 support 往上，每一條路最先遇到的可以提交決定的紀錄：知識、群、事實或 Extract 的紀錄。它們往上的紀錄不列出，因為對它們的決定就夠了。
+    有修改或退回時，重跑後 model 可能寫出新的內容，要再列一次。先改正 Extract 的紀錄，再看 model 寫的內容，可以少看幾次。"""
     from . import artifact  # artifact 匯入這個模組，所以在這裡才匯入
     key = control.data_project(project)["key"]
     with pg().transaction():
@@ -540,7 +546,8 @@ def _unseen(view: View, records: list[dict]) -> tuple[list[dict], list[dict]]:
         if r["id"] in seen or view.reviewed(r, known.get) or ((d := view.of(r["id"])) and d.action == "reject"):  # 退回的會在重跑後消失
             continue
         seen.add(r["id"])
-        if _stage(r["id"]) == "extract" or len(up := ups(r)) < max(1, len(r["lineage"]["support"])):  # 有一條路直接到來源檔：再往上沒有紀錄可以看
+        # 後兩種往上看也沒有用，列出來讓訊息說明原因：model 寫的而不能提交決定，或有一條路直接到來源檔
+        if _editable(r) or _by_model(r) or len(up := ups(r)) < max(1, len(r["lineage"]["support"])):
             out.append(r)
         else:
             stack += [known[i] for i in reversed(up)]
@@ -659,11 +666,15 @@ def require_reviewed(project: str, view: View, records: list[dict], head: str) -
         files.setdefault((r["filename"], r["source"]), []).append(r)
     pages = lambda rs: sorted({p for r in rs for p in r["pages"]})
     where = lambda ps: f"第 {'、'.join(map(str, ps[:10]))}{' 等 ' + str(len(ps)) if len(ps) > 10 else ''} 頁" if ps else "沒有頁"
-    lines = [head, f"審核政策是 all，但有 {len(left)} 個項目依據沒有人看過的內容。還要看 {len(todo)} 筆紀錄：",
+    lines = [head, f"審核政策是 all，但有 {len(left)} 個項目含沒有人看過的內容。還要看 {len(todo)} 筆紀錄：",
              *(f"  {name}（{source}）：{len(rs)} 筆，{where(pages(rs))}" for (name, source), rs in list(files.items())[:20]),
              *([f"  等 {len(files)} 個檔"] if len(files) > 20 else []),
              "下一步：用 review.unreviewed 列出這些紀錄。看過後用 review.submit 或 submit_many 提交決定。有修改或退回時再執行一次 pipeline，然後發佈。"
              "不要求全部看過時，用 review.set_policy 把政策改成 none"]
-    if bad := sorted({f"{_stage(r['id'])} 的 {r['type']}" for r in todo if not _editable(r)}):
-        lines.append(f"其中 {'、'.join(bad)} 直接取自來源檔，沒有可以提交決定的紀錄。要用 all 時，pipeline 需要先經過 Extract")
+    stuck = lambda model: "、".join(sorted({f"{r['version']['producer']['plugin']} 的 {r['type']}" for r in todo if not _editable(r) and _by_model(r) == model}))
+    if bad := stuck(True):
+        lines.append(f"其中 {bad} 由 model 產生，但這種紀錄不能提交決定，所以政策是 all 時不能發佈。請關閉這個 plugin，或請 plugin 的作者改成："
+                     "model 寫的內容先存成 Extract 的紀錄、core/unit.fact、core/relation 或 core/knowledge.*，再由不用 model 的 plugin 組成這種紀錄")
+    if bad := stuck(False):
+        lines.append(f"其中 {bad} 直接取自來源檔，沒有可以提交決定的紀錄。要用 all 時，pipeline 需要先經過 Extract")
     raise pipeline.ReviewPending("\n".join(lines))

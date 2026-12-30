@@ -71,11 +71,15 @@
 - **THEN** 舊的輸出被清掉，發佈的內容沒有這份文件
 
 ### Requirement: 真實的審核狀態
-成品項目沿 `support` 往上，每一條路都遇到人看過的紀錄時，`review` SHALL 是 `human-reviewed`。其餘 SHALL 是 `auto-passed`。
+有人對紀錄本身做過決定時，它 SHALL 算看過。`producer` 沒有 `model` 的紀錄，上游都看過時也 SHALL 算看過。`producer` 有 `model` 的紀錄 SHALL NOT 由上游繼承。看過的成品項目，`review` SHALL 是 `human-reviewed`。其餘 SHALL 是 `auto-passed`。
 
 #### Scenario: 一頁只看過一段
 - **WHEN** 一個整頁的段落依據兩段文字，人只核准一段
 - **THEN** 這個段落是 `auto-passed`
+
+#### Scenario: 只看過原文
+- **WHEN** 人核准一段原文，沒有看過 model 由它寫出的事實
+- **THEN** 這筆事實的段落是 `auto-passed`。人核准事實之後，它是 `human-reviewed`
 
 ### Requirement: 沒有決定時不變
 沒有決定的 project，輸入指紋、輸出與發佈的內容 SHALL 和之前相同。

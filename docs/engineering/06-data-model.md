@@ -291,7 +291,7 @@ publish 時，`artifact.item` 把每筆紀錄變成一個項目。快照的一�
 | `rid` | 紀錄 id。MCP 把它回傳成 `item_id` |
 | `type`、`payload` | 同紀錄 |
 | `source_project`、`classification`、`state`、`locators` | 取自紀錄 |
-| `review` | `human-reviewed` 或 `auto-passed`。沿 `support` 往上，每一條路都遇到人看過的紀錄時是 `human-reviewed`（D288） |
+| `review` | `human-reviewed` 或 `auto-passed`。沿 `support` 往上，每一條路都先遇到人看過的紀錄時是 `human-reviewed`（D288）。先遇到 `producer` 有 `model` 而沒有人看過的紀錄時，是 `auto-passed`（D291） |
 | `lineage` | `{records: [{id, type, rev}], sources: [{source, locator}]}`。全部上游紀錄與來源 |
 | `lineage_ids` | 自己與全部上游的 id，供日後撤回時尋找 |
 | `retained` | 選填。上游中「不在畫面上」的種類 |
