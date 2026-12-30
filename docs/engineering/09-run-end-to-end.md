@@ -73,7 +73,7 @@ export KMP_EMBED_URL=<embedding 服務的位址，沒有就不設定>
 | 步驟 | 做什麼 | agent 讀得到嗎 |
 |---|---|---|
 | `build` | 執行 pipeline，產生紀錄，publish 並加工 | 還不行 |
-| 校驗 | 人通過、退回、改正或補上內容 | 還不行 |
+| 校驗 | 人在網頁上通過、退回、改正或補上內容 | 還不行 |
 | 再 `build` | 只重做受影響的部分，publish 並加工校驗後的內容 | 還不行 |
 | `release` | 選擇給 agent 讀的版本 | 可以 |
 
@@ -192,6 +192,30 @@ uv run python samples/pipeline/run.py clean
 
 ## 5. 用使用者的檔案
 
+校驗用網頁做，見 5.1 節。沒有瀏覽器時用 Python 函式，見 5.2 節。
+
+### 5.1 用網頁校驗
+
+1. 換一個 project 名稱：`export KMP_PROJECT=<名稱>`。
+2. 執行 `build <檔案…>`。支援的格式見 [02-general-pipeline.md](02-general-pipeline.md)。
+3. 看處理報告。狀態不是 `complete` 的檔，把原因告訴使用者。
+4. 執行 `release $KMP_PROJECT/knowledge`，留下校驗前的版本。之後才能比較前後。這個版本還沒有人看過，但 agent 已經讀得到。使用者不接受時，跳過這一步。
+5. 執行 `review-policy all`。使用者不要求全部看過時，跳過這一步。
+6. 開網頁，並把印出的網址交給人：
+
+```bash
+uv run python samples/pipeline/run.py review
+```
+
+7. 人在網頁上逐頁校驗、套用修改、發佈、開放給 agent，並比較前後。**這些動作由人做，你不要代替。**
+8. 用第 6 節接上 agent。
+
+網頁預設只有這台電腦打得開。給其他電腦用的方法與風險見 [`review-api.md`](../interfaces/review-api.md) 第 5 節。
+
+網頁的工作進行中時，不要執行 `run.py build`。
+
+### 5.2 用 Python 函式校驗
+
 1. 換一個 project 名稱：`export KMP_PROJECT=<名稱>`。
 2. 執行 `build <檔案…>`。支援的格式見 [02-general-pipeline.md](02-general-pipeline.md)。
 3. 看處理報告。狀態不是 `complete` 的檔，把原因告訴使用者。
@@ -234,7 +258,7 @@ claude mcp add kmp-knowledge -- uv run --directory <repo 的絕對路徑> python
 
 ## 8. 現在的限制
 
-- 校驗還沒有網頁，只能用 Python 函式。
+- 校驗網頁不驗證校驗人的身分，只記錄他填的名字。連線沒有加密。
 - 綜合知識的文字仍會寫「未經審核」，即使人已經看過。以查詢結果的 `review` 欄為準。
 - MCP server 只能從同一台機器啟動，而且沒有檢查取用權限。不要用它提供機密內容給沒有權限的人。
 - 這份文件的第 4 節在新的 clone 上執行過。當時用固定回覆的替身代替 model，沒有用 OCR 與 embedding。三個儲存容器當時已經在執行，所以沒有測到第一次啟動。

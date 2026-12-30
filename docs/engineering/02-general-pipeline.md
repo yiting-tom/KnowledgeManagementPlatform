@@ -517,7 +517,7 @@ flowchart TD
 | Plugin | part | 型別 | 內容 |
 |---|---|---|---|
 | `core.compose.knowledge` | `topics` | graph | 一個主題一點。`key` 是主題名稱，`description` 是主題的 `summary`，並標明未經審核。沒有 `summary` 時不寫 |
-| | `insights` | retrieval | 一句知識一段。標題寫「模型綜合，未經審核」或「程式彙整，未經審核」 |
+| | `insights` | retrieval | 一句知識一段。標題寫「模型綜合，未經審核」或「程式彙整，未經審核」。人看過的在發佈時改成「已經人工審核」（D292） |
 | | `evidence` | retrieval | 主題裡的每筆事實一段 |
 | `core.compose.sheets` | `sheets` | rdb | 資料清單的每一列，固定欄是 `source`、`page`、`row` |
 | | `sheet_cards` | files | 一張清單一張說明卡 |
@@ -529,7 +529,7 @@ flowchart TD
 - `build` 從這些 part 做出 OKF 頁（`okf_*`）與檢索段落（`rag_chunks`）。只有 `rag_chunks` 有向量。
 - 超過 200 列的表不逐列切成檢索段落。取用方用 `select` 查。
 - 表說明與說明卡帶樣本列與常見值。資料不宜出現在檢索文字時，把 `sample_rows` 與 `top_values` 設成 0。
-- 目前沒有審核流程，所以主題頁標 `review: none`。
+- 主題頁標 `review: none`。人看過這個主題與它的摘要時，發佈的內容標 `review: human-reviewed`（D292）。
 
 例子：讀者查「O-ring 多久要換一次」。他先看到摘要，再看到 C 的彙整，往下是 A、B、C 的每筆依據與頁次。
 
@@ -747,7 +747,6 @@ PROFILE = {
 
 ### 12.4 未實作
 
-- 必須人工審核才能發佈的規則。人可以修改主題與知識（D288），但輸出的文字仍固定寫「未經審核」。
 - 處理單位 `group`。
 - 主題的人工合併與拆分、同義關係、次要主題、實體頁。
 - 趨勢與平均。

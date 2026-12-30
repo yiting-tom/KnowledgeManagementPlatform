@@ -45,15 +45,17 @@ ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條
 
 新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層、加工時轉成 OKF 頁與檢索段落**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/engineering/04-artifacts-and-mcp.md`](docs/engineering/04-artifacts-and-mcp.md) 與 `design-notes.html` D215–D219。
 
+人工校驗的網頁與 API（2026-12-30，D292，**已實作**）：`uv run python samples/pipeline/run.py review` 開網頁，一頁一頁對照原檔、改正、套用、發佈與比較前後。見 [`docs/interfaces/review-api.md`](docs/interfaces/review-api.md)。
+
 ## 目錄結構
 
 ```
 spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
-samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料。samples/aas/ 是 AAS 的 JSON
+samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料。samples/aas/ 是 AAS 的 JSON。samples/review_demo/ 是校驗網頁的示範與試做資料
 packages/
   kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.types / kmp.compose / kmp.okf / kmp.dictionary / kmp.chunking / kmp.reading / kmp.tables / kmp.sheets / kmp.images / kmp.office / kmp.safety
-  kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、profile、services、artifact、formats、report、access、mcp_server、agent_runtime、driver、show
+  kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、profile、services、artifact、formats、report、access、mcp_server、agent_runtime、driver、show、review、review_web（校驗網頁與 API）、preview
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
 plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十五個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_sheets、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
@@ -65,7 +67,7 @@ docs/                 說明文件與圖，索引見 docs/README.md
 deploy/               compose.yaml：開發機用的 PostgreSQL、MinIO、Milvus。milvus/：Milvus 的設定。dagster/：Dagster 設定。ocr/、embed/：OCR 與 embedding 服務
 ```
 
-`kmp_platform` 之下的模組與負責的工作項目：`control`（A2）、`gateway`（A3）、`storage`（A4）、`pipeline`（B1、B6）、`profile`（B1）、`review`（C1）、`artifact`（C2）、`access`（D1）、`agent_runtime`（E1–E3）。各組開工時自行建立目錄，位置以此為準。在 `plugins/`、`agents/` 下新增含 `pyproject.toml` 的目錄即自動納入 workspace。
+`kmp_platform` 之下的模組與負責的工作項目：`control`（A2）、`gateway`（A3）、`storage`（A4）、`pipeline`（B1、B6）、`profile`（B1）、`review`、`review_web`（C1）、`artifact`（C2）、`access`（D1）、`agent_runtime`（E1–E3）。各組開工時自行建立目錄，位置以此為準。在 `plugins/`、`agents/` 下新增含 `pyproject.toml` 的目錄即自動納入 workspace。
 
 ## 依賴規則
 

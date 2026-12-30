@@ -53,6 +53,23 @@ def _lineage(record: dict, upstream: list[dict]) -> dict:
             "sources": [{"source": l["source"], "locator": {k: v for k, v in l.items() if k != "source"}} for l in record["lineage"].get("locators", [])]}
 
 
+UNREVIEWED, HUMAN_REVIEWED = "，未經審核）", "，已經人工審核）"
+
+
+def _marked(record: dict, reviewed: bool) -> dict:
+    """要發佈的 payload。知識 Compose 執行時還不知道審核結果，一律寫「未經審核」。人看過的在這裡改成「已經人工審核」[D292]。
+    只改平台寫標示的固定位置（段落標題、說明的結尾、props.review），不改內文裡同樣的字。紀錄與它的 id 不變。"""
+    p = record["payload"]
+    if not reviewed or record["version"]["producer"]["plugin"] != "core.compose.knowledge":
+        return p
+    if p.get("part") == "insights":
+        return p | {"text": re.sub(rf"\A(# [^（\n]+（[^（）\n]+){UNREVIEWED}", rf"\g<1>{HUMAN_REVIEWED}", p["text"])}
+    if (props := p.get("props")) and props.get("review") == "none":
+        about = {"description": re.sub(rf"{UNREVIEWED}(?=(（[^（）]*）)?\Z)", HUMAN_REVIEWED, props["description"])} if props.get("description") else {}
+        return p | {"props": props | {"review": "human-reviewed"} | about}
+    return p
+
+
 def item(project: str, key: str, record: dict, get=None, view: "review.View | None" = None) -> dict:
     """把一筆已提交的 record 變成 formats 的 item：平台填的必備欄位（define-artifact-formats design 4）加上 type、payload。
     get：讀上游用的函式（見 _upstream），publish_parts 傳入一次發佈內的快取。上游只走訪一次。
@@ -60,9 +77,10 @@ def item(project: str, key: str, record: dict, get=None, view: "review.View | No
     upstream, retained = _upstream(key, record, get)
     lineage = _lineage(record, upstream)
     ids = [r["id"] for r in lineage["records"]]
-    return {"rid": record["id"], "type": record["type"], "payload": record["payload"], "classification": record["acl"]["classification"],
+    reviewed = (view or review.View(key)).reviewed(record, get)
+    return {"rid": record["id"], "type": record["type"], "payload": _marked(record, reviewed), "classification": record["acl"]["classification"],
             "source_project": project, "state": record["state"],
-            "review": "human-reviewed" if (view or review.View(key)).reviewed(record, get) else "auto-passed",
+            "review": "human-reviewed" if reviewed else "auto-passed",
             "locators": record["lineage"].get("locators", []), "lineage": lineage,
             "lineage_ids": ids + sorted({s["source"] for s in lineage["sources"]} - set(ids))} | ({"retained": retained} if retained else {})  # 標記不靠下游 plugin 傳遞 [D136]
 
