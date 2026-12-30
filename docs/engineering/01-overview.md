@@ -87,7 +87,7 @@ pipeline 分成五個處理階段。每個階段由一個或多個 plugin 完成
 2. 資料提供者在校驗平台上核准、修改或退回。
 3. 平台檢查交回的結果，再 publish。
 
-**現在 publish 不要求人看過。** `run.py build` 跑完 pipeline 就直接 publish。平台端已經可以收下人的決定（D288）。人可以核准、退回或修改 pipeline 讀到的內容，也可以補上漏讀的內容。下游會自動重做。有決定還沒用在成品時，平台不發佈。用法見 [05-operate-and-test.md](05-operate-and-test.md) 第 4.4 節。
+**預設不要求人看過。** `run.py build` 跑完 pipeline 就直接 publish。資料提供者可以把審核政策設成 `all`（D291）。這時只要有一個項目沒有人看過，平台就拒絕 publish。平台端已經可以收下人的決定（D288）。人可以核准、退回或修改 pipeline 讀到的內容，也可以補上漏讀的內容。下游會自動重做。有決定還沒用在成品時，平台不發佈。用法見 [05-operate-and-test.md](05-operate-and-test.md) 第 4.4 節。
 
 校驗平台由另一個團隊開發。交接格式只有草案，見 [04-artifacts-and-mcp.md](04-artifacts-and-mcp.md)。
 
@@ -283,6 +283,7 @@ artifact 有三個容易混淆的版本概念：
 | 關鍵字、向量、混合三種檢索 | 已實作。預設用向量。embedding 服務不能用時改用關鍵字 |
 | ontology 字典 artifact 與同義詞展開 | 已實作。展開由 agent 端呼叫 `kmp.dictionary.expand` |
 | 人的決定：提交、合併、換新版時沿用、發佈前檢查 | 已實作（D288）。只有 Python 函式 |
+| 審核政策：沒有人看過就不能 publish | 已實作 `none` 與 `all`，每個 project 一個設定（D291）。依階段設定與抽樣未實作 |
 | 與校驗平台交接檔案 | 未實作（D234、D288） |
 | 內容版本的候選與退回狀態 | 未實作 |
 | ontology 標註、MCP 的 concept 選項 | 未實作 |

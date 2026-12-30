@@ -662,6 +662,18 @@ def groups(env):  # noqa: F811
     return env
 
 
+def test_one_batch_cannot_give_two_groups_the_same_label(groups):
+    groups.put("a.txt", "甲一")
+    groups.drain()
+    [rel] = [r for r in storage.records(groups.key, "cluster") if r["type"] == "core/relation@1"]
+    other = copy.deepcopy(rel) | {"id": rel["id"] + ".2"}
+    other["payload"]["label"] = "群二"
+    storage.append(groups.key, "cluster", rel["version"]["producer"]["plugin"], rel["id"].split("/")[0], other, ("x", []))
+    res = review.submit_many(groups.dp, [{"target_id": r["id"], "fingerprint": r["version"]["fingerprint"], "action": "correct", "value": r["payload"] | {"label": "新名稱"}}
+                                         for r in (rel, other)], **WHO)
+    assert [d["target_id"] for d in res["accepted"]] == [rel["id"]] and "唯一" in res["errors"][0]["message"]
+
+
 def test_cluster_reads_the_corrected_previous_output(groups):
     env = groups  # noqa: F811
     env.put("a.txt", "甲一")
@@ -852,3 +864,132 @@ def test_only_one_of_two_same_pictures_is_not_guessed(env):  # noqa: F811
     env.drain()
     view = review.View(env.key)
     assert env.published() and not any(view.reviewed(r) for r in storage.records(env.key, "extract", v2))
+
+
+# ---- 審核政策 [D291] ----
+
+def look(e, action="approve", **kw):
+    """提交決定給全部還沒看過的紀錄。"""
+    return review.submit_many(e.dp, [r | {"action": action} for r in review.unreviewed(e.dp)], **WHO | kw)
+
+
+def pending(e):
+    return [k for k, s in pipeline.plan(e.dp).items() if s == "pending"]
+
+
+def versions(e):
+    return pg().execute("select count(*) as n from control.artifact_versions where name = %s", (f"{e.dp}/a",)).fetchone()["n"]
+
+
+def test_policy_all_needs_every_item_reviewed(env):  # noqa: F811
+    env.put("a.txt", "甲一\n甲二")
+    env.put("b.txt", "乙一")
+    env.drain()
+    assert review.policy(env.dp) == "none" and env.published() == ["乙一", "甲一", "甲二"]  # 預設：沒有人看過也能發佈
+    before = raw(env)
+    review.set_policy(env.dp, "all", by="tester")
+    assert not pending(env) and raw(env) == before  # 切換政策不觸發重跑
+    with pytest.raises(pipeline.ReviewPending) as exc:
+        env.published()
+    said = str(exc.value)
+    assert versions(env) == 1 and "還要看 3 筆" in said and "a.txt" in said and "2 筆，第 1、2 頁" in said and "b.txt" in said and "review.unreviewed" in said
+    todo = review.unreviewed(env.dp)
+    assert [(r["filename"], r["pages"], r["stage"]) for r in todo] == [("a.txt", [1], "extract"), ("a.txt", [2], "extract"), ("b.txt", [1], "extract")]
+    decide(env, line(env, "甲一"), "approve")
+    decide(env, line(env, "甲二"), "correct", text="甲二改")
+    with pytest.raises(pipeline.ReviewPending, match="再執行一次 pipeline"):
+        env.published()
+    env.drain()
+    with pytest.raises(pipeline.ReviewPending, match="還要看 1 筆"):
+        env.published()
+    decide(env, line(env, "乙一"), "reject")
+    env.drain()
+    assert review.unreviewed(env.dp) == [] and env.published() == ["甲一", "甲二改"]
+    review.set_policy(env.dp, "none", by="other")
+    assert not pending(env) and [(h["policy"], h["by"]) for h in review.policy_history(env.dp)] == [("all", "tester"), ("none", "other")]
+
+
+def test_policy_all_with_a_new_version(env):  # noqa: F811
+    """沿用的決定算看過。只有新的內容要再看。"""
+    v1 = env.put("a.txt", "甲一\n甲二")
+    env.drain()
+    review.set_policy(env.dp, "all", by="t")
+    assert len(look(env)["accepted"]) == 2 and env.published() == ["甲一", "甲二"]
+    env.put("a.txt", "甲一\n甲二\n甲三", supersedes=v1)
+    env.drain()
+    assert [r["pages"] for r in review.unreviewed(env.dp)] == [[3]]
+    with pytest.raises(pipeline.ReviewPending, match="還要看 1 筆"):
+        env.published()
+    look(env)
+    assert env.published() == ["甲一", "甲三", "甲二"]
+
+
+def test_policy_all_does_not_block_what_the_platform_makes(env):  # noqa: F811
+    """處理報告沒有上游紀錄，不檢查。空的 project 也沒有要看的內容。"""
+    review.set_policy(env.dp, "all", by="t")
+    alone = [{"name": "report", "type": "files", "composer": artifact.report.COMPOSER}]
+    assert review.unreviewed(env.dp) == [] and artifact.publish_parts(env.dp, f"{env.dp}/a", alone) and env.published() == []
+    env.put("a.txt", "甲一")
+    env.drain()
+    both = alone + [{"name": "all", "type": "retrieval", "composer": "s.all"}]
+    with pytest.raises(pipeline.ReviewPending):
+        artifact.publish_parts(env.dp, f"{env.dp}/a", both)
+    look(env)
+    assert artifact.publish_parts(env.dp, f"{env.dp}/a", both)
+
+
+def test_only_the_published_parts_are_checked(env):  # noqa: F811
+    env.put("a.txt", "甲一\n表一|1")
+    env.drain()
+    review.set_policy(env.dp, "all", by="t")
+    tables_only = [{"name": "t", "type": "retrieval", "composer": "s.tables"}]
+    [r] = review.unreviewed(env.dp, tables_only)
+    assert r["target_id"] == line(env, "表一|1")["id"]
+    review.submit_many(env.dp, [r | {"action": "approve"}], **WHO)
+    assert artifact.publish_parts(env.dp, f"{env.dp}/a", tables_only)
+    with pytest.raises(pipeline.ReviewPending):
+        env.published()
+
+
+def test_chunk_set_follows_the_policy(real):
+    real.put("a.md", "第一段 A1\n")
+    real.drain()
+    review.set_policy(real.dp, "all", by="t")
+    name = f"{real.dp}/chunks"
+    with pytest.raises(pipeline.ReviewPending, match="審核政策是 all"):
+        artifact.publish(real.dp, name)
+    chunks = [{"type": "retrieval", "composer": "core.compose.chunks"}]
+    res = review.submit_many(real.dp, [r | {"action": "approve"} for r in review.unreviewed(real.dp, chunks)], **WHO)
+    assert res["accepted"] and not res["errors"] and artifact.publish(real.dp, name)
+
+
+def test_policy_stays_when_the_plugin_settings_change(env):  # noqa: F811
+    review.set_policy(env.dp, "all", by="t")
+    first = pipeline.set_profile(env.dp, {"s.facts": {"enabled": False}}, by="t")
+    review.set_policy(env.dp, "none", by="t")
+    pipeline.set_profile(env.dp, {}, by="t")
+    pipeline.rollback_profile(env.dp, first, by="t")  # 退回 plugin 的設定，不退回政策
+    assert review.policy(env.dp) == "none" and pipeline._overrides(env.dp)["s.facts"] == {"enabled": False}
+    review.set_policy(env.dp, "all", by="t")
+    assert pipeline._overrides(env.dp)["s.facts"] == {"enabled": False}
+    with pytest.raises(ValueError, match="set_policy"):
+        pipeline.set_profile(env.dp, {"review_policy": "none"}, by="t")
+    for bad in (dict(value="sample", by="t"), dict(value="all", by=" ")):
+        with pytest.raises(ValueError):
+            review.set_policy(env.dp, **bad)
+    with pytest.raises(ValueError, match="沒有這個 project"):
+        review.set_policy("no-such-project", "all", by="t")
+
+
+def test_submit_many_checks_each_decision(env):  # noqa: F811
+    env.put("a.txt", "甲一\n甲二\n甲三")
+    env.drain()
+    a, b, c = (line(env, t) for t in ("甲一", "甲二", "甲三"))
+    one = lambda r, action, **kw: {"target_id": r["id"], "fingerprint": r["version"]["fingerprint"], "action": action} | kw
+    res = review.submit_many(env.dp, [one(a, "approve"), one(b, "approve") | {"fingerprint": "sha256:old"}, one(c, "correct"), one(c, "reject", reason="雜訊"),
+                                      {"target_id": "v_000000000000/n-0000", "action": "approve"}], **WHO)
+    assert [(d["target_id"], d["action"], d["reason"]) for d in res["accepted"]] == [(a["id"], "approve", WHO["reason"]), (c["id"], "reject", "雜訊")]
+    assert [e["target_id"] for e in res["errors"]] == [b["id"], c["id"], "v_000000000000/n-0000"] and "fingerprint" in res["errors"][0]["message"]
+    twice = review.submit_many(env.dp, [one(b, "correct", value=b["payload"] | {"text": "改"}), one(b, "approve")], **WHO)  # 同一個目標以最後一筆為準
+    assert len(twice["accepted"]) == 2 and review.View(env.key).last[b["id"]].action == "approve"
+    assert len(review.decisions(env.dp)) == 3 and review.submit_many(env.dp, [], **WHO) == {"accepted": [], "errors": []}

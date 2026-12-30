@@ -18,6 +18,7 @@
 
 | 日期 | 版本 | 改了哪些節 | 依據 |
 |---|---|---|---|
+| 2026-12-30 | 0.14-draft | 第 4 節與第 6 節第 2 點的實作現況：project 層級的審核政策已實作。條文不變。5.1：plugin 名稱 `review_policy` 保留給平台 | D291 |
 | 2026-12-30 | 0.14-draft | 第 4 節、3.4、5.2、5.4、7.1 的實作現況：審核疊加層已實作。條文與紀錄的形狀不變。5.1：plugin 名稱 `human` 保留給人補上的內容 | D288 |
 | 2026-12-28 | 0.14-draft | 第 2 節：`core/relation@1` 的 `related` 可以只有一個成員。`same`、`conflict`、`supersede` 仍至少兩個。已存在的紀錄都仍合格。5.1：manifest 增加選填的 `check_notes` | D258 |
 | 2026-12-25 | 0.14-draft | 第 6 節的實作現況：加工時另外產生四個平台部件，`okf_`、`rag_` 開頭的部件名保留給平台，向量只建在 `rag_chunks` | D237 |
@@ -285,6 +286,7 @@ Extract 例外：它的輸入是來源檔案的位元組，沒有可比對的文
 > - **第 3 點**：比對的是 type、payload 與依據的原始內容。payload 裡其他 record 的 id 換成那筆 record 自己的比對值，所以不受來源版本影響。沿用 `value` 時，裡面的 id 換成新版的 id。沿用在讀取時計算，不寫入。`correct` 的值和原始內容相同時，效果等於 `approve`。對不上的 `correct`、`reject` 與補上的內容要由人確認，確認前不能發佈。對不上的 `approve` 不擋發佈。
 > - **第 4 點**：狀態只寫在發佈的項目。沿 `support` 往上，每一條路都遇到人看過的 record 時是 `human-reviewed`，否則是 `auto-passed`。`flagged` 還沒有使用。
 > - **發佈**：人的決定還沒有用在成品時，框架拒絕發佈。
+> - **審核政策**（D291）：每個資料管理 project 一個值，`none`（預設）或 `all`。做法見第 6 節第 2 點的實作現況。
 
 ---
 
@@ -442,7 +444,7 @@ Plugin 只交回 `Draft`。`id`、`lineage.inputs_fp`、`lineage.locators`、`ac
 >
 > **已由 D178 取代（2026-12-10）**：上段的「四種格式」與 D165 的「一個 artifact 一種格式」。現行規則（已確認、未實作）：四種是成品部件的型別，一個 artifact 由若干部件組成（例如 GraphRAG ＝ 關係圖＋表格＋檢索索引），同一型別可有多個部件、各有名稱；grant 只到 artifact，涵蓋全部部件；部件間引用在發佈時檢查（第 5 點）；不做成品樣板，pipeline 提供者直接宣告部件清單。發佈的機制（有待處理單位時拒絕、寫完後重算快照比對）沿用到部件，artifact 內全部部件同一快照。以下為**提案，待需求方確認**（D178 的待確認點）：同一 project 的全部 artifact 是否仍一次發佈、同一快照（Q5，建議保留）；部件的宣告 `artifact.define(project, name, parts=[{name, type, composer, label?}])` 與紀錄對到部件的規則（Q6）；同一筆紀錄可進多個部件或 artifact（Q7）；空部件可發佈（Q16）；control plane 的 `artifact_parts`、`artifact_part_versions` 兩張新表。見 `openspec/changes/define-artifact-formats`。
 >
-> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 存 `name`、`version`、`collection`、`at`、`embed_model`、`snapshot`，**沒有** `composer`、`cfg`。這裡的 `snapshot` 是內容快照的物件名稱（D235），不是上面範例的一致切面 id。第 2 點：沒有審核政策，所有項目都發佈並標 `auto-passed`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。Release 同樣沒有檢查呼叫者（`artifact.release`）。版本號取自 `control.artifacts.last_version` 計數器，不重複使用，兩次發佈同時進行不會得到同一個號碼。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕）、檢查型別、存一份內容快照。`artifact.build` 再從內容快照寫出每個部件的位置，並在 `control.artifact_build_parts` 記「加工版本 → 部件 → 位置」（D235）。`artifact.build` 也從同一份快照產生四個平台部件：`okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`。它們的項目取全部來源中最嚴格的 `classification`。`okf_` 與 `rag_` 開頭的部件名保留給平台，`publish_parts` 拒絕。只有 `rag_chunks` 建向量。`search` 不給 `part` 時查 `rag_chunks`（D237）。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、同一快照的比對與一起換版、purge、撤回過濾；composer 只記名稱，不記版本與 `cfg`。
+> **實作現況**：只有 chunk set（`artifact.publish` 拒絕 `<project>/chunks` 以外的名稱）。每個 artifact version 一個 Milvus collection。lineage 隨每筆發佈（第 4 點已實作）：D194 之前存在每筆的 `meta` 中，之後存在與 collection 同名的 PostgreSQL schema 的 `lineage` 表，`meta` 只放 envelope（2026-12-18）。`control.artifact_versions` 存 `name`、`version`、`collection`、`at`、`embed_model`、`snapshot`，**沒有** `composer`、`cfg`。這裡的 `snapshot` 是內容快照的物件名稱（D235），不是上面範例的一致切面 id。第 2 點（D291，2026-12-30）：審核政策是 project 層級的設定，值是 `none`（預設）或 `all`。`all` 時，要發佈的項目中只要有一筆不是 `human-reviewed`，整次拒絕發佈，不略過那些項目。處理報告由平台產生，沒有上游紀錄，所以不檢查。還沒有做：依階段設定（D42）、`flagged`、`sample`。發佈不是 project 管理者的授權動作：程式沒有檢查呼叫者。Release 同樣沒有檢查呼叫者（`artifact.release`）。版本號取自 `control.artifacts.last_version` 計數器，不重複使用，兩次發佈同時進行不會得到同一個號碼。發佈不是原子的：先建 Milvus collection 並寫入，之後才在 PostgreSQL 的交易中寫版本與移動 `current`；中途失敗時 collection 留下而沒有任何紀錄指向它（`artifact.publish`）。D178 之後（2026-12-10 更新）：`<project>/chunks` 仍走 `artifact.publish`，一個版本一個 collection。由部件組成的成品走最小版本 `artifact.publish_parts`：依部件清單選紀錄、檢查部件間引用（第 5 點，不過時整次拒絕）、檢查型別、存一份內容快照。`artifact.build` 再從內容快照寫出每個部件的位置，並在 `control.artifact_build_parts` 記「加工版本 → 部件 → 位置」（D235）。`artifact.build` 也從同一份快照產生四個平台部件：`okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks`。它們的項目取全部來源中最嚴格的 `classification`。`okf_` 與 `rag_` 開頭的部件名保留給平台，`publish_parts` 拒絕。只有 `rag_chunks` 建向量。`search` 不給 `part` 時查 `rag_chunks`（D237）。四種型別的寫入在 `formats.py`。平台已用它發佈三份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）。之後另有 Naive RAG、Hybrid Search RAG，以及通用 OKF Compose（`core.compose.okf_any`）轉出的兩份 OKF 成品（各 4 個部件，2026-12-17）。仍沒有：宣告表 `artifact_parts`、同一快照的比對與一起換版、purge、撤回過濾；composer 只記名稱，不記版本與 `cfg`。
 
 ---
 

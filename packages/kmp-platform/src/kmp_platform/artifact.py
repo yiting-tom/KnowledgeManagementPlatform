@@ -89,19 +89,22 @@ def _one_version(key: str, records: list[dict]) -> None:
                                        "請先把 pipeline 跑完。有 plugin 失敗時，排除原因後重跑，或還原舊版")
 
 
-def _composed(project: str, key: str, artifact: str, composers: list[str]) -> tuple[list[dict], review.View]:
-    """發佈要用的（Compose 現行輸出, 人的決定），紀錄依 composers 的順序。上游還有服務斷線沒補完的單位時丟出 OutagePending [D253]。
-    人的決定還沒有用在這些輸出，或有待確認的決定時，丟出 ReviewPending [D288]。
+def _composed(project: str, key: str, artifact: str, parts: list[dict]) -> tuple[list[list[dict]], review.View]:
+    """（每個部件要發佈的 Compose 現行輸出, 人的決定）。上游還有服務斷線沒補完的單位時丟出 OutagePending [D253]。
+    人的決定還沒有用在這些輸出、有待確認的決定 [D288]，或審核政策是 all 而有項目沒有人看過時 [D291]，丟出 ReviewPending。
 
     在同一個資料庫快照內讀紀錄與檢查：檢查的對象就是要發佈的內容，途中有單位完成或斷線都不影響。
     處理報告列出整個 project 的狀態，所以有它時檢查全部的 plugin。"""
+    head, composers = f"{artifact} 沒有發佈，已發佈的版本不變。", list(dict.fromkeys(p["composer"] for p in parts))  # 只讀用到的 Compose
     with pg().transaction():
         pg().execute("set transaction isolation level repeatable read")
         records = [r for c in composers if c != report.COMPOSER for r in storage.records(key, "compose", plugin=c)]
-        pipeline.require_finished(project, None if report.COMPOSER in composers else composers, f"{artifact} 沒有發佈，已發佈的版本不變。")
-        view = review.require_applied(project, [c for c in composers if c != report.COMPOSER], f"{artifact} 沒有發佈，已發佈的版本不變。")
+        pipeline.require_finished(project, None if report.COMPOSER in composers else composers, head)
+        view = review.require_applied(project, [c for c in composers if c != report.COMPOSER], head)
+        chosen = [_select(records, p) for p in parts]
+        review.require_reviewed(project, view, [r for rs in chosen for r in rs], head)
     _one_version(key, records)
-    return records, view
+    return chosen, view
 
 
 def publish(project: str, artifact: str) -> str:
@@ -110,8 +113,7 @@ def publish(project: str, artifact: str) -> str:
         raise ValueError("M1 只有 chunk set：<資料管理 project>/chunks")
     key = control.data_project(project)["key"]
     # <project>/chunks 即只有一個部件 chunks（core.compose.chunks、無 label）的成品（design 7，Q18）；同階段其他 Compose 的輸出不混進來
-    records, view = _composed(project, key, artifact, ["core.compose.chunks"])
-    chunks = _select(records, {"type": "retrieval", "composer": "core.compose.chunks"})
+    [chunks], view = _composed(project, key, artifact, [{"type": "retrieval", "composer": "core.compose.chunks"}])
     version = _next_version(project, artifact)
     collection = f"dp_{key}_{hashlib.sha1(f'{artifact}@{version}'.encode()).hexdigest()[:10]}"
     items = [item(project, key, chunk, view=view) for chunk in chunks]
@@ -227,8 +229,8 @@ def publish_parts(project: str, name: str, parts: list[dict]) -> str:
     if len({(p["composer"], p["type"], p.get("label")) for p in parts}) != len(parts):
         raise ValueError("兩個部件的（composer、型別、label）相同，紀錄分不開")
     key = control.data_project(project)["key"]
-    records, view = _composed(project, key, name, list(dict.fromkeys(p["composer"] for p in parts)))  # 只讀用到的 Compose
-    chosen, kind = {p["name"]: _select(records, p) for p in parts}, {p["name"]: p["type"] for p in parts}
+    selected, view = _composed(project, key, name, parts)
+    chosen, kind = dict(zip(names, selected)), {p["name"]: p["type"] for p in parts}
     bad = _bad_refs(kind, {n: [(r["id"], r["payload"]) for r in rs] for n, rs in chosen.items()})
     if bad:
         raise ValueError("部件間引用不存在，整次不發佈：\n" + "\n".join(bad))

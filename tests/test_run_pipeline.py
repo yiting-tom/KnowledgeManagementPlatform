@@ -110,6 +110,14 @@ def test_clean_drops_the_three_old_artifacts(stores):
     assert not control.data_project(project) and not [n for n in names if artifact.resolve(n, published=True)]
 
 
+def test_review_policy_shows_and_sets(stores):
+    project = uniq("run")
+    storage.create_project(control.create_data_project(project, catalog_listed=False))
+    assert "none（預設）" in runner.review_policy(project=project)
+    assert "審核政策：all（" in runner.review_policy("all", project) and "還有 0 筆" in runner.review_policy(project=project)
+    runner.clean(project)
+
+
 def test_build_does_not_release(stores, monkeypatch, capsys):
     """build 發佈並做加工版本，但不 release，印出 release 的命令。還沒有 release 時 query 印出命令、回傳 1。release 不給版本時用最新發佈的。"""
     from kmp_platform import artifact

@@ -389,7 +389,7 @@ erDiagram
 | `access_projects` | `name` | 無。它是取用方的授權單位 |
 | `members` | `access_project`、`principal` | 無 |
 | `grants` | `access_project`、`artifact` | 無。寫入時不檢查 artifact 是否存在 |
-| `profiles` | `project`、`version` | `overrides`（這個 project 的設定）、`base`（當時的預設值）、`changed`、`by`、`at` |
+| `profiles` | `project`、`version` | `overrides`（這個 project 的設定）、`base`（當時的預設值）、`changed`、`by`、`at`。審核政策也在 `overrides`，鍵是 `review_policy`（D291）。它不是 plugin 名稱，不算進輸入指紋 |
 | `services` | `name` | 見下表 |
 | `audit` | `seq` | `at`、`principal`、`access_project`、`on_behalf_of`、`operation`、`status`、`items` |
 | `gateway_log` | `seq` | `at`、`project`、`model`、`cached` |

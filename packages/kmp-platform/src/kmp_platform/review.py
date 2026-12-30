@@ -1,6 +1,7 @@
 """人工校驗疊加層 [D288]：原始紀錄不動，人的決定存在 reviews 表，每個階段讀輸入時才合併。
 
-提交用 submit（通過、退回、修改）與 add（補上漏讀的內容）。查詢用 decisions 與 unconfirmed。
+提交用 submit、submit_many（通過、退回、修改）與 add（補上漏讀的內容）。查詢用 decisions、unconfirmed 與 unreviewed（還沒有人看過的）。
+審核政策用 policy 與 set_policy：none 或 all。all 時，有項目沒有人看過就不能發佈 [D291]。
 View 是一次計算用的全部決定。pipeline 用它合併輸入，artifact 用它標出審核狀態。plugin 收到的紀錄結構和原本相同，所以都不用改。
 
 檔案換新版、或同一來源重跑後 id 改變時，決定依「原始內容相同」沿用到新紀錄（見 _alike）。沿用在讀取時計算，不寫入。
@@ -19,7 +20,8 @@ from jsonschema import Draft202012Validator
 from kmp.revise import revise
 from kmp.types import SCHEMAS
 
-from . import control, pipeline, storage
+from . import control, pipeline, profile, storage
+from .config import pg
 
 HUMAN = "human"  # 補上的內容的 producer.plugin。保留名稱，plugin 不能用
 EDITABLE = {"extract": "*", "densify": "core/unit.fact@*", "cluster": "core/relation@*", "synthesize": "core/knowledge.*"}  # 階段 -> 可以修改的 type
@@ -336,39 +338,70 @@ def submit(project: str, target: str, action: str, *, fingerprint: str, reason: 
     fingerprint：呼叫者看到的原始紀錄的 version.fingerprint。value：完整的 payload。表格只要改格子的 text，其他重複的內容由平台重算（見 kmp.revise）。
     目標已經不是現行紀錄時，只能表示不再沿用之前的決定：approve，補上的內容則是 reject。
     其他紀錄抄了這筆紀錄原本的文字時，用 warnings.warn 列出：平台不會改它們。"""
+    one = {"target_id": target, "fingerprint": fingerprint, "action": action} | ({"value": value} if value is not None else {})
+    res = submit_many(project, [one], reason=reason, reviewer=reviewer)
+    if res["errors"]:
+        raise ReviewError(res["errors"][0]["message"])
+    return res["accepted"][0]
+
+
+def submit_many(project: str, decisions: list[dict], *, reason: str = "", reviewer: str = "") -> dict:
+    """一次提交很多筆，依序檢查，規則和 submit 相同。合格的寫入，不合格的不寫入。回傳 {accepted: [ReviewRecord], errors: [{target_id, message}]}。
+
+    decisions：[{target_id, fingerprint, action, value?, reason?, reviewer?}]，其他的鍵不讀。沒有帶 reason、reviewer 的用參數的值。
+    例如看過 unreviewed 列出的紀錄之後：submit_many(project, [r | {"action": "approve"} for r in 看過的], reason=…, reviewer=…)。"""
+    key, accepted, errors, new = control.data_project(project)["key"], [], [], []
+    with storage.locked(key):  # 和上傳、換版、其他提交互斥。執行中的單位不必等：它讀的是舊的決定，下一次 plan 會是待執行
+        at, view, live, seen = storage.clock().isoformat(), View(key), {}, set()
+        recs = storage.latest(key, [d["target_id"] for d in decisions if isinstance(d.get("target_id"), str)])
+        for d in decisions:
+            rec = recs.get(target := str(d.get("target_id")))
+            if new and rec and (target in seen or _stage(target) not in ("extract", "densify")):  # 要看到同一批前面的決定：同一個目標，或兩個群改成同一個 label
+                storage.add_reviews(key, new)
+                new, view = [], View(key)
+            try:
+                doc = _checked(project, view, live, rec, d, _who(d.get("reason", reason), d.get("reviewer", reviewer)))
+            except ReviewError as exc:
+                errors.append({"target_id": d.get("target_id"), "message": str(exc)})
+                continue
+            accepted.append(doc | {"at": at})
+            new.append(accepted[-1])
+            seen.add(target)
+        storage.add_reviews(key, new)
+    return {"accepted": accepted, "errors": errors}
+
+
+def _checked(project: str, view: View, live: dict[str, set[str]], rec: dict | None, d: dict, who: dict) -> dict:
+    """檢查一筆決定，回傳要寫入的 ReviewRecord（不含 at）。live：每個單位現行紀錄的 id，同一批共用。"""
+    target, action, value, key = d.get("target_id"), d.get("action"), d.get("value"), view.key
     if action not in ("approve", "reject", "correct"):
         raise ReviewError(f"還不支援 {action}（adjudicate 之後再做）。請用 approve、reject 或 correct")
-    doc = {"target_id": target, "fingerprint": fingerprint, "action": action} | ({"value": value} if value is not None else {}) | _who(reason, reviewer)
     if (action == "correct") != (value is not None):
         raise ReviewError("correct 必須帶 value，其他的 action 不能帶 value")
-    key = control.data_project(project)["key"]
-    with storage.locked(key):  # 和上傳、換版、其他提交互斥。執行中的單位不必等：它讀的是舊的決定，下一次 plan 會是待執行
-        rec = storage.get(key, target)
-        if not rec:
-            raise ReviewError(f"project {project} 沒有紀錄 {target}")
-        if _stage(target) == "acquire":
-            raise ReviewError("來源檔案不能改。請改 extract 的紀錄，或上傳新版")
-        if not _editable(rec):
-            raise ReviewError(f"{target}（{_stage(target)} 的 {rec['type']}）是由其他紀錄產生的。它依據 {'、'.join(_base(key, rec))}。請改那些紀錄")
-        view = View(key)
-        old, human = view.last.get(target), rec["version"]["producer"]["plugin"] == HUMAN
-        unit, src = target.split("/")[0], view.sources.get(target.split("/")[0])
-        live = any(r["id"] == target for r in storage.contents(key, unit))
-        if not live or (src and src["state"] != "active"):
-            close = "reject" if human else "approve"
-            if not old or action != close:
-                raise ReviewError(f"{target} 不是現行紀錄（重跑後已改變，或來源已被取代、移除）。請對新的紀錄提交決定。"
-                                  f"對它只能提交 {close}，表示不再沿用之前的決定")
-        if fingerprint != rec["version"]["fingerprint"]:
-            raise ReviewError(f"{target} 的 fingerprint 和現行的原始紀錄不同。內容可能已經改變，請重新讀取再提交")
-        now = [r["payload"] for r in view.apply([rec])] if live else []
-        if action == "correct":
-            doc["value"] = value = _corrected(key, view, rec, [rec["payload"], *(p for p in now if p != rec["payload"])], value)
-        if action != "approve" and _stage(target) == "extract":
-            _warn_copies(key, rec, value or {})
-        doc["at"] = storage.clock().isoformat()
-        storage.add_review(key, doc)
-    return doc
+    if not rec:
+        raise ReviewError(f"project {project} 沒有紀錄 {target}")
+    if _stage(target) == "acquire":
+        raise ReviewError("來源檔案不能改。請改 extract 的紀錄，或上傳新版")
+    if not _editable(rec):
+        raise ReviewError(f"{target}（{_stage(target)} 的 {rec['type']}）是由其他紀錄產生的。它依據 {'、'.join(_base(key, rec))}。請改那些紀錄")
+    old, human = view.last.get(target), rec["version"]["producer"]["plugin"] == HUMAN
+    unit = target.split("/")[0]
+    src = view.sources.get(unit)
+    if unit not in live:
+        live[unit] = {r["id"] for r in storage.contents(key, unit)}
+    if target not in live[unit] or (src and src["state"] != "active"):
+        close = "reject" if human else "approve"
+        if not old or action != close:
+            raise ReviewError(f"{target} 不是現行紀錄（重跑後已改變，或來源已被取代、移除）。請對新的紀錄提交決定。"
+                              f"對它只能提交 {close}，表示不再沿用之前的決定")
+    if d.get("fingerprint") != rec["version"]["fingerprint"]:
+        raise ReviewError(f"{target} 的 fingerprint 和現行的原始紀錄不同。內容可能已經改變，請重新讀取再提交")
+    if action == "correct":
+        now = [r["payload"] for r in view.apply([rec])] if target in live[unit] else []
+        value = _corrected(key, view, rec, [rec["payload"], *(p for p in now if p != rec["payload"])], value)
+    if action != "approve" and _stage(target) == "extract":
+        _warn_copies(key, rec, value or {})
+    return {"target_id": target, "fingerprint": d["fingerprint"], "action": action} | ({"value": value} if action == "correct" else {}) | who
 
 
 def _corrected(key: str, view: View, rec: dict, olds: list[dict], value: dict) -> dict:
@@ -400,7 +433,7 @@ def _warn_copies(key: str, rec: dict, value: dict) -> None:
     gone = _strings(rec["payload"]) - _strings(value)
     copied = lambda p: {p.get("from_text"), p.get("to_text")} | {(p.get("cell") or {}).get(k) for k in ("row_header", "col_header")}
     if hit := [r["id"] for r in storage.records(key, "extract", rec["id"].split("/")[0]) if r["id"] != rec["id"] and copied(r["payload"]) & gone]:
-        warnings.warn(f"這些紀錄仍有原本的文字，請一併檢查：{'、'.join(hit[:10])}" + (f" 等 {len(hit)} 筆" if len(hit) > 10 else ""), stacklevel=4)
+        warnings.warn(f"這些紀錄仍有原本的文字，請一併檢查：{'、'.join(hit[:10])}" + (f" 等 {len(hit)} 筆" if len(hit) > 10 else ""), stacklevel=5)
 
 
 def add(project: str, source: str, type: str, payload: dict, locator: dict, *, reason: str, reviewer: str) -> str:
@@ -437,11 +470,11 @@ def add(project: str, source: str, type: str, payload: dict, locator: dict, *, r
             support, inputs_fp = [{"id": source, "rev": src["version"]["rev"], "locator": locator}], pipeline.sha(source)
             rec = {"id": rid, "type": type, "payload": payload,
                    "lineage": {"support": support, "inputs_fp": inputs_fp, "locators": pipeline._locators(support, {})}, "acl": src["acl"],
-                   "version": {"rev": 1, "at": pipeline._now(), "producer": {"plugin": HUMAN, "plugin_version": "0", "cfg": pipeline.profile.digest({})},
+                   "version": {"rev": 1, "at": pipeline._now(), "producer": {"plugin": HUMAN, "plugin_version": "0", "cfg": profile.digest({})},
                                "fingerprint": pipeline.fingerprint(type, payload, [])}, "state": "active"}
             storage.append(key, "extract", HUMAN, source, rec, (inputs_fp, [source]))
         if not (old := View(key).last.get(rid)) or old.action != "approve":  # 誰補的、為什麼，記成一筆決定
-            storage.add_review(key, {"target_id": rid, "fingerprint": rec["version"]["fingerprint"], "action": "approve"} | who | {"at": storage.clock().isoformat()})
+            storage.add_reviews(key, [{"target_id": rid, "fingerprint": rec["version"]["fingerprint"], "action": "approve"} | who | {"at": storage.clock().isoformat()}])
     return rid
 
 
@@ -476,6 +509,52 @@ def unconfirmed(project: str) -> list[dict]:
 def _candidates(key: str, unit: str, d: Decision) -> list[str]:
     same = _alike(key, [d.target, *(here := [r["id"] for r in storage.contents(key, unit) if r["type"] == d.type])])
     return [i for i in here if same[i] == same[d.target]]
+
+
+def unreviewed(project: str, parts: list[dict] | None = None) -> list[dict]:
+    """還沒有人看過，而且成品用到的紀錄，依檔案與頁排序。全部都有決定之後，審核政策是 all 時也能發佈。先跑完 pipeline 再呼叫。
+
+    每筆是 {target_id, fingerprint, type, stage, source, filename, pages}。不帶內容，用 storage.latest 讀。前兩個欄位可以直接交給 submit_many。
+    parts：和 publish_parts 相同，只看這些部件。沒有給時看全部的 Compose 輸出。
+    列的是成品沿 support 往上最先遇到的 Extract 紀錄。核准事實、群或知識也算看過，由它們往上的紀錄就不再列出。"""
+    from . import artifact  # artifact 匯入這個模組，所以在這裡才匯入
+    key = control.data_project(project)["key"]
+    with pg().transaction():
+        pg().execute("set transaction isolation level repeatable read")
+        records, view = storage.records(key, "compose"), View(key)
+        out = _unseen(view, records if parts is None else [r for p in parts for r in artifact._select(records, p)])[1]
+        return _listed(view, out)
+
+
+def _unseen(view: View, records: list[dict]) -> tuple[list[dict], list[dict]]:
+    """（沒有人看過的項目, 要看哪些紀錄）。每一層的上游一次讀完，不逐筆讀。"""
+    known, todo = {r["id"]: r for r in records}, {r["id"]: r for r in records}
+    ups = lambda r: [s["id"] for s in r["lineage"]["support"] if "locator" not in s]
+    while up := {i for r in todo.values() for i in ups(r)} - known.keys():
+        todo = storage.links(view.key, list(up))
+        known |= todo
+    left = [r for r in records if not view.reviewed(r, known.get)]
+    out, seen, stack = [], set(), left[::-1]
+    while stack:
+        r = stack.pop()
+        if r["id"] in seen or view.reviewed(r, known.get) or ((d := view.of(r["id"])) and d.action == "reject"):  # 退回的會在重跑後消失
+            continue
+        seen.add(r["id"])
+        if _stage(r["id"]) == "extract" or len(up := ups(r)) < max(1, len(r["lineage"]["support"])):  # 有一條路直接到來源檔：再往上沒有紀錄可以看
+            out.append(r)
+        else:
+            stack += [known[i] for i in reversed(up)]
+    return left, out
+
+
+def _listed(view: View, records: list[dict]) -> list[dict]:
+    rows = []
+    for r in records:
+        locators = r["lineage"].get("locators", [])
+        source = r["id"].split("/")[0] if r["id"].split("/")[0] in view.sources else locators[0]["source"] if locators else ""
+        rows.append({"target_id": r["id"], "fingerprint": r["version"]["fingerprint"], "type": r["type"], "stage": _stage(r["id"]), "source": source,
+                     "filename": _filename(view, source), "pages": sorted({x["page"] for x in locators if x["source"] == source})})
+    return sorted(rows, key=lambda r: (r["filename"], r["source"], r["pages"]))
 
 
 def _enabled(project: str) -> set[str] | None:
@@ -534,3 +613,57 @@ def _applied(view: View, manifest: dict, cfg: dict, unit: str) -> bool:
     if run and run["input_fp"] == pipeline._input_fp(manifest, cfg, inputs):
         return run["status"] == "ok" or not view.depends(raw + outputs())  # 失敗的單位和人的決定無關時不擋
     return False
+
+
+# ---- 審核政策 ----
+
+POLICIES = ("none", "all")  # 尚未實作：依階段設定（D42）、抽樣（sample）
+
+
+def policy(project: str) -> str:
+    """none（預設）：沒有人看過的內容也能發佈，標成 auto-passed。all：要發佈的每個項目都要有人看過。"""
+    return ((profile.current(project) or {}).get("overrides") or {}).get(profile.POLICY, "none")
+
+
+def set_policy(project: str, value: str, *, by: str) -> int:
+    """設定 project 的審核政策，回傳設定的版本。只影響之後的發佈：不重跑 pipeline，已發佈的版本不變。
+    誰在何時改成什麼，記在 control.profiles（見 policy_history）。"""
+    if value not in POLICIES:
+        raise ValueError(f"審核政策只能是 {'、'.join(POLICIES)}，不能是 {value}")
+    if not isinstance(by, str) or not by.strip():
+        raise ValueError("by 必填：誰改了審核政策")
+    if not (dp := control.data_project(project)):
+        raise ValueError(f"沒有這個 project：{project}")
+    with storage.locked(dp["key"]):
+        return profile.set_policy(project, value, by)
+
+
+def policy_history(project: str) -> list[dict]:
+    """每一次修改審核政策：{policy, by, at}，舊的在前。"""
+    return list(pg().execute("select overrides->>%s as policy, by, at from control.profiles where project = %s and changed ? %s order by version",
+                             (profile.POLICY, project, profile.POLICY)))
+
+
+def require_reviewed(project: str, view: View, records: list[dict], head: str) -> None:
+    """審核政策是 all，而要發佈的 records 有任何一筆沒有人看過時，丟出 ReviewPending。呼叫者在讀 records 的同一個快照內呼叫。
+
+    整次拒絕，不略過沒看過的項目：略過會讓部件間的引用斷掉，取用方也看不出少了什麼。
+    處理報告不在 records 裡，所以不檢查：它由平台產生，只有檔名、狀態與數量，沒有可以給人看的上游紀錄。"""
+    if policy(project) != "all":
+        return
+    left, todo = _unseen(view, records)
+    if not left:
+        return
+    files = {}
+    for r in _listed(view, todo):
+        files.setdefault((r["filename"], r["source"]), []).append(r)
+    pages = lambda rs: sorted({p for r in rs for p in r["pages"]})
+    where = lambda ps: f"第 {'、'.join(map(str, ps[:10]))}{' 等 ' + str(len(ps)) if len(ps) > 10 else ''} 頁" if ps else "沒有頁"
+    lines = [head, f"審核政策是 all，但有 {len(left)} 個項目依據沒有人看過的內容。還要看 {len(todo)} 筆紀錄：",
+             *(f"  {name}（{source}）：{len(rs)} 筆，{where(pages(rs))}" for (name, source), rs in list(files.items())[:20]),
+             *([f"  等 {len(files)} 個檔"] if len(files) > 20 else []),
+             "下一步：用 review.unreviewed 列出這些紀錄。看過後用 review.submit 或 submit_many 提交決定。有修改或退回時再執行一次 pipeline，然後發佈。"
+             "不要求全部看過時，用 review.set_policy 把政策改成 none"]
+    if bad := sorted({f"{_stage(r['id'])} 的 {r['type']}" for r in todo if not _editable(r)}):
+        lines.append(f"其中 {'、'.join(bad)} 直接取自來源檔，沒有可以提交決定的紀錄。要用 all 時，pipeline 需要先經過 Extract")
+    raise pipeline.ReviewPending("\n".join(lines))

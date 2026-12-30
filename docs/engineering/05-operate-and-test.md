@@ -142,6 +142,7 @@ MCP server 只走 stdio。**啟動 MCP server 的環境要設定 `KMP_EMBED_URL`
 | 移除來源 | `remove <來源id>` | `build`，再 release |
 | 改 plugin 設定 | 先改 `run.py` 的 `PROFILE`，再執行 `profile` | `build`，再 release |
 | 只重做加工 | `rebuild` | release |
+| 看或改審核政策 | `review-policy [all\|none]` | 見 4.5 節 |
 | 選版本，或退回舊版 | `release <artifact> [版本]` | |
 | 刪除整個 project | `clean` | 不能復原 |
 
@@ -227,6 +228,43 @@ review.unconfirmed(project)   # 待確認的決定
 - 改了一格之後，平台不重算其他公式格。
 - 處理報告與 `kmp_platform.show` 顯示原始紀錄，不顯示人的修改。
 - 退回之後再收回時，群的成員順序與名稱可能和原來不同，因為分群會參考上一次的結果。
+
+### 4.5 要求每筆內容都有人看過
+
+審核政策決定沒有人看過的內容能不能 publish（D291）。每個 project 一個設定。
+
+| 值 | 效果 |
+|---|---|
+| `none`（預設） | 沒有人看過的內容也能 publish，標成 `auto-passed` |
+| `all` | 只要有一個項目沒有人看過，平台就拒絕整次 publish。已 publish 的版本不變 |
+
+設定與查詢：
+
+```bash
+uv run python samples/pipeline/run.py review-policy all   # 設定。不帶值時只顯示
+```
+
+指令會印出現在的政策、誰改的，以及每個檔還有幾筆沒看。Python 的寫法：
+
+```python
+review.set_policy(project, "all", by="名字")
+todo = review.unreviewed(project)   # 每筆有 target_id、fingerprint、type、stage、source、filename、pages
+review.submit_many(project, [r | {"action": "approve"} for r in 看過的], reason="和原檔相同", reviewer="名字")
+review.policy_history(project)      # 誰在何時改了政策
+```
+
+`submit_many` 逐筆檢查 `fingerprint`。合格的寫入，不合格的列在 `errors`。
+
+規則：
+
+- 切換政策不會重跑 pipeline，也不影響已 publish 的版本。
+- 檔案換新版時，沿用的決定算看過。新的內容要再看一次。
+- 處理報告由平台產生，沒有可以看的上游紀錄，所以不檢查。
+- 改 plugin 設定或退回舊的設定版本時，政策不變。
+- 人看過 Extract 的紀錄之後，由它產生的事實、群與知識都算看過。LLM 可能在這些階段寫錯。需要時，請人另外看 `core/unit.fact` 與 `core/knowledge.*`。
+- 直接讀來源檔、不經過 Extract 的 Compose，沒有可以確認的紀錄。`all` 時它的輸出不能 publish。
+
+還沒有做：依階段設定政策、抽樣（`sample`）、`flagged`。
 
 ## 5. 用 Dagster 執行
 
@@ -550,7 +588,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | 地方 | 沒有做的事 | 後果 |
 |---|---|---|
 | MCP server | 不檢查身分與 grant，也不記錄查詢 | 能啟動它的人讀得到每份已 release 的 artifact |
-| 人工校驗 | 可以提交決定（D288），但不強制。`reviewer` 是呼叫者填的文字，平台不驗證身分 | 沒有人看過的內容也能 publish 與 release |
+| 人工校驗 | 預設不強制。審核政策設成 `all` 才會擋（D291）。`reviewer` 是呼叫者填的文字，平台不驗證身分 | 預設時，沒有人看過的內容也能 publish 與 release |
 | publish、release、設定、移除、註冊 | 不檢查呼叫者。`by` 由呼叫者自己填 | 能連到平台的人都能改任何 project |
 | grant | 沒有申請、簽核、到期與撤銷。`control.grant` 直接寫入 | grant 只在舊路徑 `access.py` 有作用 |
 | 撤回 | 沒有這個功能 | 不能讓已 release 的內容立刻消失 |

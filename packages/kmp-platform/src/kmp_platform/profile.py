@@ -13,6 +13,9 @@ from psycopg.types.json import Jsonb
 from .config import pg
 
 
+POLICY = "review_policy"  # overrides 裡唯一不是 plugin 名稱的鍵：project 的審核政策 [D291]。放在這裡就有版本、時間與修改的人
+
+
 def digest(obj) -> str:
     return hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -97,21 +100,34 @@ def _paths(overrides: dict) -> dict:
 
 def save(project: str, overrides: dict, by: str, plugins: dict, hint: dict | None = None) -> int:
     """驗證後存成新版本。`base` 記下每個被覆蓋的項目當時預設值的雜湊，供 stale() 比對 [D123]。"""
+    prev = current(project) or {"version": 0, "overrides": {}, "base": {}}
+    policy = {k: v for k, v in prev["overrides"].items() if k == POLICY}  # 改 plugin 的設定不會改變審核政策
+    if POLICY in overrides and overrides[POLICY] != policy.get(POLICY):
+        raise ValueError(f"{POLICY} 不是 plugin 的設定。請用 review.set_policy 修改")
+    overrides = {k: v for k, v in overrides.items() if k != POLICY}
     for name, over in overrides.items():
         if name not in plugins:
             raise ValueError(f"未安裝的 plugin：{name}")
         validate(plugins[name][0], plugins[name][2], over or {})
-    prev = current(project) or {"version": 0, "overrides": {}, "base": {}}
-    new, old, base = _paths(overrides), _paths(prev["overrides"]), {}
+    new, old, base = _paths(overrides), _paths({k: v for k, v in prev["overrides"].items() if k != POLICY}), {}
     for path, (name, value) in new.items():
         if path in prev["base"] and old.get(path, (None, None))[1] == value:
             base[path] = prev["base"][path]  # 沒動過的項目：沿用它當初依據的預設
         else:
             base[path] = (hint or {}).get(path) or digest(_lookup(plugins[name][2], path, name))
-    changed = sorted(p for p in new.keys() | old.keys() if new.get(p) != old.get(p))
+    return _insert(project, prev["version"] + 1, overrides | policy, base, sorted(p for p in new.keys() | old.keys() if new.get(p) != old.get(p)), by)
+
+
+def _insert(project: str, n: int, overrides: dict, base: dict, changed: list[str], by: str) -> int:
     pg().execute("insert into control.profiles (project, version, overrides, base, changed, by) values (%s, %s, %s, %s, %s, %s)",
-                 (project, prev["version"] + 1, Jsonb(overrides), Jsonb(base), Jsonb(changed), by))
-    return prev["version"] + 1
+                 (project, n, Jsonb(overrides), Jsonb(base), Jsonb(changed), by))
+    return n
+
+
+def set_policy(project: str, policy: str, by: str) -> int:
+    """只改審核政策，plugin 的設定不變，所以不會觸發重跑。不需要載入 plugin。"""
+    prev = current(project) or {"version": 0, "overrides": {}, "base": {}}
+    return _insert(project, prev["version"] + 1, prev["overrides"] | {POLICY: policy}, prev["base"], [POLICY], by)
 
 
 def stale(project: str, plugins: dict) -> list[str]:

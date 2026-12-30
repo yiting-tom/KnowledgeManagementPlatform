@@ -823,7 +823,7 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 - 人改的是讀取的紀錄、事實、群與知識。整頁的紀錄與成品的紀錄由平台重新產生。
 - `id`、`type` 與 `origin` 不能改。原始紀錄保留不變。
 - 我們判斷舊決定能不能沿用（D288）。對不上的要由人確認，確認前不能 publish。
-- 沒有人看過的內容仍會 publish，標成 `auto-passed`。要不要擋住還沒定。
+- 預設時，沒有人看過的內容仍會 publish，標成 `auto-passed`。資料提供者把審核政策設成 `all` 之後，平台拒絕 publish（D291）。
 
 檔案欄位、沿用規則、錯誤格式與還沒定的事，以 [`docs/interfaces/validation-handoff.md`](../interfaces/validation-handoff.md) 為準。那一份交給外部的校驗團隊。
 

@@ -127,8 +127,8 @@ def install_plugin(path) -> str:
 def install(manifest: dict, run, defaults: dict) -> str:
     """裝進 registry：內建 plugin 與服務型 plugin（run 是代理，見 services）用同一組檢查。"""
     name = manifest["name"]
-    if name == review.HUMAN:
-        raise ValueError(f"plugin 名稱 {name} 是保留名稱：平台用它標記人補上的內容。請換一個名稱")
+    if name in (review.HUMAN, profile.POLICY):
+        raise ValueError(f"plugin 名稱 {name} 是保留名稱：平台用它標記人補上的內容或審核政策。請換一個名稱")
     profile.validate(manifest, defaults, {})  # 預設值本身也要通過 config_schema 與樣板變數的檢查
     _check_internal({n: p[0] for n, p in _plugins.items()} | {name: manifest})
     old = _plugins.get(name)
@@ -873,7 +873,7 @@ def set_profile(project: str, overrides: dict, *, by: str, _hint: dict | None = 
 
 def rollback_profile(project: str, version: int, *, by: str) -> int:
     old = profile.version(project, version)
-    return set_profile(project, old["overrides"], by=by, _hint=old["base"])
+    return set_profile(project, {k: v for k, v in old["overrides"].items() if k != profile.POLICY}, by=by, _hint=old["base"])  # 不退回審核政策
 
 
 def profile_status(project: str) -> list[str]:

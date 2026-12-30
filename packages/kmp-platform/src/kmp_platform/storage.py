@@ -94,11 +94,12 @@ def append(key: str, stage: str, plugin: str, unit: str, record: dict, input_set
                  (record["id"], record["version"]["rev"], stage, plugin, unit, Jsonb(record)))
 
 
-def add_review(key: str, doc: dict) -> None:
+def add_reviews(key: str, docs: list[dict]) -> None:
     """呼叫者持有 locked，所以多個行程同時第一次提交時，也只有一個建表。"""
     if not _has_reviews(key):
         pg().execute(REVIEWS.format(schema=f"dp_{key}"))
-    pg().execute(f"insert into dp_{key}.reviews (doc) values (%s)", (Jsonb(doc),))
+    with pg().cursor() as cur:
+        cur.executemany(f"insert into dp_{key}.reviews (doc) values (%s)", [(Jsonb(d),) for d in docs])
 
 
 def _has_reviews(key: str) -> bool:
@@ -153,6 +154,14 @@ def latest(key: str, record_ids: list[str]) -> dict[str, dict]:
     """多個 id 各自的最新 rev，一次讀：結果與逐一呼叫 get 相同。不存在的 id 不在結果中。"""
     rows = pg().execute(f"select distinct on (id) id, doc from dp_{key}.records where id = any(%s) order by id, rev desc", (record_ids,))
     return {r["id"]: r["doc"] for r in rows}
+
+
+def links(key: str, record_ids: list[str]) -> dict[str, dict]:
+    """和 latest 相同，但只有走訪出處要用的欄位：id、type、lineage 的 support 與 locators、version 的 fingerprint。不讀 payload。"""
+    rows = pg().execute(f"""select distinct on (id) id, doc->>'type' as type, doc->'lineage'->'support' as support, doc->'lineage'->'locators' as locators,
+                              doc->'version'->>'fingerprint' as fp from dp_{key}.records where id = any(%s) order by id, rev desc""", (record_ids,))
+    return {r["id"]: {"id": r["id"], "type": r["type"], "lineage": {"support": r["support"], "locators": r["locators"] or []},
+                      "version": {"fingerprint": r["fp"]}} for r in rows}
 
 
 def input_ids(key: str, record: dict) -> list[str]:
