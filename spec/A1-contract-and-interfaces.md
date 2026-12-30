@@ -204,7 +204,7 @@ Pipeline 每一層的每一筆輸出都是一筆 **record**，結構相同 [D21,
 | `core/node.ocr` | 影像上辨識出的文字 | `target`、`lines`、`text` |
 | `core/node.figure_type` | 圖片的類型 | `target`、`figure_type` |
 | `core/node.figure` | 影像的描述 | `target`、`text`、`figure_type`、`unsupported`（選填，字串清單：描述裡在這張圖片的 OCR 中找不到依據、也沒有標成估計值的數值與代碼；同時記 warning `figure_number_unsupported`，target 為圖片，detail 列出數值 [D150]） |
-| `core/node.structure` | 元素之間的關係 | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`、`edges`、`note`；`mark` 另帶 `mark`（`check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other`）、`target_text`、`cell`、`checked`、`unchecked` [D140]；`emphasis` 可帶意義 [D145]：`meaning`、`signal`（標示的方式，由程式寫）、`basis`（`legend` 頁面上有說明；`context` 由上下文推得）、`evidence`（說明的原文）、`cells`、`target_text`。帶 `meaning` 時 `basis` 必填，`basis` 為 `legend` 時 `evidence` 必填，由框架依 schema 驗證 |
+| `core/node.structure` | 元素之間的關係 | `kind`（`flow`、`group`、`contain`、`cell`、`caption_of`、`emphasis`、`order`、`section`、`mark`）、`members`、`edges`、`note`；`mark` 另帶 `mark`（`check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other`）、`target_text`、`cell`、`checked`、`unchecked` [D140]，燈號與底色另帶 `color`、`shape`、`like` [D290]；`emphasis` 可帶意義 [D145]：`meaning`、`signal`（標示的方式，由程式寫）、`basis`（`legend` 頁面上有說明；`context` 由上下文推得）、`evidence`（說明的原文）、`cells`、`target_text`。帶 `meaning` 時 `basis` 必填，`basis` 為 `legend` 時 `evidence` 必填，由框架依 schema 驗證 |
 
 ---
 

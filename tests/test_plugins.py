@@ -233,12 +233,12 @@ def test_pptx_is_checked_before_opening(deck, make, code, detail):
 
 # ---- ppt（general-pipeline-formats 第 8 階段，design 4.8）----
 
-def run_plugin(name: str, data: bytes, filename: str = "a.ppt", env=None):
+def run_plugin(name: str, data: bytes, filename: str = "a.ppt", **setting):
     """回傳（result, records）。"""
     blobs = {"src": data}
     source = {"id": "src", "type": "core/source@1", "version": {"rev": 1}, "payload": {"filename": filename}}
     manifest, module, cfg = plugin(name)
-    result = module.run(make_ctx(blobs), [source], [], cfg)
+    result = module.run(make_ctx(blobs), [source], [], cfg | setting)
     return result, records(result, manifest, [source])
 
 
@@ -248,7 +248,7 @@ def test_ppt_is_declared_by_both_plugins():
 
 @pytest.mark.parametrize("name", ["extract_pptx", "extract_render"])
 def test_ppt_by_content(name, deck, monkeypatch):
-    """副檔名是 ppt：檔頭是 zip 時照 pptx 讀，不轉檔（render 仍要 LibreOffice 轉圖）。檔頭是 HTML 時拒收 format_mismatch。
+    """副檔名是 ppt：檔頭是 zip 時照 pptx 讀，不轉檔。render 要 LibreOffice 轉圖，沒有時不拒收，只留 warning [D290]。檔頭是 HTML 時拒收 format_mismatch。
     加密的 ppt 在轉檔前拒收 encrypted。沒有 LibreOffice 時拒收 converter_missing。"""
     from kmp import safety
     from .test_safety import current_user
@@ -257,11 +257,13 @@ def test_ppt_by_content(name, deck, monkeypatch):
         result, nodes = run_plugin(name, deck)
         assert [at(n)["page"] for n in nodes if kind(n) == "container"] == [1, 2]
         assert "converted_from_legacy" not in {c.code for c in result.checks}
+    else:
+        result, nodes = run_plugin(name, deck)
+        assert not nodes and [(c.level, c.code) for c in result.checks] == [("warning", "render_unavailable")]
     for data, code, detail in [(b"<html><body>\xe7\xb0\xa1\xe5\xa0\xb1</body></html>", "format_mismatch", None),
                                (b"Slide 1 title\nplain text", "format_mismatch", None),
                                (current_user(0xF3D1C4DF), "encrypted", "legacy_password"),
-                               (current_user(0xE391C05F), "converter_missing", None)] + \
-                              ([(deck, "converter_missing", None)] if name == "extract_render" else []):
+                               (current_user(0xE391C05F), "converter_missing", None)]:
         with pytest.raises(safety.Rejected) as info:
             run_plugin(name, data)
         assert (info.value.code, info.value.detail) == (code, detail)
@@ -288,7 +290,7 @@ def test_ppt_is_converted_and_both_plugins_agree_on_pages():
     ppt = office.convert(ten_slides(), "pptx", "ppt")
     assert safety.sniff(ppt) == "cfb" and safety.cfb_encryption(ppt) is None
     parsed_ = run_plugin("extract_pptx", ppt)
-    rendered = run_plugin("extract_render", ppt)
+    rendered = run_plugin("extract_render", ppt, when_needed=False)
     pages = lambda nodes, k: [at(n)["page"] for n in nodes if kind(n) == k]
     assert pages(parsed_[1], "container") == pages(rendered[1], "page_image") == list(range(1, 11))
     assert all(s["id"] == "src" for n in parsed_[1] + rendered[1] for s in n["lineage"]["support"])
@@ -515,7 +517,7 @@ def test_marks_verifies_the_text_and_never_drops_silently():
     (mark,) = result.outputs
     oval, text = (next(n for n in inputs if pick(n)) for pick in (lambda n: n["payload"].get("geometry") == "ellipse", lambda n: n["payload"].get("text", "").startswith("膜厚")))
     assert len(ctx.calls) == 1 and "原文：「膜厚 45.2 nm 超過上限」" in ctx.calls[0]["prompt"] and "m1 [圖形 ellipse]" in ctx.calls[0]["prompt"]
-    assert "m2" not in ctx.calls[0]["prompt"]  # 蓋住文字的不透明矩形是遮蓋，不是標記
+    assert "- m2" not in ctx.calls[0]["prompt"]  # 蓋住文字的不透明矩形是遮蓋，不是標記
     assert mark.payload == {"origin": "model", "visibility": "visible", "kind": "mark", "mark": "circle", "members": [oval["id"], text["id"]],
                             "target_text": "45.2 nm"}
     assert not list(Draft202012Validator(SCHEMAS[mark.type]).iter_errors(mark.payload)) and not result.checks
@@ -977,7 +979,7 @@ def test_facts_basis_keeps_seams_between_pieces(claim, passes):
 @pytest.mark.skipif(not office.find(), reason="需要 LibreOffice")
 def test_render_one_image_per_page(parsed):
     manifest, module, cfg = plugin("extract_render")
-    result = module.run(make_ctx(parsed.blobs), [parsed.source], [], cfg)
+    result = module.run(make_ctx(parsed.blobs), [parsed.source], [], cfg | {"when_needed": False})
     assert [d.support[0]["locator"] for d in result.outputs] == [{"page": 1, "kind": "slide"}, {"page": 2, "kind": "slide"}]
     assert all(parsed.blobs[d.payload["asset"]][:4] == b"\x89PNG" and d.payload["origin"] == "native" and "page" not in d.payload for d in result.outputs)
 

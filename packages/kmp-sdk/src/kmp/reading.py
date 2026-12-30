@@ -397,8 +397,11 @@ def reader(inputs: list[dict]):
                 if "checked" in p:
                     return (f"方格勾選{'：' + where if where else ''}：已勾選{'、'.join(f'「{o}」' for o in p['checked']) or '（無）'}"
                             + (f"；未勾選{'、'.join(f'「{o}」' for o in p['unchecked'])}" if p.get("unchecked") else ""))
+                if p.get("color"):  # 只寫看得到的顏色，不解釋意思 [D290]
+                    side = "" if "cell" in p or p["shape"] == "底色" else "旁邊"
+                    return (f"{where}{side}的{p['shape']}是{p['color']}色" + (f"，和「{p['like']}」旁邊的圖形同色" if p.get("like") else ""))
                 return f"被{MARKS[p['mark']]}：{where}" + (f"的「{p['target_text']}」" if p.get("target_text") else "") + note
-            if p["origin"] != "model":  # 程式劃出的群組、外框、格內圖片：成員的文字已各自列出
+            if p["origin"] != "model" and p["kind"] != "caption_of":  # 程式劃出的群組、外框、格內圖片：成員的文字已各自列出
                 return ""
             if p["kind"] == "caption_of" and len(m) > 1:
                 return f"{m[0]}說明的是{'、'.join(m[1:])}{note}"

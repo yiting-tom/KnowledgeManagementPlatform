@@ -1,5 +1,5 @@
 name: core.extract.highlight
-version: 0.2.0
+version: 0.3.0
 stage: extract
 input_types: ["core/node.text@0", "core/node.table@0", "core/node.structure@0"]
 output_types: ["core/node.structure@0"]   # kind: emphasis，帶 meaning、signal、basis [D145]

@@ -1,8 +1,12 @@
 """Densify 原子事實 [D139]：把每一頁拆成一句一件事、可以單獨閱讀的陳述（core/unit.fact），位置精確到它依據的元素。
 
-- 表格由程式逐列拆：每個資料列一筆，寫成「表頭：值」，空白寫「無」，合併儲存格的值註明同上、同左，位置指到該列。不呼叫 model。
+- 表格由程式逐列拆：每個資料列一筆，寫成「表頭：值」，空白寫「無」（程式在那一格讀到標記時寫看到的標記，例如「紅色方塊」），合併儲存格的值註明同上、同左，位置指到該列。不呼叫 model。
 - 資料清單（layout: list，general-pipeline-formats design 5.1、5.2）不逐列拆：程式產生一筆表說明（kmp.sheets.describe）。
   平均長度超過 long_text_chars 的文字欄，與鍵欄一起逐列產生事實。頁上只剩 sheet 名稱時不問 model。
+- 程式讀出的標記（core.extract.marks 的 structure，kind: mark、origin: program）由程式寫成事實，一個標記一句，不放進提示 [D290]。
+  例外：標記在沒有文字的儲存格時，寫進那一列的事實，不另外寫一句。否則一句寫「無」，一句寫「紅色」，綜合時會當成矛盾。
+  model 改寫時會引用標記卻漏掉它的顏色，沒有 check 會發現。只寫看得到的東西，不解釋意思。support 是被標記的元素與標記。
+  一頁超過 MARKED 句時，其餘的每 JOINED 句合成一筆，記 info fact_marks_joined。內容不會少。model 讀出的標記照舊送給 model。
 - 各頁互不相依，所以用 ctx.map 同時處理（上限是 KMP_WORKERS），結果依頁序合併，和逐頁處理相同 [D270]。
 - 其餘內容一頁呼叫一次 model，回覆事實與它引用的元素代號。程式核對：引用的代號存在、事實裡的數字與代號出自引用的元素。
   引用的元素沒有依據時，改引用同一頁有依據、而且文字相近的元素，記 info fact_refs_repaired（stage 9 實測）。
@@ -32,11 +36,15 @@ from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
 from kmp.reading import flat, grams, kind, meant, reader, unsupported, unverified
 
+BOXES = "□☐▢❏❑"  # 文字裡的方格，和 core.extract.marks 相同
 NEAR = 0.5  # 改引用別的元素時，事實的字元 2-gram 至少有這個比例出現在那個元素裡。只有數字剛好相同的元素不算依據
 # 沒有交代的元素至少有這麼多詞才算遺失正文。一個漢字、一個英文單字、一個數字各算一個詞。
 # 依據：sample-02 沒有交代的 40 個元素中，條列的正文都有 10 個詞以上，圖上的標籤與短句（wafer、② Impact zone）都在 7 個以下。
 # ponytail: 只看長度。短的正文（「leak rate 超 spec 64%」）遺失時不補原文。元素有一筆事實就算有交代，同一個元素少掉的其他事實只有 fact_rejected
 LOST_WORDS = 8
+# 一頁的標記最多各寫成幾筆事實。超過時每 JOINED 句合成一筆，標記多的頁才不會佔滿分群的抽樣。
+# ponytail: 兩個值沒有依據。合成的簡報一頁最多 8 個標記。有標記更多的真實簡報後再量
+MARKED, JOINED = 20, 10
 RUNNING_PAGES = 3  # 至少在這麼多頁的同一個位置重複，才算每頁重複的版面文字
 
 
@@ -105,8 +113,8 @@ def _col(n: int) -> str:
     return (_col((n - 1) // 26) if n > 26 else "") + chr(65 + (n - 1) % 26)
 
 
-def rows_of(p: dict) -> list[tuple[int, str]] | None:
-    """表格的每個資料列 ->（列, 「表頭：值；…」）。判斷不出表頭時回傳 None。"""
+def rows_of(p: dict, drawn: dict[tuple[int, int], str]) -> list[tuple[int, str]] | None:
+    """表格的每個資料列 ->（列, 「表頭：值；…」）。判斷不出表頭時回傳 None。drawn：沒有文字的儲存格 -> 程式在那一格看到的標記。"""
     # ponytail: 只認最上方的表頭（可多層）。表頭在左側、左右各有表頭、一張表有好幾段的，整張保留，等有樣本再決定怎麼拆。
     grid, head = tables.layout(p["cells"]), p["header_rows"]
     heads = [tables.header(grid, head, c) for c in range(p["cols"])]
@@ -118,11 +126,62 @@ def rows_of(p: dict) -> list[tuple[int, str]] | None:
         for c, name in enumerate(heads):
             d = grid.get((r, c), {"text": "", "row": r, "col": c})
             tint = d.get("fill", {}).get("name")
-            value = (" ".join(d["text"].split()) or "無") + (f"（{tint}底）" if tint and tint not in "黑白灰" else "")  # 空白代表「無」
+            value = (" ".join(d["text"].split()) or drawn.get((d["row"], d["col"])) or "無") + (f"（{tint}底）" if tint and tint not in "黑白灰" else "")  # 空白代表「無」
             value += "（同上）" if d["row"] < r else "（同左）" if d["col"] < c else ""  # 合併儲存格的值適用於它涵蓋的每一格
             parts.append(f"{name or f'第 {c + 1} 欄'}：{value}")
         out.append((r, "；".join(parts)))
     return out
+
+
+DREW = {"check": "用勾標出", "cross": "用叉標出", "circle": "用圈標出", "frame": "用框標出", "underline": "用底線標出", "arrow": "用箭頭指向",
+        "highlight": "用色塊標出", "other": "標出"}
+IN_CELL = {"check": "勾", "cross": "叉", "circle": "圓圈", "frame": "框", "underline": "底線", "arrow": "箭頭指向這一格", "highlight": "色塊"}
+
+
+def colored(p: dict) -> str:
+    """有顏色的標記：「紅色方塊」。有圖例時加上圖例的字。"""
+    return f"{p['color']}色{p['shape']}" + (f"（和「{' '.join(p['like'].split())}」旁邊的圖形同色）" if p.get("like") else "")
+
+
+def in_cells(table: Record, marks: list[Record]) -> dict[tuple[int, int], list[Record]]:
+    """沒有文字的儲存格（起點）-> 只標到這一格的標記。這些標記寫進那一列的事實，不另外寫一句 [D290]。"""
+    # ponytail: 標到整列的、有勾選結果的、在表頭的標記照舊另外寫一句
+    grid, out = tables.layout(table["payload"]["cells"]), {}
+    for m in marks:
+        p = m["payload"]
+        if p["members"][-1] != table["id"] or "cell" not in p or "checked" in p or p.get("note") or p["cell"]["row"] < table["payload"]["header_rows"]:
+            continue
+        at = p["cell"]["row"], p["cell"]["col"]
+        d = grid.get(at, {"text": "", "row": at[0], "col": at[1]})
+        if not d["text"].strip() and (p.get("color") or p["mark"] in IN_CELL):
+            out.setdefault((d["row"], d["col"]), []).append(m)
+    return out
+
+
+def seen(mark: Record, nodes: dict[str, Record]) -> tuple[str, list[Record]]:
+    """程式讀出的一個標記 ->（看得到的事實, 它標到的元素）。nodes：id -> 這一頁的元素，圖片的 id 對到它的描述或 OCR。只寫看得到的，不解釋意思 [D290]。"""
+    p, line = mark["payload"], lambda s: " ".join(s.split())
+    target = nodes.get(p["members"][-1])
+    # 最後一個是被標記的元素。勾選另有選項的文字。其餘是標記本身
+    on = [nodes[i] for i in p["members"] if i in nodes and (nodes[i] is target or "checked" in p and nodes[i]["id"] == i)]
+    text = target["payload"].get("text", "") if target else ""
+    # 圖片與圖表的文字是描述，可能很長：只取開頭
+    whole = line(text) if target and kind(target) == "text" else line(text)[:40]
+    part = line(p.get("target_text", ""))
+    cell = p.get("cell")
+    where = f"表格（列：{cell.get('row_header') or cell['row'] + 1}；欄：{cell.get('col_header') or cell['col'] + 1}）" if cell else f"「{whole or '圖形'}」"
+    if "checked" in p:
+        ask = line(re.split(f"[{BOXES}]", text)[0]).rstrip(":： ") if not cell and re.search(f"[{BOXES}]", text) else ""  # 「是否空腹：□是 □否」的題目
+        said = [f"{word}{'、'.join(f'「{o}」' for o in p[key])}" for key, word in (("checked", "已勾選"), ("unchecked", "未勾選")) if p.get(key)]
+        return f"{where if cell else ask or '方格勾選'}：{'；'.join(said)}", on
+    if p.get("color"):
+        beside = "" if cell or p["shape"] == "底色" else "旁邊"
+        return f"{where}{beside}的{p['shape']}是{p['color']}色" + (f"，和「{line(p['like'])}」旁邊的圖形同色" if p.get("like") else ""), on
+    note = f"（{p['note']}）" if p.get("note") else ""
+    if cell:
+        return f"文件{DREW[p['mark']]}{where}" + (f"的「{part}」" if part else "") + note, on
+    around = next((s for s in map(line, re.split(r"(?<=[。；;！？!?\n])", text)) if part and part in s), whole)  # 標到的字所在的那一句
+    return f"文件{DREW[p['mark']]}「{part or whole or '圖形'}」{note}" + (f"，原文是「{around}」" if part and flat(around) != flat(part) else ""), on
 
 
 def listing(n: Record, lead: str, topic: str, cfg: dict, fact, ref) -> list[Draft]:
@@ -253,12 +312,15 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         for e in nodes:
             if kind(e) == "structure" and e["payload"]["kind"] == "emphasis" and "meaning" in e["payload"] and e["payload"].get("cells"):
                 judged.setdefault(e["payload"]["members"][0], []).append(e)
+        marks = [n for n in nodes if kind(n) == "structure" and n["payload"]["kind"] == "mark" and n["payload"]["origin"] == "program"]
         lists = [n for n in nodes if kind(n) == "table" and n["payload"].get("layout") == "list"]
         for n in lists:
             out += listing(n, lead, topic, cfg, fact, ref)
         for n in nodes:
             if kind(n) == "table" and n["payload"].get("layout") != "list":  # 表格本來就是結構化的：程式拆不會漏列、不會改數字 [D139]
-                loc, rows = n["lineage"]["locators"][0], rows_of(n["payload"])
+                loc, drawn = n["lineage"]["locators"][0], in_cells(n, marks)
+                rows = rows_of(n["payload"], {at: "、".join(dict.fromkeys(colored(m["payload"]) if m["payload"].get("color") else IN_CELL[m["payload"]["mark"]] for m in ms))
+                                              for at, ms in drawn.items()})
                 if rows is None:
                     checks.append(Check("warning", "table_header_unclear", n["id"], f"{shown}：判斷不出表頭，整張表保留為一筆"))
                     out.append(fact(lead + n["payload"]["text"], [n], topic, "program", [ref(n)]))
@@ -272,11 +334,40 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                     here = [(e, cols) for e, cols in here if cols]
                     tail = "".join(f"；{'、'.join(tables.header(grid, head, c) or f'第 {c + 1} 欄' for c in cols)}"
                                    f"的{e['payload'].get('signal', '標示')}{meant(e['payload'])}" for e, cols in here)
-                    folded |= {e["id"] for e, _ in here}
-                    out.append(fact(f"{lead}{line}{tail}", [n], topic, "program", [ref(n) | {"within": within}, *(ref(e) for e, _ in here)]))
+                    cells = dict.fromkeys((d["row"], d["col"]) for c in range(n["payload"]["cols"]) for d in [grid.get((r, c), {"row": r, "col": c})])
+                    inside = [m for at in cells for m in drawn.get(at, [])]
+                    folded |= {e["id"] for e, _ in here} | {m["id"] for m in inside}
+                    # 標記就在這一列：位置和表格的這一列相同，事實才留得住列的位置
+                    whole = {k: v for k, v in loc.items() if k not in ("source", "page", "grid")} | within
+                    out.append(fact(f"{lead}{line}{tail}", [n], topic, "program",
+                                    [ref(n) | {"within": within}, *(ref(m) | {"within": whole} for m in inside), *(ref(e) for e, _ in here)]))
         for n in nodes:
             if n["id"] in loose:
                 out += [fact(lead + body, [loose[n["id"]]], topic, "program", [ref(n)]) for body in unnamed(loose[n["id"]]["payload"], read.get(n["payload"]["target"], ""))]
+        tabled = len(out)  # 程式由表格與沒有名稱的數值產生的事實
+        if marks:
+            by_id = {n["payload"]["target"]: n for n in nodes if kind(n) in ("ocr", "figure") and text(n)} | {n["id"]: n for n in nodes}
+            lines = {}  # 句子 -> 依據。同樣的句子只寫一次
+            for m in marks:
+                body, on = seen(m, by_id)
+                if m["id"] not in folded:  # 已寫進表格那一列的不重複
+                    lines.setdefault(body, {}).update({n["id"]: n for n in [*on, m]})
+                folded.add(m["id"])
+                # 標記本身（符號 ✓，或貼上去的勾的描述與 OCR）也不問。勾選的題目與選項，句子已經全部寫出：
+                # model 只看到「是否空腹：□是 □否」時會寫「是」已勾選（在匯出的 PDF 實測）
+                *drawn, last = m["payload"]["members"]
+                told = {n["id"] for n in on if kind(n) == "text"} if "checked" in m["payload"] else set()
+                for n in nodes:
+                    if n["id"] not in folded and n is not title and (n["id"] in told or n["id"] in drawn and kind(n) == "text" or n["payload"].get("target") in drawn):
+                        folded.add(n["id"])
+                        dropped += [] if n["id"] in told else [Dropped(n["id"], "是標記本身，已由程式寫成事實")]
+            lines = list(lines.items())
+            rest = [lines[i:i + JOINED] for i in range(MARKED, len(lines), JOINED)]
+            for some in [*([x] for x in lines[:MARKED]), *rest]:
+                on = {i: n for _, ns in some for i, n in ns.items()}
+                out.append(fact(lead + "；".join(body for body, _ in some), list(on.values()), topic, "program", [ref(n) for n in on.values()]))
+            if rest:
+                checks.append(Check("info", "fact_marks_joined", marks[0]["id"], f"{shown}：有 {len(lines)} 句標記，第 {MARKED + 1} 句起每 {JOINED} 句合成一筆事實"))
         for n in nodes:
             if kind(n) == "table" or n["id"] in folded:
                 continue
@@ -288,9 +379,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                 continue  # 只有沒有名稱的數值，已由程式寫成事實
             else:
                 dropped.append(Dropped(n["id"], "沒有可讀的文字（版面關係、頁首頁尾、整頁影像的 OCR）"))
-        tabled = len(out)  # 程式由表格與沒有名稱的數值產生的事實
-        if tabled and all(n is title for n, _ in listed.values()):  # 頁上只剩主題（sheet 名稱）。其他小標題可能帶內容
-            dropped += [Dropped(n["id"], "只有標題，表格已由程式處理") for n, _ in listed.values()]
+        if out and all(n is title for n, _ in listed.values()):  # 頁上只剩主題（sheet 名稱）。其他小標題可能帶內容
+            dropped += [Dropped(n["id"], "只有標題，表格已由程式處理") for n, _ in listed.values() if all(s["id"] != n["id"] for d in out for s in d.support)]
             return out, checks, dropped
         if not listed:
             return out, checks, dropped

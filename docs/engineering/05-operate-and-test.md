@@ -28,9 +28,18 @@ LibreOffice 的執行檔是 `soffice`。平台執行它時停用 macro 與外部
 | ppt、xls | 拒收，代碼 `converter_missing` |
 | xlsx 裡的 EMF、WMF 圖片 | 略過圖片，留 warning `unsupported_image` |
 | svg | 先用 `resvg_py` 轉圖。兩者都不能用時留 warning `svg_render_failed` |
-| pptx 的整頁影像 | `extract_render` 拒收。`extract_pptx` 仍讀得到文字與表格 |
+| pptx 的頁面影像 | 不轉圖，留 warning `render_unavailable`。讀不到圈、框、底線與勾選，其他內容照常處理 |
+
+第一次轉檔會多花約 2 秒，因為平台要準備一份 LibreOffice 的 profile。之後每次轉檔複製它，比較快（D290）。
+
+- 它放在 `$XDG_CACHE_HOME/kmp-office`，預設是 `~/.cache/kmp-office`，大小約 230 KB。只有自己可以讀寫。
+- 它只轉過平台自己的小檔，沒有使用者的內容。可以隨時刪除，下次會重做。
+- LibreOffice 換版時，平台自動做一份新的。舊的不會自動刪除。
+- 目錄不能寫、不屬於自己，或別人可以寫入時，平台不用它。轉檔照常完成，只是比較慢。
 
 環境變數 `KMP_NO_TOOLS=1` 會模擬沒有外部工具的機器。
+
+後來才裝 LibreOffice 時，平台不會自動重做處理過的檔。用第 7 節「同樣的輸入不會自動重跑」的方法，重跑 `core.extract.render`，再執行 `build`。
 
 ## 2. 啟動儲存與設定
 
@@ -643,7 +652,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | 地方 | 保護 |
 |---|---|
 | 開檔之前 | `kmp.safety` 檢查大小、檔頭、加密與壓縮炸彈 |
-| LibreOffice | 停用 macro 與外部連結。每次用獨立的暫存設定，並有時限 |
+| LibreOffice | 停用 macro 與外部連結。每次用獨立的程序與暫存設定，並有時限。準備好的 profile 只轉過平台自己的小檔，複製後重新寫入保護的設定 |
 | model 的使用 | 內建 plugin 只能呼叫 manifest 宣告的 model |
 | 金鑰 | 只有 `gateway.py` 持有。服務收不到平台的金鑰 |
 | 服務的註冊 | 擋住重複的名稱與平台自己的位址。換位址時，其他已啟用的 project 要先同意 |

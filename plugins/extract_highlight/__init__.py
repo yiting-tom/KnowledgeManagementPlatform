@@ -92,7 +92,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
         for m in nodes:
             p = m["payload"]
             if kind(m) == "structure" and p["kind"] == "mark" and "checked" not in p and "mark" in p:
-                g = add(p["members"][-1], "mark", p["mark"], f"被{MARKS[p['mark']]}")
+                lit = p.get("color")  # 燈號與底色：顏色才有意義，不同顏色分開裁決 [D290]
+                g = add(p["members"][-1], "mark", lit or p["mark"], f"{lit}色{p['shape']}" if lit else f"被{MARKS[p['mark']]}")
                 g["marks"].append(m)
                 g["cells"] += [(p["cell"]["row"], p["cell"]["col"])] if "cell" in p else []
                 g["spans"] += [p["target_text"]] if p.get("target_text") and "cell" not in p else []

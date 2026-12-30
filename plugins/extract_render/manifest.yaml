@@ -1,11 +1,12 @@
 name: core.extract.render
-version: 0.2.1
+version: 0.3.0
 stage: extract
 input_types: ["core/source@1"]
 output_types: ["core/node.page_image@0"]
 deterministic: true
 models: []
 unit_of_work: document
+optional: true
 formats: ["pptx", "ppt"]   # ppt 先以 kmp.office 轉成 pptx（design 4.8）；其他格式的文件對它沒有輸入 [D153]
 config_schema:
   type: object
@@ -13,3 +14,4 @@ config_schema:
   properties:
     scale: {type: number, exclusiveMinimum: 0, maximum: 4}
     timeout: {type: integer, minimum: 1}
+    when_needed: {type: boolean}

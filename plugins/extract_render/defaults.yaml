@@ -1,2 +1,3 @@
 scale: 1.5     # 相對於 72 dpi；16:9 的投影片約為 1440×810
 timeout: 300   # LibreOffice 轉檔的秒數上限
+when_needed: true   # 只輸出需要看畫面的頁，一頁都沒有時不啟動 LibreOffice [D290]。加裝 core.extract.page 時設成 false，它要看每一頁

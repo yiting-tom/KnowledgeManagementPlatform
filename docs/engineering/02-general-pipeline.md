@@ -205,33 +205,53 @@ model 回答「看不到圖片」時最多再問 2 次。仍看不到時記 erro
 
 規則在 `kmp.tables`。從影像判讀的底色只保留有意義的：表頭、黑白灰、隔列變色不記。pptx 檔案裡寫明的色碼照原樣記下。xlsx 的底色不讀。貼圖表格辨識不到表格時記 `table_not_read`。表格範圍內有 OCR 文字沒進表格時記 `table_ocr_not_covered`。
 
-### 3.6 預設沒有裝的四個 plugin
+### 3.6 簡報上的標記與顏色
 
-repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要用時加進 `PLUGINS`。
+作者常在投影片上加圈、框、箭頭、打勾與紅黃綠燈。這些圖形本身沒有文字，要和旁邊的內容一起看才有意思。兩個 plugin 負責讀它們，預設都有裝（D290）。它們只處理 pptx 與 ppt。
+
+| Plugin | 做什麼 |
+|---|---|
+| `core.extract.render` | 用 LibreOffice 把需要看畫面的投影片轉成頁面影像，並記下每個字的位置 |
+| `core.extract.marks` | 依位置與顏色判斷標記標到什麼。程式判斷不出來的才問視覺 model，一頁最多問一次，核對不通過時重問一次 |
+
+例：表格的「燈號」欄只有一個綠色圓點。程式在那一列的事實寫「燈號：綠色圓點」。頁上有圖例時加上「（和『運作中』旁邊的圖形同色）」。
+
+- 程式只寫看得到的顏色，不解釋顏色的意思。
+- 顏色只是裝飾時不寫。例如同色的項目符號、時間軸上的圓點、跨頁重複的圖形。
+- 沒有需要看畫面的頁時，不啟動 LibreOffice，記 info `render_skipped`。
+- 沒有 LibreOffice 時跳過轉圖，記 warning `render_unavailable`。其他內容照常處理。燈號與底色仍讀得到，圈、框、底線與勾選讀不到。
+- PDF 沒有這些結果，因為 PDF 的圖形沒有讀出來。
+- 程式判斷的標記由程式寫成事實，不經過 model，見第 4.2 節。
+
+怎麼關掉與多花多少時間，見 [samples/pipeline/README.md](../../samples/pipeline/README.md) 的「簡報上的標記與顏色」。
+
+**預設沒有裝的兩個 plugin。** 要用時加進 `run.py` 的 `PLUGINS`。
 
 | Plugin | 做什麼 | 核對 |
 |---|---|---|
-| `core.extract.render` | 用 LibreOffice 把投影片轉成頁面影像。`marks` 與 `page` 需要它 | 無 |
-| `core.extract.marks` | 讀打勾、圈、框、箭頭等標記，以及它標的對象。先由程式依位置找候選，沒有候選的頁不呼叫 model | 標到的片段要是原文連續的一段。不通過記 `mark_unresolved` |
 | `core.extract.highlight` | 判斷底色與螢光標示的意思 | 說明的原文要在頁上找得到。不通過記 `highlight_unresolved` |
 | `core.extract.page` | 看整頁影像，找元素之間的關係與沒有元素對應的內容 | 引用的元素要存在。不需要看的頁記 info `page_not_read` |
 
-沒有它們時的差別：
+它們沒有進預設的理由：
 
-- pptx 的表格讀不到佈景主題帶來的底色，只讀得到檔案裡寫明的色碼。
-- 疊在文字上的圈選、箭頭不會變成內容。
+- `highlight` 在 10 頁的資料上多約 7 次呼叫。它多抓到的主要是沒有圖例的燈號，這些現在由程式寫出。
+- `page` 在同一份資料上，省成本的設定下沒有呼叫 model。量測見 [07-measurements.md](07-measurements.md) 第 3.9 節。
 
-加裝 `core.extract.page` 時，把 `PROFILE` 裡 `core.extract.ocr` 的 `page_images` 改成 `True`。
+加裝 `core.extract.page` 時改兩個設定，因為它要看每一頁：
+
+- `core.extract.ocr` 的 `page_images` 改成 `True`。
+- `core.extract.render` 的 `when_needed` 改成 `False`。
 
 ### 3.7 外部工具
 
 | 內容 | 工具 | 沒有工具時 |
 |---|---|---|
 | ppt、xls | LibreOffice（`soffice`） | 拒收 `converter_missing` |
+| pptx 的頁面影像 | LibreOffice | 沒有影像，warning `render_unavailable`。其他內容照常處理 |
 | EMF、WMF 圖片 | LibreOffice | 沒有內容可讀，warning `unsupported_image`。pptx 仍保留原檔，試算表略過那張圖 |
 | svg | Python 套件 `resvg_py`，沒有時用 LibreOffice | 只留 SVG 的文字，warning `svg_render_failed` |
 
-- 轉檔的程式是 `kmp.office`。每次用新的暫時 profile，關掉 macro 與外部連結。LibreOffice 低於 24.8.4 時記 warning `office_outdated`。
+- 轉檔的程式是 `kmp.office`。每次用自己的暫時 profile，關掉 macro 與外部連結。暫時 profile 從準備好的 profile 複製，見 [05-operate-and-test.md](05-operate-and-test.md) 第 1 節。LibreOffice 低於 24.8.4 時記 warning `office_outdated`。
 - xls 轉檔時 LibreOffice 會重算公式。用到隨時間改變的函式或外部參照的 cell 留空，記 warning `legacy_recalculated`。
 - 轉過的文件有 info `converted_from_legacy`。
 - `KMP_NO_TOOLS=1` 讓程式當作沒有這些工具，用來重現伺服器的情況。
@@ -284,16 +304,18 @@ Densify 有兩個 plugin，兩種輸出並存：
 
 | 內容 | 怎麼拆 | 呼叫 model |
 |---|---|---|
-| 一般表格 | 一列一筆，寫成「表頭：值；表頭：值」。空白寫「無」，合併的 cell 註明「同上」「同左」 | 否 |
+| 一般表格 | 一列一筆，寫成「表頭：值；表頭：值」。空白寫「無」。空白的 cell 有程式讀出的標記時，寫看到的標記，例如「紅色方塊」（D290）。合併的 cell 註明「同上」「同左」 | 否 |
 | 判斷不出表頭的表格 | 整張一筆，warning `table_header_unclear` | 否 |
 | 資料清單 | 一筆表說明：欄名、型別、筆數、最小與最大、常見值、3 列樣本 | 否 |
 | 清單中平均超過 30 字的文字欄 | 與鍵欄一起，一列一筆 | 否 |
+| 程式讀出的標記（圈、框、底線、色塊、箭頭、勾選、燈號） | 一個標記一筆。一頁超過 20 句時，其餘的每 10 句合成一筆，記 info `fact_marks_joined` | 否 |
 | 其他內容 | 一頁問一次，model 回覆事實與引用的元素 | 是 |
 
 例子：
 
 - A 第 4 頁的一列變成「批號：LT-24107；日期：10/09；缺陷數：58；良率：88.5%；處置：重工」。
 - A 第 2 頁的一句變成「W42 更換 O-ring 後，缺陷數降至 23，良率回到 95.8%」。這一頁沒有寫 EX-07，所以 model 加上 EX-07 時不會通過核對。
+- 一個圈圈住「晚上九點」時，變成「閱覽室使用公告：文件用圈標出『晚上九點』，原文是『平日開放到晚上九點，假日提早兩小時』」。程式不解釋作者為什麼圈它。
 - A 第 3 頁的備忘稿變成「〔備忘稿〕W41 的缺陷數 58 是近一年最高值」。
 
 隱藏的投影片前面加〔隱藏的投影片〕。這兩種事實都帶 `visibility: retained`。

@@ -801,7 +801,7 @@ def test_decisions_on_records_that_point_to_others_follow_a_new_version(deck):
     decide(deck, arrow, "correct", value=arrow["payload"] | {"note": "人改的箭頭"})
     decide(deck, outer, "reject")
     done = {ocr["id"], arrow["id"], outer["id"]}
-    for r in [r for r in old if r["type"] in kinds and r["id"] not in done][:60]:
+    for r in [r for k in sorted(kinds) for r in [r for r in old if r["type"] == k and r["id"] not in done][:15]]:  # 每一種都要有
         decide(deck, r, "correct", value=r["payload"])  # 內容沒有改：效果等於核准
     deck.drain()
     v2 = deck.put("sample-02-v2.pptx", supersedes=v1)

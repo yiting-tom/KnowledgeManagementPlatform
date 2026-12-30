@@ -4,7 +4,7 @@
 
 需要平台套件、deploy/compose.yaml 起的三個服務（PostgreSQL、MinIO、Milvus）與模型閘道（KMP_GATEWAY_URL、KMP_GATEWAY_KEY）。
 pdf、影像檔（含 svg）、ppt、含圖片的 pptx 與 md 另需 OCR 服務（KMP_OCR_URL）。build 開始前檢查，沒有設定時說明缺哪一個、影響哪些檔，不上傳。
-ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，svg 要 resvg_py 或 LibreOffice 轉圖。沒有時見 README 的「外部工具」。
+ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，pptx 用它轉圖來讀標記，svg 要 resvg_py 或 LibreOffice 轉圖。沒有時見 README 的「外部工具」。
 
     uv run python samples/pipeline/run.py build 檔案.pptx 檔案.pdf …   # 建 project（已存在就沿用）、上傳、跑 pipeline、發佈成品、做加工版本（還讀不到）
     uv run python samples/pipeline/run.py build --replace 檔案 …       # 和已上傳的檔同名：取代它。新版處理成功後舊版才停用
@@ -41,8 +41,9 @@ PROJECT = os.environ.get("KMP_PROJECT", "pipeline-demo")
 # 裝哪些 plugin（plugins/ 下的目錄名稱）。執行順序由 manifest 的 input_types、output_types 決定，和這裡的順序無關。
 # 圖片（影像檔、pptx 與 pdf 與 md 內的圖）：OCR → 圖片分類 → 圖片描述、貼圖表格。影像檔的知識只來自這四個 plugin。
 # 成本與怎麼關掉見 samples/pipeline/README.md 的「圖片的成本」
+# extract_render、extract_marks 讀 pptx 與 ppt 上的圈、框、箭頭、勾選與顏色 [D290]。要 LibreOffice，沒有時跳過轉圖。成本與怎麼關掉見 README 的「簡報上的標記與顏色」
 PLUGINS = ["extract_pptx", "extract_pdf", "extract_text", "extract_image", "extract_sheet", "extract_aas",
-           "extract_ocr", "extract_figure_type", "extract_figure", "extract_table_image", "extract_blocks", "densify_basic", "densify_facts",
+           "extract_ocr", "extract_figure_type", "extract_figure", "extract_table_image", "extract_blocks", "extract_render", "extract_marks", "densify_basic", "densify_facts",
            "cluster_topics", "synthesize_topics", "compose_knowledge", "compose_sheets"]
 # 知識 Compose 的三個部件。部件名與 label 是 core.compose.knowledge 的契約
 KNOWLEDGE = [

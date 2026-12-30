@@ -37,7 +37,7 @@ def _node(required: list[str], **properties) -> dict:
 SCHEMAS: dict[str, dict] = {
     # ---- 共用內容 ----
     "core/node.text@0": _node(["text", "role"], text={"type": "string", "minLength": 1}, role={"enum": list(ROLES)},
-                              level={"type": "integer", "minimum": 1}, spans=_SPANS),
+                              level={"type": "integer", "minimum": 1}, spans=_SPANS, fill=_COLOR),  # fill：這個方塊的底色和同組的其他方塊不同 [D290]
     "core/node.table@0": _node(["rows", "cols", "header_rows", "cells", "text"], rows=_INT, cols=_INT, header_rows=_INT, text=_STR,
                                cells={"type": "array", "items": {"type": "object", "required": ["row", "col", "text"], "properties": {
                                    "row": _INT, "col": _INT, "rowspan": {"type": "integer", "minimum": 1}, "colspan": {"type": "integer", "minimum": 1},
@@ -64,19 +64,20 @@ SCHEMAS: dict[str, dict] = {
     # ---- 共用解讀 ----
     # standalone：整頁就是單獨上傳的影像檔，內容已由同一頁的 picture 涵蓋（core.extract.image）。OCR 與整頁解讀略過它
     "core/node.page_image@0": _node(["asset", "media_type", "width", "height"], asset=_STR, media_type=_STR, width=_INT, height=_INT,
-                                    standalone={"type": "boolean"}),
+                                    standalone={"type": "boolean"}, text_boxes=_STR),  # text_boxes：每個字的位置，asset 的名稱 [D290]
     "core/node.ocr@0": _node(["target", "lines", "text"], target=_STR, target_type=_STR, text=_STR,
                              lines={"type": "array", "items": {"type": "object", "required": ["text", "bbox", "confidence"]}}),
     "core/node.figure_type@0": _node(["target", "figure_type"], target=_STR, figure_type=_STR),
     "core/node.figure@0": _node(["target", "text"], target=_STR, text={"type": "string", "minLength": 1}, figure_type=_STR,
                                 unsupported={"type": "array", "items": _STR}),  # 描述裡在圖上找不到依據的數值與代碼 [D150]
-    "core/node.structure@0": _node(["kind", "members"], kind={"enum": list(STRUCTURE_KINDS)}, note=_STR, container=_STR,
+    "core/node.structure@0": _node(["kind", "members"], kind={"enum": list(STRUCTURE_KINDS)}, note=_STR, container=_STR, via=_STR,  # via：把兩者連起來的箭頭 [D290]
                                    members={"type": "array", "minItems": 1, "items": _STR},
                                    edges={"type": "array", "items": {"type": "object", "required": ["from", "to"]}},
                                    cells={"type": "array", "items": {"type": "object", "required": ["row", "col"]}},
                                    # kind 為 mark 時 [D140]：members 是 [標記…, 被標記的元素…]；target_text 是被標記的原文片段；
                                    # cell 是被標記的儲存格；對象是方格選項時另列 checked 與 unchecked
-                                   mark={"enum": list(MARK_KINDS)}, target_text=_STR,
+                                   mark={"enum": list(MARK_KINDS)}, target_text=_STR, color=_STR, shape=_STR, like=_STR,
+                                   # color、shape：看得到的顏色與它在哪裡，例如「紅」與「圓點」「底色」。like：旁邊有同色圖形的另一段文字，像圖例 [D290]
                                    cell={"type": "object", "required": ["row", "col"], "properties": {
                                        "row": _INT, "col": _INT, "row_header": _STR, "col_header": _STR}},
                                    checked={"type": "array", "items": _STR}, unchecked={"type": "array", "items": _STR},

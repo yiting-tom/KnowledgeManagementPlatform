@@ -48,7 +48,7 @@ uv run python samples/pipeline/run.py clean
   | ppt、xls | 拒收 `converter_missing`，處理報告列出這個檔 |
   | xlsx 內的 EMF、WMF 圖片 | 略過這張圖，warning `unsupported_image` |
   | svg | 只有文字，warning `svg_render_failed` |
-  | pptx | `core.extract.render` 拒收 `converter_missing`，`core.extract.pptx` 照常讀 |
+  | pptx | 不轉圖，warning `render_unavailable`。讀不到圈、框、底線與勾選，其他內容照常處理 |
 
   在有工具的機器上用 `KMP_NO_TOOLS=1` 重現沒有工具的情況。細節見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。
 - `build` 發佈每份成品（內容版本），再從它做出加工版本。OKF 頁、檢索段落與向量在加工時做。沒有轉換的資料與原因在結束時印出。加工失敗時，例如 embedding 服務不在線，內容版本還在。排除原因後執行 `run.py rebuild`，它只重做加工，不重新發佈。換 embedding model 後也執行它（D235）。
@@ -167,6 +167,45 @@ repo 樣本多出的呼叫（以 `core.extract.pptx` 與樣本的 `expected.json
 
 - `KMP_OCR_URL`：pdf、影像檔（含 svg）、ppt、含圖片（`ppt/media/`）的 pptx、含 `data:` 圖片的 md 需要它。
 - `KMP_GATEWAY_URL`、`KMP_GATEWAY_KEY`：裝了呼叫 model 的 plugin 時，每一種格式都需要它們。
+
+## 簡報上的標記與顏色
+
+預設的 `PLUGINS` 裝了 `core.extract.render` 與 `core.extract.marks`（D290）。它們讀 pptx 與 ppt 上的圈、框、箭頭、勾選與燈號。其他格式不受影響。
+
+多花的成本，用合成的簡報與真的 model 量過，各 3 次的平均。只算 Extract 與 Densify：
+
+| 簡報 | LLM 呼叫 | 秒數 | 其中 LibreOffice |
+|---|---|---|---|
+| 15 頁，有 52 項標記 | 22 變成 22.3 | 7.3 變成 13.4 | 5.2 |
+| 10 頁，有 33 項標記 | 16 變成 16 | 6.7 變成 12.1 | 4.8 |
+| 8 頁，只有裝飾 | 10 變成 10 | 2.5 變成 7.2 | 4.4 |
+
+加上一份 PDF，五份合計的時間是 1.44 倍，超過事先訂的 1.3 倍。需求方 2026-12-30 仍決定預設打開。
+
+這些秒數在加速轉圖之前量。之後 LibreOffice 每份約 3 到 3.5 秒。每台電腦第一次轉檔會多約 2 秒。
+
+- 只有文字、表格與圖表的簡報不啟動 LibreOffice。
+- 沒有 LibreOffice 時，`build` 照常完成。燈號與底色仍讀得到。
+- 程式判斷的標記，每一個都寫進事實，例如「文件用圈標出『晚上九點』」。標記在空的儲存格時，寫在表格那一列，例如「目前情形：紅色方塊」。程式不解釋意思。
+
+關掉的方法：在 `PROFILE` 加下列設定，再執行 `run.py profile` 與 `run.py build`。
+
+```python
+"core.extract.render": {"enabled": False},
+"core.extract.marks": {"enabled": False},
+```
+
+只關 `core.extract.render` 時，不用 LibreOffice，仍有燈號與底色。
+
+**已經有內容的 project 換成新版時**，下一次 `build` 會重做這些：
+
+- 每份 pptx 與 ppt：Extract 的每個相關 plugin 與 Densify 重做。
+- 其他格式：重做 `core.extract.blocks` 與 `core.densify.facts`，並新做 `core.extract.marks`。提示沒有改變，所以命中閘道的快取，事實也相同。
+- 分群、綜合與成品：事實改變時重做，所以主題與重點可能改變。
+- 提示與影像沒有改變的呼叫命中閘道的快取，不再呼叫。
+- 已經 publish 與 release 的版本不變。
+
+後來才裝 LibreOffice 時，處理過的檔不會自動重做。方法見 [`docs/engineering/05-operate-and-test.md`](../../docs/engineering/05-operate-and-test.md) 第 7 節。
 
 ## 三種調整層次
 

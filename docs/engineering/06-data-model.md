@@ -228,6 +228,8 @@
 | `mark` | `check`、`cross`、`circle`、`frame`、`underline`、`arrow`、`highlight`、`other` |
 | `target_text`、`cell` | 標記所指的文字或儲存格 |
 | `checked`、`unchecked` | 方格選項中勾選與沒有勾選的項目 |
+| `color`、`shape` | 對象旁邊或底下的圖形的顏色與形狀，例如 `綠`、`圓點`。`mark` 是 `other` |
+| `like` | 圖例中同色的圖形旁邊的文字。沒有圖例時不寫 |
 | `meaning`、`signal` | 強調的意義與標示方式 |
 | `basis`、`evidence` | 意義的依據。`basis` 是 `legend` 時，`evidence` 必填 |
 
@@ -826,6 +828,8 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `figure_number_unsupported` | warning | `extract.figure` | 留下的描述有 OCR 讀不到的數值或代號 |
 | `figure_values_unpaired` | warning | `extract.figure` | 圖表的描述有數值，但沒有寫出屬於哪個名稱。這些值不會配對 |
 | `table_not_read`、`table_ocr_not_covered` | warning | `extract.table_image` | 圖中的表沒有讀出，或漏掉文字 |
+| `render_skipped` | info | `extract.render` | 沒有需要看畫面的頁，沒有轉圖 |
+| `render_unavailable` | warning | `extract.render` | 沒有 LibreOffice 或轉檔失敗，沒有轉圖。其他內容不受影響 |
 | `mark_unresolved` | warning | `extract.marks` | 找不到標記所指的元素 |
 | `highlight_unresolved` | warning | `extract.highlight` | 強調的意義沒有通過核對 |
 | `highlight_unknown` | info | `extract.highlight` | 判斷不出強調的意義 |
@@ -843,6 +847,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `fact_content_lost` | warning | `densify.facts` | 重問後仍沒有對應的事實，程式用原文補上 |
 | `no_fact` | error | `densify.facts` | 有內容，但沒有任何事實通過核對 |
 | `fact_reply_invalid` | error | `densify.facts` | model 的回覆格式不對 |
+| `fact_marks_joined` | info | `densify.facts` | 一頁的標記超過 20 句，其餘的每 10 句合成一筆。內容沒有減少 |
 | `fact_refs_repaired` | info | `densify.facts` | 程式補上正確的依據 |
 | `unit_clipped` | warning | `cluster.topics`、`synthesize.topics` | 單筆太長，送給 model 的文字被截短 |
 | `prompt_too_long` | warning | 同上 | 提示超過上限，沒有送出 |

@@ -16,7 +16,9 @@ anchor 是圖形在檔案裡的路徑，例如 `shape:17`、`group:5/shape:17`�
 開檔前以 kmp.safety 檢查大小、加密、檔頭與 zip 的上限，不通過時以固定代碼拒收（design 4.9）。嵌入的活頁簿也先檢查 zip 的上限。
 ppt（design 4.8）：檔頭是舊版 Office（CFB）時以 kmp.office 轉成 pptx 再照 pptx 處理，info converted_from_legacy。
 檔頭是 zip 時直接讀。加密的檔在轉檔前拒收。EMF、WMF 圖片以 kmp.office 轉成 PNG。
+圖形的顏色由檔案算出，不需要頁面影像 [D290]。標記解讀用它寫出燈號與方塊的底色（例如紅黃綠燈）。
 """
+import colorsys
 import io
 import json
 import math
@@ -27,6 +29,8 @@ from collections import Counter
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 from pptx import Presentation
 from pptx.enum.shapes import PP_PLACEHOLDER
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.oxml import parse_xml
 from pptx.oxml.ns import qn
 
 from kmp import office, safety, tables
@@ -106,6 +110,61 @@ def _hex(fill) -> str | None:
         return srgb.get("val").upper()
     scheme = fill.find(qn("a:schemeClr"))
     return SCHEME.get(scheme.get("val"), "808080") if scheme is not None else None
+
+
+def _palette(slide) -> dict:
+    """{佈景主題色的名稱: 色碼}，依這一頁的母片。"""
+    # ponytail: 不看單頁的 clrMapOvr。母片沒有佈景主題或色彩對應時（少見）不知道主題色
+    try:
+        master = slide.slide_layout.slide_master
+        scheme = parse_xml(master.part.part_related_by(RT.THEME).blob).find(f".//{qn('a:clrScheme')}")
+        base = {c.tag.rsplit("}", 1)[-1]: (c[0].get("lastClr") or c[0].get("val")).upper() for c in scheme if len(c)}
+        return base | {k: base[v] for k, v in master._element.find(qn("p:clrMap")).attrib.items() if v in base}
+    except (KeyError, AttributeError, TypeError):
+        return {}
+
+
+def _paint(el, palette: dict) -> dict:
+    """沒有文字的圖形或文字方塊自己的顏色：fill（填滿）、translucent（填滿是半透明的）、turn（旋轉的度數）。
+    佈景主題色由檔案算出，畫面影像不參與：圖形常用佈景主題色，沒有它就看不出燈號的顏色 [D290]。"""
+    out, solid, style = {}, el.spPr.find(qn("a:solidFill")), el.find(qn("p:style"))
+    if solid is None and style is not None and not any(el.spPr.find(qn(f"a:{t}")) is not None for t in ("noFill", "gradFill", "blipFill", "pattFill", "grpFill")):
+        ref = style.find(qn("a:fillRef"))
+        solid = ref if ref is not None and ref.get("idx") != "0" else None
+    srgb, scheme = (solid.find(qn(f"a:{t}")) if solid is not None else None for t in ("srgbClr", "schemeClr"))
+    hex_ = srgb.get("val").upper() if srgb is not None else palette.get(scheme.get("val")) if scheme is not None else None
+    if hex_:
+        rgb = [int(hex_[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        for mod in scheme if scheme is not None else ():  # ponytail: 只看亮度的調整。顏色只取色名，差一點沒有影響
+            if (name := mod.tag.rsplit("}", 1)[-1]) in ("lumMod", "lumOff"):
+                hue, light, sat = colorsys.rgb_to_hls(*rgb)
+                v = int(mod.get("val")) / 100000
+                rgb = colorsys.hls_to_rgb(hue, min(max(light * v if name == "lumMod" else light + v, 0), 1), sat)
+        out["fill"] = tables.color("".join(f"{round(c * 255):02X}" for c in rgb))
+        if solid.find(f".//{qn('a:alpha')}") is not None:
+            out["translucent"] = True
+    return out | ({"turn": round(_rot(el))} if round(_rot(el)) else {})
+
+
+def _stand_out(items, palette: dict) -> dict:
+    """{anchor: 顏色}：一組相同的方塊（同一種形狀、差不多高、三個以上）裡，底色和大多數不同的那幾個。[D290]
+    每個方塊顏色都不同、單獨的橫幅、整組同色都是配色，不記。"""
+    boxes = []
+    for shape, box, anchor, _, template in items:
+        el = shape._element
+        if template or el.tag != qn("p:sp") or not shape.has_text_frame or not shape.text_frame.text.strip() or shape.is_placeholder:
+            continue
+        fill = _paint(el, palette).get("fill")
+        if fill is None and el.find(f"{qn('p:nvSpPr')}/{qn('p:cNvSpPr')}").get("txBox") == "1":
+            continue  # 沒有底色的文字方塊看不出是方塊
+        geom = el.spPr.find(qn("a:prstGeom"))
+        boxes.append((anchor, geom.get("prst") if geom is not None else None, box[3] - box[1], fill if fill and fill["name"] not in "黑白灰" else None))
+    out = {}
+    for anchor, geom, tall, fill in boxes:
+        hues = [f["name"] if f else None for _, g, t, f in boxes if g == geom and abs(t - tall) <= tall / 4]
+        if fill and len(hues) >= 3 and hues.count(fill["name"]) * 2 < len(hues) and max(Counter(hues).values()) * 2 > len(hues):
+            out[anchor] = fill
+    return out
 
 
 def _has_alpha(blob: bytes) -> bool:
@@ -575,6 +634,8 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                         r, c = max(i for i, y in enumerate(ys[:-1]) if y <= cy), max(i for i, x in enumerate(xs[:-1]) if x <= cx)
                         return {"row": r, "col": c, "source": "overlay", "row_header": grid.get((r, 0), {}).get("text", ""), "col_header": head(c)}
 
+            palette = _palette(slide)
+            boxed = _stand_out(items, palette)
             for z, (shape, box, anchor, part, template) in enumerate(items):
                 el, seen = shape._element, _meet(box, canvas)
                 gone, rects, vague = covered(z, box)
@@ -651,9 +712,10 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                         paragraphs = shape.text_frame.paragraphs
                         dominant, low = _dominant(paragraphs), (box[1] + box[3]) / 2 > h / 2
                         field = shape.is_placeholder and shape.placeholder_format.type in FOOTERS  # 投影片上的頁尾、日期、頁碼版位
+                        color = {"fill": boxed[anchor]} if anchor in boxed else {}
                         for para in paragraphs:
                             if (rich := _rich([para], part, dominant))["text"]:
-                                add("core/node.text@0", seen, anchor, **rich, **_role(shape, para, template, low),
+                                add("core/node.text@0", seen, anchor, **rich, **color, **_role(shape, para, template, low),
                                     **({"template": "placeholder"} if field and not template else {}))
                     elif filled is None and not shape.is_placeholder and not template:  # 沒有文字的圖形（框線、色塊、箭頭）
                         geom = el.spPr.find(qn("a:prstGeom")) if el.tag == qn("p:sp") else None
@@ -661,7 +723,7 @@ def run(ctx: StageContext, inputs: list[Record], prev: list[Record], cfg: dict) 
                         hides = any(cz == z and kind == "rect" for cz, _, kind, _ in covers) and any(
                             _area(_meet(box, low[1])) > COVERED * _area(low[1]) for low in items[:z])
                         add("pptx/shape@0", seen, anchor, name=shape.name, geometry=geom.get("prst") if geom is not None else "freeform",
-                            covers=hides or None)
+                            covers=hides or None, **(_paint(el, palette) if el.tag == qn("p:sp") else {}))
 
             # 穩定的輸出順序：容器，再依位置由上到下、由左到右（同一個圖形的多筆維持原順序），最後是備忘稿
             first, rest = drafts[0], drafts[1:]

@@ -19,19 +19,13 @@ from .test_plugins import at, feed, kind, make_ctx, parse, plugin, records
 EXPECTED = json.loads((SAMPLES / "sample-03.expected.json").read_text(encoding="utf-8"))
 RENDER = bool(office.find())  # KMP_NO_TOOLS=1 時當作沒有 LibreOffice
 needs_render = pytest.mark.skipif(not RENDER, reason="需要 LibreOffice")
-SEGMENTS = {"量測的結果": ("circle", "偏高"), "本週的重點": ("underline", "良率回升"), "處理的方式": ("frame", "清洗"), "風險的等級": ("highlight", "高度注意")}
 
 
 def see_marks(model, messages, **options):
-    """假的視覺 model：依提示詞裡的原文回答 sample-03 第 7、8 頁的標記；其餘一律不是標記。"""
-    prompt = messages[0]["content"][0]["text"]
-    ids, mark, text = re.findall(r"^(m\d+) \[", prompt, re.M), "none", ""
-    opts = prompt.split("方格選項：")[1].split("\n")[0].split("、") if "方格選項：" in prompt else []
-    for key, found in SEGMENTS.items():
-        mark, text = found if key in prompt else (mark, text)
-    mark = "check" if opts or "它是一張圖片" in prompt else "arrow" if "MARKCELL-40" in prompt else mark
-    return json.dumps({"marks": [{"id": i, "mark": mark, "target_text": text} for i in ids],
-                       "checked": [o for o in opts if o in ("合格", "重工", "否")]}, ensure_ascii=False)
+    """假的視覺 model：sample-03 的標記只有圖片上的勾要問它，其餘由程式從位置判斷 [D290]。"""
+    ids = re.findall(r"^- (m\d+) \[", prompt := messages[0]["content"][0]["text"], re.M)
+    assert "它是一張圖片" in prompt and len(ids) == 1
+    return json.dumps({"marks": [{"id": ids[0], "mark": "check"}]})
 
 
 @pytest.fixture(scope="module")
@@ -152,7 +146,7 @@ def test_sample_03_fills_follow_the_page_image(trap):
 def test_sample_03_marks(trap):
     assert not unmet({"marks": EXPECTED["marks"]}, trap.nodes) and not trap.marks.checks
     marks = [n for n in trap.nodes if n["payload"].get("kind") == "mark"]
-    assert len(marks) == len(EXPECTED["marks"]) and all(n["payload"]["origin"] == "model" for n in marks)
+    assert len(marks) == len(EXPECTED["marks"]) and [n["payload"]["origin"] for n in marks].count("model") == 1
     arrow = next(n["payload"] for n in marks if n["payload"]["mark"] == "arrow")
     assert arrow["cell"] == {"row": 2, "col": 1, "row_header": "MARK-B", "col_header": "結果"} and arrow["target_text"] == "MARKCELL-40"
     drawn = next(n for n in marks if n["payload"].get("checked") == ["重工"])

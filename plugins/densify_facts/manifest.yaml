@@ -1,5 +1,5 @@
 name: core.densify.facts
-version: 0.9.0
+version: 0.11.0
 stage: densify
 input_types: ["core/node.text@0", "core/node.table@0", "core/node.chart@0", "core/node.figure@0", "core/node.ocr@0",
               "core/node.structure@0"]

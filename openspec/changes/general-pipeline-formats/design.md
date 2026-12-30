@@ -377,7 +377,7 @@ OCR、圖片分類、圖片描述、貼圖表格四個 plugin 可以直接處理
 
 `run.py` 的預設清單（第 4 階段驗收後補）：
 
-- `PLUGINS` 加上 `extract_ocr`、`extract_figure_type`、`extract_figure`、`extract_table_image`。上傳的影像一定要能產生知識。執行順序由 manifest 決定。`extract_blocks` 已在清單內。`extract_render`、`extract_marks`、`extract_highlight`、`extract_page` 不加：影像檔用不到，pptx 加上它們要 LibreOffice 與更多 VLM 呼叫。
+- `PLUGINS` 加上 `extract_ocr`、`extract_figure_type`、`extract_figure`、`extract_table_image`。上傳的影像一定要能產生知識。執行順序由 manifest 決定。`extract_blocks` 已在清單內。`extract_render`、`extract_marks`、`extract_highlight`、`extract_page` 不加：影像檔用不到，pptx 加上它們要 LibreOffice 與更多 VLM 呼叫。（2026-12-30：D290 改為預設加裝 `extract_render` 與 `extract_marks`，見 `read-marks-and-colours`。）
 - pptx、pdf、md 內的圖片也會送 OCR 與 VLM。成本與關法寫在 `samples/pipeline/README.md` 與 `docs/interfaces/default-pipeline.md` 的「圖片的成本」。
 - `run.py build` 在上傳前檢查服務：`KMP_OCR_URL` 沒有設定、又有需要 OCR 的檔（pdf、影像檔、含 `ppt/media/` 的 pptx、含 `data:image/` 的 md）時，印出缺哪一個與影響的檔名，結束碼 1，不上傳。裝了不確定性的 plugin（呼叫 model）而沒有 `KMP_GATEWAY_URL`、`KMP_GATEWAY_KEY` 時也一樣。理由：OCR 不是選用的 plugin，它失敗時同一份文件的下游都不執行，成品會沒有這份文件的知識。
 
@@ -978,7 +978,7 @@ plugin 要處理 `ctx.embed` 是 None 或不存在（驗收測試的 fake driver
 
 `kmp.office` 的規則（研究 2.23）：
 
-1. 每次一個新的 profile 目錄。啟動前寫入 `registrymodifications.xcu` 的加固設定：關閉 macro 執行（`MacroSecurityLevel=3`、`DisableMacrosExecution=true`）、阻擋不受信任的外部連結（`BlockUntrustedRefererLinks=true`）、Calc 不更新連結。用完刪除。
+1. 每次一個新的 profile 目錄，從準備好的 profile 複製（D290）。啟動前寫入 `registrymodifications.xcu` 的加固設定：關閉 macro 執行（`MacroSecurityLevel=3`、`DisableMacrosExecution=true`）、阻擋不受信任的外部連結（`BlockUntrustedRefererLinks=true`）、Calc 不更新連結。用完刪除。
 2. `subprocess` 加 `start_new_session=True`。逾時時以 `os.killpg` 終止整個程序群組。理由：`soffice` 是啟動腳本，實際工作的是 `soffice.bin`（〔推論〕）。
 3. 啟動時檢查版本。低於 24.8.4（CVE-2024-12425、CVE-2024-12426 修正的版本）時留 warning `office_outdated`。
 4. 在不能連外網的環境執行。

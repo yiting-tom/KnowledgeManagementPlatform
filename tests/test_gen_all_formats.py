@@ -16,7 +16,7 @@ from .test_plugins import kind, make_ctx, plugin, records
 ROOT = runner.REPO / "samples" / "all-formats"
 TOPICS = {t["facts"][0]["file"]: t for t in json.loads((ROOT / "expected.json").read_text(encoding="utf-8"))["topics"]}
 OWNER = {ext: name for name in runner.PLUGINS for m in [pipeline.load_package(runner.REPO / "plugins" / name)[0]]
-         if m["stage"] == "extract" for ext in m.get("formats", [])}  # 副檔名 -> 負責的 Extract plugin
+         if m["stage"] == "extract" and name != "extract_render" for ext in m.get("formats", [])}  # 副檔名 -> 讀出內容的 Extract plugin。render 只轉圖
 RASTER = {"png", "jpg", "jpeg", "webp", "tif", "tiff"}  # 文字要經過 OCR 才有
 ext_of = lambda name: name.rsplit(".", 1)[1]
 
