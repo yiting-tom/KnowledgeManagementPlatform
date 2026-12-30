@@ -97,7 +97,7 @@ flowchart LR
 ```
 
 - 不知道答案在哪裡時，先用 `search`。
-- 要知道一筆結果來自哪個檔案時，用 `trace`。
+- 要知道一筆結果來自哪個檔案時，看回應的 `files`。要看上游紀錄時，用 `trace`。
 - 問題是篩選、計數、最大或最小時，用 `select`。`search` 只回傳前幾筆，不能用來計數。
 - 想瀏覽全部主題時，讀 `okf_bundle` 的 `index.md`，再沿連結讀。
 - 想用欄位找頁時，對 `okf_catalog` 的表 `concepts` 用 `select`。它的 `path` 欄就是 `read` 的路徑。
@@ -116,6 +116,15 @@ flowchart LR
 **回傳**
 
 成功時回傳 `status: "ok"` 與 `items`。`discover` 用 `entries` 代替 `items`。還有下一頁時，結果帶 `next_offset`。查不到時 `items` 是空的，這不是錯誤。`match` 與 `traverse` 查不到時，結果另外帶 `hint`，說明下一步怎麼做（D275）。
+
+結果有來源時，回應的最上層另外帶 `files`，內容是來源編號對檔名（D284）。`search`、`select`、`list`、`read`、`match`、`traverse`、`follow` 都有這一欄。來源編號就是 `locators` 裡的 `source`。引用檔案時寫檔名，不要寫來源編號。
+
+```json
+"files": {"v_94e073d7ad1d": "sample-01.pptx"}
+```
+
+- `files` 只列這次結果用到的來源，最多 50 筆。超過時另外帶 `files_count`，它是有檔名的來源總數。
+- 檔名來自同一版的處理報告，和 `trace` 相同（2.14 節）。沒有一個來源找得到檔名時，回應沒有 `files`，也不會報錯。
 
 **寫錯名稱時**
 
@@ -835,6 +844,7 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 | `top_k` | 50 筆，預設 5 | MCP 回傳錯誤。`access.query` 只取 50 筆 |
 | `traverse` | 5 步、200 筆 | 步數超過是錯誤。筆數超過時帶 `truncated` |
 | `read` 一次 | 100,000 字元 | 用 `offset` 讀下一段 |
+| `files` | 50 筆 | 只列前面的。`files_count` 是有檔名的總數 |
 | `based_on` | 1000 個 id | 只列前面的。`based_on_count` 是實際數量 |
 | 檢索段落的索引文字 | 60,000 位元組 | 只索引前面的部分。內容仍完整 |
 | 檢索段落的項目資料 | 65,536 位元組 | pipeline 的 part 使 publish 失敗。平台的 `rag_chunks` 少那一段 |

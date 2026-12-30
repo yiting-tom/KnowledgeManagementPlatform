@@ -125,7 +125,7 @@
   <tr><td><a href="#D274">D274</a></td><td>紀錄 id 的雜湊只有 8 碼會撞號，怎麼修</td><td>方向已確認</td><td>修訂 D98 的雜湊長度</td></tr>
 </table>
 </details>
-<details><summary><b>Extract 與 Densify</b>（39 筆）</summary>
+<details><summary><b>Extract 與 Densify</b>（41 筆）</summary>
 <table>
   <tr><th>#</th><th>議題</th><th>狀態</th><th>被取代或受影響</th></tr>
   <tr><td><a href="#D27">D27</a></td><td>pptx 的 Extract 策略</td><td>提案</td><td></td></tr>
@@ -167,6 +167,8 @@
   <tr><td><a href="#D152">D152</a></td><td>page-reading-on-demand：整頁解讀只在需要時呼叫 model</td><td>已實作</td><td></td></tr>
   <tr><td><a href="#D153">D153</a></td><td>extract-pdf-docling：PDF 以 docling 解析</td><td>已實作</td><td></td></tr>
   <tr><td><a href="#D154">D154</a></td><td>mark-template-content：範本內容的標示</td><td>已實作</td><td></td></tr>
+  <tr><td><a href="#D282">D282</a></td><td>圖表的描述只有數值、沒有名稱時，怎麼避免把值配錯對象</td><td>方向已確認</td><td>補充 D150 與 D268 的重問規則</td></tr>
+  <tr><td><a href="#D283">D283</a></td><td>單位的萬、億、千寫在表頭或軸標題時，數字核對怎麼比</td><td>方向已確認</td><td>補上 D139 的核對規則</td></tr>
 </table>
 </details>
 <details><summary><b>審核</b>（7 筆）</summary>
@@ -318,7 +320,7 @@
   <tr><td><a href="#D260">D260</a></td><td>文件被取代或移除後，主題的名稱與說明仍寫著舊內容，怎麼辦</td><td>提案</td><td>修訂 D203「不會留下舊的知識」的理由</td></tr>
 </table>
 </details>
-<details><summary><b>Access layer 與取用</b>（19 筆）</summary>
+<details><summary><b>Access layer 與取用</b>（29 筆）</summary>
 <table>
   <tr><th>#</th><th>議題</th><th>狀態</th><th>被取代或受影響</th></tr>
   <tr><td><a href="#D56">D56</a></td><td>跨 project 的知識如何連結</td><td>已確認</td><td></td></tr>
@@ -343,8 +345,6 @@
   <tr><td><a href="#D279">D279</a></td><td>人工校驗放在流程的哪裡</td><td>已確認</td><td>和 D234、D235、D236 一起看</td></tr>
   <tr><td><a href="#D280">D280</a></td><td>校驗畫面以什麼為單位，怎麼兼顧覆蓋率與簡單</td><td>提案</td><td>影響 D234 的交接格式</td></tr>
   <tr><td><a href="#D281">D281</a></td><td>人校正之後，內容怎麼回到 pipeline</td><td>方向已確認</td><td>落實 A1 第 4 節。和 D234 的「改 compose 後的紀錄」衝突</td></tr>
-  <tr><td><a href="#D282">D282</a></td><td>圖表的描述只有數值、沒有名稱時，怎麼避免把值配錯對象</td><td>方向已確認</td><td>補充 D150 與 D268 的重問規則</td></tr>
-  <tr><td><a href="#D283">D283</a></td><td>單位的萬、億、千寫在表頭或軸標題時，數字核對怎麼比</td><td>方向已確認</td><td>補上 D139 的核對規則</td></tr>
   <tr><td><a href="#D284">D284</a></td><td>agent 用 MCP 找知識要呼叫很多次，還把來源編號當成檔名回答，怎麼減少</td><td>已確認</td><td>補上 D278：查詢結果直接附檔名，不必再呼叫 <code>trace</code></td></tr>
   <tr><td><a href="#D285">D285</a></td><td>agent 用 MCP 查詢寫錯名稱時，怎麼讓它下一次就寫對</td><td>已確認</td><td>補上 D275：錯誤與 <code>hint</code> 直接列出正確的名稱，不必再呼叫 <code>describe</code></td></tr>
   <tr><td><a href="#D286">D286</a></td><td>代號只出現在表格的列、不在頁文字時，OKF 與 AAS 的 Compose 怎麼收進它</td><td>已確認</td><td>補上 D276 還沒處理的部分</td></tr>
