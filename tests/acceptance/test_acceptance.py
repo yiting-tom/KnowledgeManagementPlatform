@@ -153,15 +153,21 @@ def test_5_review_survives_rerun(system, tmp_path):
     mark = marker("REVIEWED")
     value, original = mark_payload(target["payload"], mark)
     system.correct(e.dp, target["id"], value, e.user)
-    # 同一頁的其他紀錄照原樣確認：整頁都有人看過，成品才是 human-reviewed。
-    # 其他頁內容相同的紀錄（例如頁尾）也要確認：只確認其中一份時，平台分不出新版的哪一份看過
-    same = {dumps(n["payload"]) for n in nodes if page(n) & page(target)}
-    for n in nodes:
-        if n["id"] != target["id"] and dumps(n["payload"]) in same:
-            system.correct(e.dp, n["id"], n["payload"], e.user)
 
-    # model 由修改後的內容寫出的單元，也要有人看過它本身 [D291]
+    def confirm():
+        """同一頁的其他紀錄照原樣確認：整頁都有人看過，成品才是 human-reviewed。
+        其他頁內容相同的紀錄（例如頁尾）也要確認：只確認其中一份時，平台分不出新版的哪一份看過。"""
+        nodes = system.list_records(e.dp, stage="extract")
+        by_id = {n["id"]: n for n in nodes}
+        here = {dumps(n["payload"]) for n in nodes if pages_of(n, by_id) & page(target)}
+        for n in nodes:
+            if n["id"] != target["id"] and dumps(n["payload"]) in here:
+                system.correct(e.dp, n["id"], n["payload"], e.user)
+
+    confirm()
+    # 內容修改後，model 會重讀這一頁。它新寫的紀錄與單元，也要有人看過它本身 [D291]
     assert not system.run_pipeline(e.dp)["failed"]
+    confirm()
     for u in system.list_records(e.dp, stage="densify"):
         if u["version"]["producer"].get("model") and mark in dumps(u["payload"]):
             system.correct(e.dp, u["id"], u["payload"], e.user)
