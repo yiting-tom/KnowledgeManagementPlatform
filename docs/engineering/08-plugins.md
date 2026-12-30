@@ -533,7 +533,7 @@ AAS（Asset Administration Shell）是描述一項資產的標準格式。submod
 | `max_cells` | 6200000 | 全部表格的格數 |
 | `max_text_bytes` | 60000000 | 全部表格的文字。每列重複的名稱都算 |
 | `max_tables` | 500 | 元素表與 `semantics` 表的數量，在分表之前計算 |
-| `max_ids` | 10000 | AAS 加 submodel 的數量。設備很多時通常先碰到它 |
+| `max_ids` | 20000 | 一份檔的 AAS 加 submodel 的數量 |
 | `max_depth` | 32 | 元素的巢狀深度 |
 
 **元素表太大時**
@@ -559,6 +559,7 @@ AAS（Asset Administration Shell）是描述一項資產的標準格式。submod
 - 元素表超過 200 列時，平台不逐列切成檢索段落。這時用 `select` 查值。名稱與定義仍搜尋得到。
 - 值剛好是「-」、「N/A」、「無」時，rdb 存成 NULL。原文在頁單元的表格裡。
 - 位置的 `row` 是輸出的表的列號，不是 JSON 的行號。用 `parent` 與 `idShort` 在原檔找元素。
+- 上限是每個檔的，多份檔合計沒有上限。多份大檔放在同一個 project 時，發佈用的記憶體會加起來。量測見 [07-measurements.md](07-measurements.md) 第 3.8 節。
 - 一格超過 1,500 字時分成數列，`part` 欄寫第幾段。
 - 元素的 `category` 與 AAS 的縮圖不輸出。不認識的欄位也不輸出，而且沒有 check。
 - 不檢查檔案是否完全合規格。
@@ -1203,6 +1204,7 @@ A 與 B 的事實送給 LLM。有彙整，所以摘要另外問一次。LLM 寫�
 - 衝突只在同一個主題裡找。沒有代號或寫法差很多的跨批矛盾，可能找不到。
 - 同一頁的矛盾，程式不會確認沒有代號也沒有時間的對象，也不會確認寫法不同的兩筆。確認的條件見 [02-general-pipeline.md](02-general-pipeline.md) 第 6.4 節。
 - 同一個對象同一天的兩筆紀錄會標成 `conflict`。它們可能是兩件事，要由人判斷。
+- 找跨批衝突時，遮住數字後文字都不同的事實仍要兩兩比對。同一個主題有上萬種句子時會慢。
 - 彙整不寫平均與趨勢。
 
 彙整的完整條件見 [02-general-pipeline.md](02-general-pipeline.md) 第 6.3 節。量測見 [07-measurements.md](07-measurements.md) 第 6 節。

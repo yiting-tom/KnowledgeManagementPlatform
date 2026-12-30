@@ -667,7 +667,7 @@ PROFILE = {
 | `core.extract.text` | `page_target`、`page_max`、`node_max`、`split_level`、`max_pages` | 1000、1500、500、2、500 | 切頁的大小與上限 |
 | `core.extract.sheet` | `list_max_rows`、`max_cols`、`max_cells` | 200000、256、1000000 | 大小上限 |
 | | `hidden`、`comments`、`layout_overrides` | exclude、include、空 | 隱藏內容、註解、清單或報表 |
-| `core.extract.aas` | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_ids`、`max_depth` | 520000、6200000、60000000、500、10000、32 | 大小上限 |
+| `core.extract.aas` | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_ids`、`max_depth` | 520000、6200000、60000000、500、20000、32 | 大小上限 |
 | `core.extract.image` | `max_side`、`tile_aspect`、`tile_height`、`tile_overlap` | 8000、3、1.8、0.1 | 縮小與長擷圖切片 |
 | `core.extract.ocr` | `min_side`、`min_confidence`、`enlarge_to`、`enlarge_max` | 16、0.8、2000、3 | 小圖與低信心值 |
 | | `page_images` | `true`。`run.py` 設成 `False` | 整頁影像要不要做 OCR |

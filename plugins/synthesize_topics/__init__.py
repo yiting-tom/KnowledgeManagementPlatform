@@ -33,15 +33,18 @@ conflict 至少引用兩筆、且出處（來源、頁）不同，而且不能�
 輸出的格式、種類與核對寫在程式裡，不能由設定改變 [D122]。
 提示只有主題的名稱，不含群的 note [D260]：note 沒有核對過，可能寫著已被取代或移除的文件的內容，而核對只看數字與代號，擋不下其他文字。
 """
+import functools
+import heapq
 import json
 import re
+import sys
 import unicodedata
 from decimal import Decimal
 
 from kmp.contract import Record
 from kmp.plugin import Check, Draft, Dropped, StageContext, StageResult
 from kmp.okf import place as on
-from kmp.reading import DATE, codes, flat, grams, kind as type_of, similar, unsupported, values
+from kmp.reading import DATE, codes, flat, grams, kind as type_of, unsupported, values
 from kmp import series
 
 KINDS = {"summary": "這個主題講了什麼，一句話（最多一筆）",
@@ -149,6 +152,113 @@ def by_code(r: Record) -> tuple:
     """多批時的順序：事實裡第一個代號（機台、批號）、再照 order。同一個對象的事實落在同一批。沒有代號的排在最後。"""
     c = codes(r["payload"]["text"])
     return ((0, c[0]) if c else (1, "")) + order(r)
+
+
+def rivals(facts: list[dict], close_enough, threshold: float, most: int) -> tuple[int, list[tuple[int, int]]]:
+    """跨批 conflict 的候選配對 → (總數, 最相似的 most 對)。相似度高的在前，相同時照位置。條件見 cross()。
+    一對是兩筆事實的位置，前面的在先。其中一筆在彙整裡時，不在彙整裡的那筆在先。
+
+    facts：{codes, sources, values, text（遮住數字）, batch, series（彙整的編號，不在彙整時是 None）, guess（含圖上估讀的值）}。
+    close_enough(a, b)：兩筆只差估讀的誤差，不是矛盾。只在其中一筆是 guess 時呼叫。
+
+    一群事實是一個整數，第 i 位是 1 代表第 i 筆在內。條件用位元運算套用，所以不列出全部的配對，記憶體不隨平方增加。
+    遮住數字後相同的文字是一組，相似度每兩組最多算一次。"""
+    # ponytail: 遮住數字後各不相同的文字仍兩兩算相似度，時間 O(組數²)。有上萬種句子時會慢。屆時先用共同的 2-gram 找候選。
+    def index(key) -> dict:
+        found = {}
+        for i, f in enumerate(facts):
+            for k in key(f):
+                found.setdefault(k, []).append(i)
+        return found
+
+    def bits(ids: list[int]) -> int:
+        out = bytearray(ids[-1] // 8 + 1)  # ids 由小到大
+        for i in ids:
+            out[i // 8] |= 1 << i % 8
+        return int.from_bytes(out, "little")
+
+    def lookup(groups: dict):
+        """key → 位元。只留大的組：每筆事實自己一組時，全部留著要用平方的記憶體。"""
+        kept = {k: bits(ids) for k, ids in groups.items() if len(ids) > 64}
+        return lambda k: kept.get(k) or bits(groups[k])
+
+    def ones(x: int):
+        while x:
+            yield (i := (x & -x).bit_length() - 1)
+            x &= x - 1
+    values_of = [frozenset(f["values"]) for f in facts]
+    having, source, equal, batch, valued = (lookup(index(k)) for k in (lambda f: f["codes"], lambda f: f["sources"], lambda f: [frozenset(f["values"])],
+                                                                      lambda f: [f["batch"]], lambda f: f["values"]))
+    texts, series_of = index(lambda f: [f["text"]]), index(lambda f: [] if f["series"] is None else [f["series"]])
+    same_text, in_series = lookup(texts), lookup(series_of)
+    outside, guess = (bits([i for i, f in enumerate(facts) if test(f)] or [0]) if any(map(test, facts)) else 0 for test in (lambda f: f["series"] is None, lambda f: f["guess"]))
+    empty = bits(index(lambda f: [bool(f["values"])]).get(False) or [0]) if not all(values_of) else 0
+    shape = {t: {sys.intern(g) for g in grams(t)} for t in texts}
+
+    def alike(x: str, y: str) -> float:  # 和 kmp.reading.similar 相同
+        both = len(shape[x] & shape[y])
+        return both / (len(shape[x]) + len(shape[y]) - both)
+
+    total, best = 0, []  # best：(相似度, -a, -b) 的 heap，最差的在最前面
+
+    def offer(s: float, a: int, others: int):
+        """others 和 a 都是候選，相似度都是 s。others 由小到大時，順序也由前到後，所以遇到排不進去的就停。"""
+        nonlocal total
+        total += others.bit_count()
+        for b in ones(others) if most > 0 else ():
+            item = (s, -a, -b) if b > a or facts[b]["series"] is not None else (s, -b, -a)
+            if len(best) < most:
+                heapq.heappush(best, item)
+            elif item > best[0]:
+                heapq.heapreplace(best, item)
+            else:
+                break
+
+    done = 0
+    for t, ids in texts.items():
+        found, score = [], functools.cache(lambda other, t=t: alike(t, other))
+        for a in (i for i in ids if facts[i]["series"] is None and values_of[i]):
+            shared = 0
+            for k in facts[a]["codes"]:
+                shared |= having(k)
+            for k in facts[a]["sources"]:
+                shared &= ~source(k)
+            shared &= ~equal(values_of[a])
+            done |= 1 << a
+            found.append((a, shared & outside & ~batch(facts[a]["batch"]) & ~empty & ~done))
+            rest = shared & ~outside
+            while rest:  # 每個彙整只取一筆：相同的值最多、最相似、最前面
+                members = in_series(facts[(rest & -rest).bit_length() - 1]["series"])
+                pool, rest = rest & members, rest & ~members
+                levels = [pool]  # levels[n]：至少有 n 個相同的值
+                for v in values_of[a]:
+                    m = valued(v)
+                    levels = [pool] + [(levels[n] if n < len(levels) else 0) | levels[n - 1] & m for n in range(1, len(levels) + 1)]
+                pool, top = next(x for x in reversed(levels) if x), (-1.0, 0)
+                while pool:
+                    b = (pool & -pool).bit_length() - 1
+                    top = max(top, (score(facts[b]["text"]), -b))
+                    pool &= ~same_text(facts[b]["text"])
+                s, b = round(top[0], 6), -top[1]
+                if values_of[b] and s >= threshold and not ((facts[a]["guess"] or facts[b]["guess"]) and close_enough(a, b)):
+                    offer(s, a, 1 << b)
+        rest = functools.reduce(int.__or__, (x for _, x in found), 0)
+        near = []
+        while rest:
+            other = facts[(rest & -rest).bit_length() - 1]["text"]
+            group = same_text(other)
+            rest &= ~group
+            if (s := round(score(other), 6)) >= threshold:
+                near.append((s, group))
+        for a, mine in found:
+            for s, group in near:
+                others = mine & group
+                for b in ones(others if facts[a]["guess"] else others & guess):
+                    if close_enough(a, b):
+                        others &= ~(1 << b)
+                if others:
+                    offer(s, a, others)
+    return total, [(-a, -b) for _, a, b in sorted(best, reverse=True)]
 
 
 def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: dict) -> dict:
@@ -267,31 +377,15 @@ def synthesize(ctx: StageContext, rel: Record, units: dict[str, Record], cfg: di
         """跨批的 conflict 候選：來源不同、含同一個代號、遮住數字後字元 2-gram Jaccard 不低於 conflict_similarity、數值不同，
         而且落在不同批。彙整的事實不在任何批，每筆其他事實對每個彙整只取最接近的一筆（時間相同的優先）。每個主題最多 conflict_pairs_max 對（相似度高的在前），逐對問 LLM。回傳通過核對的 conflict。"""
         batch_of = {c: k for k, b in enumerate(batches) for c in b}
-        srcs = {c: {(f["lineage"].get("locators") or [{}])[0].get("source", "") for f in fs} for c, fs in code.items()}
-        nums = {c: values(text(c)) for c in code}
-        masked = {c: re.sub(r"\d+(?:[.,]\d+)*", "#", text(c)) for c in code}
-        index = {}
-        for c in code:
-            for k in codes(text(c)):
-                index.setdefault(k, []).append(c)
-        # ponytail: 同一個代號的事實兩兩比對，O(n²)。一個代號有上千筆事實時會變慢；屆時先依遮住數字後的文字分桶。
-        outside = {k: [c for c in cs if c not in inside] for k, cs in index.items()}
-        pairs = {(a, b) for cs in outside.values() for i, a in enumerate(cs) for b in cs[i + 1:]}
-        near = {}
-        for k, cs in index.items():
-            for a in outside[k]:
-                for b in (b for b in cs if b in inside and not srcs[a] & srcs[b] and nums[a] != nums[b]):
-                    rank = (len(nums[a] & nums[b]), similar(masked[a], masked[b]), -int(b[1:]))
-                    near[a, inside[b]] = max(near.get((a, inside[b]), (rank, b)), (rank, b))
-        batch_of |= {c: -1 for c in inside}
-        pairs |= {(a, b) for (a, _), (_, b) in near.items()}
-        found = sorted((-s, int(a[1:]), int(b[1:]), a, b) for a, b in pairs
-                       if batch_of[a] != batch_of[b] and not srcs[a] & srcs[b] and nums[a] and nums[b] and nums[a] != nums[b] and not only_estimates([a, b])
-                       and (s := round(similar(masked[a], masked[b]), 6)) >= cfg["conflict_similarity"])
-        if len(found) > cfg["conflict_pairs_max"]:
-            checks.append(Check("info", "conflict_pairs_truncated", rel["id"], f"{label}：{len(found)} 對候選，只判斷相似度最高的 {cfg['conflict_pairs_max']} 對"))
+        names = list(code)
+        total, best = rivals([{"codes": codes(t), "sources": {(f["lineage"].get("locators") or [{}])[0].get("source", "") for f in code[c]}, "values": values(t),
+                               "text": re.sub(r"\d+(?:[.,]\d+)*", "#", t), "batch": batch_of.get(c), "series": inside.get(c),
+                               "guess": any("chart_estimate" in f["payload"].get("derived", []) for f in code[c])} for c in names for t in [text(c)]],
+                             lambda a, b: only_estimates([names[a], names[b]]), cfg["conflict_similarity"], cfg["conflict_pairs_max"])
+        if total > cfg["conflict_pairs_max"]:
+            checks.append(Check("info", "conflict_pairs_truncated", rel["id"], f"{label}：{total} 對候選，只判斷相似度最高的 {cfg['conflict_pairs_max']} 對"))
         out = []
-        for *_, a, b in found[:cfg["conflict_pairs_max"]]:
+        for a, b in ((names[a], names[b]) for a, b in best):
             prompt = cfg["conflict"]["prompt"].format(topic=label, facts=f"{body[a]}\n{body[b]}", kinds="", statements="") + FORMAT_PAIR
 
             def verdict(data):

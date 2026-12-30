@@ -1319,3 +1319,37 @@ def test_topics_with_different_codes_are_not_sent_to_merge():
     _, _, ctx = cluster(units, answers=scripted(family), merge_similarity_ngram=0.1)
     asked = [line for c in ctx.calls if step(c["prompt"]) == "merge" for line in re.findall(r"^p\d+ .*$", c["prompt"], re.M)]
     assert len(asked) == 1 and "SC-101" not in asked[0]
+
+
+def test_synthesize_rivals_equal_the_plain_pairwise_search():
+    """rivals 用位元運算選 conflict 的候選。和逐對比較的寫法比：總數、選到的配對、順序都相同。"""
+    import random
+    from kmp.reading import similar
+    _, module, _ = plugin("synthesize_topics")
+
+    def plain(facts, close_enough, threshold, most):
+        ok = lambda a, b: (a["codes"] & b["codes"] and not a["sources"] & b["sources"] and a["values"] != b["values"])
+        pairs, n = set(), range(len(facts))
+        for i in (i for i in n if facts[i]["series"] is None):
+            a = facts[i]
+            pairs |= {(i, j) for j in n[i + 1:] if facts[j]["series"] is None and facts[j]["batch"] != a["batch"] and ok(a, facts[j])}
+            for s in {f["series"] for f in facts} - {None}:
+                ranks = [(len(a["values"] & b["values"]), similar(a["text"], b["text"]), -j) for j, b in enumerate(facts) if b["series"] == s and ok(a, b)]
+                pairs |= {(i, -max(ranks)[2])} if ranks else set()
+        found = sorted((-s, i, j) for i, j in pairs if facts[i]["values"] and facts[j]["values"]
+                       and not ((facts[i]["guess"] or facts[j]["guess"]) and close_enough(i, j))
+                       and (s := round(similar(facts[i]["text"], facts[j]["text"]), 6)) >= threshold)
+        return len(found), [(a, b) for _, a, b in found[:most]]
+    seen = set()
+    for seed in range(300):
+        r = random.Random(seed)
+        some = lambda xs, k: set(r.sample(xs, r.randint(0, k)))
+        facts = [{"codes": some("abcd", 3), "sources": some("xyz", 2) or {""}, "values": some(range(4), 2), "text": r.choice(["漏率 #", "漏率為 #", "溫度 # 度", "壓力", ""]),
+                  "batch": None if s is not None else r.randint(0, 2), "series": s, "guess": r.random() < 0.2}
+                 for _ in range(r.choice([3, 12, 90])) for s in [r.choice([None, None, None, 0, 1])]]
+        near = lambda a, b: (a + b) % 3 == 0
+        for most in (0, 3, 10 ** 6):
+            args = facts, near, r.choice([0, 0.1, 0.5, 1]), most
+            assert module.rivals(*args) == (want := plain(*args)), seed
+            seen |= {want[0] > most > 0, "found" if want[1] else "none"}
+    assert seen == {True, False, "found", "none"}

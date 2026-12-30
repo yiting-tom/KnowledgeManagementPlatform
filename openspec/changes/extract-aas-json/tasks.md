@@ -20,7 +20,8 @@
 - [x] 4.1 實測擋住 100 MB 的原因：jsonb 的上限，以及 `core.synthesize.topics` 的兩兩配對
 - [x] 4.2 太大的元素表依內容分成數張
 - [x] 4.3 以 50 MB 與 100 MB 的合成檔從上傳跑到 build 完成
-- [ ] 4.4 修正 `core.synthesize.topics` 之後，放寬 `max_ids`（要先由平台的負責人同意）
+- [x] 4.4 `core.synthesize.topics` 找跨批衝突時不列出全部的配對，輸出和舊版相同。`max_ids` 放寬到 20,000
+- [x] 4.5 量兩個來源的時間與記憶體，並以兩份 25 MB 的檔跑到 build 完成
 
 ## 5. 還沒做
 

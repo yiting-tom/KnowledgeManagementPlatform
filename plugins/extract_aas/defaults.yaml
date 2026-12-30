@@ -4,6 +4,6 @@ max_elements: 520000   # 元素表的列數（含 qualifier、extension）
 max_cells: 6200000     # 全部表格的格數（列 × 欄）
 max_text_bytes: 60000000  # 全部表格的文字，以 UTF-8 計算。每列重複的名稱都算
 max_tables: 500        # 元素表的數量。idShort 相同的 submodel 放在同一張表
-# 每個 AAS 與 submodel 通常各產生一筆事實。core.synthesize.topics 把它們兩兩配對，記憶體隨平方增加：9,864 筆用 7.4 GB
-max_ids: 10000         # AAS 加 submodel 的數量
+# 每個 AAS 與 submodel 通常各產生一筆事實。這是每個檔的上限。多份檔的事實會加在一起，見量測文件
+max_ids: 20000         # AAS 加 submodel 的數量
 max_depth: 32          # 元素的巢狀深度
