@@ -106,17 +106,18 @@ def _has_reviews(key: str) -> bool:
 
 
 def reviews(key: str) -> list[dict]:
-    """全部的決定，依提交順序：{review, unit, plugin, live, stage, type, fp}。後面六個欄位取自目標紀錄最新的 rev。"""
+    """全部的決定，依提交順序：{review, unit, plugin, live, stage, type, noop}。後面六個欄位取自目標紀錄最新的 rev。
+    noop：修改的值和原始 payload 相同，效果等於核准。"""
     if not _has_reviews(key):
         return []
     return list(pg().execute(f"""select v.doc as review, r.* from dp_{key}.reviews v cross join lateral
-                                   (select unit, plugin, live, stage, doc->>'type' as type, doc->'version'->>'fingerprint' as fp
+                                   (select unit, plugin, live, stage, doc->>'type' as type, coalesce(v.doc->'value' = doc->'payload', false) as noop
                                     from dp_{key}.records where id = v.doc->>'target_id' order by rev desc limit 1) r order by v.seq"""))
 
 
 def contents(key: str, unit: str) -> list[dict]:
-    """一個處理單位可以由人修改的階段的現行紀錄：{id, type, fp}，依產生順序。不讀內容。"""
-    return list(pg().execute(f"""select id, doc->>'type' as type, doc->'version'->>'fingerprint' as fp from dp_{key}.records
+    """一個處理單位可以由人修改的階段的現行紀錄：{id, type}，依產生順序。不讀內容。"""
+    return list(pg().execute(f"""select id, doc->>'type' as type from dp_{key}.records
                                  where live and unit = %s and stage not in ('acquire', 'compose') order by seq""", (unit,)))
 
 

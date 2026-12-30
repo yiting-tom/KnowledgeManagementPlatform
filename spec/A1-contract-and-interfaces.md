@@ -282,7 +282,7 @@ Extract 例外：它的輸入是來源檔案的位元組，沒有可比對的文
 > - **合併**：框架在讀取 plugin 的 `inputs` 與 `prev` 時合併。原始 record 不變。合併後的 record 沒有 `review` 鍵，`rev` 不變，`fingerprint` 依修改後的內容重算。所以既有的 plugin 不用改，下游會自動重跑。
 > - **可以修改的 record**：Extract 的全部 record、`core/unit.fact`、`core/relation`、`core/knowledge.*`。其他 record 由它們產生，提交時拒絕並列出要改哪些。
 > - **補上漏讀的內容**：存成一筆普通的 Extract record，`producer.plugin` 是 `human`。撤掉時對它提交 `reject`。
-> - **第 3 點**：比對的是 type 與原始的 `fingerprint`。沿用在讀取時計算，不寫入。對不上的 `correct`、`reject` 與補上的內容要由人確認，確認前不能發佈。對不上的 `approve` 不擋發佈。
+> - **第 3 點**：比對的是 type、payload 與依據的原始內容。payload 裡其他 record 的 id 換成那筆 record 自己的比對值，所以不受來源版本影響。沿用 `value` 時，裡面的 id 換成新版的 id。沿用在讀取時計算，不寫入。`correct` 的值和原始內容相同時，效果等於 `approve`。對不上的 `correct`、`reject` 與補上的內容要由人確認，確認前不能發佈。對不上的 `approve` 不擋發佈。
 > - **第 4 點**：狀態只寫在發佈的項目。沿 `support` 往上，每一條路都遇到人看過的 record 時是 `human-reviewed`，否則是 `auto-passed`。`flagged` 還沒有使用。
 > - **發佈**：人的決定還沒有用在成品時，框架拒絕發佈。
 

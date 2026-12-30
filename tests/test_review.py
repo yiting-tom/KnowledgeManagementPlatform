@@ -3,7 +3,10 @@
 revise 的測試不需要儲存。其餘需要 deploy/compose.yaml 的儲存，未啟動時略過。env 沿用 test_supersede（一行一筆紀錄）。
 """
 import copy
+import hashlib
 import json
+import re
+import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -18,7 +21,7 @@ from kmp import tables
 from kmp.contract import ReviewRecord
 from kmp.plugin import Draft, StageResult
 from kmp.revise import revise, spans
-from kmp_platform import artifact, control, driver, pipeline, review, services, storage
+from kmp_platform import artifact, control, driver, gateway, pipeline, review, services, storage
 from kmp_platform.config import pg
 
 from .acceptance.helpers import REPO, uniq
@@ -293,7 +296,9 @@ def real(stores, tmp_path, monkeypatch):  # noqa: F811
             sent.append(json.loads(body))
         return http(url, body, *a, **k)
     monkeypatch.setattr(services, "_http", spy)
-    server, url = _serve(kmp_service.app(REPO / "packages" / "kmp-service" / "example"))
+    example = shutil.copytree(REPO / "packages" / "kmp-service" / "example", tmp_path / "service")  # 名稱每次不同，免得和同時執行的測試撞名
+    (example / "manifest.yaml").write_text((example / "manifest.yaml").read_text(encoding="utf-8").replace("name: example", f"name: {dp}"), encoding="utf-8")
+    server, url = _serve(kmp_service.app(example))
     name = services.register_service(url, project=dp, by="t")
 
     def put(filename, content, **kw):
@@ -310,8 +315,9 @@ def real(stores, tmp_path, monkeypatch):  # noqa: F811
     def drain():
         while todo := [k for k, s in pipeline.plan(dp).items() if s == "pending"]:
             assert pipeline.run_unit(dp, *todo[0])["status"] == "ok"
-    find = lambda word, kind="": next(r for r in storage.records(key, "extract") if word in json.dumps(r["payload"], ensure_ascii=False) and kind in r["type"])
-    has = lambda word: {r["version"]["producer"]["plugin"].split(".")[-1] for r in storage.records(key, "compose") if word in json.dumps(r["payload"], ensure_ascii=False)}
+    said = lambda r: re.sub(r"[0-9a-f]{8,}", "", json.dumps(r["payload"], ensure_ascii=False))  # 去掉 id：id 是亂數，可能剛好含有要找的數字
+    find = lambda word, kind="": next(r for r in storage.records(key, "extract") if word in said(r) and kind in r["type"])
+    has = lambda word: {r["version"]["producer"]["plugin"].split(".")[-1] for r in storage.records(key, "compose") if word in said(r)}
     yield SimpleNamespace(dp=dp, key=key, put=put, drain=drain, find=find, has=has, sent=sent)
     services.remove_service(name, by="t")
     server.shutdown()
@@ -710,3 +716,139 @@ def test_decision_time_uses_the_database_clock(env):  # noqa: F811
     from datetime import datetime
     at = datetime.fromisoformat(decide(env, line(env, "甲一"), "approve")["at"])
     assert abs(at - storage.clock()) < timedelta(seconds=30)
+
+
+# ---- payload 指到其他紀錄的型別：OCR、圖的種類、圖形結構、箭頭、群 ----
+
+@pytest.fixture
+def deck(stores, monkeypatch):  # noqa: F811
+    """真的 pptx plugin 加上假的 OCR 與假的 model，跑 sample-02 與它的新版（只有第 1 頁與第 10 頁不同）。"""
+    ran = []
+    monkeypatch.setattr(pipeline, "_plugins", {})
+    monkeypatch.setattr(gateway, "ocr", lambda project, engine, image, media_type, **k: [
+        {"text": f"讀到 {hashlib.sha256(image).hexdigest()[:8]}", "bbox": [0, 0, 1, 0.5], "confidence": 0.9}, {"text": "第二行", "bbox": [0, 0.5, 1, 1], "confidence": 0.9}])
+    monkeypatch.setattr(gateway, "call", lambda project, model, messages, **k: ("other", model))
+    for n in ("extract_pptx", "extract_ocr", "extract_figure_type", "extract_blocks", "densify_basic", "compose_chunks"):
+        pipeline.install_plugin(REPO / "plugins" / n)
+
+    def structs(ctx, inputs, prev, cfg):
+        """每筆 OCR：箭頭由圖片指到 OCR，以及包住這個箭頭的群組（兩層的 id）。"""
+        by = {r["id"]: r for r in inputs}
+        out = []
+        for r in inputs:
+            if r["type"] == "core/node.ocr@0":
+                pic = r["payload"]["target"]
+                out.append(Draft("core/node.structure@0", {"origin": "program", "kind": "flow", "members": [pic, r["id"]], "container": pic,
+                                                           "edges": [{"from": pic, "to": r["id"]}], "note": "箭頭"}, [sup(r), sup(by[pic])]))
+        return StageResult(outputs=out)
+
+    def outer(ctx, inputs, prev, cfg):
+        return StageResult(outputs=[Draft("core/node.structure@0", {"origin": "program", "kind": "group", "members": [r["id"]], "note": "外層"}, [sup(r)])
+                                    for r in inputs if "箭頭" in r["payload"].get("note", "")])
+
+    def facts(ctx, inputs, prev, cfg):
+        return StageResult(outputs=[Draft("core/unit.fact@0", {"origin": "program", "text": r["payload"]["text"], "topic": "t"}, [sup(r)]) for r in inputs])
+
+    def rel(ctx, inputs, prev, cfg):  # 和 core.cluster.topics 一樣：成員依來源與 id 排序，所以換版後順序會變
+        inputs = sorted(inputs, key=lambda r: r["id"])
+        return StageResult(outputs=[Draft("core/relation@1", {"origin": "program", "kind": "related", "label": "群", "members": [r["id"] for r in inputs]}, [sup(r) for r in inputs])])
+    base = {"version": "1", "deterministic": True, "models": [], "unit_of_work": "document"}
+    pipeline.install(base | {"name": "t.arrow", "stage": "extract", "input_types": ["core/node.ocr@0", "core/node.picture@0"], "output_types": ["core/node.structure@0"]}, structs, {})
+    pipeline.install(base | {"name": "t.outer", "stage": "extract", "input_types": ["core/node.structure@0"], "output_types": ["core/node.structure@0"]}, outer, {})
+    pipeline.install(base | {"name": "t.facts", "stage": "densify", "input_types": ["core/node.ocr@0"], "output_types": ["core/unit.fact@0"]}, facts, {})
+    pipeline.install(base | {"name": "t.rel", "stage": "cluster", "input_types": ["core/unit.fact@0"], "output_types": ["core/relation@1"], "unit_of_work": "project"}, rel, {})
+    dp = uniq("review")
+    storage.create_project(key := control.create_data_project(dp, catalog_listed=False))
+    pipeline.set_profile(dp, {"core.extract.ocr": {"page_images": False}}, by="t")
+
+    def drain():
+        while todo := [k for k, s in pipeline.plan(dp).items() if s == "pending"]:
+            ran.append(todo[0])
+            assert pipeline.run_unit(dp, *todo[0])["status"] == "ok"
+    put = lambda name, **kw: pipeline.upload(dp, REPO / "samples" / name, classification="C", owner="u", **kw)
+    yield SimpleNamespace(dp=dp, key=key, put=put, drain=drain)
+    artifact.drop(f"{dp}/chunks")
+    storage.drop_project(key)
+    pg().execute("delete from control.data_projects where name = %s", (dp,))
+
+
+pages = lambda r: {loc["page"] for loc in r["lineage"]["locators"]}
+SAME = set(range(2, 10))  # 新舊兩版相同的頁
+
+
+def test_decisions_on_records_that_point_to_others_follow_a_new_version(deck):
+    v1 = deck.put("sample-02.pptx")
+    deck.drain()
+    old = [r for r in storage.records(deck.key, "extract", v1) if pages(r) <= SAME]
+    kinds = {"core/node.ocr@0", "core/node.figure_type@0", "core/node.structure@0", "core/node.picture@0", "pptx/connector@0"}
+    assert kinds <= {r["type"] for r in old}
+    ocr = next(r for r in old if r["type"] == "core/node.ocr@0")
+    arrow = next(r for r in old if r["payload"].get("note") == "箭頭" and ocr["id"] in r["payload"]["members"])
+    outer = next(r for r in old if r["payload"].get("note") == "外層" and r["payload"]["members"] == [arrow["id"]])
+    decide(deck, ocr, "correct", value=ocr["payload"] | {"text": "人改的字\n第二行"})
+    decide(deck, arrow, "correct", value=arrow["payload"] | {"note": "人改的箭頭"})
+    decide(deck, outer, "reject")
+    done = {ocr["id"], arrow["id"], outer["id"]}
+    for r in [r for r in old if r["type"] in kinds and r["id"] not in done][:60]:
+        decide(deck, r, "correct", value=r["payload"])  # 內容沒有改：效果等於核准
+    deck.drain()
+    v2 = deck.put("sample-02-v2.pptx", supersedes=v1)
+    deck.drain()
+    assert storage.get(deck.key, v1)["state"] == "stale" and review.unconfirmed(deck.dp) == []
+    recs = review.View(deck.key).apply(storage.records(deck.key, "extract", v2))
+    new = next(r for r in recs if r["payload"].get("text", "").startswith("人改的字"))
+    assert v1 not in json.dumps([r["payload"] for r in recs])  # 沿用的值不指到舊版的紀錄
+    ids = {r["id"]: r for r in recs}
+    assert ids[new["payload"]["target"]]["type"] == "core/node.picture@0" and new["payload"]["lines"][0]["text"] == "人改的字"
+    a = next(r for r in recs if r["payload"].get("note") == "人改的箭頭")
+    assert a["payload"]["members"] == [new["payload"]["target"], new["id"]] and a["payload"]["edges"] == [{"from": new["payload"]["target"], "to": new["id"]}]
+    assert a["payload"]["container"] == new["payload"]["target"]
+    assert not [r for r in recs if r["payload"].get("note") == "外層" and r["payload"]["members"] == [a["id"]]]
+    facts = [r["payload"]["text"] for r in storage.records(deck.key, "densify", v2) if r["type"] == "core/unit.fact@0"]
+    assert "人改的字\n第二行" in facts
+    used = {d["type"] for d in review.decisions(deck.dp) if d["status"] == "carried"}
+    assert kinds <= used and artifact.publish(deck.dp, f"{deck.dp}/chunks")
+
+
+def test_facts_and_groups_follow_a_new_version_with_the_same_content(deck):
+    """事實與群也用 id 指到其他紀錄。內容相同的新版（restore）要全部沿用，群的成員換成新版的 id。"""
+    v1 = deck.put("sample-02.pptx")
+    deck.drain()
+    fact = next(r for r in storage.records(deck.key, "densify", v1) if r["type"] == "core/unit.fact@0")
+    decide(deck, fact, "correct", value=fact["payload"] | {"text": "人改的事實"})
+    deck.drain()
+    [rel] = storage.records(deck.key, "cluster")
+    decide(deck, rel, "correct", value=rel["payload"] | {"label": "人改的群", "members": rel["payload"]["members"][1:]})
+    deck.drain()
+    pipeline.remove(deck.dp, v1)
+    v2 = pipeline.restore(deck.dp, v1)
+    deck.drain()
+    assert review.unconfirmed(deck.dp) == []
+    [new] = review.View(deck.key).apply(storage.records(deck.key, "cluster"))
+    assert new["payload"]["label"] == "人改的群" and len(new["payload"]["members"]) == len(rel["payload"]["members"]) - 1
+    assert all(m.startswith(v2) for m in new["payload"]["members"])
+    dropped = storage.latest(deck.key, [rel["payload"]["members"][0], *(set(storage.records(deck.key, "cluster")[0]["payload"]["members"]) - set(new["payload"]["members"]))])
+    assert len({r["payload"]["text"] for r in dropped.values()}) == 1  # 少掉的是同一筆事實
+
+
+def test_a_correction_without_a_change_never_blocks(env):  # noqa: F811
+    v1 = env.put("a.txt", "甲一\n乙一")
+    env.drain()
+    r = line(env, "甲一")
+    decide(env, r, "correct", value=r["payload"])
+    assert not [k for k, s in pipeline.plan(env.dp).items() if s == "pending"]  # 內容沒變，不重跑
+    assert review.View(env.key).reviewed(r)
+    env.put("a.txt", "乙一", supersedes=v1)
+    env.drain()
+    assert review.unconfirmed(env.dp) == [] and env.published() == ["乙一"]
+
+
+def test_only_one_of_two_same_pictures_is_not_guessed(env):  # noqa: F811
+    """內容相同的兩筆，只有一筆核准：新版不沿用，也不擋。"""
+    v1 = env.put("a.txt", "甲一\n甲一")
+    env.drain()
+    decide(env, storage.records(env.key, "extract", v1)[0], "approve")
+    v2 = env.put("a.txt", "甲一\n甲一\n乙一", supersedes=v1)
+    env.drain()
+    view = review.View(env.key)
+    assert env.published() and not any(view.reviewed(r) for r in storage.records(env.key, "extract", v2))

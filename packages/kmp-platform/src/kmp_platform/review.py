@@ -3,7 +3,7 @@
 提交用 submit（通過、退回、修改）與 add（補上漏讀的內容）。查詢用 decisions 與 unconfirmed。
 View 是一次計算用的全部決定。pipeline 用它合併輸入，artifact 用它標出審核狀態。plugin 收到的紀錄結構和原本相同，所以都不用改。
 
-檔案換新版、或同一來源重跑後 id 改變時，決定依「type 與原始 fingerprint 相同」沿用到新紀錄。沿用在讀取時計算，不寫入。
+檔案換新版、或同一來源重跑後 id 改變時，決定依「原始內容相同」沿用到新紀錄（見 _alike）。沿用在讀取時計算，不寫入。
 """
 import copy
 import json
@@ -12,6 +12,7 @@ import warnings
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from functools import cached_property
+from graphlib import TopologicalSorter
 
 from jsonschema import Draft202012Validator
 
@@ -22,6 +23,7 @@ from . import control, pipeline, storage
 
 HUMAN = "human"  # 補上的內容的 producer.plugin。保留名稱，plugin 不能用
 EDITABLE = {"extract": "*", "densify": "core/unit.fact@*", "cluster": "core/relation@*", "synthesize": "core/knowledge.*"}  # 階段 -> 可以修改的 type
+_RECORD = re.compile(r"\b(?:v_[0-9a-f]{12}|p_[0-9a-f]+)/[nurka]-[0-9a-f]{8,32}(?:\.\d+)?")
 _REF = re.compile(r"(?:v_[0-9a-f]{12}|p_[0-9a-f]+)/[nurka]-[0-9a-f]{8,32}(?:\.\d+)?|assets/[0-9a-f]{64}")
 _LOCATOR = Draft202012Validator({
     "type": "object", "additionalProperties": False, "required": ["page"], "properties": {
@@ -43,7 +45,7 @@ class Decision:
     live: bool
     stage: str
     type: str
-    fp: str
+    noop: bool  # 修改的值和原始內容相同：效果等於核准
     changed: bool  # 曾經有過通過以外的決定
 
     @property
@@ -52,11 +54,11 @@ class Decision:
 
     @property
     def action(self) -> str:
-        return self.review["action"]
+        return "approve" if self.noop else self.review["action"]
 
     @property
     def same(self) -> tuple:  # 兩個決定的效果相同時，這個值相等
-        return self.action, pipeline.canonical(self.review.get("value"))
+        return self.action, pipeline.canonical(None if self.noop else self.review.get("value"))
 
     @property
     def blocks(self) -> bool:
@@ -73,7 +75,7 @@ class View:
         rows, last = storage.reviews(key), {}
         for r in rows:
             t = r["review"]["target_id"]
-            last[t] = Decision(**r, changed=r["review"]["action"] != "approve" or (t in last and last[t].changed))
+            last[t] = Decision(**r, changed=not (r["noop"] or r["review"]["action"] == "approve") or (t in last and last[t].changed))
         self.last: dict[str, Decision] = last
         self.units: dict[str, list[Decision]] = {}
         for d in last.values():
@@ -98,30 +100,33 @@ class View:
 
     def _resolve(self, unit: str) -> tuple[dict[str, Decision], list[Decision]]:
         mine = self.units.get(unit, [])
-        used, left, groups = {d.target: d for d in mine if d.live}, [], []
+        used, left, groups, now = {d.target: d for d in mine if d.live}, [], [], {}
         # 同一個單位重跑後已經不是現行的紀錄。修改之後再通過，是人表示不再沿用
-        loose = {}
-        for d in mine:
-            if not d.live and (d.blocks or not d.changed) and not (d.plugin == HUMAN and d.action == "reject"):
-                loose.setdefault((d.type, d.fp), []).append(d)
+        gone, loose = [d for d in mine if not d.live and (d.blocks or not d.changed) and not (d.plugin == HUMAN and d.action == "reject")], {}
+        same = _alike(self.key, [d.target for d in gone])
+        for d in gone:
+            loose.setdefault(same[d.target], []).append(d)
         groups += [(k, ds, True) for k, ds in loose.items()]
         # 取代的那一版：內容相同的每一筆，與它自己也對不上的
         if (prev := (self.sources.get(unit) or {"payload": {}})["payload"].get("supersedes")) in self._memo:
             was, unresolved = self._memo[prev]
             if was or unresolved:
-                before = {}
-                for r in storage.contents(self.key, prev):
-                    d = was.get(r["id"])
+                types, before = {d.type for d in [*was.values(), *unresolved]}, {}  # 沒有決定的型別不必比
+                old = [r["id"] for r in storage.contents(self.key, prev) if r["type"] in types]
+                same = _alike(self.key, [*old, *(d.target for d in unresolved)])
+                for i in old:
+                    d = was.get(i)
                     if not (d and d.plugin == HUMAN and d.action == "reject"):  # 撤掉的補上內容當作不存在
-                        before.setdefault((r["type"], r["fp"]), []).append(d)
+                        before.setdefault(same[i], []).append(d)
                 for d in unresolved:
-                    before.setdefault((d.type, d.fp), []).append(d)
+                    before.setdefault(same[d.target], []).append(d)
                 groups += [(k, ds, False) for k, ds in before.items() if any(ds)]
         if not groups:
             return used, left
-        now = {}
-        for r in storage.contents(self.key, unit):
-            now.setdefault((r["type"], r["fp"]), []).append(r["id"])
+        types = {d.type for _, ds, _ in groups for d in ds if d}
+        here = [r["id"] for r in storage.contents(self.key, unit) if r["type"] in types]
+        for i, k in _alike(self.key, here).items():
+            now.setdefault(k, []).append(i)
         stem = lambda i: re.sub(r"\.\d+$", "", i)
         for k, ds, rerun in groups:
             found = now.get(k, [])
@@ -145,16 +150,34 @@ class View:
         """合併人的決定：退回的不在結果中，修改的換掉 payload 與 fingerprint。其他欄位不變，原本的紀錄物件不動。"""
         if not self.last:
             return records
-        out = []
+        out, moved = [], self._moved(records)
         for r in records:
             d = self.of(r["id"])
             if d and d.action == "reject":
                 continue
-            if d and d.action == "correct" and d.review["value"] != r["payload"]:
+            if d and d.action == "correct" and (value := moved.get(r["id"], d.review["value"])) != r["payload"]:
                 # 以原始的 fingerprint 代替 support 的：它已經包含 support 的內容
-                fp = pipeline.fingerprint(r["type"], d.review["value"], [r["version"]["fingerprint"]])
-                r = r | {"payload": copy.deepcopy(d.review["value"]), "version": r["version"] | {"fingerprint": fp}}
+                fp = pipeline.fingerprint(r["type"], value, [r["version"]["fingerprint"]])
+                r = r | {"payload": copy.deepcopy(value), "version": r["version"] | {"fingerprint": fp}}
             out.append(r)
+        return out
+
+    def _moved(self, records: list[dict]) -> dict[str, dict]:
+        """{紀錄 id: 修改的值}：沿用來的修改裡提到舊版的紀錄時，換成新版對應的紀錄。"""
+        todo = [(r, d) for r in records if (d := self.of(r["id"])) and d.action == "correct" and d.target != r["id"] and _ids(d.review["value"], d.unit)]
+        if not todo:
+            return {}
+        olds = storage.latest(self.key, [d.target for _, d in todo])
+        named = lambda r: [*_ids(r["payload"]), *(s["id"] for s in r["lineage"]["support"] if "locator" not in s)]
+        same = _alike(self.key, [i for r, d in todo for x in (r, olds[d.target]) for i in named(x)])
+        out = {}
+        for r, d in todo:
+            to = {}
+            for i in dict.fromkeys(named(r)):
+                to.setdefault(same.get(i), []).append(i)
+            # 兩筆的內容相同，所以每個舊的 id 都有對應。內容相同的幾筆依出現的順序對應
+            ids = {i: to[same[i]].pop(0) for i in dict.fromkeys(named(olds[d.target])) if to.get(same.get(i))} | {d.unit: r["id"].split("/")[0]}
+            out[r["id"]] = _replace(d.review["value"], lambda i: ids.get(i, i), d.unit)
         return out
 
     def touches(self, unit: str) -> bool:
@@ -204,6 +227,53 @@ class View:
         held = pipeline.inactive(self.key)
         return [(u, d) for u in [*(i for i in self.sources if i not in held), f"p_{self.key}"] for d in self.effective(u)[1]
                 if plugins is None or d.plugin == HUMAN or d.plugin in plugins]
+
+
+# ---- 和版本無關的比對 ----
+
+_same: dict[tuple[str, str], str] = {}  # （project 的 key, 紀錄 id）-> 比對值。id 由內容算出，同一個 id 的內容不會變，所以可以留在行程內
+
+
+def _replace(x, to, unit: str = ""):
+    """把 x 裡每一個紀錄 id 換成 to(id)。unit：另外也換這個來源 id。不看欄位名稱，所以外部 plugin 自訂的欄位也處理。"""
+    if isinstance(x, str):
+        x = _RECORD.sub(lambda m: to(m[0]), x)
+        return re.sub(rf"\b{unit}\b(?!/[nurka]-)", lambda m: to(m[0]), x) if unit else x
+    if isinstance(x, list):
+        return [_replace(v, to, unit) for v in x]
+    return {k: _replace(v, to, unit) for k, v in x.items()} if isinstance(x, dict) else x
+
+
+def _ids(x, unit: str = "") -> list[str]:
+    """x 裡的紀錄 id，依出現的順序。"""
+    out = []
+    _replace(x, lambda i: out.append(i) or i, unit)
+    return out
+
+
+def _alike(key: str, record_ids: list[str]) -> dict[str, str]:
+    """{紀錄 id: 比對值}。type、payload 與依據的內容都相同時，比對值相同，不論是哪一版的來源。
+
+    不用 fingerprint 比：payload 會指到同一來源的其他紀錄（OCR 的 target、圖形結構的 members），id 含來源的 id，換版後一定不同。
+    這裡把 id 換成被指到的紀錄自己的比對值，support 也一樣，一層一層往上。"""
+    if len(_same) > 500_000:  # ponytail: 滿了就全部清掉重算。經常發生時改成 LRU
+        _same.clear()
+    recs, todo = {}, {i for i in record_ids if (key, i) not in _same}
+    up = lambda r: {*_ids(r["payload"]), *(s["id"] for s in r["lineage"]["support"] if "locator" not in s)}
+    while todo:
+        got = storage.latest(key, list(todo))
+        recs |= got
+        todo = {i for r in got.values() for i in up(r)} - recs.keys() - todo
+        todo = {i for i in todo if (key, i) not in _same}
+    value = lambda i: _same.get((key, i), i)  # 沒有這筆紀錄時用 id 本身
+    for i in TopologicalSorter({i: up(r) & recs.keys() for i, r in recs.items()}).static_order():
+        r, unit = recs[i], i.split("/")[0]
+        payload = _replace(r["payload"], lambda x: "@" if x == unit else value(x), unit)
+        if unit.startswith("p_"):  # 跨檔的紀錄（群的成員）依來源與 id 排序，換版後順序會變，所以只比有哪些
+            payload = {k: sorted(v) if isinstance(v, list) and v and all(map(_RECORD.fullmatch, map(str, r["payload"][k]))) else v for k, v in payload.items()}
+        support = sorted(value(s["id"]) for s in r["lineage"]["support"] if "locator" not in s)
+        _same[key, i] = pipeline.sha(r["type"], pipeline.canonical(payload), *support)
+    return {i: value(i) for i in record_ids}
 
 
 # ---- 提交 ----
@@ -399,8 +469,13 @@ def unconfirmed(project: str) -> list[dict]:
     處理方法：需要時對新紀錄提交決定（或再補上一次），然後對 target_id 提交 approve。target_id 是補上的內容時提交 reject。"""
     view = View(control.data_project(project)["key"])
     return [d.review | {"type": d.type, "stage": d.stage, "source": u, "filename": _filename(view, u),
-                        "candidates": [r["id"] for r in storage.contents(view.key, u) if (r["type"], r["fp"]) == (d.type, d.fp)]}
+                        "candidates": _candidates(view.key, u, d)}
             for u, d in view.unconfirmed(_enabled(project))]
+
+
+def _candidates(key: str, unit: str, d: Decision) -> list[str]:
+    same = _alike(key, [d.target, *(here := [r["id"] for r in storage.contents(key, unit) if r["type"] == d.type])])
+    return [i for i in here if same[i] == same[d.target]]
 
 
 def _enabled(project: str) -> set[str] | None:
