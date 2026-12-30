@@ -38,10 +38,19 @@ def temp_dirs() -> set[str]:
     return {p.name for p in Path(tempfile.gettempdir()).glob(office.PREFIX + "*")}
 
 
+@pytest.fixture(scope="module")
+def cache(tmp_path_factory):
+    return tmp_path_factory.mktemp("cache")
+
+
 @pytest.fixture(autouse=True)
-def no_leftovers():
+def no_leftovers(cache, monkeypatch):
+    """範本放在測試自己的快取目錄，不碰使用者的。"""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
+    monkeypatch.setattr(office, "_templates", {})
     before = temp_dirs()
     yield
+    assert not list(cache.glob(f"kmp-office/{office.PREFIX}*")), "kmp.office 留下建立中的範本"
     assert not ours(), "kmp.office 留下還在執行的程序"
     assert temp_dirs() <= before, "kmp.office 留下暫時目錄"
 
@@ -82,6 +91,11 @@ if os.environ.get("FAKE_HANG"):  # 像 soffice.bin：子程序在同一個程序
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)", "kmp-office-child"]).wait()
 out, src = args[args.index("--outdir") + 1], args[-1]
 to = args[args.index("--convert-to") + 1].split(":")[0]
+profile = next(a for a in args if a.startswith("-env:")).split("file://")[1]
+used = os.path.join(profile, "user", "used")  # 像 LibreOffice：第一次用一個 profile 時在裡面寫東西
+if os.environ.get("FAKE_BAD_COPY") and os.path.exists(used):
+    sys.exit(1)
+open(used, "w").close()
 if not os.environ.get("FAKE_FAIL"):
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, os.path.splitext(os.path.basename(src))[0] + "." + to), "wb").write(b"converted:" + open(src, "rb").read())
@@ -129,18 +143,99 @@ def test_missing_soffice_is_converter_missing(how, monkeypatch, tmp_path):
     assert info.value.code == "converter_missing" and "LibreOffice" in str(info.value)
 
 
+def conversions(log) -> list[str]:
+    """轉使用者的檔的呼叫，不含建範本的那一次。"""
+    return [line for line in log.read_text().splitlines() if "--convert-to" in line and "warm.svg" not in line]
+
+
 def test_convert_uses_a_fresh_hardened_profile(fake):
     """每次一個新的 profile 目錄，headless，用完刪除。原檔不被改寫。"""
     data = b"\xd0\xcf\x11\xe0legacy"
     notes = []
     assert office.convert(data, "xls", "xlsx", note=lambda *n: notes.append(n)) == b"converted:" + data
     assert office.convert(data, "xls", "xlsx") == b"converted:" + data
-    runs = [line for line in fake.read_text().splitlines() if "--convert-to" in line]
+    runs = conversions(fake)
     profiles = [next(a for a in line.split() if a.startswith("-env:UserInstallation=file://")) for line in runs]
     assert len(set(profiles)) == 2 and all(office.PREFIX in p for p in profiles)
     assert all("--headless" in line.split() for line in runs)
     assert not any(Path(p.split("file://")[1]).exists() for p in profiles)
     assert notes == []  # 25.2 不低於 24.8.4
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "home"))
+    return tmp_path / "home" / "kmp-office"
+
+
+def test_template_is_kept_and_never_sees_user_files(fake, home, monkeypatch):
+    """第一次用自己的小檔建範本，之後的程序（_templates 清空）直接複製。範本在 0700 的目錄。鍵的任何一項改變就重做。"""
+    def again():
+        office._templates.clear()
+        assert office.convert(b"secret", "pptx", "pdf") == b"converted:secret"
+        return {p.name for p in home.iterdir()}, fake.read_text().count("warm.svg")
+    (first,), builds = again()
+    assert builds == 1 and home.stat().st_mode & 0o777 == 0o700
+    assert not any(b"secret" in f.read_bytes() for f in home.rglob("*") if f.is_file())
+    assert again() == ({first}, 1)
+    monkeypatch.setitem(office.HARDENING, ("/x", "y"), ("int", "1"))
+    assert len(again()[0]) == 2
+    office._versions.clear()
+    monkeypatch.setenv("FAKE_VERSION", "LibreOffice 26.2.1.1 1111")
+    assert len(again()[0]) == 3
+
+
+def test_copies_are_hardened_whatever_the_template_says(fake, home, tmp_path):
+    office.convert(b"x", "pptx", "pdf")
+    (template,) = home.iterdir()
+    (template / "user" / "registrymodifications.xcu").write_text("<weak/>")
+    copied = office.write_profile(tmp_path / "a", template) / "user"
+    assert (copied / "used").exists()  # 確實是複本
+    assert (copied / "registrymodifications.xcu").read_bytes() == (office.write_profile(tmp_path / "b") / "user" / "registrymodifications.xcu").read_bytes()
+
+
+@pytest.mark.parametrize("why", ["others can write", "a link", "a file", "not mine"])
+def test_untrusted_cache_is_not_used(why, fake, home, tmp_path, monkeypatch):
+    home.parent.mkdir()
+    if why == "a file":
+        home.write_text("")
+    elif why == "a link":
+        (tmp_path / "other").mkdir(mode=0o700)
+        home.symlink_to(tmp_path / "other")
+    else:
+        home.mkdir()
+        home.chmod(0o777 if why == "others can write" else 0o700)
+    if why == "not mine":
+        monkeypatch.setattr(office.os, "getuid", lambda: -1)
+    assert office.convert(b"x", "pptx", "pdf") == b"converted:x"
+    assert "warm.svg" not in fake.read_text() and (why == "a file" or not list(home.iterdir()))
+
+
+def test_a_broken_template_is_replaced(fake, home, monkeypatch):
+    """用複本轉檔失敗、用全新的 profile 成功：丟掉範本。兩次都失敗是檔案的問題，範本留著。"""
+    office.convert(b"x", "pptx", "pdf")
+    before = len(conversions(fake))
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_FAIL", "1")
+        with pytest.raises(safety.Rejected):
+            office.convert(b"x", "pptx", "pdf")
+    assert len(conversions(fake)) == before + 2 and len(list(home.iterdir())) == 1
+    monkeypatch.setenv("FAKE_BAD_COPY", "1")
+    assert office.convert(b"x", "pptx", "pdf") == b"converted:x" and not list(home.iterdir())
+    monkeypatch.delenv("FAKE_BAD_COPY")
+    office._templates.clear()
+    office.convert(b"x", "pptx", "pdf")
+    (template,) = home.iterdir()
+    shutil.rmtree(template)  # 用到一半被刪掉
+    assert office.convert(b"x", "pptx", "pdf") == b"converted:x"
+
+
+def test_processes_that_build_the_template_together(fake, home):
+    code = "from kmp import office; assert office.convert(b'x', 'pptx', 'pdf') == b'converted:x'"
+    ps = [subprocess.Popen([sys.executable, "-c", code]) for _ in range(5)]
+    assert [p.wait() for p in ps] == [0] * 5
+    (template,) = home.iterdir()
+    assert (template / "user" / "used").exists()
 
 
 def test_old_version_is_a_warning(fake, monkeypatch):
@@ -158,13 +253,16 @@ def test_failed_conversion_is_conversion_failed(fake, monkeypatch):
     assert info.value.code == "conversion_failed" and "x" not in str(info.value).split("：", 1)[0]
 
 
-def test_timeout_kills_the_whole_process_group(fake, monkeypatch):
+def test_timeout_kills_the_whole_process_group(fake, home, monkeypatch):
     """soffice 是啟動腳本，實際工作的是子程序。逾時時終止整個程序群組，暫時目錄也刪掉。"""
+    office.convert(b"x", "xls", "xlsx")  # 先有範本
+    fake.write_text("")
     monkeypatch.setenv("FAKE_HANG", "1")
     started = time.monotonic()
     with pytest.raises(safety.Rejected) as info:
         office.convert(b"x", "xls", "xlsx", timeout=2)
     assert info.value.code == "conversion_timeout" and "2 秒" in str(info.value)
+    assert len(conversions(fake)) == 1  # 逾時不重試
     assert time.monotonic() - started < 30
     time.sleep(0.5)
     assert not [line for line in subprocess.run([PS, "-axo", "command="], capture_output=True, text=True).stdout.splitlines()
@@ -296,10 +394,12 @@ def macro_doc(marker: Path) -> bytes:
 
 
 def open_headless(path: Path, marker: Path, wait: float) -> bool:
-    """以 headless 開檔（不轉檔），等 macro 寫出 marker。回傳 marker 有沒有出現。用完終止整個程序群組。"""
+    """以 headless 在範本的複本開檔（不轉檔），等 macro 寫出 marker。回傳 marker 有沒有出現。用完終止整個程序群組。"""
     tmp = Path(tempfile.mkdtemp(prefix=office.PREFIX))
     try:
-        profile = office.write_profile(tmp)
+        office._check_version(office.find(), tmp, None)
+        assert (template := office._template(office.find()))
+        profile = office.write_profile(tmp, template)
         p = subprocess.Popen([office.find(), f"-env:UserInstallation={profile.as_uri()}", "--headless", "--norestore", str(path)],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         end = time.monotonic() + wait
@@ -325,7 +425,10 @@ def test_macros_do_not_run(tmp_path, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(office, "HARDENING", {(scripting, "MacroSecurityLevel"): ("int", "0"), (scripting, "DisableMacrosExecution"): ("boolean", "false")})
         assert open_headless(doc, marker, 30), "對照組的 macro 沒有執行：測試檔可能有誤"
+        assert (weak := office._template(office.find()))
     marker.unlink()
+    assert not open_headless(doc, marker, 15)
+    monkeypatch.setitem(office._templates, office._key(office.find()), weak)  # 範本的設定比較弱時，複本照樣加固
     assert not open_headless(doc, marker, 15)
     xlsx = office.convert(doc.read_bytes(), "ods", "xlsx")
     assert values(xlsx) == [["hello"]] and not marker.exists()
@@ -392,6 +495,8 @@ def test_linked_pictures_are_not_loaded(tmp_path, server, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(office, "HARDENING", {})
         assert center(office.convert(linked_deck(local.as_uri()), "pptx", "pdf")) == (0, 0, 255), "對照組沒有讀到本機檔：測試檔可能有誤"
+        assert (weak := office._template(office.find()))
+    monkeypatch.setitem(office._templates, office._key(office.find()), weak)  # 範本的設定比較弱時，複本照樣加固
     assert center(office.convert(linked_deck(local.as_uri()), "pptx", "pdf")) == (255, 255, 255)
     assert center(office.convert(linked_deck(f"http://127.0.0.1:{port}/img.png"), "pptx", "pdf")) == (255, 255, 255)
     assert hits == []
