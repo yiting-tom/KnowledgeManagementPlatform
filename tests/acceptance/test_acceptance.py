@@ -160,6 +160,12 @@ def test_5_review_survives_rerun(system, tmp_path):
         if n["id"] != target["id"] and dumps(n["payload"]) in same:
             system.correct(e.dp, n["id"], n["payload"], e.user)
 
+    # model 由修改後的內容寫出的單元，也要有人看過它本身 [D291]
+    assert not system.run_pipeline(e.dp)["failed"]
+    for u in system.list_records(e.dp, stage="densify"):
+        if u["version"]["producer"].get("model") and mark in dumps(u["payload"]):
+            system.correct(e.dp, u["id"], u["payload"], e.user)
+
     src2 = system.upload(e.dp, V2, classification="B", owner=e.user, supersedes=e.src)
     assert not system.run_pipeline(e.dp)["failed"]
     system.publish(e.dp, e.art)
