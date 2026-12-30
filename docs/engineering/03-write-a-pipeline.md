@@ -490,7 +490,7 @@ select(artifact="my-project/codes", part="mentions", table="mentions", where=[["
 
 大表會讓圖變大。3,000 列的合成清單，節點由 140 個變成 3,341 個，邊由 301 條變成 10,540 條。平台加工的檢索段落由 233 段變成 3,448 段，每一段都要算向量。做加工版本約 34 秒，不含算向量。包含算向量時，另一組 3,000 列的資料要約 222 秒（[`07-measurements.md`](07-measurements.md) 10.2 節）。
 
-代號的種類由 `defaults.yaml` 的 `kinds` 與 `terms` 決定。預設值是照示範資料寫的，換一批文件時要改。`compose_okf` 與 `compose_aas` 仍只從頁文字找代號。
+代號的種類由 `defaults.yaml` 的 `kinds` 與 `terms` 決定。預設值是照示範資料寫的，換一批文件時要改。`compose_okf` 與 `compose_aas` 從頁文字與表格的列找代號（D286）。自己的 plugin 要讀表格的列時，呼叫 `mentions(..., rows=True)`。
 
 agent 的查法是：`search` 找到摘要，`follow` 到代號，`traverse` 找相關的代號，再 `follow` 到表格列。
 
