@@ -1,0 +1,682 @@
+{
+  "assetAdministrationShells": [
+    {
+      "modelType": "AssetAdministrationShell",
+      "id": "https://example.com/aas/P-101",
+      "idShort": "P-101",
+      "assetInformation": {
+        "assetKind": "Instance",
+        "globalAssetId": "https://example.com/asset/P-101",
+        "specificAssetIds": [
+          {
+            "name": "工位",
+            "value": "A 區 3 號"
+          }
+        ]
+      },
+      "submodels": [
+        {
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://example.com/sm/P-101/plate"
+            }
+          ]
+        },
+        {
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://example.com/sm/P-101/tech"
+            }
+          ]
+        },
+        {
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://example.com/sm/shared/handover"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "modelType": "AssetAdministrationShell",
+      "id": "https://example.com/aas/P-102",
+      "idShort": "P-102",
+      "assetInformation": {
+        "assetKind": "Instance",
+        "globalAssetId": "https://example.com/asset/P-102"
+      },
+      "submodels": [
+        {
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://example.com/sm/P-102/plate"
+            }
+          ]
+        },
+        {
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://example.com/sm/P-102/tech"
+            }
+          ]
+        },
+        {
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://example.com/sm/shared/handover"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "submodels": [
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/P-101/plate",
+      "idShort": "Nameplate",
+      "submodelElements": [
+        {
+          "modelType": "MultiLanguageProperty",
+          "idShort": "ManufacturerName",
+          "value": [
+            {
+              "language": "zh-TW",
+              "text": "虛構泵業"
+            },
+            {
+              "language": "en",
+              "text": "Fictional Pumps"
+            }
+          ]
+        },
+        {
+          "modelType": "Property",
+          "idShort": "SerialNumber",
+          "valueType": "xs:string",
+          "value": "SN-00417",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/cd/SerialNumber"
+              }
+            ]
+          }
+        },
+        {
+          "modelType": "Property",
+          "idShort": "YearOfConstruction",
+          "valueType": "xs:gYear",
+          "value": "2026"
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/P-101/tech",
+      "idShort": "TechnicalData",
+      "submodelElements": [
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "Hydraulic",
+          "value": [
+            {
+              "modelType": "Property",
+              "idShort": "RatedFlow",
+              "valueType": "xs:decimal",
+              "value": "120.50",
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "https://example.com/cd/RatedFlow"
+                  }
+                ]
+              }
+            },
+            {
+              "modelType": "Range",
+              "idShort": "OperatingTemperature",
+              "valueType": "xs:double",
+              "min": "-10",
+              "max": "45.5",
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "https://example.com/cd/OperatingTemperature"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "Electrical",
+          "value": [
+            {
+              "modelType": "Property",
+              "idShort": "RatedVoltage",
+              "valueType": "xs:int",
+              "value": "400",
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "https://example.com/cd/RatedVoltage"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "modelType": "Property",
+          "idShort": "ExplosionProof",
+          "valueType": "xs:boolean",
+          "value": "true",
+          "description": [
+            {
+              "language": "zh-TW",
+              "text": "可以放在有爆炸風險的區域時是 true。"
+            },
+            {
+              "language": "en",
+              "text": "True if rated for hazardous areas."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/P-102/plate",
+      "idShort": "Nameplate",
+      "submodelElements": [
+        {
+          "modelType": "MultiLanguageProperty",
+          "idShort": "ManufacturerName",
+          "value": [
+            {
+              "language": "zh-TW",
+              "text": "虛構泵業"
+            },
+            {
+              "language": "en",
+              "text": "Fictional Pumps"
+            }
+          ]
+        },
+        {
+          "modelType": "Property",
+          "idShort": "SerialNumber",
+          "valueType": "xs:string",
+          "value": "SN-00418",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/cd/SerialNumber"
+              }
+            ]
+          }
+        },
+        {
+          "modelType": "Property",
+          "idShort": "YearOfConstruction",
+          "valueType": "xs:gYear",
+          "value": "2025"
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/P-102/tech",
+      "idShort": "TechnicalData",
+      "submodelElements": [
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "Hydraulic",
+          "value": [
+            {
+              "modelType": "Property",
+              "idShort": "RatedFlow",
+              "valueType": "xs:decimal",
+              "value": "95.0",
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "https://example.com/cd/RatedFlow"
+                  }
+                ]
+              }
+            },
+            {
+              "modelType": "Range",
+              "idShort": "OperatingTemperature",
+              "valueType": "xs:double",
+              "min": "-10",
+              "max": "45.5",
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "https://example.com/cd/OperatingTemperature"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "Electrical",
+          "value": [
+            {
+              "modelType": "Property",
+              "idShort": "RatedVoltage",
+              "valueType": "xs:int",
+              "value": "230",
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "https://example.com/cd/RatedVoltage"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "modelType": "Property",
+          "idShort": "ExplosionProof",
+          "valueType": "xs:boolean",
+          "value": "true",
+          "description": [
+            {
+              "language": "zh-TW",
+              "text": "可以放在有爆炸風險的區域時是 true。"
+            },
+            {
+              "language": "en",
+              "text": "True if rated for hazardous areas."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/shared/handover",
+      "idShort": "Handover",
+      "submodelElements": [
+        {
+          "modelType": "File",
+          "idShort": "Manual",
+          "contentType": "application/pdf",
+          "value": "/aasx/files/manual.pdf"
+        },
+        {
+          "modelType": "Blob",
+          "idShort": "Photo",
+          "contentType": "image/png",
+          "value": "AAECAwQFBgc="
+        },
+        {
+          "modelType": "SubmodelElementList",
+          "idShort": "MaintenanceSteps",
+          "orderRelevant": true,
+          "typeValueListElement": "Property",
+          "valueTypeListElement": "xs:string",
+          "value": [
+            {
+              "modelType": "Property",
+              "valueType": "xs:string",
+              "value": "關閉入口閥"
+            },
+            {
+              "modelType": "Property",
+              "valueType": "xs:string",
+              "value": "更換軸封"
+            },
+            {
+              "modelType": "Property",
+              "valueType": "xs:string",
+              "value": "測試洩漏"
+            }
+          ]
+        },
+        {
+          "modelType": "ReferenceElement",
+          "idShort": "Standard",
+          "value": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/standard/pump-safety"
+              }
+            ]
+          }
+        },
+        {
+          "modelType": "RelationshipElement",
+          "idShort": "SealFitsHousing",
+          "first": {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://example.com/sm/P-101/tech"
+              },
+              {
+                "type": "SubmodelElementCollection",
+                "value": "Hydraulic"
+              }
+            ]
+          },
+          "second": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/part/seal-9"
+              }
+            ]
+          }
+        },
+        {
+          "modelType": "AnnotatedRelationshipElement",
+          "idShort": "SealReplaces",
+          "first": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/part/seal-9"
+              }
+            ]
+          },
+          "second": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/part/seal-8"
+              }
+            ]
+          },
+          "annotations": [
+            {
+              "modelType": "Property",
+              "idShort": "Reason",
+              "valueType": "xs:string",
+              "value": "舊型號停產"
+            }
+          ]
+        },
+        {
+          "modelType": "Entity",
+          "idShort": "Seal",
+          "entityType": "SelfManagedEntity",
+          "globalAssetId": "https://example.com/part/seal-9",
+          "statements": [
+            {
+              "modelType": "Property",
+              "idShort": "Quantity",
+              "valueType": "xs:int",
+              "value": "2"
+            }
+          ]
+        },
+        {
+          "modelType": "Operation",
+          "idShort": "Start",
+          "inputVariables": [
+            {
+              "value": {
+                "modelType": "Property",
+                "idShort": "TargetSpeed",
+                "valueType": "xs:int",
+                "value": "1450"
+              }
+            }
+          ],
+          "outputVariables": [
+            {
+              "value": {
+                "modelType": "Property",
+                "idShort": "Accepted",
+                "valueType": "xs:boolean",
+                "value": "true"
+              }
+            }
+          ]
+        },
+        {
+          "modelType": "Capability",
+          "idShort": "Pumping"
+        },
+        {
+          "modelType": "BasicEventElement",
+          "idShort": "SpeedChanged",
+          "observed": {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://example.com/sm/P-101/tech"
+              }
+            ]
+          },
+          "direction": "output",
+          "state": "on"
+        }
+      ],
+      "description": [
+        {
+          "language": "zh-TW",
+          "text": "兩台泵共用的交付文件"
+        },
+        {
+          "language": "en",
+          "text": "Handover documents for both pumps"
+        }
+      ]
+    }
+  ],
+  "conceptDescriptions": [
+    {
+      "modelType": "ConceptDescription",
+      "id": "https://example.com/cd/RatedFlow",
+      "idShort": "RatedFlow",
+      "embeddedDataSpecifications": [
+        {
+          "dataSpecification": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/ds/iec61360"
+              }
+            ]
+          },
+          "dataSpecificationContent": {
+            "modelType": "DataSpecificationIec61360",
+            "preferredName": [
+              {
+                "language": "zh-TW",
+                "text": "額定流量"
+              },
+              {
+                "language": "en",
+                "text": "Rated flow"
+              }
+            ],
+            "definition": [
+              {
+                "language": "zh-TW",
+                "text": "泵在額定轉速下每分鐘送出的液體體積。"
+              },
+              {
+                "language": "en",
+                "text": "Volume delivered per minute at rated speed."
+              }
+            ],
+            "unit": "L/min"
+          }
+        }
+      ]
+    },
+    {
+      "modelType": "ConceptDescription",
+      "id": "https://example.com/cd/RatedVoltage",
+      "idShort": "RatedVoltage",
+      "embeddedDataSpecifications": [
+        {
+          "dataSpecification": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/ds/iec61360"
+              }
+            ]
+          },
+          "dataSpecificationContent": {
+            "modelType": "DataSpecificationIec61360",
+            "preferredName": [
+              {
+                "language": "zh-TW",
+                "text": "額定電壓"
+              },
+              {
+                "language": "en",
+                "text": "Rated voltage"
+              }
+            ],
+            "definition": [
+              {
+                "language": "zh-TW",
+                "text": "製造商標示的供電電壓。"
+              },
+              {
+                "language": "en",
+                "text": "Supply voltage stated by the manufacturer."
+              }
+            ],
+            "unit": "V"
+          }
+        }
+      ]
+    },
+    {
+      "modelType": "ConceptDescription",
+      "id": "https://example.com/cd/OperatingTemperature",
+      "idShort": "OperatingTemperature",
+      "embeddedDataSpecifications": [
+        {
+          "dataSpecification": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/ds/iec61360"
+              }
+            ]
+          },
+          "dataSpecificationContent": {
+            "modelType": "DataSpecificationIec61360",
+            "preferredName": [
+              {
+                "language": "zh-TW",
+                "text": "工作溫度"
+              },
+              {
+                "language": "en",
+                "text": "Operating temperature"
+              }
+            ],
+            "definition": [
+              {
+                "language": "zh-TW",
+                "text": "可以連續運轉的環境溫度範圍。"
+              },
+              {
+                "language": "en",
+                "text": "Ambient range for continuous operation."
+              }
+            ],
+            "unit": "°C"
+          }
+        }
+      ]
+    },
+    {
+      "modelType": "ConceptDescription",
+      "id": "https://example.com/cd/SerialNumber",
+      "idShort": "SerialNumber",
+      "embeddedDataSpecifications": [
+        {
+          "dataSpecification": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://example.com/ds/iec61360"
+              }
+            ]
+          },
+          "dataSpecificationContent": {
+            "modelType": "DataSpecificationIec61360",
+            "preferredName": [
+              {
+                "language": "zh-TW",
+                "text": "序號"
+              },
+              {
+                "language": "en",
+                "text": "Serial number"
+              }
+            ],
+            "definition": [
+              {
+                "language": "zh-TW",
+                "text": "製造商給這一台的編號。"
+              },
+              {
+                "language": "en",
+                "text": "Number given to this unit by the manufacturer."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

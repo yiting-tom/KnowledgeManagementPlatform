@@ -8,11 +8,11 @@
 
 plugin 是 pipeline 的一個零件。它讀前一段的結果，做一件事，再交給下一段。每個 plugin 都可以單獨換掉，條件是輸出的格式不變。
 
-general pipeline 用 16 個 plugin，分成五個階段。清單在 `samples/pipeline/run.py` 的 `PLUGINS`。最後的處理報告由平台自己產生。
+general pipeline 用 17 個 plugin，分成五個階段。清單在 `samples/pipeline/run.py` 的 `PLUGINS`。最後的處理報告由平台自己產生。
 
 ```mermaid
 flowchart LR
-  F[檔案] --> E[Extract<br/>讀成元素<br/>10 個 plugin]
+  F[檔案] --> E[Extract<br/>讀成元素<br/>11 個 plugin]
   E --> D[Densify<br/>拆成事實<br/>2 個]
   D --> C[Cluster<br/>分主題<br/>1 個]
   C --> S[Synthesize<br/>寫重點<br/>1 個]
@@ -26,6 +26,7 @@ flowchart LR
 | Extract | [`core.extract.text`](#core-extract-text) | 把純文字與 Markdown 切成頁 | 無 |
 | Extract | [`core.extract.image`](#core-extract-image) | 把單獨上傳的影像整理成標準圖片 | 無 |
 | Extract | [`core.extract.sheet`](#core-extract-sheet) | 把試算表拆成一張張有表頭的表 | 無 |
+| Extract | [`core.extract.aas`](#core-extract-aas) | 把 AAS 的 JSON 拆成元素表與語意表 | 無 |
 | Extract | [`core.extract.ocr`](#core-extract-ocr) | 讀出圖片上的字 | OCR 服務 |
 | Extract | [`core.extract.figure_type`](#core-extract-figure-type) | 判斷圖片是哪一種 | 視覺 model |
 | Extract | [`core.extract.figure`](#core-extract-figure) | 把圖片寫成描述，並核對數字 | 視覺 model |
@@ -51,9 +52,9 @@ flowchart LR
 
 ## 2. Extract：把檔案讀成元素
 
-Extract 有 10 個 plugin，分成三類：
+Extract 有 11 個 plugin，分成三類：
 
-- **解析檔案**（5 個）：`core.extract.pptx`、`pdf`、`text`、`image`、`sheet`。每個 plugin 認領幾種副檔名，把檔案拆成元素，例如文字、表格、圖片。
+- **解析檔案**（6 個）：`core.extract.pptx`、`pdf`、`text`、`image`、`sheet`、`aas`。每個 plugin 認領幾種副檔名，把檔案拆成元素，例如文字、表格、圖片。
 - **讀圖片**（4 個）：`core.extract.ocr`、`figure_type`、`figure`、`table_image`。它們讀前一類輸出的圖片，把圖片變成文字或表格。它們不管圖片來自哪種檔案。
 - **合併結果**（1 個）：`core.extract.blocks`。它依位置與連接線，算出元素之間的關係。
 
@@ -446,6 +447,104 @@ flowchart LR
 - pivot table 只讀畫面上的 cell。
 
 程式：[plugins/extract_sheet/__init__.py](../../plugins/extract_sheet/__init__.py)。判斷規則在 [sheets.py](../../packages/kmp-sdk/src/kmp/sheets.py) 的 `judge`。
+
+<a id="core-extract-aas"></a>
+
+### core.extract.aas：把 AAS 的 JSON 拆成可以查的表
+
+**一句話**：它把資產的每個屬性寫成一列，帶上值、單位、submodel 與資產。沒有它，AAS 的 JSON 不能上傳。
+
+AAS（Asset Administration Shell）是描述一項資產的標準格式。submodel 是其中一組屬性，例如銘牌或技術資料。
+
+| 項目 | 值 |
+|---|---|
+| 讀的檔案 | `json`，只限 AAS metamodel V3 |
+| 寫的型別 | `core/node.container@0`、`core/node.text@0`（只有標題）、`core/node.table@0` |
+| 處理單位 | 一份文件 |
+| 可以關掉 | 不可以 |
+
+**接受與拒收**
+
+- 接受 Environment，或只有一個 Submodel、一個 AAS、一個 ConceptDescription 的檔。
+- 規格的 V3.0、V3.1、V3.2 都用同一套寬鬆的讀法。
+- 拒收其他 JSON、V2 的結構、Value-only 的寫法。Value-only 沒有 `modelType`，和一般 JSON 分不出來。
+
+**輸出的頁**
+
+| 頁 | 表 | 一列是什麼 |
+|---|---|---|
+| AAS 總覽 | `assets` | 一個 AAS。有 `globalAssetId` 與資產種類 |
+| | `assetIds` | 一個 `specificAssetId` |
+| | `assetSubmodels` | 一個資產對一個 submodel。`status` 是 `missing` 時，submodel 不在檔內 |
+| | `submodels` | 一個 submodel。有完整的 `id`、`semanticId`、版本 |
+| AAS 語意 | `semantics` | 一個概念的一種語言。有名稱、說明、定義、單位。每張表最多 200 列 |
+| submodel 的名稱 | 同頁名 | 一個元素。`idShort` 相同的 submodel 共用一張表 |
+
+元素表的主要欄位：
+
+- `asset`、`submodel`、`submodel id`：元素屬於誰。識別碼超過 30 字時，`submodel id` 只留尾段。完整的在 `submodels` 表。
+- `parent1`、`parent2`…、`idShort`：以「.」相連就是官方的 idShortPath。清單的元素寫成 `清單[位置]`，位置從 0 起算。
+- `value`：原字串。`007` 與 `1.10` 不變。
+- `number`：同一個值的數字，給比較與排序用。
+- `unit`：單位。`name <語言>`：每種語言一欄名稱。
+
+**怎麼運作**
+
+1. **解析。** 檢查大小與編碼。拒絕重複的 key、NaN、Infinity 與太深的巢狀。
+2. **找語意。** 先看元素自己的資料規格，再看 `semanticId` 指到的 ConceptDescription。單位只有 `unitId` 時，找它指到的符號。找不到就留空。
+3. **拆元素。** 每種 SubmodelElement 都有一列。Blob 只記大小與類型。File 只記路徑。qualifier、extension、`valueId` 各成一列，放在它們的元素之下。
+4. **接資產。** 一個 submodel 屬於數個資產時，`asset` 欄列出全部。超過 30 字時只寫數量，例如 `40 assets`。這時查 `assetSubmodels`。
+5. **排序。** 列依識別碼與路徑排序。檔內的順序改變時，紀錄的 id 不變。
+
+**例子**（`samples/aas/pump-line.json`）：
+
+```json
+{"modelType": "Property", "idShort": "RatedVoltage", "valueType": "xs:int", "value": "400",
+ "semanticId": {"type": "ExternalReference", "keys": [{"type": "GlobalReference", "value": "https://example.com/cd/RatedVoltage"}]}}
+```
+
+它在 `TechnicalData` 表的一列（只列有值的主要欄位）：
+
+| asset | submodel | parent1 | idShort | name zh-TW | value | number | unit |
+|---|---|---|---|---|---|---|---|
+| P-101 | TechnicalData | Electrical | RatedVoltage | 額定電壓 | 400 | 400 | V |
+
+取用方以 `select` 查，條件是 `asset = P-101` 與 `idshort = RatedVoltage`。rdb 的欄名都是小寫。
+
+**出錯時**
+
+| 情況 | 代碼 | 結果 |
+|---|---|---|
+| 不是 AAS | `json_not_aas` | 整份文件失敗。說明寫「只支援 AAS 的 JSON」與下一步 |
+| V2 的結構 | `aas_v2_unsupported` | 同上。建議先轉成 V3 |
+| JSON 有問題 | `corrupt_file`、`json_duplicate_key`、`json_invalid_number`、`json_too_deep`、`aas_invalid` | 整份文件失敗 |
+| 超過上限 | `too_large`、`too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables` | 同上。沒有截斷的選項 |
+| 不認識的 modelType | `unknown_model_type`（warning） | 保留名稱與看得懂的值 |
+| 參照的 submodel 不在檔內 | `submodel_missing`（warning） | 其他內容照常 |
+
+其他代碼見 [06-data-model.md](06-data-model.md) 第 10.4 節。
+
+**主要設定**
+
+| 鍵 | 預設 | 效果 |
+|---|---|---|
+| `max_bytes` | 104857600 | 檔案的大小。只能調低 |
+| `max_elements` | 150000 | 元素表的列數 |
+| `max_cells` | 1500000 | 全部表格的格數。通常先碰到它 |
+| `max_text_bytes` | 40000000 | 全部表格的文字。每列重複的名稱都算 |
+| `max_tables` | 500 | 元素表與 `semantics` 表的數量 |
+| `max_depth` | 32 | 元素的巢狀深度 |
+
+**限制**
+
+- 元素表超過 200 列時，平台不逐列切成檢索段落。這時用 `select` 查值。名稱與定義仍搜尋得到。
+- 值剛好是「-」、「N/A」、「無」時，rdb 存成 NULL。原文在頁單元的表格裡。
+- 位置的 `row` 是輸出的表的列號，不是 JSON 的行號。用 `parent` 與 `idShort` 在原檔找元素。
+- 一格超過 1,500 字時分成數列，`part` 欄寫第幾段。
+- 元素的 `category` 與 AAS 的縮圖不輸出。不認識的欄位也不輸出，而且沒有 check。
+- 不檢查檔案是否完全合規格。
+
+程式：[plugins/extract_aas/__init__.py](../../plugins/extract_aas/__init__.py)。選擇這種切法的理由見 `design-notes.html` 的 D289。
 
 <a id="core-extract-ocr"></a>
 

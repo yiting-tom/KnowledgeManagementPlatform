@@ -39,6 +39,7 @@ members = [
     "kmp-plugin-compose-sheets",
     "kmp-plugin-densify-basic",
     "kmp-plugin-densify-facts",
+    "kmp-plugin-extract-aas",
     "kmp-plugin-extract-blocks",
     "kmp-plugin-extract-figure",
     "kmp-plugin-extract-figure-type",
@@ -1220,6 +1221,17 @@ requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
 name = "kmp-plugin-densify-facts"
 version = "0.1.0"
 source = { virtual = "plugins/densify_facts" }
+dependencies = [
+    { name = "kmp-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "kmp-sdk", editable = "packages/kmp-sdk" }]
+
+[[package]]
+name = "kmp-plugin-extract-aas"
+version = "0.1.0"
+source = { virtual = "plugins/extract_aas" }
 dependencies = [
     { name = "kmp-sdk" },
 ]

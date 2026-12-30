@@ -1,4 +1,4 @@
-"""產生 pipeline 支援的 16 種副檔名各一份正常的檔。內容全為虛構。不呼叫 model。
+"""產生 json 以外的 16 種副檔名各一份正常的檔（json 見 gen_aas.py）。內容全為虛構。不呼叫 model。
 
 用法：uv run python samples/gen_all_formats.py  →  samples/all-formats/
 

@@ -345,12 +345,12 @@ def test_image_plugins_can_be_turned_off_except_ocr():
         profile.validate(manifest, defaults, {"enabled": False})
 
 
-def test_default_plugins_accept_the_sixteen_formats(tmp_path):
-    """spec pipeline-input-formats：build 接受 16 種副檔名（第 8 階段加 ppt、xls、svg）。formats 由已裝的 Extract plugin 的 manifest 決定。
+def test_default_plugins_accept_the_seventeen_formats(tmp_path):
+    """spec pipeline-input-formats：build 接受 17 種副檔名（第 8 階段加 ppt、xls、svg，D289 加只限 AAS 的 json）。formats 由已裝的 Extract plugin 的 manifest 決定。
     svg 轉出的影像、ppt 內的圖片要經過 OCR：needs_ocr 回傳 True。"""
     manifests = [pipeline.load_package(runner.REPO / "plugins" / name)[0] for name in runner.PLUGINS]
     formats = {f for m in manifests if m["stage"] == "extract" for f in m.get("formats", [])}
-    assert formats == {"ppt", "pptx", "pdf", "xls", "xlsx", "xlsm", "csv", "txt", "md", "jpeg", "jpg", "png", "tif", "tiff", "svg", "webp"}
-    for name, expected in (("a.svg", True), ("a.SVG", True), ("a.ppt", True), ("a.xls", False), ("a.csv", False)):
+    assert formats == {"ppt", "pptx", "pdf", "xls", "xlsx", "xlsm", "csv", "txt", "md", "json", "jpeg", "jpg", "png", "tif", "tiff", "svg", "webp"}
+    for name, expected in (("a.svg", True), ("a.SVG", True), ("a.ppt", True), ("a.xls", False), ("a.csv", False), ("a.json", False)):
         (tmp_path / name).write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 64)
         assert runner.needs_ocr(tmp_path / name) is expected, name

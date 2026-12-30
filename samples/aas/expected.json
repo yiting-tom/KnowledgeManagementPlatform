@@ -1,0 +1,40 @@
+{
+  "file": "pump-line.json",
+  "facts": [
+    {
+      "asset": "P-101",
+      "submodel": "TechnicalData",
+      "path": "Hydraulic.RatedFlow",
+      "value": "120.50",
+      "unit": "L/min"
+    },
+    {
+      "asset": "P-102",
+      "submodel": "TechnicalData",
+      "path": "Hydraulic.RatedFlow",
+      "value": "95.0",
+      "unit": "L/min"
+    },
+    {
+      "asset": "P-101",
+      "submodel": "TechnicalData",
+      "path": "Electrical.RatedVoltage",
+      "value": "400",
+      "unit": "V"
+    },
+    {
+      "asset": "P-102",
+      "submodel": "TechnicalData",
+      "path": "Electrical.RatedVoltage",
+      "value": "230",
+      "unit": "V"
+    },
+    {
+      "asset": "P-101",
+      "submodel": "Nameplate",
+      "path": "SerialNumber",
+      "value": "SN-00417",
+      "unit": null
+    }
+  ]
+}

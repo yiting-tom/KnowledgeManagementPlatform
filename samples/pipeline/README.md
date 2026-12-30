@@ -9,7 +9,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 <project>/knowledge → 平台加工 → 另加 okf_bundle、okf_links、okf_catalog（OKF 頁）與 rag_chunks（檢索段落）
 ```
 
-契約、設定與限制的完整說明見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。程式彙整見 D248、D249。
+契約、設定與限制的完整說明見 [`docs/engineering/02-general-pipeline.md`](../../docs/engineering/02-general-pipeline.md)。決策見根目錄 `design-notes.html` 的 D197–D204。16 種格式、Cluster 與 Synthesize 的改動見 D220–D232。程式彙整見 D248。AAS 的 JSON 見 D289、D249。
 
 ## 檔案
 
@@ -40,7 +40,7 @@ uv run python samples/pipeline/run.py clean
 - Project 名稱預設 `pipeline-demo`。用環境變數 `KMP_PROJECT` 換。
 - 換成自己的文件時，只要換掉 `build` 後面的路徑。
 - 實跑紀錄（2026-12-18，真實模型）：sample-01、sample-02 約 6 分鐘，9 群、131 筆知識。加入 sample-03 約 3 分鐘，18 群。見 [`default-pipeline.md`（舊版）](https://github.com/yiting-tom/KnowledgeManagementPlatform/blob/b7acd51/docs/experiments/default-pipeline.md) E5、E6。
-- `build` 只上傳已裝的 Extract plugin 宣告的 16 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、png、jpg、jpeg、webp、tif、tiff、svg。
+- `build` 只上傳已裝的 Extract plugin 宣告的 17 種副檔名：ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、json（只限 AAS）、png、jpg、jpeg、webp、tif、tiff、svg。
 - 外部工具：ppt、xls、xlsx 內的 EMF 與 WMF 圖片要 LibreOffice（`soffice`）。svg 用 Python 套件 `resvg_py` 轉圖，沒有時用 LibreOffice。沒有工具時：
 
   | 檔 | 結果 |

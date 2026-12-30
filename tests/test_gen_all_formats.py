@@ -1,4 +1,4 @@
-"""samples/all-formats：16 種副檔名各一份檔（samples/gen_all_formats.py）。讀已產生的檔，不重新產生。不呼叫 model 與 OCR 服務。"""
+"""samples/all-formats：json 以外的 16 種副檔名各一份檔（samples/gen_all_formats.py）。json 在 samples/aas，由 test_extract_aas.py 檢查。讀已產生的檔，不重新產生。不呼叫 model 與 OCR 服務。"""
 import io
 import json
 import zipfile
@@ -29,7 +29,7 @@ def text_layer(engine, data, media_type):
 
 def test_one_file_for_each_supported_format():
     names = [p.name for p in ROOT.iterdir() if p.name not in ("expected.json", ".DS_Store")]
-    assert sorted(map(ext_of, names)) == sorted(OWNER) and set(names) == set(TOPICS)
+    assert sorted(map(ext_of, names)) == sorted(set(OWNER) - {"json"}) and set(names) == set(TOPICS)
     assert len({n.rsplit(".", 1)[0] for n in names}) == len(names)  # 檔名主體不同
     assert len({t["tool"] for t in TOPICS.values()}) == len(names)  # 每份檔寫不同的機台
 

@@ -10,7 +10,7 @@
 
 內建 pipeline 把一批格式不同的文件，整理成依主題分頁、每句都找得到出處的知識。
 
-- 輸入是 16 種副檔名的檔案。
+- 輸入是 17 種副檔名的檔案。其中 `json` 只限 AAS（Asset Administration Shell）。
 - 輸出是一份 artifact `<project>/knowledge`。
 - 入口程式是 `samples/pipeline/run.py`。要裝的 plugin 寫在它的 `PLUGINS`。
 
@@ -128,6 +128,7 @@ A、B、B2 是 repo 裡的合成資料。C 是本文假設的檔，不在 repo �
 | `core.extract.pdf` | pdf | 一頁 | 第 N 頁 |
 | `core.extract.sheet` | xlsx、xlsm、xls、csv | 一個 sheet。csv 整檔一頁 | sheet「名稱」 |
 | `core.extract.text` | txt、md | 依標題與大小切出的一段 | 第 N 行起 |
+| `core.extract.aas` | json，只限 AAS metamodel V3 | 總覽一頁、語意一頁、每種 submodel 一頁 | 頁的名稱，例如「TechnicalData」 |
 | `core.extract.image` | png、jpg、jpeg、webp、tif、tiff、svg | 一張影像。TIFF 一個 frame 一頁 | 影像、第 N 個 frame |
 
 各格式的主要規則：
@@ -136,6 +137,7 @@ A、B、B2 是 repo 裡的合成資料。C 是本文假設的檔，不在 repo �
 - **pdf**：每次把一頁送到 OCR 服務的 `/document`。有文字層的頁是 `native`。沒有可用文字層的頁改用整頁 OCR，標為 `ocr`。
 - **txt、md**：估計 token 是中日韓字數加上其他字元數的一半。相鄰的小段合併到 `page_target`，超過 `page_max` 時切開。很長的一行依句末、標點、空白的順序找切點。
 - **試算表**：隱藏的 sheet、列、欄預設不輸出。註解預設輸出內文，不輸出作者。
+- **AAS 的 JSON**：每個元素是元素表的一列。列帶資產、submodel、路徑、值與單位。取用方用 `select` 查列。定義與說明放在 `semantics` 表，文字搜尋找得到。其他 JSON 都拒收。細節見 [08-plugins.md](08-plugins.md#core-extract-aas)。
 - **影像**：平台轉成去掉 metadata 的 PNG。長邊超過短邊 3 倍時切成重疊的片。
 - **編碼**：沒有 BOM 時，依設定 `encodings` 的順序嚴格解碼，預設是 utf-8、cp950。
 - **讀不到的內容**：SmartArt、公式、動畫、註解、xlsx 以外的嵌入物件留下 `unsupported_*` 的 warning。
@@ -241,11 +243,13 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 | 類別 | 代碼 |
 |---|---|
 | 檔案有問題 | `empty_file`、`corrupt_file`、`format_mismatch`、`encrypted`、`strict_ooxml`、`text_encoding_unknown`、`image_mode_unsupported` |
+| JSON 不能讀 | `json_not_aas`（不是 AAS，或是 Value-only 的寫法）、`aas_v2_unsupported`、`aas_invalid`、`json_duplicate_key`、`json_invalid_number`、`json_too_deep` |
 | 安全上限 | `too_large`（100 MB，SVG 是 10 MB）、`zip_limits`、`xml_dtd`、`too_many_cells`（1,000,000）、`image_too_large`（89,478,485 像素） |
 | 成本上限 | `too_many_pages`（文字 500 頁、TIFF 200 頁）、`too_many_rows`（200,000）、`too_many_cols`（256） |
+| AAS 的上限 | `too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables`。值見 [08-plugins.md](08-plugins.md#core-extract-aas) |
 | 轉檔 | `converter_missing`、`conversion_timeout`、`conversion_failed` |
 
-成本上限預設拒收。設定 `on_limit: truncate` 時只處理前面的部分，並留下 warning。預設拒收的理由：截斷的 artifact 看起來完整，取用方不會發現少了內容。
+成本上限預設拒收。AAS 的上限只能拒收。其他格式設定 `on_limit: truncate` 時只處理前面的部分，並留下 warning。預設拒收的理由：截斷的 artifact 看起來完整，取用方不會發現少了內容。
 
 ### 3.9 圖片的成本
 
@@ -663,6 +667,7 @@ PROFILE = {
 | `core.extract.text` | `page_target`、`page_max`、`node_max`、`split_level`、`max_pages` | 1000、1500、500、2、500 | 切頁的大小與上限 |
 | `core.extract.sheet` | `list_max_rows`、`max_cols`、`max_cells` | 200000、256、1000000 | 大小上限 |
 | | `hidden`、`comments`、`layout_overrides` | exclude、include、空 | 隱藏內容、註解、清單或報表 |
+| `core.extract.aas` | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_depth` | 150000、1500000、40000000、500、32 | 大小上限 |
 | `core.extract.image` | `max_side`、`tile_aspect`、`tile_height`、`tile_overlap` | 8000、3、1.8、0.1 | 縮小與長擷圖切片 |
 | `core.extract.ocr` | `min_side`、`min_confidence`、`enlarge_to`、`enlarge_max` | 16、0.8、2000、3 | 小圖與低信心值 |
 | | `page_images` | `true`。`run.py` 設成 `False` | 整頁影像要不要做 OCR |

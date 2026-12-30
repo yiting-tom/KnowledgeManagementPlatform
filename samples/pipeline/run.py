@@ -1,4 +1,4 @@
-"""預設 pipeline：PPT／PPTX／PDF／XLS／XLSX／XLSM／CSV／TXT／MD／影像（PNG、JPEG、WebP、TIFF、SVG）→ Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose。
+"""預設 pipeline：PPT／PPTX／PDF／XLS／XLSX／XLSM／CSV／TXT／MD／JSON（只限 AAS）／影像（PNG、JPEG、WebP、TIFF、SVG）→ Extract → Densify（頁單元、原子事實）→ 主題分群 → 主題綜合 → 知識 Compose。
 發佈成一份 <project>/knowledge。平台加工時把它轉成 OKF 頁（okf_bundle、okf_links、okf_catalog）與檢索段落（rag_chunks）[D237]。
 說明見 samples/pipeline/README.md 與 docs/engineering/02-general-pipeline.md。
 
@@ -39,7 +39,7 @@ PROJECT = os.environ.get("KMP_PROJECT", "pipeline-demo")
 # 裝哪些 plugin（plugins/ 下的目錄名稱）。執行順序由 manifest 的 input_types、output_types 決定，和這裡的順序無關。
 # 圖片（影像檔、pptx 與 pdf 與 md 內的圖）：OCR → 圖片分類 → 圖片描述、貼圖表格。影像檔的知識只來自這四個 plugin。
 # 成本與怎麼關掉見 samples/pipeline/README.md 的「圖片的成本」
-PLUGINS = ["extract_pptx", "extract_pdf", "extract_text", "extract_image", "extract_sheet",
+PLUGINS = ["extract_pptx", "extract_pdf", "extract_text", "extract_image", "extract_sheet", "extract_aas",
            "extract_ocr", "extract_figure_type", "extract_figure", "extract_table_image", "extract_blocks", "densify_basic", "densify_facts",
            "cluster_topics", "synthesize_topics", "compose_knowledge", "compose_sheets"]
 # 知識 Compose 的三個部件。部件名與 label 是 core.compose.knowledge 的契約

@@ -24,7 +24,7 @@
 
 向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。`rag-graphrag`、`rag-aas` 也用 bge-m3 發佈過一次（2026-12-18，[`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)）。
 
-預設 pipeline（`samples/pipeline/`）支援 16 種格式，已用真實模型與合成資料量測。結果見 [`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)。
+預設 pipeline（`samples/pipeline/`）支援 17 種格式。`json` 只限 AAS（Asset Administration Shell），還沒有用真實模型量測。其他 16 種已用真實模型與合成資料量測。結果見 [`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)。
 
 範圍：agent 由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由 grant 決定（D177）。內建 plugin 在平台行程內執行，不以隔離為設計目標，由平台團隊審核（D176）。其他團隊的 plugin 各自架服務（D156）。
 
@@ -50,13 +50,13 @@ ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條
 ```
 spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
-samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料
+samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料。samples/aas/ 是 AAS 的 JSON
 packages/
   kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.types / kmp.compose / kmp.okf / kmp.dictionary / kmp.chunking / kmp.reading / kmp.tables / kmp.sheets / kmp.images / kmp.office / kmp.safety
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、profile、services、artifact、formats、report、access、mcp_server、agent_runtime、driver、show
   kmp-service/        pipeline 提供者的服務範本
   kmp-dagster/        Dagster 的 assets、sensor 與註冊指令
-plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十四個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_sheets、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
+plugins/<name>/       每個 plugin 一個目錄，只依賴 kmp-sdk：extract_*（十五個）、densify_basic、densify_facts、cluster_topics、synthesize_topics、compose_chunks、compose_knowledge、compose_sheets、compose_graphrag、compose_okf、compose_aas、compose_okf_any、compose_rag_any、compose_dictionary
 agents/<name>/        每個 agent 一個目錄，只依賴 kmp-sdk：qa
 tests/
   acceptance/         九個驗收測試（F1）

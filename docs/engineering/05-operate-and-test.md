@@ -433,6 +433,7 @@ uv run pytest tests/test_plugins.py -k <關鍵字>    # 只跑一部分
 | 檔案安全檢查與轉檔 | `test_safety.py`、`test_encoding.py`、`test_office.py` |
 | Densify、Cluster、Synthesize | `test_knowledge.py`、`test_plugins.py`、`test_numcheck.py`、`test_series.py` |
 | 試算表與數值格式 | `test_extract_sheet.py`、`test_compose_sheets.py`、`test_numfmt.py` |
+| AAS 的 JSON | `test_extract_aas.py`、`test_compose_sheets.py` |
 | 執行、改版、移除 | `test_platform.py`、`test_parallel.py`、`test_supersede.py`、`test_remove.py`、`test_run_pipeline.py` |
 | 中斷與重試 | `test_gateway.py`、`test_outage.py` |
 | publish、加工、release、MCP | `test_release.py`、`test_formats.py`、`test_rag.py` |

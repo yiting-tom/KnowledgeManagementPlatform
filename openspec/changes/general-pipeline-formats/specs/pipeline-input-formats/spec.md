@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
-### Requirement: 預設 pipeline 收 16 種副檔名
-`samples/pipeline/run.py build` SHALL 接受副檔名為 ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、jpeg、jpg、png、tif、tiff、svg、webp 的檔案（不分大小寫）。其他副檔名 SHALL 不上傳，處理報告 SHALL 記為 `rejected_format`。sha256 與 project 內現有來源相同的檔案 SHALL 不上傳，處理報告 SHALL 記為 `skipped_duplicate` 並帶已存在的來源。檔名相同、內容不同，而且沒有給 `--replace` 或 `--keep-both` 時，SHALL 說明兩個選項並以非 0 結束，整批都不上傳（D252）。
+### Requirement: 預設 pipeline 收 17 種副檔名
+`samples/pipeline/run.py build` SHALL 接受副檔名為 ppt、pptx、pdf、xls、xlsx、xlsm、csv、txt、md、json、jpeg、jpg、png、tif、tiff、svg、webp 的檔案（不分大小寫）。`json` 只限 AAS（D289，見 change `extract-aas-json`）。其他副檔名 SHALL 不上傳，處理報告 SHALL 記為 `rejected_format`。sha256 與 project 內現有來源相同的檔案 SHALL 不上傳，處理報告 SHALL 記為 `skipped_duplicate` 並帶已存在的來源。檔名相同、內容不同，而且沒有給 `--replace` 或 `--keep-both` 時，SHALL 說明兩個選項並以非 0 結束，整批都不上傳（D252）。
 
 #### Scenario: 不支援的格式
 - **WHEN** 以 `build` 上傳一份 docx 與一份 md

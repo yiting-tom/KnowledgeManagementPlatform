@@ -1,0 +1,7 @@
+# 上限都是拒收，不截斷。量測見 docs/engineering/07-measurements.md
+max_bytes: 104857600   # 檔案的位元組數
+max_elements: 150000   # 元素表的列數（含 qualifier、extension）
+max_cells: 1500000     # 全部表格的格數（列 × 欄）。PostgreSQL 的一筆 jsonb 不能超過 256 MB
+max_text_bytes: 40000000  # 全部表格的文字，以 UTF-8 計算。每列重複的名稱都算
+max_tables: 500        # 元素表的數量。idShort 相同的 submodel 放在同一張表
+max_depth: 32          # 元素的巢狀深度
