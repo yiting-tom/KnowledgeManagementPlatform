@@ -518,7 +518,7 @@ AAS（Asset Administration Shell）是描述一項資產的標準格式。submod
 | 不是 AAS | `json_not_aas` | 整份文件失敗。說明寫「只支援 AAS 的 JSON」與下一步 |
 | V2 的結構 | `aas_v2_unsupported` | 同上。建議先轉成 V3 |
 | JSON 有問題 | `corrupt_file`、`json_duplicate_key`、`json_invalid_number`、`json_too_deep`、`aas_invalid` | 整份文件失敗 |
-| 超過上限 | `too_large`、`too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables` | 同上。沒有截斷的選項 |
+| 超過上限 | `too_large`、`too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables`、`too_many_ids` | 同上。沒有截斷的選項 |
 | 不認識的 modelType | `unknown_model_type`（warning） | 保留名稱與看得懂的值 |
 | 參照的 submodel 不在檔內 | `submodel_missing`（warning） | 其他內容照常 |
 
@@ -529,11 +529,30 @@ AAS（Asset Administration Shell）是描述一項資產的標準格式。submod
 | 鍵 | 預設 | 效果 |
 |---|---|---|
 | `max_bytes` | 104857600 | 檔案的大小。只能調低 |
-| `max_elements` | 150000 | 元素表的列數 |
-| `max_cells` | 1500000 | 全部表格的格數。通常先碰到它 |
-| `max_text_bytes` | 40000000 | 全部表格的文字。每列重複的名稱都算 |
-| `max_tables` | 500 | 元素表與 `semantics` 表的數量 |
+| `max_elements` | 520000 | 元素表的列數 |
+| `max_cells` | 6200000 | 全部表格的格數 |
+| `max_text_bytes` | 60000000 | 全部表格的文字。每列重複的名稱都算 |
+| `max_tables` | 500 | 元素表與 `semantics` 表的數量，在分表之前計算 |
+| `max_ids` | 10000 | AAS 加 submodel 的數量。設備很多時通常先碰到它 |
 | `max_depth` | 32 | 元素的巢狀深度 |
+
+**元素表太大時**
+
+一張元素表估計超過 130 MB 時，分成數張。單一檔案約 20 MB 以上才會發生。
+
+- 表名前面加 `part001`、`part002`…。每張表的欄位相同。一張表一頁。
+- 總覽的 `submodels` 與 `assetSubmodels` 表多一欄 `table`，寫每個 submodel 在哪一張。這一欄只在有分表時出現。
+- 切點看內容，不看列號。改一個 submodel 時，通常只有一、兩張元素表改變。
+- 處理報告有一筆 info `table_split`。
+
+分成 K 張時，取用方要這樣查：
+
+| 要查什麼 | 一張表 | K 張表 |
+|---|---|---|
+| 一項資產的屬性 | 1 次 | 2 次。先查 `assetSubmodels` 的 `table` 欄，再查那一張 |
+| 全部設備的同一個屬性 | 1 次 | K 次，每張各查一次 |
+| 全部設備的平均 | 1 次 | K 次。每張取 `sum` 與 `count`，再合併 |
+| 全部設備的前 N 名 | 1 次 | K 次。每張取前 N 名，再合併 |
 
 **限制**
 

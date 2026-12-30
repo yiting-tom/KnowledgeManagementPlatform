@@ -722,7 +722,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `image_mode_unsupported`、`image_too_large` | 影像的色彩模式不支援，或影像太大 |
 | `converter_missing` | 找不到 LibreOffice |
 | `conversion_failed`、`conversion_timeout` | 舊格式轉檔失敗或逾時 |
-| `too_large`、`zip_limits`、`too_many_pages`、`too_many_rows`、`too_many_cols`、`too_many_cells`、`too_many_elements`、`too_many_tables`、`too_much_text` | 超過大小或數量的上限 |
+| `too_large`、`zip_limits`、`too_many_pages`、`too_many_rows`、`too_many_cols`、`too_many_cells`、`too_many_elements`、`too_many_tables`、`too_much_text`、`too_many_ids` | 超過大小或數量的上限 |
 
 ### 10.4 Extract 的代碼
 
@@ -782,6 +782,7 @@ Extract 不能安全讀取檔案時，拒收整份檔案。工作失敗，代碼
 | `missing_id_short` | warning | 元素沒有 idShort，用位置命名 |
 | `submodel_without_asset`、`submodel_empty` | info | 沒有 AAS 參照這個 submodel，或 submodel 沒有元素 |
 | `concept_missing` | info | `semanticId` 指到的概念不在檔內，所以沒有它的單位與定義 |
+| `table_split` | info | AAS 的元素表太大，分成數張。總覽的 `table` 欄寫每個 submodel 在哪一張 |
 | `value_not_numeric` | info | 值不合 `valueType`，`number` 留空，`value` 照原文 |
 | `value_like_null` | info | 值是「-」這類空值的寫法，rdb 存成 NULL |
 | `names_only_in_semantics` | info | 名稱或單位太長，或語言太多，只在 `semantics` 表 |

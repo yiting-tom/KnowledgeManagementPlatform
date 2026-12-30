@@ -25,9 +25,11 @@ codes = lambda result: {c.code: c for c in result.checks}
 loc = lambda r: r["lineage"]["locators"][0]
 
 
-def extract(data, **cfg):
-    """data：dict（寫成 JSON）、str 或位元組。回傳（result, records）。"""
+def extract(data, sizes=None, **cfg):
+    """data：dict（寫成 JSON）、str 或位元組。sizes：改用小的 TABLE_MIN、TABLE_SOFT、TABLE_MAX，測分張。回傳（result, records）。"""
     manifest, module, defaults = plugin("extract_aas")
+    if sizes:
+        module.TABLE_MIN, module.TABLE_SOFT, module.TABLE_MAX = sizes
     raw = data if isinstance(data, bytes) else (data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)).encode()
     src = {"id": "src", "type": "core/source@1", "version": {"rev": 1}, "payload": {"filename": "a.json"}}
     result = module.run(make_ctx({"src": raw}), [src], [], defaults | cfg)
@@ -296,6 +298,7 @@ def test_limits_reject_and_never_truncate():
     rejected(gen.sample(), "too_many_cells", max_cells=100)
     rejected(gen.sample(), "too_many_tables", max_tables=2)
     rejected(gen.sample(), "too_much_text", max_text_bytes=1000)
+    rejected(gen.sample(), "too_many_ids", max_ids=3)
     rejected({"submodels": [submodel("s", "S" * 129, [])]}, "aas_invalid")
     deep = prop("Leaf", "1")
     for i in range(40):
@@ -329,6 +332,57 @@ def test_order_in_the_file_does_not_change_the_records():
     assert hashes(env) == hashes(env) == hashes(other)
     other["submodels"][0]["submodelElements"].append(prop("New", "1"))  # 改一個 submodel：其他頁不變
     assert len(set(hashes(env)) - set(hashes(other))) <= 2
+
+
+# ---- 太大的表分成數張 ----
+
+SIZES = (70_000, 110_000, 130_000)  # 預設值的千分之一
+split_tables = lambda recs: {loc(r)["anchor"][6:]: r for r in recs if kind(r) == "table" and loc(r)["anchor"].startswith("sheet:part")}
+
+
+def test_big_table_is_split_and_nothing_is_lost():
+    env = gen.fleet(0.2)
+    whole, (result, recs) = table(extract(env)[1], "TechnicalData"), extract(env, SIZES)
+    parts = split_tables(recs)
+    assert len(parts) >= 3 and [n for n in parts] == [f"part{i:03d} TechnicalData" for i in range(1, len(parts) + 1)]
+    assert [row for name in parts for row in table(recs, name)] == whole  # 列與順序都相同
+    heads = {tuple(c["text"] for c in t["payload"]["cells"] if c["row"] == 0) for t in parts.values()}
+    assert len(heads) == 1 and len({loc(t)["page"] for t in parts.values()}) == len(parts)  # 欄位相同，一張一頁
+    assert codes(result)["table_split"].level == "info"
+    for sheet in ("submodels", "assetSubmodels"):  # 總覽寫每個 submodel 在哪一張表
+        at = {r["submodel id"]: r["table"].split("、") for r in table(recs, sheet)}
+        assert all(name[:7] in at[row["submodel id"]] for name in parts for row in table(recs, name))
+    assert not split_tables(extract(gen.sample())[1]) and "table" not in table(extract(gen.sample())[1], "submodels")[0]
+
+
+def test_small_edit_keeps_the_other_tables():
+    env = gen.fleet(0.6)
+    before = {record_hash(r["type"], r["payload"], ["src"]) for r in split_tables(extract(env, SIZES)[1]).values()}
+    env["submodels"][3]["submodelElements"].append(prop("New", "1"))
+    after = {record_hash(r["type"], r["payload"], ["src"]) for r in split_tables(extract(env, SIZES)[1]).values()}
+    assert len(before) >= 8 and len(after - before) <= 2
+
+
+def test_one_huge_submodel_is_split_inside_and_an_insert_stays_local():
+    env = {"submodels": [submodel("s", "S", [prop(f"P{i:05d}", str(i)) for i in range(4000)])]}
+    recs = extract(env, SIZES)[1]
+    parts = split_tables(recs)
+    assert len(parts) >= 5 and table(recs, "submodels")[0]["table"] == "、".join(n[:7] for n in parts)
+    env["submodels"][0]["submodelElements"].insert(0, prop("A", "1"))
+    after = split_tables(extract(env, SIZES)[1])
+    payloads = [t["payload"] for t in parts.values()]
+    assert sum(t["payload"] not in payloads for t in after.values()) <= 3
+
+
+def test_split_tables_are_separate_tables_in_rdb():
+    _, recs = extract(gen.fleet(0.2), SIZES)
+    manifest, module, _ = plugin("densify_basic")
+    units = records(module.run(make_ctx({}), feed(manifest, recs), [], {}), manifest, recs)
+    manifest, module, cfg = plugin("compose_sheets")
+    out = records(module.run(make_ctx({}), feed(manifest, units), [], cfg), manifest, units)
+    valid(out)
+    names = {r["payload"]["table"] for r in out if r["type"] == "core/row@0" and r["payload"]["table"].startswith("part")}
+    assert len(names) == len(split_tables(recs)) and {n[:7] for n in names} == {n[:7] for n in split_tables(recs)}
 
 
 # ---- 下游 ----

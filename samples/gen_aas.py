@@ -87,15 +87,15 @@ EXPECTED = {"file": "pump-line.json", "facts": [
     {"asset": "P-101", "submodel": "Nameplate", "path": "SerialNumber", "value": "SN-00417", "unit": None}]}
 
 
-def fleet(mb: float) -> dict:
-    """約 mb MB：很多台設備，每台一個 TechnicalData（40 個屬性，10 組）。每個屬性有 semanticId，20 個概念。"""
+def fleet(mb: float, groups: int = 10) -> dict:
+    """約 mb MB：很多台設備，每台一個 TechnicalData（groups 組，每組 4 個屬性）。每個屬性有 semanticId，20 個概念。"""
     concepts = [concept(f"Quantity{i:02d}", ("V", "A", "°C", "L/min", "mm")[i % 5], {"zh_TW": f"量測量 {i:02d}", "en": f"Quantity {i:02d}"},
                         {"zh_TW": f"第 {i} 種量測量的虛構定義。", "en": f"Fictional definition of quantity {i}."}) for i in range(20)]
 
     def tech(k: int) -> dict:
         return submodel(f"U{k:06d}/tech", "TechnicalData", [{"modelType": "SubmodelElementCollection", "idShort": f"Group{g:02d}", "value": [
             prop(f"Quantity{(g * 4 + i) % 20:02d}", f"{(k * 37 + g * 11 + i) % 9973 / 10:.1f}", "xs:double",
-                 semanticId=external(f"{ID}/cd/Quantity{(g * 4 + i) % 20:02d}")) for i in range(4)]} for g in range(10)])
+                 semanticId=external(f"{ID}/cd/Quantity{(g * 4 + i) % 20:02d}")) for i in range(4)]} for g in range(groups)])
     size = lambda x: len(json.dumps(x, ensure_ascii=False).encode())
     unit = lambda k: (shell(f"U{k:06d}", [f"{ID}/sm/U{k:06d}/tech"]), tech(k))
     n = max(1, round((mb * 1e6 - size(concepts)) / (sum(map(size, unit(0))) + 4)))
@@ -112,11 +112,12 @@ def main(out: Path = OUT) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="產生 AAS 的合成 JSON 檔")
     ap.add_argument("--mb", type=float, help="產生約這個大小（MB）的檔")
+    ap.add_argument("--groups", type=int, default=10, help="每台設備有幾組屬性，每組 4 個。數字越大，設備越少")
     ap.add_argument("path", nargs="?", type=Path, help="--mb 的輸出檔")
     a = ap.parse_args()
     if a.mb:
         if not a.path:
             ap.error("--mb 要給輸出檔")
-        a.path.write_text(json.dumps(fleet(a.mb), ensure_ascii=False), encoding="utf-8")
+        a.path.write_text(json.dumps(fleet(a.mb, a.groups), ensure_ascii=False), encoding="utf-8")
     else:
         main()

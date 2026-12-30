@@ -43,8 +43,19 @@ Extract SHALL 提供一個確定性的 plugin `core.extract.aas`，manifest 宣�
 - **WHEN** 一種 submodel 共有 2,000 個以上的元素
 - **THEN** 這張表只有一筆表說明的事實
 
+### Requirement: 太大的元素表分成數張
+一張元素表估計超過 130 MB 時 SHALL 分成數張，因為 PostgreSQL 的一筆 jsonb 不能超過 268,435,455 位元組。每張 SHALL 自成一頁，欄位相同，表名以 `part001`、`part002`… 開頭。每一列 SHALL 只出現在一張。切點 SHALL 由內容決定，MUST NOT 由列號決定。總覽的 `submodels` 與 `assetSubmodels` 表 SHALL 以 `table` 欄寫每個 submodel 在哪一張，並留 info `table_split`。沒有分表時，輸出 MUST NOT 多出這一欄。
+
+#### Scenario: 改一個 submodel
+- **WHEN** 一份分成 8 張以上的檔，其中一個 submodel 多一個屬性
+- **THEN** 最多兩張元素表的雜湊改變
+
+#### Scenario: 一個很大的 submodel
+- **WHEN** 只有一個 submodel，而且它超過一張表的大小
+- **THEN** 它也分成數張，`table` 欄列出全部
+
 ### Requirement: 不安全或太大的檔拒收
-重複的 key、NaN、Infinity、太深的巢狀、讀不出的編碼、不完整的 JSON SHALL 以固定的代碼拒收。超過元素、格數、文字量、表數的上限時 SHALL 拒收，MUST NOT 截斷。訊息 MUST NOT 含檔案內容。
+重複的 key、NaN、Infinity、太深的巢狀、讀不出的編碼、不完整的 JSON SHALL 以固定的代碼拒收。超過元素、格數、文字量、表數、AAS 與 submodel 數量的上限時 SHALL 拒收，MUST NOT 截斷。訊息 MUST NOT 含檔案內容。
 
 #### Scenario: 重複的 key
 - **WHEN** 同一個物件有兩個 `id`

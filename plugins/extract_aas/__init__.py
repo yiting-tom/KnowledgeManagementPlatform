@@ -9,6 +9,7 @@ V2 的結構、Value-only 的寫法與其他 JSON 都拒收，代碼固定，訊
 - 第 3 頁起：idShort 相同的 submodel 共用一頁、一張元素表。只屬於一個資產時，表的名稱前面加上資產。每個元素一列，每列都帶資產、submodel、單位。
   parent1、parent2… 是上層的 idShort，idShort 是最後一段，依序以「.」相連就是官方的 idShortPath。
   SubmodelElementList 的元素寫成「清單[位置]」。
+- 元素表太大時分成數張，一張一頁，表名前面加 part001、part002…。總覽的 submodels、assetSubmodels 表多一欄 table，寫每個 submodel 在哪一張。
 
 - 上層分成數欄，長的說明與 semanticId 放在 semantics 表：core.densify.facts 對平均超過 30 字的欄逐列產生事實，大的 submodel 會有太多事實。
 - value 是原字串。number 另存數字，給比較與排序用。超出 bigint、INF、NaN 時 number 是空的。
@@ -30,6 +31,9 @@ NAME_MAX = 128   # submodel 的 idShort 的字數（規格的上限）。它會�
 ROWS = 200       # 平台把不超過 200 列的表逐列切成檢索段落（artifact.ROWS_MAX）。semantics 表照它分張，所以每筆定義都搜尋得到
 NAME_LANGS = 8   # 元素表最多幾種語言的名稱欄。全部的語言在 semantics 表
 BIGINT = 2 ** 63
+# 一張表估計超過 TABLE_MAX 位元組時分成數張。平台把一張表存成一筆 jsonb，PostgreSQL 的上限是 256 MB。估計 1.3 億的表，實測是 131 MB。
+# 切點看內容，不看列號：滿 TABLE_MIN 之後優先切在 submodel 之間，滿 TABLE_SOFT 之後可以切在任何一列，所以檔案小改時其他張不變
+TABLE_MIN, TABLE_SOFT, TABLE_MAX = 70_000_000, 110_000_000, 130_000_000
 CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]")  # PostgreSQL 與 UTF-8 不收的字元
 KINDS = {"assetAdministrationShells": "AssetAdministrationShell", "submodels": "Submodel", "conceptDescriptions": "ConceptDescription"}
 INTS = {"integer", "int", "long", "short", "byte", "nonNegativeInteger", "positiveInteger", "nonPositiveInteger", "negativeInteger",
@@ -338,10 +342,13 @@ class Tables:
             self.notes.add("control_chars_removed", "移除控制字元與不成對的 surrogate", n=n)
         return v
 
-    def make(self, heads: list[str], rows: list[dict], keep: tuple = ()) -> dict | None:
-        """heads 中整欄都是空的不輸出，除非在 keep。一格超過 PIECE 時分成數列，part 欄寫「第幾段/共幾段」。"""
+    def make(self, sheet: str, heads: list[str], rows: list[dict], keep: tuple = (), unit: str = "") -> list[tuple[str, dict, int, set]]:
+        """→ [(表名, node.table 的 payload, 估計的位元組, 這張表的 unit)]。通常只有一張。太大時分成數張，欄位相同，表名前面加 part001。
+
+        heads 中整欄都是空的不輸出，除非在 keep。一格超過 PIECE 時分成數列，part 欄寫「第幾段/共幾段」。
+        unit：儘量不切開的一組列，以這一欄的值區分。"""
         if not rows:
-            return None
+            return []
         out = []
         for r in rows:
             r = {h: v if isinstance(v, tuple) else self.clean(v) for h, v in r.items()}
@@ -354,6 +361,11 @@ class Tables:
         self.bytes += sum(len(t) if t.isascii() else len(t.encode()) for r in out for v in r.values() for t in [v[0] if isinstance(v, tuple) else v])
         limit("too_many_cells", self.cells, self.cfg["max_cells"], "格")
         limit("too_much_text", self.bytes, self.cfg["max_text_bytes"], "位元組文字（含每列重複的名稱）")
+        parts = split(out, unit)
+        return [(sheet if len(parts) == 1 else f"part{i:03d} {sheet}", self.table(heads, part), size, {r.get(unit) for r in part})
+                for i, (part, size) in enumerate(parts, 1)]
+
+    def table(self, heads: list[str], out: list[dict]) -> dict:
         cells = [{"row": 0, "col": c, "text": h, "header": True} for c, h in enumerate(heads)]
         for i, r in enumerate(out, 1):
             for c, h in enumerate(heads):
@@ -363,6 +375,45 @@ class Tables:
                     shown, raw = v if isinstance(v, tuple) else (v, v)  # 帶 value：下游不由字串猜型別，007 與 1.10 不變
                     cells.append({"row": i, "col": c, "text": shown, "value": raw})
         return tables.finish(len(out) + 1, len(heads), cells, 1) | {"layout": "list"}
+
+
+def weight(r: dict) -> int:
+    """一列在 jsonb 的估計位元組：每格的鍵與結構約 70，文字存三次（text、value、整張表的可讀文字）。"""
+    return sum(70 + 3 * (len(t) if t.isascii() else len(t.encode())) for v in r.values() if v for t in [v[0] if isinstance(v, tuple) else v])
+
+
+def chance(key: str) -> float:
+    """內容 → 0 到 1 的固定值。"""
+    return int(hashlib.sha1(key.encode()).hexdigest()[:8], 16) / 2 ** 32
+
+
+def split(rows: list[dict], unit: str) -> list[tuple[list[dict], int]]:
+    """依 TABLE_MIN、TABLE_SOFT、TABLE_MAX 分張。切點只由附近的內容決定。"""
+    sizes = [weight(r) for r in rows]
+    if (total := sum(sizes)) <= TABLE_MAX:
+        return [(rows, total)]
+    out, start, size, group = [], 0, 0, 0  # group：目前這一組已經累積的大小
+    for i, (r, w) in enumerate(zip(rows, sizes)):
+        new = i > 0 and r.get(unit) != rows[i - 1].get(unit)
+        # 機率和大小成正比：不論一組有幾列，平均在同樣的位元組數之後切一次
+        if i > start and (size + w > TABLE_MAX or (size >= TABLE_MIN and new and chance(str(r.get(unit))) < 3 * group / (TABLE_SOFT - TABLE_MIN))
+                          or (size >= TABLE_SOFT and chance(repr(r)) < 3 * w / (TABLE_MAX - TABLE_SOFT))):
+            out.append((rows[start:i], size))
+            start, size = i, 0
+        group, size = w if new else group + w, size + w
+    return out + [(rows[start:], size)]
+
+
+def packed(title: str, found: list[tuple]) -> list[tuple[str, list]]:
+    """表 → [(頁名, 這一頁的表)]，至少一頁。一頁合計不超過 TABLE_MAX，因為 core.densify.basic 把一頁存成一筆。"""
+    pages, size = [(title, [])], 0
+    for t in found:
+        if pages[-1][1] and size + t[2] > TABLE_MAX:
+            pages.append((f"{title} {len(pages) + 1}", []))
+            size = 0
+        pages[-1][1].append(t)
+        size += t[2]
+    return pages
 
 
 def tail(v: str) -> str:
@@ -385,8 +436,8 @@ def short_enough(values: list[str]) -> bool:
     return sum(map(len, got)) <= SHORT * len(got)
 
 
-def element_table(make: Tables, rows: list[tuple[str, str, str, dict]], notes: Notes) -> dict | None:
-    """[(資產, submodel, submodel 的代號, 元素的列)] → 元素表。"""
+def element_table(make: Tables, sheet: str, rows: list[tuple[str, str, str, dict]], notes: Notes) -> list[tuple[str, dict, int, set]]:
+    """[(資產, submodel, submodel 的代號, 元素的列)] → 元素表。見 Tables.make。"""
     used = Counter(l for *_, r in rows for l in r.get("names", ()))
     names = [l for l, _ in sorted(used.most_common(NAME_LANGS)) if short_enough([r.get("names", {}).get(l, "") for *_, r in rows])]
     unit = short_enough([r.get("unit", "") for *_, r in rows])
@@ -402,7 +453,7 @@ def element_table(make: Tables, rows: list[tuple[str, str, str, dict]], notes: N
         out.append(d | ({"number": (r["value"], n)} if n is not None else {}) | ({"unit": r["unit"]} if unit and r.get("unit") else {}))
     heads = ["asset", "submodel", "submodel id", *(f"parent{i + 1}" for i in range(depth)), "idShort", "modelType", *(f"name {l}" for l in names),
              "value", "number", "unit", "min", "max", "valueType", "contentType"]
-    return make.make(heads, out, keep=("asset", "submodel", "submodel id", "idShort", "modelType", "value", "number", "unit", "valueType"))
+    return make.make(sheet, heads, out, keep=("asset", "submodel", "submodel id", "idShort", "modelType", "value", "number", "unit", "valueType"), unit="submodel id")
 
 
 def version(x: dict) -> str:
@@ -426,6 +477,7 @@ def document(data: bytes, src, cfg: dict) -> tuple[list[Draft], Notes]:
     for xs in (shells, submodels, concepts):
         if n := len(xs) - len({x["id"] for x in xs}):
             notes.add("duplicate_id", "同一個 id 出現不只一次。AAS 與 submodel 都保留，ConceptDescription 取第一個", "warning", n)
+    limit("too_many_ids", len(shells) + len(submodels), cfg["max_ids"], "個 AAS 與 submodel ")
     names = labels([(text(a.get("idShort")).strip(), a["id"]) for a in shells])
     short = labels([("", s["id"]) for s in submodels])
     if any(len(text(s.get("idShort"))) > NAME_MAX for s in submodels):
@@ -471,26 +523,38 @@ def document(data: bytes, src, cfg: dict) -> tuple[list[Draft], Notes]:
     parts = [terms[i:i + ROWS] for i in range(0, len(terms), ROWS)]
     limit("too_many_tables", len(groups) + len(parts), cfg["max_tables"], "張表")
     make = Tables(notes, cfg)
-    head = lambda rows: list(dict.fromkeys(h for r in rows for h in r))
-    simple = lambda sheet, rows, keep: (sheet, make.make(head(rows), rows, keep=keep))
-    pages = {1: ("AAS 總覽", [simple("assets", assets, ("asset", "globalAssetId")), simple("assetIds", ids, ("asset", "name", "value")),
-                            simple("assetSubmodels", links, ("asset", "submodel", "submodel id", "status")), simple("submodels", about, ("submodel", "submodel id", "asset"))]),
-             2: ("AAS 語意", [simple("semantics" + (f" {i}" if i > 1 else ""), part, ("idShort", "semanticId", "language", "name", "definition", "unit")) for i, part in enumerate(parts, 1)])}
     taken = {"assets", "assetIds", "assetSubmodels", "submodels", "semantics"}
-    for page, (name, group) in enumerate(sorted(groups.items()), 3):
+    elements, where, count = [], {}, 0  # where：submodel 的代號 → 它在哪幾張分開的表，只寫 part001，免得欄太長而逐列變成事實
+    for name, group in sorted(groups.items()):
         rows = [(asset(s), name, code, r) for s, code, rs in group for r in rs]
         only = owners.get(group[0][0]["id"], []) if len(group) == 1 else []
         sheet = make.clean(f"{only[0]} {name}" if len(only) == 1 else name or "submodel") + " 元素" * (name in taken or name.startswith("semantics"))
-        pages[page] = (sheet, [(sheet, element_table(make, rows, notes))])
+        found = element_table(make, sheet, rows, notes)
+        elements += [(t[0], [t]) for t in found] or [(sheet, [])]
+        count += len(found) if len(found) > 1 else 0
+        for t in found if len(found) > 1 else []:
+            for code in t[3]:
+                where.setdefault(code, []).append(t[0].split()[0])
         if not rows:
             notes.add("submodel_empty", "submodel 沒有元素，只列在總覽的 submodels 表")
+    if where:
+        notes.add("table_split", "元素表太大，分成數張。總覽的 submodels、assetSubmodels 表的 table 欄寫每個 submodel 在哪一張", n=count)
+    for r in [*links, *about]:
+        r["table"] = "、".join(where.get(r["submodel id"], []))
+    head = lambda rows: list(dict.fromkeys(h for r in rows for h in r))
+    simple = lambda sheet, rows, keep: make.make(sheet, head(rows), rows, keep=keep, unit=keep[0])
+    overview = [*simple("assets", assets, ("asset", "globalAssetId")), *simple("assetIds", ids, ("asset", "name", "value")),
+                *simple("assetSubmodels", links, ("asset", "submodel", "submodel id", "status")), *simple("submodels", about, ("submodel id", "submodel", "asset"))]
+    meanings = [t for i, part in enumerate(parts, 1)
+                for t in simple("semantics" + (f" {i}" if i > 1 else ""), part, ("idShort", "semanticId", "language", "name", "definition", "unit"))]
+    (first, *more), (second, *rest) = packed("AAS 總覽", overview), packed("AAS 語意", meanings)
+    pages = dict(enumerate([first, second, *elements, *more, *rest], 1))
     out = []
     for page, (name, found) in pages.items():
-        found = [(sheet, t) for sheet, t in found if t]
         if not found:
             continue
         at = lambda order, **more: [{"id": src["id"], "rev": src["version"]["rev"], "locator": {"page": page, "kind": "document", "label": name, "order": order} | more}]
         base = {"origin": "native", "visibility": "visible"}
         out += [Draft("core/node.container@0", base | {"kind": "document", "title": name}, at(0)), Draft("core/node.text@0", base | {"text": name, "role": "title"}, at(1))]
-        out += [Draft("core/node.table@0", base | t, at(i, anchor=f"sheet:{sheet}", range=f"A1:{sheets.letter(t['cols'])}{t['rows']}")) for i, (sheet, t) in enumerate(found, 2)]
+        out += [Draft("core/node.table@0", base | t, at(i, anchor=f"sheet:{sheet}", range=f"A1:{sheets.letter(t['cols'])}{t['rows']}")) for i, (sheet, t, *_) in enumerate(found, 2)]
     return out, notes

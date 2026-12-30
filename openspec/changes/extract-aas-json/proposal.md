@@ -6,6 +6,7 @@
 
 - 新增 Extract plugin `core.extract.aas`，認領 `json`。它讀 AAS metamodel V3，不呼叫 model，不連線，只用標準函式庫。
 - 每個 SubmodelElement 是元素表的一列。`idShort` 相同的 submodel 共用一張表。名稱、定義、單位去重後寫進 `semantics` 表。
+- 元素表太大時依內容分成數張，所以 100 MB 的檔不會超過 PostgreSQL 一筆 jsonb 的上限。AAS 加 submodel 的數量另有上限 10,000。
 - 不是 AAS 的 JSON、V2 的結構、Value-only 的寫法都拒收，代碼固定，說明寫下一步。
 - 預設 pipeline 裝這個 plugin，支援的副檔名由 16 種變成 17 種。
 - 新增合成樣本 `samples/aas/` 與產生程式 `samples/gen_aas.py`。

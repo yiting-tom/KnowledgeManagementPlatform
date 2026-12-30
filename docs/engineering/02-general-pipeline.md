@@ -128,7 +128,7 @@ A、B、B2 是 repo 裡的合成資料。C 是本文假設的檔，不在 repo �
 | `core.extract.pdf` | pdf | 一頁 | 第 N 頁 |
 | `core.extract.sheet` | xlsx、xlsm、xls、csv | 一個 sheet。csv 整檔一頁 | sheet「名稱」 |
 | `core.extract.text` | txt、md | 依標題與大小切出的一段 | 第 N 行起 |
-| `core.extract.aas` | json，只限 AAS metamodel V3 | 總覽一頁、語意一頁、每種 submodel 一頁 | 頁的名稱，例如「TechnicalData」 |
+| `core.extract.aas` | json，只限 AAS metamodel V3 | 總覽一頁、語意一頁、每種 submodel 一頁。太大時分成數頁 | 頁的名稱，例如「TechnicalData」 |
 | `core.extract.image` | png、jpg、jpeg、webp、tif、tiff、svg | 一張影像。TIFF 一個 frame 一頁 | 影像、第 N 個 frame |
 
 各格式的主要規則：
@@ -246,7 +246,7 @@ repo 有這四個 plugin，但 `run.py` 的 `PLUGINS` 沒有列出它們。要�
 | JSON 不能讀 | `json_not_aas`（不是 AAS，或是 Value-only 的寫法）、`aas_v2_unsupported`、`aas_invalid`、`json_duplicate_key`、`json_invalid_number`、`json_too_deep` |
 | 安全上限 | `too_large`（100 MB，SVG 是 10 MB）、`zip_limits`、`xml_dtd`、`too_many_cells`（1,000,000）、`image_too_large`（89,478,485 像素） |
 | 成本上限 | `too_many_pages`（文字 500 頁、TIFF 200 頁）、`too_many_rows`（200,000）、`too_many_cols`（256） |
-| AAS 的上限 | `too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables`。值見 [08-plugins.md](08-plugins.md#core-extract-aas) |
+| AAS 的上限 | `too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables`、`too_many_ids`。值見 [08-plugins.md](08-plugins.md#core-extract-aas) |
 | 轉檔 | `converter_missing`、`conversion_timeout`、`conversion_failed` |
 
 成本上限預設拒收。AAS 的上限只能拒收。其他格式設定 `on_limit: truncate` 時只處理前面的部分，並留下 warning。預設拒收的理由：截斷的 artifact 看起來完整，取用方不會發現少了內容。
@@ -667,7 +667,7 @@ PROFILE = {
 | `core.extract.text` | `page_target`、`page_max`、`node_max`、`split_level`、`max_pages` | 1000、1500、500、2、500 | 切頁的大小與上限 |
 | `core.extract.sheet` | `list_max_rows`、`max_cols`、`max_cells` | 200000、256、1000000 | 大小上限 |
 | | `hidden`、`comments`、`layout_overrides` | exclude、include、空 | 隱藏內容、註解、清單或報表 |
-| `core.extract.aas` | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_depth` | 150000、1500000、40000000、500、32 | 大小上限 |
+| `core.extract.aas` | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_ids`、`max_depth` | 520000、6200000、60000000、500、10000、32 | 大小上限 |
 | `core.extract.image` | `max_side`、`tile_aspect`、`tile_height`、`tile_overlap` | 8000、3、1.8、0.1 | 縮小與長擷圖切片 |
 | `core.extract.ocr` | `min_side`、`min_confidence`、`enlarge_to`、`enlarge_max` | 16、0.8、2000、3 | 小圖與低信心值 |
 | | `page_images` | `true`。`run.py` 設成 `False` | 整頁影像要不要做 OCR |
