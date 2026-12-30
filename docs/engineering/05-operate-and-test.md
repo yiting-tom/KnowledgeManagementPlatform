@@ -72,6 +72,7 @@ set -a; . ~/.config/kmp/gateway.env; set +a
 | `KMP_EMBED_URL` | embedding 服務的位址。沒有設定就不建向量 | 無 |
 | `KMP_EMBED_MODEL` | embedding model 的名稱 | `bge-m3` |
 | `KMP_PROJECT` | `run.py` 使用的 project | `pipeline-demo` |
+| `KMP_REVIEW_TOKEN` | 校驗網頁的權杖。沒有設定而且要給其他電腦使用時，自動產生 | 無 |
 | `KMP_WORKERS` | 同時執行的處理單位數 | 4 |
 | `KMP_PG_DSN` | PostgreSQL 連線 | 對應 `deploy/compose.yaml` |
 | `KMP_S3_ENDPOINT`、`KMP_S3_ACCESS_KEY`、`KMP_S3_SECRET_KEY` | MinIO 連線 | 同上 |
@@ -142,6 +143,7 @@ MCP server 只走 stdio。**啟動 MCP server 的環境要設定 `KMP_EMBED_URL`
 | 移除來源 | `remove <來源id>` | `build`，再 release |
 | 改 plugin 設定 | 先改 `run.py` 的 `PROFILE`，再執行 `profile` | `build`，再 release |
 | 只重做加工 | `rebuild` | release |
+| 開校驗網頁 | `review` | 見 4.4 節 |
 | 看或改審核政策 | `review-policy [all\|none]` | 見 4.5 節 |
 | 選版本，或退回舊版 | `release <artifact> [版本]` | |
 | 刪除整個 project | `clean` | 不能復原 |
@@ -188,7 +190,19 @@ uv run python -m kmp_platform.show <project> -s <階段> -p <頁> --plugin <名�
 
 ### 4.4 修改 pipeline 讀到的內容
 
-例如 OCR 把 35 讀成 53。人改正原始的讀取紀錄，平台再重做後面的內容（D288）。目前只有 Python 函式：
+例如 OCR 把 35 讀成 53。人改正原始的讀取紀錄，平台再重做後面的內容（D288）。
+
+**用網頁（D292）：**
+
+```bash
+uv run python samples/pipeline/run.py review   # 只有這台電腦連得到。按 Ctrl-C 結束
+```
+
+網頁一頁一頁顯示原檔與讀到的內容。人在網頁上改正、套用、發佈、release 與比較兩個版本。給其他電腦使用的方法、API 與安全規則，見 [`review-api.md`](../interfaces/review-api.md)。可以試做的示範資料在 [`samples/review_demo/`](../../samples/review_demo/README.md)。
+
+網頁的工作進行中時，不要同時執行 `build`。
+
+**用 Python 函式：**
 
 ```python
 from kmp_platform import review
@@ -602,6 +616,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 |---|---|---|
 | MCP server | 不檢查身分與 grant，也不記錄查詢 | 能啟動它的人讀得到每份已 release 的 artifact |
 | 人工校驗 | 預設不強制。審核政策設成 `all` 才會擋（D291）。`reviewer` 是呼叫者填的文字，平台不驗證身分 | 預設時，沒有人看過的內容也能 publish 與 release |
+| 校驗網頁 | 全部的人共用一個權杖。連線沒有加密（D292） | 有權杖的人可以讀整個 project，也可以 publish 與 release |
 | publish、release、設定、移除、註冊 | 不檢查呼叫者。`by` 由呼叫者自己填 | 能連到平台的人都能改任何 project |
 | grant | 沒有申請、簽核、到期與撤銷。`control.grant` 直接寫入 | grant 只在舊路徑 `access.py` 有作用 |
 | 撤回 | 沒有這個功能 | 不能讓已 release 的內容立刻消失 |
@@ -616,7 +631,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 ### 10.2 使用規則
 
 1. 不要把 MCP server 改成 HTTP 對外提供。
-2. 不要把儲存的埠開放到本機以外。
+2. 不要把儲存的埠開放到本機以外。校驗網頁要給其他電腦使用時，只在可信的內部網路，或放在 HTTPS 的 proxy 後面。
 3. 不要上傳真實或機密的文件。
 4. 為 project 啟用一個服務，等於把它需要的內容交給那個服務。整個 project 範圍的 Compose 會收到整個 project 的內容。
 5. 不要把金鑰、內部位址或帳號寫進 repo。
@@ -635,6 +650,7 @@ uv run python -m tests.conformance.extract_score after --rescore --against befor
 | 服務的輸出 | 檢查版本、建置識別碼、宣告的型別、位置範圍、依據與檔案雜湊 |
 | 服務的啟用 | 預設只對註冊它的 project 有效 |
 | 發佈 | 檢查型別與引用。有工作因中斷沒完成就拒絕 |
+| 校驗網頁 | 預設只聽本機。檢查 Host、Origin 與權杖。文件的內容只當成文字顯示，CSP 擋住行內程式（D292） |
 
 ### 10.4 仍然存在的風險
 

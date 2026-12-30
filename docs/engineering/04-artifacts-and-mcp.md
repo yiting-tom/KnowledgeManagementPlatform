@@ -809,11 +809,11 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 
 ## 7. 與校驗平台的交接
 
-**狀態：草案，未實作。** 平台端已經可以用 Python 函式收下人的決定（D288）。與校驗平台交換檔案的部分還沒有做。
+**狀態：HTTP API 已實作（D292）。套件檔案未實作。** 平台附一個使用同一組 API 的網頁。用法見 [`docs/interfaces/review-api.md`](../interfaces/review-api.md)。
 
-校驗平台由另一個團隊開發。分工如下（D234）：
+另一個團隊的校驗平台用 API 接上。分工如下（D234）：
 
-1. pipeline 完成後，我們產生一個套件。內容是 `package.json`、`records.jsonl` 與 `unconfirmed.jsonl`。
+1. pipeline 完成後，校驗平台用 API 讀取紀錄、原檔的畫面與待確認的決定。
 2. 校驗平台顯示源頭的紀錄，收集人的決定：`approve`、`reject`、`correct`，以及補上漏讀的內容。
 3. 我們逐筆檢查，合格的才保存。然後再執行 pipeline，重做受影響的部分。
 4. 決定都用在成品之後，才能 publish。
@@ -848,7 +848,7 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 | 功能 | 影響 |
 |---|---|
 | MCP 的 grant 檢查、身分驗證、取用紀錄、HTTP | MCP 只能在本機使用 |
-| 與校驗平台的交接、內容版本的候選與退回狀態 | 沒有人看過的內容也能 publish |
+| 內容版本的候選與退回狀態 | 審核政策是 `none` 時，沒有人看過的內容也能 publish |
 | 撤回 | 不能立刻停止取用已 release 的內容 |
 | 清除舊版本 | 儲存只增加 |
 | 換 model 後自動重做加工 | 要手動執行 `rebuild` |

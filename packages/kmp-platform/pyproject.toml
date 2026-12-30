@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "平台本體（M1：單一行程的最小切片，不提供隔離的保證）"
 requires-python = ">=3.11"
 dependencies = ["kmp-sdk", "psycopg[binary]>=3.2", "minio>=7.2", "pymilvus>=2.6,!=3.0.6", "pyyaml>=6", "jsonschema>=4",
-                "mcp>=2.3,<3"]  # GraphRAG 示範的 MCP server（kmp_platform.mcp_server）；用到 2.x 的 MCPServer
+                "mcp>=2.3,<3",  # GraphRAG 示範的 MCP server（kmp_platform.mcp_server）；用到 2.x 的 MCPServer
+                "starlette>=1", "uvicorn>=0.30",  # 校驗網頁的 API（kmp_platform.review_web）[D292]。mcp 已經帶來這兩個
+                "pypdfium2>=5", "pillow>=11", "openpyxl>=3.1"]  # 原檔轉成校驗的畫面（kmp_platform.preview）[D292]。plugin 已經用到這三個
 
 [tool.uv.sources]
 kmp-sdk = { workspace = true }

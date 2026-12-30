@@ -16,13 +16,14 @@
 | [`operations/runbook-ocr.md`](operations/runbook-ocr.md) | OCR 與 embedding 服務的檢查、部署、回復與故障處理 |
 | [`operations/runbook-dev-storage.md`](operations/runbook-dev-storage.md) | 開發機的儲存問題：Milvus 重啟失敗、睡眠後時鐘落後、備份 |
 | [`interfaces/validation-handoff.md`](interfaces/validation-handoff.md) | 和校驗平台交接的格式（草案） |
+| [`interfaces/review-api.md`](interfaces/review-api.md) | 校驗網頁的用法，以及給校驗平台用的 HTTP API |
 | [`interfaces/ontology-dictionary.md`](interfaces/ontology-dictionary.md)、[`experiments/ontology-research.md`](experiments/ontology-research.md) | ontology 字典的用法，以及成熟做法的研究 |
 | [`experiments/general-pipeline-lab/`](experiments/general-pipeline-lab/) | 研究用的實驗腳本。有些測試會用到 |
 | [`planning/`](planning/) | 規劃紀錄 |
 | [`../design-notes.html`](../design-notes.html) | 設計決策與理由（編號 Dn） |
 | [`../spec/A1-contract-and-interfaces.md`](../spec/A1-contract-and-interfaces.md) | 契約與介面規範 |
 | `../openspec/changes/` | 變更提案 |
-| [`../prototypes/review/`](../prototypes/review/) | 校驗畫面的樣本。試用中，不是平台的一部分 |
+| [`../prototypes/review/`](../prototypes/review/) | 校驗畫面的樣本，資料寫死在網頁裡。正式的校驗網頁是 `kmp_platform.review_web`（D292），它沿用樣本的左右對照、框線與按鍵。樣本保留作為設計紀錄，不再更新 |
 
 ## 名詞
 

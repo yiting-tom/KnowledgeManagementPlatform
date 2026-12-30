@@ -1074,9 +1074,14 @@ dependencies = [
     { name = "kmp-sdk" },
     { name = "mcp" },
     { name = "minio" },
+    { name = "openpyxl" },
+    { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pymilvus" },
+    { name = "pypdfium2" },
     { name = "pyyaml" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -1085,9 +1090,14 @@ requires-dist = [
     { name = "kmp-sdk", editable = "packages/kmp-sdk" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "minio", specifier = ">=7.2" },
+    { name = "openpyxl", specifier = ">=3.1" },
+    { name = "pillow", specifier = ">=11" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pymilvus", specifier = ">=2.6,!=3.0.6" },
+    { name = "pypdfium2", specifier = ">=5" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "starlette", specifier = ">=1" },
+    { name = "uvicorn", specifier = ">=0.30" },
 ]
 
 [[package]]

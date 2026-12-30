@@ -18,6 +18,7 @@ ppt、xls 與 Excel 內的 EMF、WMF 圖片要 LibreOffice（soffice）轉檔，
     uv run python samples/pipeline/run.py release 成品名 [版本]        # 選擇取用方讀哪個加工版本。不給版本時用最新發佈的。退回舊版也用它
     uv run python samples/pipeline/run.py profile                     # 把 PROFILE 套到已建好的 project（改了設定之後），再跑 build 不帶檔案
     uv run python samples/pipeline/run.py review-policy [all|none]    # 審核政策：all 時每一筆內容都要有人看過才能發佈，none（預設）不要求。不帶值時顯示現在的政策與還沒看的內容
+    uv run python samples/pipeline/run.py review [--host 位址] [--port 埠] [--name 主機名稱]   # 開校驗網頁：逐頁對照原檔，改正、套用、發佈、比較
     uv run python samples/pipeline/run.py query                       # 經 MCP 讀 <project>/knowledge，要先 release
     uv run python samples/pipeline/run.py clean                       # 刪掉這個 project 與它的成品（含之前的 okf-knowledge、rag-knowledge、naive-rag）
 
@@ -269,6 +270,25 @@ def review_policy(value: str = "", project: str = PROJECT) -> str:
                       f"成品用到的內容中，還有 {sum(todo.values())} 筆沒有人看過", *(f"  {name}  {source}：{n} 筆" for (name, source), n in todo.items())])
 
 
+def cli_review(argv: list[str], project: str = PROJECT) -> int:
+    """命令列的 review：開校驗網頁，直到 Ctrl-C [D292]。預設只有這台電腦連得到。其他位址要用 --host 指定，會產生權杖。"""
+    import argparse
+    from kmp_platform import control, pipeline, review_web
+    ap = argparse.ArgumentParser(prog=f"{RUN} review")
+    ap.add_argument("--host", default="127.0.0.1", help="聽哪個位址。給其他電腦用時寫 0.0.0.0 或這台電腦的位址")
+    ap.add_argument("--port", type=int, default=8788)
+    ap.add_argument("--name", action="append", default=[], help="其他電腦用主機名稱連線時，寫出那個名稱。可以給很多次")
+    a = ap.parse_args(argv)
+    control.init()
+    if not control.data_project(project):
+        print(f"沒有這個 project：{project}。先執行 {RUN} build 檔案 …")
+        return 1
+    for name in PLUGINS:
+        pipeline.install_plugin(REPO / "plugins" / name)
+    review_web.serve(project, artifacts(project), REPO / "out" / "review", host=a.host, port=a.port, names=tuple(a.name))
+    return 0
+
+
 def clean(project: str = PROJECT) -> None:
     from kmp_platform import artifact as registry, control, storage
     from kmp_platform.config import pg
@@ -348,6 +368,8 @@ if __name__ == "__main__":
             print(review_policy(*sys.argv[2:]))
         except ValueError as exc:
             sys.exit(str(exc))
+    elif cmd == "review":
+        sys.exit(cli_review(sys.argv[2:]))
     elif cmd == "rebuild":
         sys.exit(cli_rebuild())
     elif cmd == "query":

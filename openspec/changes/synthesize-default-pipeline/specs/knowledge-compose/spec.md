@@ -23,10 +23,10 @@ Compose SHALL 提供 `core.compose.knowledge`：每個群 SHALL 成為 graph 部
 - **THEN** 這些知識不發佈，主題頁列出現有的依據
 
 ### Requirement: 未經審核的標示
-每個點的 `props` SHALL 帶 `review: none`，每段知識的文字 SHALL 標明「模型綜合，未經審核」。
+Compose 輸出的每個點的 `props` SHALL 帶 `review: none`，每段知識的文字 SHALL 標明「模型綜合，未經審核」。人看過的內容在發佈時改標，見 change `review-web`（D292）。
 
 #### Scenario: 讀一張主題頁
-- **WHEN** 取用方讀一張主題頁
+- **WHEN** 取用方讀一張沒有人看過的主題頁
 - **THEN** 頁上的欄位表有 `review | none`，知識的標題有「未經審核」
 
 ### Requirement: Chunk 成品不含綜合的知識

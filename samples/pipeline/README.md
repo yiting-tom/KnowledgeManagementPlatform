@@ -15,7 +15,7 @@ PPT(X)／PDF／XLS(X)／CSV／TXT／MD／影像 → Extract → Densify（頁單
 
 | 檔案 | 內容 |
 |---|---|
-| `run.py` | `build`、`sources`、`accept`、`restore`、`remove`、`rebuild`、`release`、`profile`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
+| `run.py` | `build`、`sources`、`accept`、`restore`、`remove`、`rebuild`、`release`、`profile`、`review`（校驗網頁）、`review-policy`、`query`、`clean`。要裝的 plugin 在 `PLUGINS`，設定在 `PROFILE` |
 | `measure.py` | 量測一次 build 的數字，寫到 `out/pipeline-<標籤>.json`。`--standin` 以確定性的替身代替 model，只檢查整條路徑 |
 | `compare_search.py` | 檢索比較：OKF 的 `search`、之前的 `chunks`、平台的 `rag_chunks` 的命中名次。不呼叫 model |
 | `score.py` | 分群的評分：BCubed precision、recall、F1，「舊單元留在原群」的比例，單一來源主題的比例，各來源佔擬主題批次的比例，兩次執行的 ARI。只用標準函式庫 |
@@ -66,7 +66,7 @@ uv run python samples/pipeline/run.py clean
 主題頁的路徑是 `topics/topic/<主題名稱>.md`。一頁有三部分：
 
 1. 欄位表：`title`、`description`（這個主題的摘要，沒有摘要時不寫）、`members`（成員數）、`review: none`。
-2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。程式寫的彙整標明「程式彙整，未經審核」。
+2. 「段落」一節裡的知識：標題寫「摘要」「重點」「衝突」，並標明「模型綜合，未經審核」。程式寫的彙整標明「程式彙整，未經審核」。人看過的標明「已經人工審核」。
 3. 同一節裡的依據：群裡的每筆原子事實，標題是出處。每段都帶來源註腳。
 
 ## 文件改版
