@@ -10,6 +10,7 @@ import math
 import re
 import unicodedata
 from bisect import bisect_left
+from collections import Counter, defaultdict
 from decimal import Decimal, Overflow, localcontext
 from itertools import groupby
 
@@ -112,10 +113,14 @@ def _labels(at: int, cell: str) -> list[tuple]:
     return [(at + a, at + b, (_scale(m[1]), m[2].lower()) if (m := MAGNITUDE.search(body)) else (1, body.strip().lower())) for a, b, body in found]
 
 
-def _apply(labels) -> list[tuple]:
-    """labels 之中可以用的（倍數、單位）。同一個單位還有別的量級或沒有量級（萬元與元）時分不出是哪一個，不用。"""
-    units = set(labels)
-    return [(n, u) for n, u in units if n > 1 and not any(o != (n, u) and (o[1].endswith(u) if u else o[0] > 1) for o in units)]
+def _apply(labels: frozenset) -> list[tuple]:
+    """labels 之中可以用的（倍數、單位們）。同一個單位還有別的量級或沒有量級（萬元與元）時分不出是哪一個，不用。空字串的單位只會單獨出現。"""
+    ends = Counter(u[-k:] for _, u in labels for k in range(1, min(len(u), 8) + 1))  # 量級後的單位最多 8 個字（MAGNITUDE）
+    many, out = sum(n > 1 for n, _ in labels) > 1, defaultdict(list)
+    for n, u in labels:
+        if n > 1 and not (ends[u] > 1 if u else many):
+            out[n].append(u)
+    return [(n, tuple(us)) for n, us in out.items()]
 
 
 def _declare(text: str, toks: list[dict]) -> None:
@@ -129,7 +134,7 @@ def _declare(text: str, toks: list[dict]) -> None:
         if t["kind"] != "num" or t["value"] is None:
             continue
         if t["scale"] > 1:
-            t["of"] = [(t["scale"], t["rest"][:1] if t["rest"][:1].isalpha() else "")]
+            t["of"] = [(t["scale"], (t["rest"][:1] if t["rest"][:1].isalpha() else "",))]
         elif not t["rest"][:1].isalpha() and not t["rest"].startswith(("°", "‰")) and not t["text"].endswith("%"):
             bare.append(t)
     if not bare or not MAGNITUDE.search(text):
@@ -137,6 +142,13 @@ def _declare(text: str, toks: list[dict]) -> None:
     # ponytail: 只有文字，看不出元素的界線。圖的 OCR 沒有欄，標題的單位會套用到下一個有標示的標題為止，中間別種數值也算在內
     starts = [t["start"] for t in bare]
     scaled = lambda labels: any(n > 1 for n, _ in labels)
+    memo = {}
+
+    def apply(labels: list) -> list[tuple]:  # 很多數值的標示相同，只算一次
+        key = frozenset(labels)
+        if key not in memo:
+            memo[key] = _apply(key)
+        return memo[key]
 
     def cut(at: int, line: str, sep: str) -> list[tuple[int, str]]:
         ends = [m.start() for m in re.finditer(sep, line)]
@@ -178,7 +190,7 @@ def _declare(text: str, toks: list[dict]) -> None:
             for row, marks in zip(rows, labels):
                 for c, t, here, left in walk(row, [], False)[0]:
                     near = here if scaled(here) else [*here, *left, *above[c]]
-                    t["of"] = _apply(near if own else [*near, *heads])
+                    t["of"] = apply(near if own else [*near, *heads])
                     if not own and not heads:
                         late.append((t, near))
                     used = used or not own
@@ -188,7 +200,7 @@ def _declare(text: str, toks: list[dict]) -> None:
             alone = len(row) > 1  # 「表頭：值；表頭：值」：這一行的標示只屬於這一行
             got, after, spent = walk(row if alone else cut(*row[0], "。"), heads, used)
             for _, t, here, title in got:
-                t["of"] = _apply(here if scaled(here) else [*here, *title])
+                t["of"] = apply(here if scaled(here) else [*here, *title])
                 if not scaled(here) and not title:
                     late.append((t, here))
             if alone:
@@ -197,7 +209,7 @@ def _declare(text: str, toks: list[dict]) -> None:
                 heads, used = after, spent
                 every.update(heads)
     for t, near in late:
-        t["of"] = _apply([*near, *every])
+        t["of"] = apply([*near, *every])
 
 
 def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = True) -> list[str]:
@@ -221,8 +233,8 @@ def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = 
         elif not t["unverified"]:
             for k in t["keys"]:
                 index.setdefault(k, []).append(t)
-            for n, unit in t["of"]:
-                scaled.setdefault(_times(t["value"], n), []).append((t, unit))
+            for n, names in t["of"]:
+                scaled.setdefault(_times(t["value"], n), []).append((t, names))
     words = {w.casefold() for w in WORD.findall(unicodedata.normalize("NFKC", source))}
     miss = []
     for t in _tokens(claim, percent, dates, False):
@@ -233,9 +245,9 @@ def unsupported(claim: str, source: str, *, percent: bool = True, dates: bool = 
             if (any(ch.isdigit() for ch in name) or (len(name) > 1 and name.isupper())) and not t["keys"] & codes:
                 miss.append(name)
             continue
-        said = lambda unit: t["rest"].startswith(unit)
+        said = t["rest"].startswith
         found = [s for k in t["keys"] for s in index.get(k, [])  # 同一個數，但丟掉了量級（12.4 萬元寫成 12.4 元）的不算
-                 if not (t["value"] and t["scale"] == 1 and t["value"] == s["value"] and any(u and said(u) for _, u in s["of"]))]
+                 if not (t["value"] and t["scale"] == 1 and t["value"] == s["value"] and any(u[0] and said(u) for _, u in s["of"]))]
         if t["value"] is not None and not t["text"].endswith("%"):
             found += [s for s, u in scaled.get(_times(t["value"], t["scale"]), []) if said(u) or not t["rest"][:1].isalpha()]
         units = {s["unit"] for s in found if s["unit"]}

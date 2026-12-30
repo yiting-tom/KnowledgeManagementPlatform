@@ -2,6 +2,8 @@
 
 前 31 個案例改寫自研究的 docs/experiments/general-pipeline-lab/d/numcheck.py。案例是研究者設計的句子，不是真實資料。
 """
+import time
+
 import pytest
 
 from kmp.reading import unsupported
@@ -209,3 +211,12 @@ def test_magnitude_in_the_header_applies_to_the_value(claim, source):
 def test_magnitude_is_not_borrowed(claim, source):
     """來源的單位沒有量級、量級不同、或分不出是哪一個數值的單位時，照舊擋下 [D283]。"""
     assert unsupported(claim, source)
+
+
+@pytest.mark.parametrize("before", [True, False])
+def test_many_different_units_stay_fast(before):
+    """1,000 種單位標示。每個數值各自比對全部的標示時要兩分鐘以上，現在約 0.1 秒。"""
+    labels, values = [f"項（萬單{i}）" for i in range(1000)], [str(i) for i in range(1000)]
+    source, start = "\n".join(labels + values if before else values + labels), time.perf_counter()
+    assert not unsupported("7 萬單5", source) and unsupported("7 萬元", source)
+    assert time.perf_counter() - start < 5
