@@ -2,200 +2,223 @@
 
 | | |
 |---|---|
-| 狀態 | 草案 v0（2026-12-25）。做法已由需求方同意。欄位待校驗團隊確認。**還沒實作** |
+| 狀態 | 草案 v1（2026-12-30）。需求方已同意「改源頭，再由平台更新後面」。欄位待校驗團隊確認 |
+| 已實作 | 提交決定、檢查、套用、沿用、發佈前的檢查。現在用 Python 函式呼叫 |
+| 還沒實作 | 第 2 節的套件檔案、第 4 節的 JSON 收件、傳送方式 |
 | 讀者 | 校驗平台的開發者、平台開發者 |
-| 決策 | `design-notes.html` D233（沿用規則）、D234（分工與交接） |
-| 相關 | [`../engineering/04-artifacts-and-mcp.md`](../engineering/04-artifacts-and-mcp.md) |
+| 決策 | `design-notes.html` D234（分工）、D281（改源頭）、D288（平台端的做法）。D288 取代 D233 的沿用規則 |
+| 相關 | [`../engineering/05-operate-and-test.md`](../engineering/05-operate-and-test.md) 4.4 節 |
+
+草案 v0 讓人修改 Compose 之後的成品紀錄。v1 改成修改源頭的紀錄。原因：同一個錯會出現在多個部件，改成品要改多次。下次重跑時，同樣的錯會再出現。
 
 ## 1. 分工
 
 | 誰 | 做什麼 |
 |---|---|
-| 我們的平台 | 產生套件、保證每筆紀錄都屬於 meta type、保存歷次決定、判斷哪些決定可以沿用、檢查交回的結果、publish |
-| 校驗平台 | 顯示紀錄與舊決定、收集人的決定、交回決定 |
-
-校驗平台不必實作沿用規則。規則只有一份，在我們這邊。
+| 我們的平台 | 交出可以校驗的紀錄、檢查決定、保存決定、重做後面的內容、判斷決定能不能沿用、publish |
+| 校驗平台 | 顯示原檔與紀錄、收集人的決定、交回決定 |
 
 流程：
 
 1. pipeline 執行完，我們產生一個套件。
-2. 校驗平台讀取套件，由 data provider 校驗。
-3. 校驗平台交回一份校驗結果。
-4. 我們檢查結果。檢查通過後才 publish。
+2. 人在校驗平台對照原檔，逐筆決定。
+3. 校驗平台交回決定。
+4. 我們檢查決定。合格的才保存。
+5. 我們再執行 pipeline。只有受影響的部分會重做。
+6. 決定都用在成品之後，才能 publish。
+
+例：OCR 把 35 讀成 53。人只改那一筆讀取的文字。平台重做由它產生的段落、事實與重點。
 
 ## 2. 我們交出的套件
 
-一個套件對應一個 artifact 的一個候選版本。套件產生後不再修改。套件有三個檔案。
+一個套件對應一個資料管理 project 的一次執行結果。套件產生後不再修改。
 
 ### 2.1 `package.json`
 
 | 欄位 | 內容 |
 |---|---|
-| `schema_version` | 交接格式的版本，現在是 `"0"` |
+| `schema_version` | 交接格式的版本，現在是 `"1"` |
 | `package_id` | 套件的唯一 id |
-| `artifact` | artifact 名稱，`<project>/<名稱>` |
-| `base_version` | 這次合併以哪個已 publish 的版本為底。新建 artifact 時是 `null` |
+| `project` | 資料管理 project 的名稱 |
 | `created_at` | 建立時間，ISO 8601，含時區 |
-| `parts` | part 清單，每個 part 有 `name` 與 `type`（`retrieval`、`rdb`、`files`、`graph`） |
+| `sources` | 來源檔案的清單，每個有 `id` 與 `filename` |
 | `records_sha256` | `records.jsonl` 檔案內容的 SHA-256 |
 
 ### 2.2 `records.jsonl`
 
-一行一筆紀錄：
+一行一筆可以由人決定的紀錄。內容是 pipeline 的原始結果，格式和平台內部相同。
 
 | 欄位 | 內容 |
 |---|---|
-| `id` | 紀錄 id。內容與依據都相同時，id 才會相同 |
-| `part` | 所屬的 part 名稱 |
-| `type` | 紀錄型別，見第 5 節 |
+| `id` | 紀錄 id |
+| `type` | 紀錄型別，見第 3 節 |
+| `stage` | `extract`、`densify`、`cluster` 或 `synthesize` |
 | `payload` | 紀錄內容 |
+| `fingerprint` | 內容的指紋。交回決定時原樣帶回 |
 | `classification` | 機密等級。校驗平台顯示紀錄前要依它控管 |
-| `locators` | 原文位置：來源檔案與頁等資訊 |
-| `lineage_ids` | 上游紀錄與來源的 id |
-| `carry` | 沿用判斷，見第 3 節 |
+| `locators` | 原文位置：來源檔案、頁、頁上的區域、試算表的範圍 |
+| `support` | 這筆紀錄依據哪些紀錄 |
+| `decision` | 現在生效的決定。沒有時是 `null` |
+
+`decision` 有 `target_id`、`action`、`value`、`reason`、`reviewer`、`at`。`target_id` 和這一筆的 `id` 不同時，表示決定是從舊紀錄沿用來的。
 
 例：
 
 ```json
-{"id": "s1/compose-1a2b3c4d", "part": "insights", "type": "core/chunk@0",
- "payload": {"text": "設備 A 的上週平均值為 12.4 nm", "key": "k1"},
- "classification": "internal", "locators": [{"source": "s1", "page": 3}],
- "lineage_ids": ["s1/densify-5e6f7a8b", "s1"],
- "carry": {"status": "suggest", "why": "wording_only",
-           "prior": {"record_id": "s1/compose-9c8d7e6f", "action": "approve", "record": null,
-                     "reason": "", "reviewer": "reviewer-01", "decided_at": "2026-12-20T10:00:00+08:00"}}}
+{"id": "v_0123456789ab/n-1a2b3c4d5e6f", "type": "core/node.text@0", "stage": "extract",
+ "payload": {"origin": "native", "role": "body", "text": "EX-01 的壓力是 53 Pa"},
+ "fingerprint": "sha256:…", "classification": "C",
+ "locators": [{"source": "v_0123456789ab", "page": 3, "kind": "slide"}],
+ "support": ["v_0123456789ab"], "decision": null}
 ```
 
-### 2.3 `unmatched.jsonl`
+### 2.3 `unconfirmed.jsonl`
 
-舊決定在這次的紀錄裡找不到對應時，列在這裡。每行是一筆舊決定，格式和 `carry.prior` 相同。人改過的紀錄若列在這裡，處理完之前不能 release。
+檔案換新版或重跑之後，找不到剛好對應的舊決定列在這裡。**還有任何一筆時，平台拒絕 publish。**
 
-## 3. 沿用判斷
+| 欄位 | 內容 |
+|---|---|
+| `target_id`、`action`、`value`、`reason`、`reviewer`、`at` | 舊決定 |
+| `type`、`stage` | 舊紀錄的型別與階段 |
+| `source`、`filename` | 現在的來源檔案 |
+| `candidates` | 內容相同的現行紀錄 id，可能是零筆或多筆 |
 
-`carry.status` 有三個值：
+處理方法：
 
-| `status` | 意思 | 校驗平台要做的事 |
+1. 決定仍然需要時，對新的紀錄提交一次。
+2. 對舊的 `target_id` 提交 `approve`，表示不再沿用。
+3. 舊的目標是人補上的內容時，改成重新補上，再對舊的 `target_id` 提交 `reject`。
+
+## 3. 哪些紀錄可以改
+
+| 人發現的錯 | 改哪一種紀錄 | `type` |
 |---|---|---|
-| `auto` | 舊決定已自動套用 | 顯示為已決定。人可以改 |
-| `suggest` | 有舊決定可參考 | 顯示舊決定，提供一鍵確認 |
-| `review` | 要重新校驗 | 有 `prior` 時並排顯示。沒有 `prior` 時是新紀錄 |
+| 讀錯文字、表格、圖表或圖片文字 | 讀取的紀錄 | `core/node.*` |
+| 原文讀對，事實寫錯 | 事實 | `core/unit.fact@0` |
+| 分群錯誤 | 群 | `core/relation@0` |
+| 只是重點寫得不好 | 知識 | `core/knowledge.*` |
 
-判斷規則。由上往下，先符合的先用：
+整頁的紀錄與成品的紀錄由上面這些產生，所以不能直接改。提交時平台會拒絕，並列出要改哪些紀錄。
 
-| `why` | 情況 | `status` |
-|---|---|---|
-| `new` | 沒有舊決定 | `review` |
-| `same` | id 相同，舊決定是核准，依據都仍有效 | `auto` |
-| `same_edited` | id 與上次的機器原文相同，舊決定是修改 | `auto`，套用人的修改 |
-| `same_rejected` | id 相同，舊決定是退回 | `auto`，維持退回並列出 |
-| `support_changed` | 依據被移除或被更正 | `review` |
-| `ambiguous` | 有多筆舊紀錄可能對應 | `review` |
-| `value_changed` | 數字、單位、否定或對象改變 | `review` |
-| `edited_changed` | 舊決定是修改，機器原文這次改變 | `review`，並排顯示人的文字與新版本 |
-| `like_rejected` | 和退回過的紀錄相似 | `suggest` |
-| `support_added` | 文字相同，依據增加 | `suggest` |
-| `wording_only` | 只改用字，依據相同 | `suggest` |
-| `rewritten` | 文字與依據都改變 | `review` |
+原則是改最早出錯的那一筆。只改事實時，原文的舊值仍會留在直接讀整頁的成品裡。
 
-相似度只用來找對應的舊紀錄，不能用來自動核准。無法確定屬於哪一種情況時，用 `review`。
-
-彙總型的紀錄（例如目錄與報告）在每次合併時都可能改變。它們通常會落在 `review`。要不要讓它們免校驗還沒定。
-
-## 4. 校驗平台交回的結果
-
-> **這一節可能會改。** 現在寫的是修改 compose 後的紀錄。2026-12-29 的方向是改源頭，再由平台重新產生後面的內容，見 `design-notes.html` 的 D281。
+## 4. 校驗平台交回的決定
 
 一份 JSON：
 
 | 欄位 | 內容 |
 |---|---|
-| `schema_version` | `"0"` |
+| `schema_version` | `"1"` |
 | `review_id` | 這次校驗的唯一 id。同一個 `review_id` 重送時，我們只處理一次 |
 | `package_id` | 對應的套件 |
-| `records_sha256` | 從 `package.json` 原樣帶回 |
-| `decisions` | 決定的清單 |
+| `decisions` | 對既有紀錄的決定 |
+| `additions` | 補上漏讀的內容 |
 
-每筆決定：
+### 4.1 `decisions`
 
 | 欄位 | 必填 | 內容 |
 |---|---|---|
-| `record_id` | 是 | 套件裡的紀錄 id |
-| `part` | 是 | 套件裡的 part 名稱 |
-| `action` | 是 | `approve`、`edit` 或 `reject` |
-| `payload` | `edit` 時必填 | 修改後的完整 `payload`，不是差異 |
-| `reason` | `edit`、`reject` 時必填 | 原因 |
+| `target_id` | 是 | 紀錄 id |
+| `fingerprint` | 是 | 從 `records.jsonl` 原樣帶回 |
+| `action` | 是 | `approve`、`reject` 或 `correct` |
+| `value` | `correct` 時必填 | 修改後的完整 `payload`，不是差異。其他動作不能帶 |
+| `reason` | 是 | 原因 |
 | `reviewer` | 是 | 校驗人的識別碼 |
-| `decided_at` | 是 | 決定時間，ISO 8601，含時區 |
+
+| `action` | 效果 |
+|---|---|
+| `approve` | 使用原始內容。也用來收回之前的 `reject` 或 `correct` |
+| `reject` | 這筆紀錄不交給後面的階段 |
+| `correct` | 後面的階段讀到 `value` |
+
+同一筆紀錄有多個決定時，以最後一個為準。全部的決定都保留，不刪除。原始紀錄不改變。
+
+### 4.2 `additions`
+
+| 欄位 | 必填 | 內容 |
+|---|---|---|
+| `source` | 是 | 來源 id |
+| `type` | 是 | `core/node.*` 其中一種 |
+| `payload` | 是 | 補上的內容 |
+| `locator` | 是 | 原文位置。`page` 必填，從 1 起算。試算表的表格還要有 `range`，例如 `A1:D9` |
+| `reason`、`reviewer` | 是 | 和 4.1 相同 |
+
+撤掉補上的內容時，對它的 id 提交 `reject`。
 
 例：
 
 ```json
-{"schema_version": "0", "review_id": "rv-001", "package_id": "pk-001", "records_sha256": "…",
+{"schema_version": "1", "review_id": "rv-001", "package_id": "pk-001",
  "decisions": [
-   {"record_id": "s1/compose-1a2b3c4d", "part": "insights", "action": "edit",
-    "payload": {"text": "設備 A 的上週平均值為 12.5 nm", "key": "k1"},
-    "reason": "原文是 12.5", "reviewer": "reviewer-01", "decided_at": "2026-12-25T10:00:00+08:00"}]}
+   {"target_id": "v_0123456789ab/n-1a2b3c4d5e6f", "fingerprint": "sha256:…", "action": "correct",
+    "value": {"origin": "native", "role": "body", "text": "EX-01 的壓力是 35 Pa"},
+    "reason": "原檔是 35", "reviewer": "reviewer-01"}],
+ "additions": [
+   {"source": "v_0123456789ab", "type": "core/node.text@0",
+    "payload": {"origin": "native", "role": "body", "text": "每週檢查一次"},
+    "locator": {"page": 3}, "reason": "漏讀", "reviewer": "reviewer-01"}]}
 ```
-
-沒有交回決定的紀錄：
-
-- `carry.status` 是 `auto`：用舊決定。
-- 其他：視為未校驗，不會 publish。
-
-校驗平台不能新增紀錄。漏掉的知識要從來源文件或 pipeline 補。
 
 ## 5. 修改時要守的規則
 
-修改後的紀錄仍要屬於原本的 meta type：
-
-| meta type | 紀錄型別 | `payload` 必填 |
-|---|---|---|
-| `retrieval` | `core/chunk@0` | `text` |
-| `rdb` | `core/row@0` | `table`、`values` |
-| `files` | `core/file@0` | `path`、`media_type`，以及 `text` 或 `asset` 其中一個 |
-| `graph` | `core/graph.node@0` | `key`、`kind` |
-| `graph` | `core/graph.edge@0` | `from`、`to`、`kind` |
-
-- `id`、`type` 與 `part` 不能改。
-- `payload` 裡的 `key`、`refs`、`part`、`path`、`table`、`from`、`to` 不能改。其他紀錄用它們指過來，或平台用它們定位。
-- 完整的 schema 在 `packages/kmp-sdk/src/kmp/types.py` 的 `CONTAINER_SCHEMAS`。
+- `value` 要符合該 `type` 的 schema。完整的 schema 在 `packages/kmp-sdk/src/kmp/types.py` 的 `SCHEMAS`。
+- `id`、`type` 與 `origin` 不能改。
+- 表格只要改 `cells[].text`。平台重算 `cells[].value` 與整張表的 `text`。平台算不出來時會拒絕，並說明要補什麼。
+- 試算表的表格不能增減列與欄。漏讀的列用 `additions` 補上。
+- 群的 `members` 只能減少。群的 `label` 在 project 內不能重複。
+- 知識的 `topic` 不能改。它是群的 `label`，請改那個群。
+- `value` 不能提到這筆紀錄原本沒有依據的其他紀錄。
 
 ## 6. 我們收件時的檢查
 
-任何一項不過，整份結果都不收，並回傳全部錯誤：
+平台在寫入前檢查每一筆：
 
-1. `package_id` 存在，`records_sha256` 相符。
-2. 每個 `record_id` 與 `part` 都在套件裡，且最多一個決定。
+1. 紀錄存在，而且是現行的紀錄。
+2. `fingerprint` 和現行的紀錄相同。不同時表示內容可能已經改變，請重新讀取。
 3. 必填欄位齊全。
-4. 修改後的 `payload` 符合第 5 節。
-5. 要 publish 的紀錄，其 `refs` 指到的紀錄也要 publish。
+4. `value` 或 `payload` 符合第 5 節。
 
-graph 的 edge 是例外。端點沒有要 publish 時，我們移除這條 edge 並列在回覆裡，不算錯誤。
+不合格的決定不會寫入。訊息會寫出原因與改法。
 
-有一種情況只警告：人修改或退回了一筆事實，但引用同一事實的綜合知識仍是核准。校驗人要再看一次那筆綜合知識。
+同一來源的其他紀錄可能抄了同一段文字，例如連接線兩端的文字。平台不改它們，只用警告列出，請人一併檢查。
 
-回覆：
+用檔案收件時，建議逐筆收：合格的寫入，不合格的列在回覆裡。這一點待雙方確認。
 
 ```json
-{"review_id": "rv-001", "accepted": false,
- "errors": [{"record_id": "s1/compose-1a2b3c4d", "code": "schema", "message": "缺少 text"}],
- "warnings": [], "dropped_edges": [], "held": 0}
+{"review_id": "rv-001", "accepted": 1,
+ "errors": [{"target_id": "v_0123456789ab/n-1a2b3c4d5e6f", "message": "fingerprint 和現行的原始紀錄不同。請重新讀取再提交"}],
+ "warnings": []}
 ```
 
-`held` 是未校驗而沒有 publish 的筆數。
+## 7. 沿用與 publish
 
-校驗期間若已有更新的版本 publish，我們不會整份退回。我們逐筆比對：id 仍相同的決定照用，其他的放進下一個套件。
+檔案換新版或重跑之後：
 
-## 7. 還沒定的事
+| 情況 | 結果 |
+|---|---|
+| 新紀錄的 `type` 與原始內容相同，而且分得出是哪一筆 | 決定自動沿用 |
+| 找不到，或分不出是哪一筆，舊決定是 `correct`、`reject` 或補上的內容 | 列在 `unconfirmed.jsonl`，要由人確認 |
+| 找不到，舊決定是 `approve` | 新紀錄視為還沒有人看過，不擋 publish |
+
+以下情況平台拒絕 publish，已 publish 的版本不變：
+
+- 決定還沒有用在成品。
+- 還有待確認的決定。
+
+成品的每個項目帶有 `review`。它依據的紀錄都有人看過時是 `human-reviewed`，否則是 `auto-passed`。例如一個段落由兩段文字組成，人只看過一段時，它仍是 `auto-passed`。
+
+**沒有人看過的內容現在仍會 publish，標成 `auto-passed`。** v0 寫的是不會 publish。要不要擋住還沒定，見第 8 節。
+
+## 8. 還沒定的事
 
 需要校驗團隊確認：
 
 1. 傳送方式：檔案（MinIO）或 API。
-2. 校驗平台怎麼取得原文頁面供校驗人比對。這牽涉來源文件的讀取權限。
-3. `reviewer` 用哪個識別碼。
+2. 校驗平台怎麼取得原文頁面給人對照。這牽涉來源文件的讀取權限。
+3. `reviewer` 用哪個識別碼。平台現在不驗證這個人的身分。
 4. 一個套件的筆數上限。
+5. 收件時逐筆收，或整份一起收。
 
-需要我們設計：
+需要需求方決定：
 
-1. 人對成品紀錄的修改不會改到上游。下次合併時，Synthesize 仍會讀到修改前的事實。`support_changed` 會把受影響的知識送回校驗，但 model 的輸出可能重複同樣的錯。
-2. 同一事實出現在多個 part 時，校驗人現在要改多次。
+1. 沒有人看過的內容，要不要擋住 publish。

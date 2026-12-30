@@ -200,11 +200,11 @@ class Fake:
             sid = u["id"].split("/")[0]
             if self.sources[sid].state != "active":
                 continue
-            node = self.records[data_project][self.input_sets[u["lineage"]["inputs_fp"]][0]]
+            node = self._reviewed(data_project, self.records[data_project][self.input_sets[u["lineage"]["inputs_fp"]][0]])  # 單元的內容取自它
             locs = [s["locator"] for s in node["lineage"]["support"]]
             items.append({
-                "item_id": f"{sid}/a-{_sha(u['id'])[:32]}", "content": {"text": u["payload"]["text"]},
-                "classification": u["acl"]["classification"], "source_project": data_project, "review": u["review"],
+                "item_id": f"{sid}/a-{_sha(u['id'])[:32]}", "content": {"text": node["payload"]["text"]},
+                "classification": u["acl"]["classification"], "source_project": data_project, "review": node["review"],
                 "locators": [{"source": sid, **loc} for loc in locs],
                 "lineage": {"records": [{"id": r["id"], "type": r["type"], "rev": r["version"]["rev"]} for r in (u, node)],
                             "sources": [{"source": sid, "locator": loc} for loc in locs]}})

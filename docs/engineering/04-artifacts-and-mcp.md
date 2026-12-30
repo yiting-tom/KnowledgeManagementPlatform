@@ -117,6 +117,20 @@ flowchart LR
 
 成功時回傳 `status: "ok"` 與 `items`。`discover` 用 `entries` 代替 `items`。還有下一頁時，結果帶 `next_offset`。查不到時 `items` 是空的，這不是錯誤。`match` 與 `traverse` 查不到時，結果另外帶 `hint`，說明下一步怎麼做（D275）。
 
+**寫錯名稱時**
+
+server 在訊息裡列出正確的名稱，所以通常不必再呼叫 `describe`（D285）。server 不會自動改用相近的名稱去查。
+
+| 寫錯什麼 | 結果 |
+|---|---|
+| `select` 的表名或欄名 | 錯誤 `bad_request`，列出表名或欄名。欄有原表頭時一起列出，例如「c1（批號）」 |
+| `select` 的排序或聚合格式 | 錯誤 `bad_request`，寫出正確格式的例子 |
+| `match` 的 `kind` 或屬性名 | 沒有結果時，`hint` 列出圖有的名稱 |
+| `traverse` 的 `edge_kinds` 或 `node_kinds` | 找到起點但沒有走到邊時，`hint` 列出圖有的種類 |
+| artifact 名稱 | 錯誤 `not_found`，列出名稱含這段文字的 artifact，最多 5 個 |
+
+表、欄、種類與屬性每次最多列 50 個名稱、共 1,000 個字元。
+
 每筆項目有共用欄位：
 
 | 欄位 | 意思 |
@@ -382,7 +396,7 @@ flowchart LR
 {"status": "ok", "items": [], "hint": "沒有 key 是「LT-24107」的節點。相近的 key：lot:LT-24107。start 要與 key 完全相同"}
 ```
 
-起點存在但沒有邊時，只回傳起點，沒有 `hint`。
+起點存在但沒有邊時，只回傳起點。種類寫錯時另外帶 `hint`，見第 2.4 節。其他情況沒有 `hint`。
 
 限制：artifact 沒有提供者的圖，又沒有給 `part` 時，`match` 與 `traverse` 會查平台加工的 `okf_links`。它是頁之間的連結，不是實體之間的關係。回應不會另外提醒。
 
@@ -799,17 +813,17 @@ found = await expand(call, "dictionary-demo/dictionary", "預防保養")
 
 校驗平台由另一個團隊開發。分工如下（D234）：
 
-1. pipeline 完成後，我們產生一個套件。內容是 `package.json`、`records.jsonl` 與 `unmatched.jsonl`。
-2. 我們判斷上次的決定能不能沿用（D233）。每筆標為 `auto`、`suggest` 或 `review`。
-3. 校驗平台顯示紀錄，收集人的決定：`approve`、`edit` 或 `reject`。
-4. 我們檢查交回的結果。通過後才 publish。
+1. pipeline 完成後，我們產生一個套件。內容是 `package.json`、`records.jsonl` 與 `unconfirmed.jsonl`。
+2. 校驗平台顯示源頭的紀錄，收集人的決定：`approve`、`reject`、`correct`，以及補上漏讀的內容。
+3. 我們逐筆檢查，合格的才保存。然後再執行 pipeline，重做受影響的部分。
+4. 決定都用在成品之後，才能 publish。
 
 對平台工程師最重要的規則：
 
-- 修改後的紀錄仍要屬於原來的 meta type。
-- `id`、`type`、`part` 以及 `payload` 裡的 `key`、`refs`、`path`、`table`、`from`、`to` 不能改。
-- 沒有決定的紀錄不會 publish。
-- 結果有任何一項不合規則時，整份退回。
+- 人改的是讀取的紀錄、事實、群與知識。整頁的紀錄與成品的紀錄由平台重新產生。
+- `id`、`type` 與 `origin` 不能改。原始紀錄保留不變。
+- 我們判斷舊決定能不能沿用（D288）。對不上的要由人確認，確認前不能 publish。
+- 沒有人看過的內容仍會 publish，標成 `auto-passed`。要不要擋住還沒定。
 
 檔案欄位、沿用規則、錯誤格式與還沒定的事，以 [`docs/interfaces/validation-handoff.md`](../interfaces/validation-handoff.md) 為準。那一份交給外部的校驗團隊。
 
