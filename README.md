@@ -14,17 +14,22 @@
 4. Dagster 依註冊的服務產生 assets，並排程執行。
 5. 最後一段 Compose 產生成品。成品由若干**部件**（part）組成，每個部件屬於四種**型別**之一：檢索索引、表格、檔案目錄、關係圖（D178）。
 6. 取用方的 agent 用 MCP 取用成品（D179）。
-7. Grant、發佈把關、取用紀錄之後再做。
+7. grant 的檢查與簽核、取用紀錄、撤回之後再做。
 
-現況（2026-12-10）：第 1–6 點都跑得通。平台已實跑五份成品：GraphRAG（5 個部件）、OKF（4 個）、AAS（4 個）、Naive RAG（1 個）、Hybrid Search RAG（2 個）。2026-12-17 起，通用 OKF Compose 另把 GraphRAG 與 AAS 各轉成一份 OKF 成品（各 4 個部件），共七份。2026-12-18 起，統一 Hybrid Search RAG Compose 另把兩者各轉成一份檢索成品（`rag-graphrag`、`rag-aas`，由 `samples/graphrag/rag_any.py` 發佈），共九份。MCP `search` 有三種 mode：`keyword`、`vector`、`hybrid`。沒有給 mode 時，要查的部件都有向量就用 `vector`，否則用 `keyword`（D264）。2026-12-25 起，平台加工時為每份成品另外產生 `okf_bundle`、`okf_links`、`okf_catalog`、`rag_chunks` 四個部件，向量只建在 `rag_chunks`（D237）。上面的部件數不含這四個。MCP server 只走 stdio，**沒有權限把關**，只供本機示範。尚未實作的有：
+現況（2026-12-31）：第 1–6 點都已實作。從上傳到 agent 查詢分六步：
 
-- grant 的簽核與撤銷、發佈把關與審核、取用紀錄、撤回過濾。
-- 快照與同一 project 的成品一起換版、部件的宣告表。
-- 服務的身分驗證。
+1. 資料提供者上傳檔案。預設 pipeline（`samples/pipeline/`）支援 17 種格式。其中 `json` 只限 AAS（Asset Administration Shell），還沒有用真實模型量測。其他 16 種已用真實模型與合成資料量測。
+2. pipeline 產生成品的內容。
+3. 人校驗並 publish。平台附一個校驗網頁與 HTTP API（D288、D292）：`uv run python samples/pipeline/run.py review`。用法見 [`docs/interfaces/review-api.md`](docs/interfaces/review-api.md)。預設不強制校驗。審核政策設成 `all` 時，沒有人看過就不能 publish（D291）。
+4. 平台加工：轉成 OKF 頁、切成檢索段落、計算向量（D237）。
+5. 人選一個版本 release。
+6. agent 用 MCP 查詢。`search` 有三種 mode：`keyword`、`vector`、`hybrid`。沒有給 mode 時，要查的部件都有向量就用 `vector`，否則用 `keyword`（D264）。結果附來源檔名（D284）。
 
-向量：內建 plugin 的路徑與服務加 Dagster 的路徑都已用 bge-m3 跑過（2026-12-11）。`rag-graphrag`、`rag-aas` 也用 bge-m3 發佈過一次（2026-12-18，[`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)）。
+MCP server 只走 stdio，**沒有權限把關**，只供本機使用。
 
-預設 pipeline（`samples/pipeline/`）支援 17 種格式。`json` 只限 AAS（Asset Administration Shell），還沒有用真實模型量測。其他 16 種已用真實模型與合成資料量測。結果見 [`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)。
+尚未實作的有：grant 的檢查與簽核、取用紀錄、撤回、清除舊版本、服務的身分驗證、自動標註 ontology。完整的清單見 [`docs/engineering/01-overview.md`](docs/engineering/01-overview.md) 第 7 節。
+
+量測全部用合成資料，沒有用真實文件。結果見 [`docs/engineering/07-measurements.md`](docs/engineering/07-measurements.md)。
 
 範圍：agent 由另一個團隊開發，不在本平台範圍（D173）。平台不處理機密等級，誰能取用只由 grant 決定（D177）。內建 plugin 在平台行程內執行，不以隔離為設計目標，由平台團隊審核（D176）。其他團隊的 plugin 各自架服務（D156）。
 
@@ -36,16 +41,12 @@
 |---|---|
 | pipeline 提供者 | 1. [系統全貌](docs/engineering/01-overview.md) 2. [自己寫 pipeline](docs/engineering/03-write-a-pipeline.md) 3. [服務範本](packages/kmp-service/README.md)。只想用現成的 pipeline 時，讀 [general pipeline](docs/engineering/02-general-pipeline.md) |
 | 取用方 | [artifact 與 MCP](docs/engineering/04-artifacts-and-mcp.md) 第 2 章 |
-| 平台開發者 | 1. [系統全貌](docs/engineering/01-overview.md)，再依它的說明讀其他 7 份 2. [`design-notes.html`](design-notes.html)：設計決策與理由 3. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 4. `openspec/changes/` 中進行中的變更 |
+| 平台開發者 | 1. [系統全貌](docs/engineering/01-overview.md)，再依它的說明讀其他 8 份 2. [`design-notes.html`](design-notes.html)：設計決策與理由 3. [`spec/A1-contract-and-interfaces.md`](spec/A1-contract-and-interfaces.md) 4. `openspec/changes/` 中進行中的變更 |
 | 主管 | [`docs/report.html`](docs/report.html) |
 
 全部文件的索引見 [`docs/README.md`](docs/README.md)。
 
 ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條表做成字典 artifact，Agent 讀字典把 alias 加進 query。示範的 rdb 路徑與 retrieval 路徑都實跑過（2026-12-23）。retrieval 路徑用了字典後回傳整份資料，原因未查。用法與限制見 [`docs/interfaces/ontology-dictionary.md`](docs/interfaces/ontology-dictionary.md)。成熟做法的研究見 [`docs/experiments/ontology-research.md`](docs/experiments/ontology-research.md)，這些是建議，還沒有逐項決定。
-
-新的平台流程（2026-12-23 定的方向，**已實作 publish 與 release 分開、內容版本與加工版本兩層、加工時轉成 OKF 頁與檢索段落**）：artifact 經人工驗證後 publish，平台再把它轉成 unified OKF artifact，做 embedding 管理與 ontology 管理，最後 release。四個預設待確認。見 [`docs/engineering/04-artifacts-and-mcp.md`](docs/engineering/04-artifacts-and-mcp.md) 與 `design-notes.html` D215–D219。
-
-人工校驗的網頁與 API（2026-12-30，D292，**已實作**）：`uv run python samples/pipeline/run.py review` 開網頁，一頁一頁對照原檔、改正、套用、發佈與比較前後。見 [`docs/interfaces/review-api.md`](docs/interfaces/review-api.md)。
 
 ## 目錄結構
 
