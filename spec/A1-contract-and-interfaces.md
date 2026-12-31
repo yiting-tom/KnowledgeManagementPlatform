@@ -311,7 +311,7 @@ optional: false                # 選填。true 才能由 project 的設定關閉
 prompt_variables: [context]    # 選填。設定中名為 prompt 的樣板可用的變數；用到其他變數的設定會被拒絕
 before: []                     # 選填。同階段、互相讀對方輸出的 plugin：列在這裡的排在自己之後 [D145]
 check_notes: {}                # 選填，Cluster 用。check 代碼 → 一句固定的說明，處理報告會寫出來並發佈 [D258]
-formats: ["pdf"]               # 選填。副檔名清單（小寫、不含點）。有寫時只有 core/source 的檔名副檔名在清單內的文件才交給這個 plugin，其他文件視為沒有輸入；沒寫就不過濾 [D153]
+formats: ["pdf"]               # 選填。副檔名清單（小寫、不含點）。document 單位：只有 core/source 的檔名副檔名在清單內的文件才交給這個 plugin，其他文件視為沒有輸入 [D153]。project 單位：只過濾 core/source，不影響其他 type [D295]。沒寫就不過濾
 ```
 
 Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__init__.py` 匯出第 5.2 節的 `run` [D111]。
@@ -321,6 +321,8 @@ Plugin 以一個 Python 套件交付：目錄內含 `manifest.yaml`，並由 `__
 框架依 `(stage, input_types)` 分派。無 plugin 認領的 type 在 Cluster 與 Synthesize 一律 pass-through [D33]。
 
 > **實作現況**（2026-12-18，D198）：`pipeline._inputs` 往前找上游時，Cluster 與 Synthesize 的輸出疊在單元之上：讀到這兩個階段之後繼續往前，直到一個有 plugin 的其他階段。所以 Synthesize 讀得到 relation 與單元，Compose 讀得到 relation、知識與單元。單元不論是否被認領都原樣通過。兩個階段都沒有 plugin 時，走法與先前逐筆相同。
+
+**直接讀來源** [D295]：`input_types` 明確列出 `core/source@1` 的 plugin，不論在哪個階段、中間的階段裝了什麼，都讀得到現行的來源版本。以萬用字元相符的不算。已停用的來源與等待取代舊版的新版照舊排除。沒有 document 層 plugin 處理、但有啟用的 project 層 plugin 直接讀的新版，立刻取代舊版。沒有任何 plugin 讀得到的新版不能取代舊版。
 
 **同階段串接** [D118]：同一階段可安裝多個 plugin。甲的 `output_types` 與乙的 `input_types` 相符時，乙排在甲之後，乙的輸入除了上游階段的現行輸出，還包含甲的現行輸出。順序只由 type 推導，沒有另外的流程定義。相符關係不得在不同的 plugin 之間形成循環；違反者安裝時即被拒絕。Plugin 讀不到自己的輸出，所以 `input_types` 與自己的 `output_types` 相符不算循環 [D138]：它讀的是其他 plugin 產出的同一種 type。
 兩個 plugin 互相讀對方輸出的 type 時（例如標示的裁決與整頁解讀都讀寫 `core/node.structure`），type 推導不出先後，由其中一方在 manifest 的 `before` 列出另一方 [D145]：甲列出乙，甲就排在乙之前，乙不算甲的上游；甲之後重跑時仍讀得到乙上一次的輸出。`before` 只能解開互讀，不能用來排列沒有 type 關係的 plugin（那些本來就沒有先後的需要）。

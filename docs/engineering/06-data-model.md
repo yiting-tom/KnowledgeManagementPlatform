@@ -134,7 +134,7 @@
 
 | 型別 | 意思 | 產生者 | 讀取者 |
 |---|---|---|---|
-| `core/source@1` | 一份上傳的檔案 | `pipeline.upload` | 各格式的 Extract plugin |
+| `core/source@1` | 一份上傳的檔案 | `pipeline.upload` | 各格式的 Extract plugin。其他階段的 plugin 在 `input_types` 寫出它時也讀得到（D295） |
 | `core/node.text@0` | 一段文字 | `extract.pptx`、`pdf`、`text`、`sheet`、`image` | 其他 Extract、Densify |
 | `core/node.table@0` | 一張表 | `extract.pptx`、`pdf`、`text`、`sheet`、`table_image` | 其他 Extract、Densify |
 | `core/node.chart@0` | 有資料的統計圖 | `extract.pptx`、`sheet` | 其他 Extract、Densify |
@@ -649,9 +649,9 @@ stateDiagram-v2
 |---|---|
 | `complete` | 全部工作都成功，而且沒有 error |
 | `partial` | 選用的 plugin 失敗，或有 error |
-| `failed` | 必要的 plugin 失敗 |
+| `failed` | 必要的 plugin 失敗，有 plugin 失敗而且 Extract 沒有任何輸出，或直接讀這個檔的 plugin 失敗 |
 | `pending` | 還有工作沒做 |
-| `unclaimed` | 沒有 plugin 處理這個副檔名 |
+| `unclaimed` | 沒有 plugin 處理這個副檔名，也沒有 project 層的 plugin 直接讀它 |
 | `rejected_format` | 上傳前就被 `run.py` 擋下 |
 | `skipped_duplicate` | 內容和已有的檔相同，沒有上傳 |
 
@@ -706,6 +706,7 @@ plugin 回報 `error` 不一定使工作失敗。是否失敗看 `runs.status`�
 | 代碼 | 級別 | 意思 |
 |---|---|---|
 | `source_unclaimed` | warning | 沒有 plugin 處理這個檔 |
+| `source_read_directly` | info、warning | 這個檔沒有經過 Extract，由列出的 plugin 直接讀。那個 plugin 失敗或有 error 時是 warning，並列出代碼 |
 | `supersede_waiting` | warning | 新版還沒有取代舊版 |
 | `near_duplicate_of` | info | 和另一份來源的相似度至少 0.7 |
 | `unsupported_format` | warning | 副檔名不支援，沒有上傳 |

@@ -6,9 +6,10 @@
 來源的狀態：
 - unclaimed：Extract 沒有現行輸出、沒有不是 ok 的執行，plan 中也沒有待處理或等待的 Extract。記 warning source_unclaimed。
 - pending：plan 中這個來源還有待處理或等待的單位（例如 OCR 服務不在線）。
-- failed：非選用的 plugin 在這個來源的執行不是 ok。
+- failed：非選用的 plugin 在這個來源的執行不是 ok，或有 plugin 失敗而且 Extract 沒有任何現行輸出 [D295]。
 - partial：選用的 plugin 執行不是 ok、有 dead 的單位，或有 error 級的 check。
 - complete：其他。
+沒有經過 Extract、由 project 層 plugin 直接讀的來源不是 unclaimed：狀態取自那些 plugin，另記 source_read_directly [D295]。
 等待取代舊版的新版另有一列，附 warning supersede_waiting。被取代的舊版與已移除的來源不列（run.py sources 列得出來）[D254]。
 Cluster 階段的 check 記在整個 project 的執行紀錄。target 是某個來源的 record、級別是 warning 或 error 時，列在那個來源的 notes，
 依 plugin 與代碼合計筆數 [D258]。不改變來源的狀態、check 的數量與新版取代舊版的條件。說明取自 manifest 的 check_notes，不用 check 的 detail，
@@ -58,11 +59,19 @@ def build(project: str) -> list[dict]:
         notes = []
         if (not nodes and not any(r["stage"] == "extract" for r in bad)
                 and not any(s in ("pending", "wait") and manifest(p).get("stage") == "extract" for p, s in here.items())):
-            status = "unclaimed"
-            notes.append({"level": "warning", "code": "source_unclaimed", "detail": f"沒有 plugin 處理副檔名 {Path(name).suffix.lower().lstrip('.') or '（無）'}"})
+            if direct := pipeline.direct_readers(key, sid):
+                got = {p: states.get((p, f"p_{key}"), "wait") for p in direct}  # 不在 plan 中：前面的階段還沒做完
+                bad = sorted(p for p, s in got.items() if s in ("failed", "dead"))
+                codes = sorted({f"{r['plugin']} {c['code']}" for r in runs if r["plugin"] in direct for c in r["checks"] if c["level"] == "error"})
+                status = "failed" if bad else "pending" if {"pending", "wait"} & set(got.values()) else "partial" if codes else "complete"
+                notes.append({"level": "warning" if bad or codes else "info", "code": "source_read_directly", "detail": f"沒有經過 Extract。直接讀它的 plugin：{'、'.join(direct)}"
+                              + (f"。{'失敗' if bad else '有 error'}：{'、'.join(codes or bad)}。這個 plugin 一次讀很多檔，問題可能在另一個檔" if bad or codes else "")})
+            else:
+                status = "unclaimed"
+                notes.append({"level": "warning", "code": "source_unclaimed", "detail": f"沒有 plugin 處理副檔名 {Path(name).suffix.lower().lstrip('.') or '（無）'}"})
         elif {"pending", "wait"} & set(here.values()):
             status = "pending"
-        elif any(not manifest(r["plugin"]).get("optional") for r in bad):
+        elif any(not manifest(r["plugin"]).get("optional") for r in bad) or (bad and not nodes):  # 什麼都沒讀到時不是「部分完成」
             status = "failed"
         elif bad or dead or any(c["level"] == "error" for c in checks):
             status = "partial"

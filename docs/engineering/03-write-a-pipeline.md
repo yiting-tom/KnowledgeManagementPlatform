@@ -12,6 +12,7 @@
 | 用自己的程式、model 或主機 | **架成服務**。平台用 HTTP 呼叫它 | 第 2 到 9 節 |
 | 換掉內建 pipeline 的一段 | 寫同一階段的 plugin，再關掉內建的 | 第 10 節 |
 | 支援新的檔案格式 | 寫 Extract plugin | 第 11 節 |
+| 已有自己的 pipeline，只要發佈它的輸出檔 | 寫一支直接讀檔的 Compose plugin | 第 9.7 節 |
 
 plugin 的寫法只有一種。同一個目錄可以架成服務，也可以裝進平台的行程。裝進平台行程的 plugin 沒有隔離，所以由平台團隊審核（D176）。
 
@@ -79,7 +80,7 @@ config_schema:
 | `unit_of_work` | 是 | `document`：一份文件呼叫一次。`project`：整個 project 呼叫一次 |
 | `config_schema` | 否 | 設定的 JSON Schema |
 | `optional` | 否 | `true` 時，project 可以在設定關掉它。它失敗時也不擋下游 |
-| `formats` | 否 | 只處理這些副檔名（小寫） |
+| `formats` | 否 | 只收這些副檔名（小寫、不含點）的來源檔。沒寫時不過濾。`document` 單位：其他檔整份不處理。`project` 單位：只過濾 `core/source@1`，不影響其他 type |
 | `before` | 否 | 同階段的兩個 plugin 互讀時，列出排在自己後面的 plugin |
 | `internal_types` | 否 | 只給同階段讀的輸出 type |
 | `prompt_variables` | 否 | 提示詞可以用的變數 |
@@ -90,6 +91,7 @@ config_schema:
 - 平台把上一個有 plugin 的階段的輸出交給你，只挑 `input_types` 列的 type。
 - 讀到 Cluster 或 Synthesize 的輸出時，也讀得到 Densify 的單元。
 - 所以 Compose 讀得到單元、主題與知識，讀不到 Extract 的元素。
+- `input_types` 寫了 `core/source@1` 時，任何階段都讀得到上傳的檔，不論中間裝了哪些 plugin（D295）。要寫完整的名稱。用萬用字元時，只有前面的階段都沒有 plugin 才讀得到。
 - 也讀得到同階段其他 plugin 的輸出，讀不到自己的輸出。
 
 ### 3.2 `defaults.yaml`：設定的預設值（選填）
@@ -323,7 +325,7 @@ uv run python -m kmp_platform.show my-project --plugin myteam.compose.codes
 | 503，本文是 `{"error": "ServiceUnavailable"}` | 同上 |
 | 500（plugin 丟出例外） | 記為失敗，代碼是例外的類別名稱 |
 | 其他狀態碼，包含轉址 | 失敗 `unexpected_status` |
-| 本文不是 JSON，或形狀不對 | 失敗 `bad_response` |
+| 本文不是 JSON，或形狀不對。例如 `support` 的 `locator` 沒有 `page` | 失敗 `bad_response` |
 | 回應超過 64 MB | 失敗 `response_too_large` |
 | 版本或建置識別碼和註冊的不同 | 失敗 `build_mismatch`，並立刻做一次健康檢查 |
 | 檔案名稱和內容的雜湊不符 | 失敗 `blob_name_mismatch` |
@@ -500,6 +502,102 @@ agent 的查法是：`search` 找到摘要，`follow` 到代號，`traverse` 找
 
 另外的組合見 `plugins/compose_okf/`、`plugins/compose_aas/`。只需要一般問答時不用寫 Compose，用 `{"name": "passages", "type": "retrieval", "composer": "core.compose.chunks"}` 就夠。
 
+### 9.7 你已有自己的 pipeline：Compose 直接讀你的輸出檔
+
+情況：你的程式已經產出一份 JSON，例如點與邊的關係圖。你只要寫一支 Compose，不用寫 Extract 與 Densify。平台裝了哪些內建 plugin 都不影響（D295）。
+
+`my_graph/manifest.yaml`：
+
+```yaml
+name: myteam.compose.graph
+version: 0.1.0
+stage: compose
+input_types: ["core/source@1"]   # 直接讀上傳的檔。要寫完整的名稱，不能用萬用字元
+output_types: ["core/graph.node@0", "core/graph.edge@0"]
+deterministic: true
+models: []
+unit_of_work: project
+formats: ["json"]                # 只收 JSON。同一個 project 的其他檔不會送到你的服務
+```
+
+`my_graph/__init__.py`：
+
+```python
+import json
+
+from kmp.plugin import Draft, StageResult
+
+
+def run(ctx, inputs, prev, cfg):
+    out = []
+    for src in inputs:                                   # 一筆是一份 JSON 檔
+        graph = json.loads(ctx.blob.read(src["id"]))
+        key = {n["id"]: f"{n['type']}:{n['name']}" for n in graph["nodes"]}
+
+        def support(where):                              # locator 一定要有 page
+            return [{"id": src["id"], "rev": src["version"]["rev"],
+                     "locator": {"page": 1, "kind": "document", "label": where}}]
+
+        for n in graph["nodes"]:
+            out.append(Draft("core/graph.node@0",
+                             {"key": key[n["id"]], "kind": n["type"], "props": {"name": n["name"], **n["properties"]}},
+                             support(f"nodes/{n['id']}")))
+        for i, e in enumerate(graph["edges"]):
+            out.append(Draft("core/graph.edge@0",
+                             {"from": key[e["source"]], "to": key[e["target"]], "kind": e["relation"], "props": {}},
+                             support(f"edges/{i}")))
+    return StageResult(outputs=out)
+```
+
+它讀的檔像這樣：
+
+```json
+{"nodes": [{"id": "n1", "type": "機台", "name": "EX-07", "properties": {"位置": "A 區"}},
+           {"id": "n2", "type": "零件", "name": "O-ring", "properties": {"更換週期": "6 個月"}}],
+ "edges": [{"source": "n1", "target": "n2", "relation": "使用"}]}
+```
+
+啟動、註冊、上傳與發佈照第 4、6 與 9.5 節。part 宣告是 `{"name": "graph", "type": "graph", "composer": "myteam.compose.graph"}`。
+
+**檔案是 JSON 時，先關掉 AAS 的 plugin。** 內建的 `core.extract.aas` 認領全部的 `.json`，並拒收不是 AAS 的內容。沒有關掉時，第一版仍讀得到，但處理報告寫 `failed`，之後的新版不能取代舊版。關掉的方法：
+
+```python
+from kmp_dagster import load_platform
+from kmp_platform import pipeline
+
+load_platform(["extract_text", "extract_aas", "densify_basic"])   # 和 KMP_PLUGINS 相同的清單
+pipeline.set_profile("my-project", {"core.extract.aas": {"enabled": False}}, by="my-team")
+```
+
+- `set_profile` 每次存整份設定，所以要連同原有的設定一起寫。
+- 這個設定對整個 project 有效。關掉後，AAS 的 JSON 在這個 project 沒有輸出。兩種 JSON 都有時，分成兩個 project。
+- 平台沒有裝 `extract_aas` 時，不用做這一步。
+- 其他副檔名也一樣。有 Extract plugin 認領你的檔時，由它的結果決定新版能不能取代舊版。
+
+**更新檔案。** 上傳新版時寫出它取代哪一份：
+
+```python
+pipeline.upload("my-project", "graph.json", classification="C", owner="my-team", supersedes="<舊版的來源 id>")
+```
+
+| 情況 | 平台怎麼做 |
+|---|---|
+| 新版正確 | 立刻停用舊版，重做你的 Compose。做完後可以發佈 |
+| 新版的內容有錯，你的 plugin 失敗 | 舊版已停用。你的 plugin 上次的輸出留著，但平台拒絕發佈，並寫出失敗的 plugin 與代碼。已發佈的版本不變 |
+| 移除這份檔 | 你的 plugin 重跑，清掉它的內容 |
+
+新版有錯時，上傳修好的檔取代它，或用 `pipeline.restore("my-project", "<舊版的來源 id>")` 還原。
+
+**限制**
+
+- **先自己檢查檔案。** 沒有 Extract 先讀它，所以平台在換版之後才知道內容有錯。
+- **請寫 `formats`。** 沒寫時，平台把任何檔都當成你的 plugin 讀得到，包含其他 plugin 不支援的格式。這種檔可以立刻取代舊版。
+- **一個錯的檔會擋住全部的檔。** `project` 單位的 plugin 一次讀全部的檔。它失敗時，其他檔的更新也不會生效。plugin 可以改成略過那份檔，並回傳 error 級的 `Check`。這時處理報告寫 `partial`，但平台不擋發佈，那份檔的內容會從 artifact 消失。
+- **新增的檔有錯時，發佈不會被擋。** 沒有舊版被取代，所以平台可能發佈上一次的輸出。發佈前看處理報告有沒有 `failed`。
+- **出處只到你的檔。** 取用方看到的是這份 JSON 與你寫的 `label`，看不到你的 pipeline 讀過的原始文件。要讓取用方知道，把原始文件的名稱放進 `props`。
+- **人不能在校驗網頁修改它。** 它沒有 Extract 的紀錄。審核政策是 `all` 時，這種 artifact 不能發佈（D291）。
+- **分級取最高的一級。** 每筆輸出的分級是這次全部輸入中最高的一級。用 `formats` 排除不相關的檔。
+
 ## 10. 換掉內建 pipeline 的一段
 
 輸出要符合 [02 第 13 節](02-general-pipeline.md) 的契約，下游才能照常執行。
@@ -596,7 +694,7 @@ def run(ctx, inputs, prev, cfg):
 - **沒有身分驗證，也沒有加密。** 能連到服務的人都能呼叫它，並使用你的 model 金鑰。`GET /manifest` 也會交出預設設定，可能包含提示詞。請用網路設定只讓平台連入。
 - **註冊不檢查權限。** 能執行指令的人都能註冊。
 - **內容送出後，平台管不到。** 移除來源不會刪除服務端留下的副本。別的 project 啟用後，內容會在你的服務裡混在一起。
-- **請求沒有大小上限。** 請求帶著原檔，`project` 單位的 plugin 一次收到整個 project 的紀錄。實際大小沒有量過。
+- **請求沒有大小上限。** 請求帶著原檔，`project` 單位的 plugin 一次收到整個 project 的紀錄。它直接讀來源時，請求也帶著全部符合 `formats` 的原檔。實際大小沒有量過。
 - **不支援非同步。** 處理很久時只能加大 `--timeout`。
 - **同時只有 2 個執行。** 所有 project 共用。等待服務時也佔一個。
 - **同一個單位可能同時執行兩次。** 執行中上游又有新輸出時會發生。提交沒有加鎖。

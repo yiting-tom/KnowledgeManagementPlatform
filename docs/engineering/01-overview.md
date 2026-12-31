@@ -77,6 +77,8 @@ pipeline 分成五個處理階段。每個階段由一個或多個 plugin 完成
 
 平台沒有寫死的執行順序。plugin 在 `manifest.yaml` 宣告讀哪些型別、寫哪些型別。平台依這些宣告排出順序。每個 plugin 對一個處理單位執行一次。處理單位是一份文件，或整個 project。
 
+已有自己的 pipeline 的團隊可以只寫一支 Compose，直接讀上傳的輸出檔（D295）。
+
 各階段的規則見 [02-general-pipeline.md](02-general-pipeline.md)。自己寫 plugin 見 [03-write-a-pipeline.md](03-write-a-pipeline.md)。
 
 ### 2.3 第 3 步：人工校驗並 publish

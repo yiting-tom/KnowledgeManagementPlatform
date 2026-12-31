@@ -79,6 +79,7 @@ A、B、B2 是 repo 裡的合成資料。C 是本文假設的檔，不在 repo �
 | `dead` | 同階段、排在前面的必要 plugin 失敗了 |
 
 - 執行順序由 manifest 決定。一個 plugin 寫出的 type 是另一個要讀的 type 時，後者排在後面。兩個 plugin 互讀時，用 manifest 的 `before` 指定先後。
+- 一個 plugin 讀得到上一個有 plugin 的階段的輸出。`input_types` 寫了 `core/source@1` 的 plugin 另外讀得到上傳的檔，不論中間裝了哪些階段（D295）。
 - 必要的 plugin 失敗時，下游不處理那份文件。選用的 plugin 失敗時，下游照常執行，只是讀不到它的輸出。
 - `run_rounds()` 每輪只執行最上游的階段。所以全部文件做完 Densify，才開始 Cluster。一份文件失敗不擋其他文件。
 - 用 Dagster 時，平台只等必要的 plugin。Cluster 可能在部分事實還沒產生時先跑一次，之後再重做。
@@ -137,7 +138,7 @@ A、B、B2 是 repo 裡的合成資料。C 是本文假設的檔，不在 repo �
 - **pdf**：每次把一頁送到 OCR 服務的 `/document`。有文字層的頁是 `native`。沒有可用文字層的頁改用整頁 OCR，標為 `ocr`。
 - **txt、md**：估計 token 是中日韓字數加上其他字元數的一半。相鄰的小段合併到 `page_target`，超過 `page_max` 時切開。很長的一行依句末、標點、空白的順序找切點。
 - **試算表**：隱藏的 sheet、列、欄預設不輸出。註解預設輸出內文，不輸出作者。
-- **AAS 的 JSON**：每個元素是元素表的一列。列帶資產、submodel、路徑、值與單位。取用方用 `select` 查列。定義與說明放在 `semantics` 表，文字搜尋找得到。其他 JSON 都拒收。細節見 [08-plugins.md](08-plugins.md#core-extract-aas)。
+- **AAS 的 JSON**：每個元素是元素表的一列。列帶資產、submodel、路徑、值與單位。取用方用 `select` 查列。定義與說明放在 `semantics` 表，文字搜尋找得到。其他 JSON 都拒收。要由自己的 Compose 讀其他 JSON 時，在 project 的設定關掉它，見 [03 第 9.7 節](03-write-a-pipeline.md)。細節見 [08-plugins.md](08-plugins.md#core-extract-aas)。
 - **影像**：平台轉成去掉 metadata 的 PNG。長邊超過短邊 3 倍時切成重疊的片。
 - **編碼**：沒有 BOM 時，依設定 `encodings` 的順序嚴格解碼，預設是 utf-8、cp950。
 - **讀不到的內容**：SmartArt、公式、動畫、註解、xlsx 以外的嵌入物件留下 `unsupported_*` 的 warning。
@@ -607,6 +608,8 @@ flowchart TD
 - 新舊兩版不會同時進入主題。等待時 project 層只讀舊版。
 - warning 不擋切換。error 與選用 plugin 的失敗會擋，但人可以用 `accept` 接受。
 - 必要的 plugin 失敗、還沒處理完、沒有輸出時，`accept` 也拒絕。
+- 沒有 Extract 與 Densify 的 plugin 處理這個檔，而有 project 層的 plugin 直接讀它時，平台立刻切換（D295）。那個 plugin 之後失敗時，平台拒絕發佈，已發佈的版本不變。
+- 沒有任何 plugin 讀得到的檔不能取代舊版。
 - 切換之後不會自動換回來。
 - 一份舊版只能被一個新版取代。還沒處理完又要改版時，取代最後上傳的那一版。
 
@@ -689,7 +692,8 @@ PROFILE = {
 | `core.extract.text` | `page_target`、`page_max`、`node_max`、`split_level`、`max_pages` | 1000、1500、500、2、500 | 切頁的大小與上限 |
 | `core.extract.sheet` | `list_max_rows`、`max_cols`、`max_cells` | 200000、256、1000000 | 大小上限 |
 | | `hidden`、`comments`、`layout_overrides` | exclude、include、空 | 隱藏內容、註解、清單或報表 |
-| `core.extract.aas` | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_ids`、`max_depth` | 520000、6200000、60000000、500、20000、32 | 大小上限 |
+| `core.extract.aas` | `enabled` | `true` | 設成 `False` 時不讀 JSON |
+| | `max_elements`、`max_cells`、`max_text_bytes`、`max_tables`、`max_ids`、`max_depth` | 520000、6200000、60000000、500、20000、32 | 大小上限 |
 | `core.extract.image` | `max_side`、`tile_aspect`、`tile_height`、`tile_overlap` | 8000、3、1.8、0.1 | 縮小與長擷圖切片 |
 | `core.extract.ocr` | `min_side`、`min_confidence`、`enlarge_to`、`enlarge_max` | 16、0.8、2000、3 | 小圖與低信心值 |
 | | `page_images` | `true`。`run.py` 設成 `False` | 整頁影像要不要做 OCR |

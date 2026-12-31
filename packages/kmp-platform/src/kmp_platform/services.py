@@ -59,6 +59,7 @@ _draft = {"type": "object", "additionalProperties": False, "required": ["type", 
     "type": {"type": "string"}, "payload": {"type": "object"},
     "support": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
         "id": {"type": "string"},
+        "locator": {"type": "object", "required": ["page"]},  # 少了 page 時平台算不出位置，整輪執行會中斷 [D295]
         "within": {"type": "object", "properties": {
             "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
             "range": {"type": "string", "pattern": "^[A-Z]+[0-9]+(:[A-Z]+[0-9]+)?$"}}}}}}}}

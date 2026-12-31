@@ -162,6 +162,7 @@ MCP server 只走 stdio。**啟動 MCP server 的環境要設定 `KMP_EMBED_URL`
 ### 4.1 取代與移除的規則
 
 - 新版處理成功後，舊版才停用。成功是指文件層的 plugin 都完成、沒有 error，而且有輸出。
+- 直接由 Compose 讀的檔沒有文件層的 plugin，所以立刻取代舊版（D295）。之後 Compose 失敗時，平台拒絕發佈。用 `restore` 還原舊版，或上傳修好的檔。
 - 新版有 error 時，舊版維持有效。處理報告會寫 `supersede_waiting`。
 - `accept` 可以放行 error 與非必要 plugin 的失敗。它不能放行必要 plugin 的失敗。
 - 來源有等待中的新版時，先移除新版，再移除舊版。
@@ -183,7 +184,7 @@ embedding 服務一次只提供一個 model。換了之後，舊的加工版本�
 |---|---|---|
 | `complete` | 全部完成 | 無 |
 | `partial` | 有輸出，但有部分問題 | 看問題清單，決定接不接受 |
-| `failed` | 必要的 plugin 失敗 | 見第 7 節 |
+| `failed` | 必要的 plugin 失敗，有 plugin 失敗而且沒有讀出任何內容，或直接讀這個檔的 plugin 失敗 | 見第 7 節 |
 | `pending` | 還有工作沒完成 | 見第 6 節 |
 | `unclaimed` | 沒有 plugin 處理這個檔 | 檢查 plugin 清單與副檔名 |
 
@@ -551,7 +552,7 @@ uv run pytest tests/test_plugins.py -k <關鍵字>    # 只跑一部分
 | Densify、Cluster、Synthesize | `test_knowledge.py`、`test_plugins.py`、`test_numcheck.py`、`test_series.py` |
 | 試算表與數值格式 | `test_extract_sheet.py`、`test_compose_sheets.py`、`test_numfmt.py` |
 | AAS 的 JSON | `test_extract_aas.py`、`test_compose_sheets.py` |
-| 執行、改版、移除 | `test_platform.py`、`test_parallel.py`、`test_supersede.py`、`test_remove.py`、`test_run_pipeline.py` |
+| 執行、改版、移除 | `test_platform.py`、`test_parallel.py`、`test_supersede.py`、`test_compose_source.py`、`test_remove.py`、`test_run_pipeline.py` |
 | 中斷與重試 | `test_gateway.py`、`test_outage.py` |
 | publish、加工、release、MCP | `test_release.py`、`test_formats.py`、`test_rag.py` |
 | OKF、檢索段落、字典 | `test_okf_any*.py`、`test_rag_any*.py`、`test_okf_aas.py`、`test_dictionary.py` |

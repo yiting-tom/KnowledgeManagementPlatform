@@ -7,6 +7,7 @@ deterministic: true
 models: []
 unit_of_work: document
 formats: ["json"]   # 只讀 AAS（Asset Administration Shell）V3 的 JSON。其他 JSON 拒收 json_not_aas [D289]
+optional: true   # 上傳的 JSON 不是 AAS、由自己的 Compose 直接讀時，在 project 的設定關掉它 [D295]
 config_schema:
   type: object
   additionalProperties: false

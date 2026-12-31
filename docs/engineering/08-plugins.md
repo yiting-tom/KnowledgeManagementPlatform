@@ -464,7 +464,7 @@ AAS（Asset Administration Shell）是描述一項資產的標準格式。submod
 | 讀的檔案 | `json`，只限 AAS metamodel V3 |
 | 寫的型別 | `core/node.container@0`、`core/node.text@0`（只有標題）、`core/node.table@0` |
 | 處理單位 | 一份文件 |
-| 可以關掉 | 不可以 |
+| 可以關掉 | 可以，用 `enabled: False`（D295）。關掉後，這個 project 的 JSON 由自己的 Compose 直接讀，見 [03 第 9.7 節](03-write-a-pipeline.md) |
 
 **接受與拒收**
 
@@ -518,7 +518,7 @@ AAS（Asset Administration Shell）是描述一項資產的標準格式。submod
 
 | 情況 | 代碼 | 結果 |
 |---|---|---|
-| 不是 AAS | `json_not_aas` | 整份文件失敗。說明寫「只支援 AAS 的 JSON」與下一步 |
+| 不是 AAS | `json_not_aas` | 整份文件失敗。說明寫「只支援 AAS 的 JSON」與下一步。處理報告是 `failed`。這個檔不能取代舊版，人也不能用 `accept` 放行 |
 | V2 的結構 | `aas_v2_unsupported` | 同上。建議先轉成 V3 |
 | JSON 有問題 | `corrupt_file`、`json_duplicate_key`、`json_invalid_number`、`json_too_deep`、`aas_invalid` | 整份文件失敗 |
 | 超過上限 | `too_large`、`too_many_elements`、`too_many_cells`、`too_much_text`、`too_many_tables`、`too_many_ids` | 同上。沒有截斷的選項 |
@@ -1457,9 +1457,9 @@ Compose 把前面的結果排成 artifact 的 part，不產生新的內容。art
 
    | 狀態 | 條件 |
    |---|---|
-   | `unclaimed` | 沒有 plugin 處理這個檔 |
+   | `unclaimed` | 沒有 plugin 處理這個檔，也沒有 project 層的 plugin 直接讀它。有直接讀它的 plugin 時，狀態取自那個 plugin |
    | `pending` | 還有工作沒做 |
-   | `failed` | 必要的 plugin 失敗 |
+   | `failed` | 必要的 plugin 失敗，或有 plugin 失敗而且 Extract 沒有任何輸出 |
    | `partial` | 選用的 plugin 失敗，或有 error |
    | `complete` | 其他 |
 
@@ -1484,6 +1484,7 @@ Compose 把前面的結果排成 artifact 的 part，不產生新的內容。art
 | 代碼 | 級別 | 意思 |
 |---|---|---|
 | `source_unclaimed` | warning | 沒有 plugin 處理這個副檔名 |
+| `source_read_directly` | info、warning | 這個檔沒有經過 Extract，由列出的 plugin 直接讀。那個 plugin 失敗或有 error 時是 warning |
 | `supersede_waiting` | warning | 新版還沒有取代舊版，並寫出原因與下一步 |
 | `near_duplicate_of` | info | 和先上傳的某個檔很像 |
 
@@ -1493,6 +1494,6 @@ Compose 把前面的結果排成 artifact 的 part，不產生新的內容。art
 
 **限制**
 
-- Synthesize 與 Compose 的問題不在報告裡，要看執行紀錄。
+- Synthesize 與 Compose 的問題不在報告裡，要看執行紀錄。例外是直接讀來源的 plugin 失敗或有 error 時，報告列出它的代碼。
 - 報告不轉成 OKF 頁與檢索段落。取用方要直接讀這個 part 的檔案。
 - 檔與檔是兩兩比對。來源上千份時會變慢。

@@ -36,6 +36,7 @@ from kmp.types import SCHEMAS
 from . import control, gateway, profile, review, services, storage
 
 STAGES = ["acquire", "extract", "densify", "cluster", "synthesize", "compose"]
+SOURCE = "core/source@1"  # 上傳的檔案
 LAYER = {"extract": "n", "densify": "u", "cluster": "r", "synthesize": "k", "compose": "a"}  # A1 1.1 第 2 點
 
 _plugins: dict[str, tuple[dict, object, dict]] = {}  # 名稱 -> (manifest, run, 預設設定)。單一行程內的 registry
@@ -173,8 +174,9 @@ def inactive(key: str) -> set[str]:
 
 
 def cited(records: list[dict]) -> set[str]:
-    """這些 record 的出處指到的來源。"""
-    return {loc["source"] for r in records for loc in r["lineage"].get("locators", [])}
+    """這些 record 的出處指到的來源。也看 support：直接讀來源的 plugin 可能沒有寫位置 [D295]。來源的 id 不含 /，其他紀錄的 id 都有。"""
+    return {loc["source"] for r in records for loc in r["lineage"].get("locators", [])} | {
+        s["id"] for r in records for s in r["lineage"]["support"] if "/" not in s["id"]}
 
 
 def _latest(srcs: dict[str, dict]) -> list[dict]:
@@ -267,7 +269,7 @@ def _add(project: str, filename: str, data: bytes, classification: str, owner: s
                                   f"取代舊版（supersedes=來源 id），或兩份都有效（keep_both=True）")
         storage.put_blob(key, f"sources/{sid}", data, "application/octet-stream")
         record = {
-            "id": sid, "type": "core/source@1",
+            "id": sid, "type": SOURCE,
             "payload": {"blob": f"sources/{sid}", "filename": filename, "sha256": digest, "owner": owner, "supersedes": supersedes},
             "lineage": {"support": [], "inputs": []},
             "acl": {"project": project, "classification": classification},
@@ -293,7 +295,7 @@ def _effective(project: str, overrides: dict, name: str) -> tuple[dict, bool]:
 
 
 def reads(name: str) -> set[str]:
-    """這個 plugin 讀得到哪些 plugin 的輸出：同階段在它之前的，加上 _inputs 交給它的上游階段。"""
+    """這個 plugin 讀得到哪些 plugin 的輸出：同階段在它之前的，加上 _inputs 交給它的上游階段。來源不是 plugin 的輸出，不在結果中。"""
     manifest = _plugins[name][0]
     out = set(_deps(manifest["stage"])[name])
     for prev in reversed(STAGES[1:STAGES.index(manifest["stage"])]):
@@ -323,18 +325,33 @@ def _inputs(key: str, manifest: dict, unit: str, view: "review.View | None" = No
     return (view or review.View(key)).apply(_raw_inputs(key, manifest, unit))
 
 
+def _takes(manifest: dict, src: dict) -> bool:
+    """來源的副檔名在 manifest 的 formats 之內。沒有寫 formats 時都收。"""
+    return not manifest.get("formats") or Path(src["payload"]["filename"]).suffix.lower().lstrip(".") in manifest["formats"]
+
+
+def direct_readers(key: str, sid: str) -> list[str]:
+    """直接讀這個來源的 project 層 plugin，只列啟用的 [D295]。"""
+    src = storage.get(key, sid)
+    names = [n for n, (m, *_) in sorted(_plugins.items()) if m["unit_of_work"] == "project" and SOURCE in m["input_types"] and _takes(m, src)]
+    overrides = _overrides(src["acl"]["project"]) if names else {}
+    return [n for n in names if _effective(src["acl"]["project"], overrides, n)[1]]
+
+
 def _raw_inputs(key: str, manifest: dict, unit: str) -> list[dict]:
     """上游階段的現行輸出，加上同階段其他 plugin 的現行輸出，取這個 plugin 認領的 type。
 
     沒有 plugin 的階段原樣通過，所以往前找到最近一個有輸出的階段 [D33]。自己的輸出不在其中。
     Cluster 與 Synthesize 的輸出疊在單元之上：讀到它們之後繼續往前讀，下游同時讀得到關係、知識與單元 [D144, D198]。
     上游階段的階段內部 type 不交給這個階段 [D130]。
+    input_types 明確寫 core/source@1 的 plugin 一定讀得到來源，不論中間的階段裝了什麼 [D295]。用萬用字元相符的不算，免得已裝的 plugin 多出輸入。
+    formats 只過濾來源。document 單位的 plugin 只有一份來源，來源不符時整個單位沒有輸入。
     project 層讀不到已被取代的舊版、已移除的來源與還在等待的新版（見 inactive）[D250, D254]。
     """
     stage, scope = manifest["stage"], unit if manifest["unit_of_work"] == "document" else None
     if scope and manifest.get("formats"):  # 只處理宣告的格式：其他格式的文件整份沒有輸入，因此不執行 [D153]
         src = storage.get(key, unit)
-        if not src or Path(src["payload"]["filename"]).suffix.lower().lstrip(".") not in manifest["formats"]:
+        if not src or not _takes(manifest, src):
             return []
     recs = [r for r in storage.records(key, stage, scope) if r["version"]["producer"]["plugin"] != manifest["name"]]
     for prev in reversed(STAGES[:STAGES.index(stage)]):
@@ -343,8 +360,11 @@ def _raw_inputs(key: str, manifest: dict, unit: str) -> list[dict]:
             recs = [r for r in storage.records(key, prev, scope) if r["type"] not in internal] + recs
             if prev not in ("cluster", "synthesize"):
                 break
+    if prev != "acquire" and SOURCE in manifest["input_types"]:
+        recs = storage.records(key, "acquire", scope) + recs
     out = set() if scope else inactive(key)
-    return [r for r in recs if r["state"] == "active" and r["id"].split("/")[0] not in out and any(fnmatchcase(r["type"], t) for t in manifest["input_types"])]
+    return [r for r in recs if r["state"] == "active" and r["id"].split("/")[0] not in out and any(fnmatchcase(r["type"], t) for t in manifest["input_types"])
+            and (r["type"] != SOURCE or _takes(manifest, r))]
 
 
 def _input_fp(manifest: dict, cfg: dict, inputs: list[dict]) -> str:
@@ -449,8 +469,12 @@ def require_finished(project: str, composers=None, head: str = "pipeline 沒有�
 def obstacles(key: str, sid: str, states: dict[tuple[str, str], str]) -> tuple[list[str], list[str]]:
     """新版還不能取代舊版的原因：（一定要排除的, 人看過處理報告後可以接受的）。states 是 _plan 的結果。只有 plugin 名稱、代碼與數量，沒有內容 [D250]。
 
-    只看這個來源自己的 document 層：每個 plugin 都要是 ok，沒有 error 級的 check，最後一個 document 層階段有輸出。warning 與 info 不擋。"""
+    只看這個來源自己的 document 層：每個 plugin 都要是 ok，沒有 error 級的 check，最後一個 document 層階段有輸出。warning 與 info 不擋。
+    沒有 document 層 plugin 處理這個來源，而有 project 層 plugin 直接讀它時，沒有可以先檢查的，所以沒有原因 [D295]。
+    這時內容有錯要等換版之後才知道：那個 plugin 失敗，舊輸出留著，發佈由 artifact._one_version 擋下。"""
     mine = {name: state for (name, unit), state in states.items() if unit == sid}
+    if direct_readers(key, sid) and not any(_raw_inputs(key, _plugins[n][0], sid) for n in mine):
+        return [], []
     if not mine:
         return ["沒有 document 層 plugin 的狀態（沒有載入 plugin，或都關閉了）"], []
     hard, soft = [], []
