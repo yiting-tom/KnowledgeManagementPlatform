@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"id": "n1", "type": "機台", "name": "EX-07", "properties": {"位置": "A 區"}},
+    {"id": "n2", "type": "零件", "name": "O-ring", "properties": {"更換週期": "6 個月"}},
+    {"id": "n3", "type": "警報", "name": "ALM-2031", "properties": {"說明": "腔體漏氣"}}
+  ],
+  "edges": [
+    {"source": "n1", "target": "n2", "relation": "使用"},
+    {"source": "n3", "target": "n1", "relation": "發生在"},
+    {"source": "n2", "target": "n3", "relation": "老化會引發"}
+  ]
+}

@@ -506,6 +506,15 @@ agent 的查法是：`search` 找到摘要，`follow` 到代號，`traverse` 找
 
 情況：你的程式已經產出一份 JSON，例如點與邊的關係圖。你只要寫一支 Compose，不用寫 Extract 與 Densify。平台裝了哪些內建 plugin 都不影響（D295）。
 
+可以直接執行的範例在 [`samples/graph_json/`](../../samples/graph_json/)：
+
+```bash
+uv run python samples/graph_json/try_local.py                               # 不用平台，先看 plugin 交出什麼
+uv run python -m kmp_service samples/graph_json/my_graph --port 8091         # 啟動服務。另開一個終端機做下一步
+uv run python samples/graph_json/run.py samples/graph_json/graph.json        # 註冊、上傳、執行、發佈、開放
+uv run python samples/graph_json/run.py clean                                # 刪掉示範的資料
+```
+
 `my_graph/manifest.yaml`：
 
 ```yaml

@@ -1,0 +1,9 @@
+name: myteam.compose.graph
+version: 0.1.0
+stage: compose
+input_types: ["core/source@1"]
+output_types: ["core/graph.node@0", "core/graph.edge@0"]
+deterministic: true
+models: []
+unit_of_work: project
+formats: ["json"]   # 只收 JSON。其他檔不會送到這個服務

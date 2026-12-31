@@ -53,7 +53,7 @@ ontology 字典（2026-12-23）：第 1、2 期已實作。中央團隊把詞條
 ```
 spec/                 A1 等規範文件（以文字為準）
 openspec/             變更提案與規格
-samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料。samples/aas/ 是 AAS 的 JSON。samples/review_demo/ 是校驗網頁的示範與試做資料
+samples/              合成的測試資料（不含任何真實資料），說明見 samples/README.md。samples/pipeline/ 是預設 pipeline。samples/graphrag/ 是成品的示範。samples/graph_json/ 是把自己的 graph JSON 接上平台的範例。samples/dictionary/ 是 ontology 字典的示範。samples/formats/ 是 16 種格式的合成資料。samples/aas/ 是 AAS 的 JSON。samples/review_demo/ 是校驗網頁的示範與試做資料
 packages/
   kmp-sdk/            第三方唯一可依賴的套件：kmp.contract / kmp.plugin / kmp.agent / kmp.access / kmp.types / kmp.compose / kmp.okf / kmp.dictionary / kmp.chunking / kmp.reading / kmp.tables / kmp.sheets / kmp.images / kmp.office / kmp.safety
   kmp-platform/       平台本體 kmp_platform.*：control、storage、gateway、pipeline、profile、services、artifact、formats、report、access、mcp_server、agent_runtime、driver、show、review、review_web（校驗網頁與 API）、preview

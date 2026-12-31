@@ -13,6 +13,7 @@
 | `sample-04.pptx` | 6 頁，範本內容的樣本（D154）：母片上的標誌、機密標示、文件編號、背景圖；版面配置上的裝飾與部門標示；投影片上的頁尾、日期、頁碼版位（有的頁有填、有的沒有）；一頁自己的背景圖、一頁蓋住母片標誌、一頁隱藏背景圖形。`expected.json` 的 `template` 列出每筆範本內容應出現在哪幾頁 | `python3 gen_sample04.py` |
 | `sample-pdf-01.pdf`、`sample-pdf-01-scan.pdf` | 5 頁的 PDF（D153）：標題與內文、陷阱（白色字、被圖片蓋住的字）、兩層清單、註腳、雙欄版面、內嵌圖片與圖說、有合併儲存格的表格、跨頁且無框線的表格、頁首頁尾、中英混排。掃描版是每頁以 150 dpi 轉成影像再包成 PDF，沒有文字層。`sample-pdf-01.expected.json` 兩版共用 | `uv run python samples/gen_pdf01.py`（需要 LibreOffice、Pillow、pypdfium2；重新產生時內容相同、位元組不同） |
 | `graphrag/` | 不是給 pipeline 的測試檔：GraphRAG 成品的 Compose 範例（虛構的上游事實、Compose、本機檢查器），配合 `docs/engineering/03-write-a-pipeline.md`。只用標準函式庫，見該目錄的 `README.md` | 手寫 |
+| `graph_json/` | 不是測試檔：把自己 pipeline 產出的 graph JSON 接上平台的範例（D295）。`my_graph/` 是 Compose plugin，`try_local.py` 在自己的電腦檢查，`run.py` 送進平台。說明見 `docs/engineering/03-write-a-pipeline.md` 第 9.7 節 | 手寫 |
 | `pipeline/` | 不是測試檔：可直接使用的預設 pipeline（`run.py`）與量測、評分腳本，見該目錄的 `README.md` | 手寫 |
 | `dictionary/` | 不是測試檔：ontology 字典的示範。`terms.py` 產生合成的詞條表（45 個 concept）與保養紀錄，`demo.py` 建字典 artifact 並經 MCP 比較用與不用字典。說明見 `docs/interfaces/ontology-dictionary.md` | `uv run python samples/dictionary/demo.py build` |
 | `review_demo/` | 校驗網頁的示範與試做資料：5 份合成檔，用假的 model 與 OCR 刻意放入 7 個錯，附核對與評測程式。見該目錄的 `README.md` | `uv run python samples/review_demo/demo.py files`（需要 macOS 的黑體字型） |
